@@ -4,6 +4,7 @@ import auth from '../../app/middlewares/auth';
 import validateRequest from '../../app/middlewares/validateRequest';
 import { WorkerControllers } from './worker.controller';
 import { WorkerValidation } from './worker.validation';
+import { enforceCompanyQuota } from '../../app/middlewares/companyQuota';
 import { AttendanceControllers } from '../Attendance/attendance.controller';
 import { AttendanceValidation } from '../Attendance/attendance.validation';
 import loginRateLimiter from '../../app/middlewares/loginRateLimiter';
@@ -124,6 +125,7 @@ router.patch(
 router.post(
   '/',
   auth('admin'),
+  enforceCompanyQuota('workers'),
   validateRequest(WorkerValidation.createWorkerValidationSchema),
   WorkerControllers.createWorker,
 );
@@ -137,6 +139,7 @@ router.get('/:id', auth('admin'), WorkerControllers.getSingleWorker);
 router.patch(
   '/:id',
   auth('admin'),
+  enforceCompanyQuota('workers'),
   validateRequest(WorkerValidation.updateWorkerValidationSchema),
   WorkerControllers.updateWorker,
 );

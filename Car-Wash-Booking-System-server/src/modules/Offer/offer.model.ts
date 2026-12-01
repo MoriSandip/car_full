@@ -1,5 +1,6 @@
 import { model, Schema } from "mongoose";
 import { TOffer } from "./offer.interface";
+import { applyTenantScope } from "../../app/tenancy/tenantContext";
 
 const offerSchema = new Schema<TOffer>(
   {
@@ -45,6 +46,8 @@ const offerSchema = new Schema<TOffer>(
 );
 
 offerSchema.index({ planId: 1, status: 1, startDate: 1, endDate: 1 });
+
+applyTenantScope(offerSchema);
 
 const Offer = model<TOffer>("Offer", offerSchema);
 export default Offer;

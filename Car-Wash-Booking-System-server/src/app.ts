@@ -5,6 +5,8 @@ import helmet from 'helmet';
 import notFound from './app/middlewares/notFound';
 import globalErrorHandler from './app/middlewares/globalErrorhandler';
 import apiRateLimiter from './app/middlewares/apiRateLimiter';
+import auth from './app/middlewares/auth';
+import './app/tenancy/tenantContext';
 import router from './app/routes';
 import { StripePaymentController } from './modules/payment/stripe.controller';
 
@@ -65,6 +67,14 @@ app.post(
 );
 
 app.use(express.json({ limit: '8mb' }));
+
+app.use('/api/v1', (req, res, next) => {
+  if (!req.get('x-support-session')) {
+    next();
+    return;
+  }
+  return auth('admin')(req, res, next);
+});
 
 app.use('/api/v1', router);
 

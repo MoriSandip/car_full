@@ -11,8 +11,10 @@ export type TUser = {
   role: 'admin' | 'user' | 'worker' | 'customer';
   address: string;
   isDeleted: boolean;
-  userStatus: 'in-progress' | 'blocked';
+  userStatus: 'in-progress' | 'active' | 'blocked' | 'block';
+  sessionVersion?: number;
   adminRoleId?: mongoose.Types.ObjectId | null;
+  companyId?: mongoose.Types.ObjectId;
   createdAt?: string;
   updatedAt?: string;
 };

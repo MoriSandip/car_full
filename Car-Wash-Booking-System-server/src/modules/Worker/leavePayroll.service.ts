@@ -139,13 +139,25 @@ const reviewLeave = async (
       if (conflictingLeave) throw new AppError(409, "A replacement worker is on approved leave for an assigned booking date.");
     }
     if (assignments.length) {
-      const result = await Booking.bulkWrite(assignments.map(({ bookingId, workerId }) => ({
-        updateOne: {
-          filter: { _id: new Types.ObjectId(bookingId), workerId: leave.workerId, status: { $in: ["Pending", "Confirmed", "InProgress"] } },
-          update: { $set: { workerId: new Types.ObjectId(workerId), assignedAt: new Date(), assignedBy: new Types.ObjectId(adminId) } },
-        },
-      })));
-      if (result.matchedCount !== assignments.length) {
+      const results = await Promise.all(
+        assignments.map(({ bookingId, workerId }) =>
+          Booking.updateOne(
+            {
+              _id: new Types.ObjectId(bookingId),
+              workerId: leave.workerId,
+              status: { $in: ["Pending", "Confirmed", "InProgress"] },
+            },
+            {
+              $set: {
+                workerId: new Types.ObjectId(workerId),
+                assignedAt: new Date(),
+                assignedBy: new Types.ObjectId(adminId),
+              },
+            },
+          ),
+        ),
+      );
+      if (results.some((result) => result.matchedCount !== 1)) {
         throw new AppError(409, "One or more bookings changed while leave approval was being processed. Review and retry.");
       }
     }

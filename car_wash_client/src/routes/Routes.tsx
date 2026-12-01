@@ -50,6 +50,7 @@ import InventoryManagement from "@/pages/Dashboard/Inventory/InventoryManagement
 import ComplaintManagement from "@/pages/Dashboard/Complaints/ComplaintManagement";
 import CustomerSupport from "@/pages/CustomerDashboard/CustomerSupport";
 import SettingsPermissions from "@/pages/Dashboard/Settings/SettingsPermissions";
+import SuperAdmin from "@/pages/Dashboard/SuperAdmin/SuperAdmin";
 
 const routes = createBrowserRouter([
   {
@@ -177,6 +178,10 @@ const routes = createBrowserRouter([
       {
         path: "dashboard/settings",
         element: <SettingsPermissions />,
+      },
+      {
+        path: "dashboard/super-admin",
+        element: <SuperAdmin />,
       },
       {
         path: "dashboard/leave-payroll",

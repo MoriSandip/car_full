@@ -2,6 +2,7 @@ import { Schema, model } from 'mongoose';
 import { TUser } from './auth.interface';
 import bcrypt from 'bcrypt';
 import config from '../../app/config';
+import { applyTenantScope } from '../../app/tenancy/tenantContext';
 const userSchema = new Schema<TUser>(
   {
     name: {
@@ -45,18 +46,27 @@ const userSchema = new Schema<TUser>(
       type: String,
       default: 'in-progress',
     },
+    sessionVersion: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
   },
   {
     timestamps: true,
   },
 );
 
-userSchema.pre('save', async function (next) {
-  // eslint-disable-next-line @typescript-eslint/no-this-alias
-  const user = this;
+applyTenantScope(userSchema);
 
-  user.password = await bcrypt.hash(
-    user.password,
+userSchema.pre('save', async function (next) {
+  if (!this.isModified('password')) {
+    next();
+    return;
+  }
+
+  this.password = await bcrypt.hash(
+    this.password,
     Number(config.bcrypt_salt_rounds),
   );
   next();

@@ -2,6 +2,7 @@
 import express from "express";
 import validateRequest from "../../app/middlewares/validateRequest";
 import auth from "../../app/middlewares/auth";
+import { enforceCompanyQuota } from "../../app/middlewares/companyQuota";
 import { USER_ROLE } from "../Auth/auth.constant";
 import { BookingController } from "./booking.controller";
 import {
@@ -27,6 +28,7 @@ route.get("/:id", auth(USER_ROLE.admin, "CUSTOMER"), BookingController.getOne);
 route.post(
   "/",
   auth(USER_ROLE.admin, "CUSTOMER"),
+  enforceCompanyQuota("bookings"),
   validateRequest(createBookingValidationSchema),
   BookingController.create
 );

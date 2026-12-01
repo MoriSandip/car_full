@@ -34,6 +34,7 @@ import {
   useCreateAdminRoleMutation,
   useDeleteAdminRoleMutation,
   useGetAdminAccountsQuery,
+  useGetCompaniesQuery,
   useGetAdminRolesQuery,
   useGetAppConfigurationQuery,
   useGetMyAdminAccessQuery,
@@ -100,6 +101,7 @@ const SettingsPermissions = () => {
   const isSuperAdmin = Boolean(access?.isSuperAdmin);
   const rolesQuery = useGetAdminRolesQuery(undefined, { skip: !isSuperAdmin });
   const usersQuery = useGetAdminAccountsQuery(undefined, { skip: !isSuperAdmin });
+  const companiesQuery = useGetCompaniesQuery(undefined, { skip: !isSuperAdmin });
   const societiesQuery = useGetSettingsSocietiesQuery(undefined, {
     skip: !access?.permissions.settings.view && !access?.permissions.settings.manage && !isSuperAdmin,
   });
@@ -118,6 +120,9 @@ const SettingsPermissions = () => {
   const [configForm, setConfigForm] = useState<AppSettings | null>(null);
   const [roleDialogOpen, setRoleDialogOpen] = useState(false);
   const [roleDraft, setRoleDraft] = useState<RoleDraft | null>(null);
+  const [adminCompanySelections, setAdminCompanySelections] = useState<
+    Record<string, string>
+  >({});
   const [createRole, createRoleState] = useCreateAdminRoleMutation();
   const [updateRole, updateRoleState] = useUpdateAdminRoleMutation();
   const [deleteRole] = useDeleteAdminRoleMutation();
@@ -128,6 +133,7 @@ const SettingsPermissions = () => {
     useResetSocietyConfigurationMutation();
   const roles = rolesQuery.data?.data ?? [];
   const adminUsers = usersQuery.data?.data ?? [];
+  const companies = companiesQuery.data?.data ?? [];
   const configuration = configQuery.data?.data;
 
   useEffect(() => {
@@ -190,10 +196,20 @@ const SettingsPermissions = () => {
   };
 
   const changeAdminRole = async (user: AdminAccount, value: string) => {
+    const companyId =
+      adminCompanySelections[user._id] ??
+      (typeof user.companyId === "string"
+        ? user.companyId
+        : user.companyId?._id ?? "");
+    if (value !== "__super_admin__" && !companyId) {
+      toast.error("Choose a company before assigning an administrator role.");
+      return;
+    }
     try {
       await assignRole({
         id: user._id,
         adminRoleId: value === "__super_admin__" ? null : value,
+        ...(value === "__super_admin__" ? {} : { companyId }),
       }).unwrap();
       toast.success(`Access updated for ${user.name || user.email}.`);
     } catch (error) {
@@ -624,6 +640,36 @@ const SettingsPermissions = () => {
                           </p>
                           <p className="text-sm text-slate-500">{user.email}</p>
                         </div>
+                        <Select
+                          value={
+                            adminCompanySelections[user._id] ??
+                            (typeof user.companyId === "string"
+                              ? user.companyId
+                              : user.companyId?._id ?? "")
+                          }
+                          onValueChange={(companyId) =>
+                            setAdminCompanySelections((current) => ({
+                              ...current,
+                              [user._id]: companyId,
+                            }))
+                          }
+                        >
+                          <SelectTrigger
+                            className="w-full sm:w-64"
+                            aria-label={`Company for ${user.email}`}
+                          >
+                            <SelectValue placeholder="Select company" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {companies
+                              .filter((company) => company.status === "ACTIVE")
+                              .map((company) => (
+                                <SelectItem key={company._id} value={company._id}>
+                                  {company.name}
+                                </SelectItem>
+                              ))}
+                          </SelectContent>
+                        </Select>
                         <Select
                           value={roleIdOf(user) || "__super_admin__"}
                           onValueChange={(value) => changeAdminRole(user, value)}

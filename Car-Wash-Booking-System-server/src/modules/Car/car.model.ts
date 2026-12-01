@@ -1,6 +1,7 @@
 
 import { Schema, model } from "mongoose";
 import { TCar } from "./car.interface";
+import { applyTenantScope } from "../../app/tenancy/tenantContext";
 
 const carSchema = new Schema<TCar>(
   {
@@ -150,11 +151,11 @@ const carSchema = new Schema<TCar>(
 );
 
 carSchema.index(
-  { registrationNumber: 1 },
+  { companyId: 1, registrationNumber: 1 },
   {
     unique: true,
     partialFilterExpression: { isDeleted: false },
-    name: "unique_active_car_registration",
+    name: "unique_active_car_registration_per_company",
   },
 );
 
@@ -168,5 +169,7 @@ carSchema.index(
     name: "unique_car_qr_token",
   },
 );
+
+applyTenantScope(carSchema);
 
 export const Car = model<TCar>("Car", carSchema);

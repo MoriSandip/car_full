@@ -53,7 +53,8 @@ const isAccountUnavailable = (role: TLoginOtpRequest['role'], account: {
   return (
     accountStatus.isDeleted ||
     (role !== 'admin' && accountStatus.status !== 'ACTIVE') ||
-    (role === 'admin' && accountStatus.userStatus === 'blocked')
+    (role === 'admin' &&
+      ['blocked', 'block'].includes(String(accountStatus.userStatus)))
   );
 };
 
@@ -160,6 +161,7 @@ const verifyLoginOtp = async (
         email: String(userData.email ?? ''),
         imageUrl: String(userData.imageUrl ?? ''),
         role: 'admin',
+        sessionVersion: Number(userData.sessionVersion ?? 0),
       },
       config.jwt_access_secret as string,
       { expiresIn: config.jwt_access_expires_in || '1d' },

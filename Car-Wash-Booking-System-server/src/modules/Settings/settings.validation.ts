@@ -83,7 +83,25 @@ export const roleIdSchema = z.object({
 
 export const adminUserRoleSchema = z.object({
   params: z.object({ id: objectId }),
-  body: z.object({ adminRoleId: objectId.nullable() }).strict(),
+  body: z
+    .object({
+      adminRoleId: objectId.nullable(),
+      companyId: objectId.optional(),
+    })
+    .strict(),
+});
+
+export const adminUserStatusSchema = z.object({
+  params: z.object({ id: objectId }),
+  body: z.object({ status: z.enum(["ACTIVE", "INACTIVE"]) }).strict(),
+});
+
+export const adminAuditLogQuerySchema = z.object({
+  query: z.object({
+    page: z.coerce.number().int().min(1).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+    companyId: objectId.optional(),
+  }),
 });
 
 export const configQuerySchema = z.object({

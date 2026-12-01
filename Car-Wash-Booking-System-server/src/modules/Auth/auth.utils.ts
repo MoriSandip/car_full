@@ -2,7 +2,11 @@ import jwt, { JwtPayload } from 'jsonwebtoken';
 import { Types } from 'mongoose';
 
 export const createToken = (
-  jwtPayload: { userId: Types.ObjectId; role: string },
+  jwtPayload: {
+    userId: Types.ObjectId;
+    role: string;
+    sessionVersion?: number;
+  },
   secret: string,
   expiresIn: string,
 ) => {

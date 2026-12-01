@@ -4,9 +4,12 @@ import { Customer } from './customer.model';
 import { TCustomer } from './customer.interface';
 import mongoose from 'mongoose';
 import { ImageUploadService } from '../Upload/imageUpload.service';
+import { Company } from '../Company/company.model';
+import { currentTenantContext } from '../../app/tenancy/tenantContext';
 
 const registerCustomerIntoDB = async (
   payload: Pick<TCustomer, 'name' | 'email' | 'phone' | 'password' | 'address'> & {
+    companyId?: string;
     profileImage?: {
       image: string;
       mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
@@ -39,6 +42,17 @@ const registerCustomerIntoDB = async (
         )
       ).url
     : '';
+  const tenantCompanyId = currentTenantContext()?.companyId;
+  const requestedCompanyId = tenantCompanyId ?? payload.companyId;
+  const company = requestedCompanyId
+    ? await Company.findOne({
+        _id: requestedCompanyId,
+        status: 'ACTIVE',
+      }).select('_id')
+    : await Company.findOne({ isDefault: true, status: 'ACTIVE' }).select('_id');
+  if (!company) {
+    throw new Error('An active company is required to register this customer.');
+  }
 
   // Role and status are not taken from the public request.
   const customer = await Customer.create({
@@ -49,6 +63,7 @@ const registerCustomerIntoDB = async (
     address: payload.address ?? '',
     imageUrl,
     status: 'ACTIVE',
+    companyId: company._id,
   });
 
   const { password: _password, ...customerData } = customer.toObject();
@@ -72,6 +87,17 @@ const customerLoginFromDB = async (email: string, password: string) => {
 
   if (customer.status !== 'ACTIVE') {
     const error = new Error('Your account is inactive. Contact Admin.') as Error & {
+      statusCode?: number;
+    };
+    error.statusCode = httpStatus.FORBIDDEN;
+    throw error;
+  }
+  const company = await Company.findOne({
+    _id: customer.companyId,
+    status: 'ACTIVE',
+  }).select('_id');
+  if (!company) {
+    const error = new Error('Your company is inactive. Contact Admin.') as Error & {
       statusCode?: number;
     };
     error.statusCode = httpStatus.FORBIDDEN;

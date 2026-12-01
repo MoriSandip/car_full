@@ -1,0 +1,669 @@
+import { createHash, randomBytes } from "node:crypto";
+import { Types } from "mongoose";
+import { z } from "zod";
+import AppError from "../../app/errors/AppError";
+import { runWithTenantContext } from "../../app/tenancy/tenantContext";
+import { Customer } from "../Customer/customer.model";
+import { Car } from "../Car/car.model";
+import { Society } from "../Society/society.model";
+import Flat from "../Flat/flat.model";
+import { Worker } from "../Worker/worker.model";
+import WashService from "../WashService/washService.model";
+import Booking from "../Booking/booking.model";
+import { PaymentTransaction } from "../payment/paymentTransaction.model";
+import { Company } from "./company.model";
+import { CompanySupportSession } from "./companySupportSession.model";
+import { PlatformPlan, type IPlatformPlan } from "./platformPlan.model";
+import {
+  CompanyFeatures,
+  defaultCompanyFeatures,
+} from "./saas.types";
+
+const numberText = (minimum: number) =>
+  z.string().regex(/^\d+(\.\d+)?$/).refine((value) => Number(value) >= minimum);
+
+const importRowSchemas = {
+  customers: z.object({
+    name: z.string().trim().min(1).max(120),
+    email: z.string().trim().email().max(254),
+    phone: z.string().trim().min(1).max(30),
+    address: z.string().trim().max(250).optional(),
+    password: z.string().min(8).max(128).optional().or(z.literal("")),
+  }).strict(),
+  workers: z.object({
+    name: z.string().trim().min(1).max(120),
+    email: z.string().trim().email().max(254),
+    phone: z.string().trim().min(1).max(30),
+    address: z.string().trim().max(250).optional(),
+    monthlySalary: numberText(0),
+    password: z.string().min(8).max(128),
+  }).strict(),
+  services: z.object({
+    name: z.string().trim().min(1).max(120),
+    description: z.string().trim().max(1000).optional(),
+    price: numberText(0),
+    durationMinutes: numberText(1).refine((value) => Number.isInteger(Number(value))),
+  }).strict(),
+  vehicles: z.object({
+    societyId: z.string().regex(/^[a-f\d]{24}$/i),
+    flatId: z.string().regex(/^[a-f\d]{24}$/i),
+    ownerName: z.string().trim().min(1).max(100),
+    ownerPhone: z.string().trim().min(1).max(20),
+    ownerEmail: z.string().trim().email().max(254).or(z.literal("")).optional(),
+    registrationNumber: z.string().trim().min(1).max(30),
+    make: z.string().trim().min(1).max(60),
+    model: z.string().trim().min(1).max(60),
+    color: z.string().trim().min(1).max(40),
+    carType: z.enum(["Hatchback", "Sedan", "SUV", "MUV", "Luxury", "Other"]),
+  }).strict(),
+};
+
+const listPlans = () => PlatformPlan.find().sort({ price: 1, name: 1 }).lean();
+
+const getCompanyUsage = async (companyIds: string[]) => {
+  const ids = companyIds
+    .filter((id) => Types.ObjectId.isValid(id))
+    .map((id) => new Types.ObjectId(id));
+  if (ids.length === 0) return {};
+  const now = new Date();
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  const [bookings, workers, societies] = await Promise.all([
+    Booking.aggregate([
+      {
+        $match: {
+          companyId: { $in: ids },
+          createdAt: { $gte: monthStart, $lt: nextMonth },
+          isDeleted: { $ne: true },
+        },
+      },
+      { $group: { _id: "$companyId", count: { $sum: 1 } } },
+    ]),
+    Worker.aggregate([
+      { $match: { companyId: { $in: ids }, status: "ACTIVE" } },
+      { $group: { _id: "$companyId", count: { $sum: 1 } } },
+    ]),
+    Society.aggregate([
+      {
+        $match: {
+          companyId: { $in: ids },
+          isDeleted: { $ne: true },
+        },
+      },
+      { $group: { _id: "$companyId", count: { $sum: 1 } } },
+    ]),
+  ]);
+  const toMap = (rows: Array<{ _id: Types.ObjectId; count: number }>) =>
+    new Map(rows.map((row) => [String(row._id), row.count]));
+  const bookingMap = toMap(bookings);
+  const workerMap = toMap(workers);
+  const societyMap = toMap(societies);
+  return Object.fromEntries(
+    ids.map((id) => [
+      String(id),
+      {
+        bookingsThisMonth: bookingMap.get(String(id)) ?? 0,
+        activeWorkers: workerMap.get(String(id)) ?? 0,
+        societies: societyMap.get(String(id)) ?? 0,
+      },
+    ]),
+  );
+};
+
+const createPlan = async (payload: Partial<IPlatformPlan>) => {
+  if (payload.name && await PlatformPlan.exists({ name: payload.name.trim() })) {
+    throw new AppError(409, "A subscription plan with this name already exists.");
+  }
+  return PlatformPlan.create(payload);
+};
+
+const updatePlan = async (id: string, payload: Partial<IPlatformPlan>) => {
+  const plan = await PlatformPlan.findById(id);
+  if (!plan) throw new AppError(404, "Subscription plan not found.");
+  if (
+    payload.name &&
+    await PlatformPlan.exists({ _id: { $ne: plan._id }, name: payload.name.trim() })
+  ) {
+    throw new AppError(409, "A subscription plan with this name already exists.");
+  }
+  if (payload.limits) {
+    plan.limits = { ...plan.limits, ...payload.limits };
+  }
+  if (payload.features) {
+    plan.features = { ...plan.features, ...payload.features };
+  }
+  const fields: Partial<IPlatformPlan> = { ...payload };
+  delete fields.limits;
+  delete fields.features;
+  Object.assign(plan, fields);
+  await plan.save();
+  return plan;
+};
+
+const updateSubscription = async (
+  companyId: string,
+  payload: {
+    planId: string | null;
+    status: "UNASSIGNED" | "TRIAL" | "ACTIVE" | "PAST_DUE" | "SUSPENDED" | "CANCELLED";
+    paymentStatus: "UNPAID" | "PENDING" | "PAID" | "OVERDUE";
+    startedAt?: Date | null;
+    renewalAt?: Date | null;
+    price?: number;
+    notes?: string;
+  },
+) => {
+  const company = await Company.findOne({ _id: companyId, isDefault: false });
+  if (!company) throw new AppError(404, "Company not found.");
+
+  if (!payload.planId) {
+    company.planId = null;
+    company.subscriptionStatus = "UNASSIGNED";
+    company.paymentStatus = "UNPAID";
+    company.subscriptionStartedAt = null;
+    company.subscriptionRenewalAt = null;
+    company.subscriptionPrice = 0;
+    company.subscriptionCurrency = "INR";
+    company.subscriptionNotes = "";
+    company.limits = {
+      maxBookingsPerMonth: null,
+      maxWorkers: null,
+      maxSocieties: null,
+    };
+    company.features = defaultCompanyFeatures();
+  } else {
+    if (!Types.ObjectId.isValid(payload.planId)) {
+      throw new AppError(400, "Invalid subscription plan.");
+    }
+    const plan = await PlatformPlan.findById(payload.planId).lean();
+    if (
+      !plan ||
+      (!plan.isActive && String(company.planId ?? "") !== String(plan._id))
+    ) {
+      throw new AppError(404, "Active subscription plan not found.");
+    }
+    company.planId = plan._id;
+    company.subscriptionStatus = payload.status;
+    company.paymentStatus = payload.paymentStatus;
+    company.subscriptionStartedAt = payload.startedAt ?? new Date();
+    company.subscriptionRenewalAt = payload.renewalAt ?? null;
+    company.subscriptionPrice = payload.price ?? plan.price;
+    company.subscriptionCurrency = plan.currency;
+    company.subscriptionNotes = payload.notes ?? "";
+    company.limits = { ...plan.limits };
+    company.features = { ...plan.features };
+  }
+
+  await company.save();
+  return company;
+};
+
+const updateCompanyFeatures = async (
+  companyId: string,
+  features: Partial<CompanyFeatures>,
+) => {
+  const company = await Company.findOne({ _id: companyId, isDefault: false });
+  if (!company) throw new AppError(404, "Company not found.");
+  company.features = { ...defaultCompanyFeatures(), ...company.features, ...features };
+  await company.save();
+  return company;
+};
+
+const updateCompanyBranding = async (
+  companyId: string,
+  branding: Partial<{
+    logoUrl: string;
+    appName: string;
+    supportEmail: string;
+    supportPhone: string;
+    customDomain: string;
+  }>,
+) => {
+  const company = await Company.findOne({ _id: companyId, isDefault: false });
+  if (!company) throw new AppError(404, "Company not found.");
+
+  const customDomain = branding.customDomain?.trim().toLowerCase();
+  if (customDomain) {
+    const duplicate = await Company.exists({
+      _id: { $ne: company._id },
+      "branding.customDomain": customDomain,
+    });
+    if (duplicate) throw new AppError(409, "That custom domain is already assigned.");
+  }
+
+  const currentBranding = company.branding ?? {
+    logoUrl: "",
+    appName: "",
+    supportEmail: "",
+    supportPhone: "",
+    customDomain: "",
+  };
+  company.branding = {
+    ...currentBranding,
+    ...branding,
+    customDomain: customDomain ?? currentBranding.customDomain,
+  };
+  await company.save();
+  return company;
+};
+
+const getPublicBranding = async (companyId: string | undefined, host: string) => {
+  const normalizedHost = host.toLowerCase().split(":")[0];
+  const company = companyId && Types.ObjectId.isValid(companyId)
+    ? await Company.findOne({ _id: companyId, status: "ACTIVE" })
+        .select("name branding")
+        .lean()
+    : await Company.findOne({
+        status: "ACTIVE",
+        "branding.customDomain": normalizedHost,
+      })
+        .select("name branding")
+        .lean();
+  if (!company) return null;
+  const branding = {
+    logoUrl: company.branding?.logoUrl ?? "",
+    appName: company.branding?.appName ?? "",
+    supportEmail: company.branding?.supportEmail ?? "",
+    supportPhone: company.branding?.supportPhone ?? "",
+    customDomain: company.branding?.customDomain ?? "",
+  };
+  return {
+    companyId: company._id,
+    companyName: company.name,
+    branding,
+  };
+};
+
+const getCompanyReports = async ({
+  from,
+  to,
+  companyId,
+}: {
+  from: Date;
+  to: Date;
+  companyId?: string;
+}) => {
+  const companies = await Company.find({
+    ...(companyId ? { _id: companyId } : {}),
+  })
+    .sort({ name: 1 })
+    .lean();
+  const companyIds = companies.map((company) => company._id);
+  const toExclusive = new Date(to);
+  toExclusive.setUTCDate(toExclusive.getUTCDate() + 1);
+  const dateFilter = { $gte: from, $lt: toExclusive };
+  const now = new Date();
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+
+  const [bookings, payments, customers, workers, societies, monthlyBookings] = await Promise.all([
+    Booking.aggregate([
+      {
+        $match: {
+          companyId: { $in: companyIds },
+          createdAt: dateFilter,
+          isDeleted: { $ne: true },
+        },
+      },
+      { $group: { _id: "$companyId", count: { $sum: 1 } } },
+    ]),
+    PaymentTransaction.aggregate([
+      {
+        $match: {
+          companyId: { $in: companyIds },
+          createdAt: dateFilter,
+        },
+      },
+      {
+        $group: {
+          _id: "$companyId",
+          paidRevenue: {
+            $sum: { $cond: [{ $eq: ["$status", "Paid"] }, "$amount", 0] },
+          },
+          refundedAmount: {
+            $sum: { $cond: [{ $eq: ["$status", "Refunded"] }, "$amount", 0] },
+          },
+          successfulPayments: {
+            $sum: { $cond: [{ $eq: ["$status", "Paid"] }, 1, 0] },
+          },
+          paymentAttempts: { $sum: 1 },
+          failedPayments: {
+            $sum: { $cond: [{ $eq: ["$status", "Failed"] }, 1, 0] },
+          },
+          refundedPayments: {
+            $sum: { $cond: [{ $eq: ["$status", "Refunded"] }, 1, 0] },
+          },
+        },
+      },
+    ]),
+    Customer.aggregate([
+      {
+        $match: {
+          companyId: { $in: companyIds },
+          createdAt: dateFilter,
+        },
+      },
+      { $group: { _id: "$companyId", count: { $sum: 1 } } },
+    ]),
+    Worker.aggregate([
+      {
+        $match: {
+          companyId: { $in: companyIds },
+          status: "ACTIVE",
+        },
+      },
+      { $group: { _id: "$companyId", count: { $sum: 1 } } },
+    ]),
+    Society.aggregate([
+      {
+        $match: {
+          companyId: { $in: companyIds },
+          isDeleted: { $ne: true },
+        },
+      },
+      { $group: { _id: "$companyId", count: { $sum: 1 } } },
+    ]),
+    Booking.aggregate([
+      {
+        $match: {
+          companyId: { $in: companyIds },
+          createdAt: { $gte: monthStart, $lt: nextMonth },
+          isDeleted: { $ne: true },
+        },
+      },
+      { $group: { _id: "$companyId", count: { $sum: 1 } } },
+    ]),
+  ]);
+  const bookingMap = new Map(bookings.map((item) => [String(item._id), item.count]));
+  const paymentMap = new Map(payments.map((item) => [String(item._id), item]));
+  const customerMap = new Map(customers.map((item) => [String(item._id), item.count]));
+  const workerMap = new Map(workers.map((item) => [String(item._id), item.count]));
+  const societyMap = new Map(societies.map((item) => [String(item._id), item.count]));
+  const monthlyBookingMap = new Map(
+    monthlyBookings.map((item) => [String(item._id), item.count]),
+  );
+
+  return companies.map((company) => {
+    const companyKey = String(company._id);
+    const payment = paymentMap.get(companyKey);
+    return {
+      companyId: companyKey,
+      companyName: company.name,
+      bookings: bookingMap.get(companyKey) ?? 0,
+      bookingsThisMonth: monthlyBookingMap.get(companyKey) ?? 0,
+      customersCreated: customerMap.get(companyKey) ?? 0,
+      activeWorkers: workerMap.get(companyKey) ?? 0,
+      societies: societyMap.get(companyKey) ?? 0,
+      paidRevenue: payment?.paidRevenue ?? 0,
+      refundedAmount: payment?.refundedAmount ?? 0,
+      successfulPayments: payment?.successfulPayments ?? 0,
+      paymentAttempts: payment?.paymentAttempts ?? 0,
+      failedPayments: payment?.failedPayments ?? 0,
+      refundedPayments: payment?.refundedPayments ?? 0,
+      currency: "INR",
+      limits: {
+        maxBookingsPerMonth: company.limits?.maxBookingsPerMonth ?? null,
+        maxWorkers: company.limits?.maxWorkers ?? null,
+        maxSocieties: company.limits?.maxSocieties ?? null,
+      },
+    };
+  });
+};
+
+const csvCell = (value: string | number) => {
+  const text = String(value);
+  const safeText =
+    typeof value === "string" && /^[=+\-@\t\r]/.test(text)
+      ? `'${text}`
+      : text;
+  return `"${safeText.replace(/"/g, '""')}"`;
+};
+
+const reportsToCsv = (
+  rows: Awaited<ReturnType<typeof getCompanyReports>>,
+  from: Date,
+  to: Date,
+) => {
+  const headings = [
+    "companyId",
+    "companyName",
+    "from",
+    "to",
+    "bookings",
+    "bookingsThisMonth",
+    "customersCreated",
+    "activeWorkers",
+    "societies",
+    "paidRevenue",
+    "refundedAmount",
+    "successfulPayments",
+    "paymentAttempts",
+    "failedPayments",
+    "refundedPayments",
+    "currency",
+    "maxBookingsPerMonth",
+    "maxWorkers",
+    "maxSocieties",
+  ];
+  const lines = rows.map((row) =>
+    [
+      row.companyId,
+      row.companyName,
+      from.toISOString().slice(0, 10),
+      to.toISOString().slice(0, 10),
+      row.bookings,
+      row.bookingsThisMonth,
+      row.customersCreated,
+      row.activeWorkers,
+      row.societies,
+      row.paidRevenue,
+      row.refundedAmount,
+      row.successfulPayments,
+      row.paymentAttempts,
+      row.failedPayments,
+      row.refundedPayments,
+      row.currency,
+      row.limits.maxBookingsPerMonth ?? "Unlimited",
+      row.limits.maxWorkers ?? "Unlimited",
+      row.limits.maxSocieties ?? "Unlimited",
+    ]
+      .map(csvCell)
+      .join(","),
+  );
+  return [headings.map(csvCell).join(","), ...lines].join("\r\n");
+};
+
+const importRows = async (
+  companyId: string,
+  actorId: string,
+  type: "customers" | "vehicles" | "services" | "workers",
+  rows: Array<Record<string, string>>,
+) => {
+  if (!Types.ObjectId.isValid(companyId)) throw new AppError(400, "Invalid company.");
+  const company = await Company.findById(companyId).select("_id");
+  if (!company) throw new AppError(404, "Company not found.");
+
+  return runWithTenantContext({ companyId: company._id }, async () => {
+    let created = 0;
+    let activeWorkers = type === "workers"
+      ? await Worker.countDocuments({ status: "ACTIVE" })
+      : 0;
+    const workerLimit = type === "workers"
+      ? (await Company.findById(companyId).select("limits"))?.limits?.maxWorkers
+      : null;
+    const errors: Array<{ row: number; message: string }> = [];
+    for (const [index, row] of rows.entries()) {
+      const validation = importRowSchemas[type].safeParse(row);
+      if (!validation.success) {
+        errors.push({
+          row: index + 2,
+          message: validation.error.issues
+            .map((issue) => `${issue.path.join(".") || "row"}: ${issue.message}`)
+            .join("; "),
+        });
+        continue;
+      }
+      const validRow = validation.data as Record<string, string>;
+      try {
+        if (
+          type === "workers" &&
+          workerLimit !== null &&
+          workerLimit !== undefined &&
+          activeWorkers >= workerLimit
+        ) {
+          errors.push({
+            row: index + 2,
+            message: `The company has reached its active worker plan limit (${workerLimit}).`,
+          });
+          continue;
+        }
+        if (type === "customers") {
+          await Customer.create({
+            name: validRow.name.trim(),
+            email: validRow.email.trim().toLowerCase(),
+            phone: validRow.phone.trim(),
+            address: validRow.address?.trim() ?? "",
+            password: validRow.password || randomBytes(32).toString("base64url"),
+            status: "ACTIVE",
+          });
+        } else if (type === "workers") {
+          await Worker.create({
+            name: validRow.name.trim(),
+            email: validRow.email.trim().toLowerCase(),
+            phone: validRow.phone.trim(),
+            address: validRow.address?.trim() ?? "",
+            monthlySalary: Number(validRow.monthlySalary),
+            password: validRow.password,
+            status: "ACTIVE",
+          });
+        } else if (type === "services") {
+          await WashService.create({
+            name: validRow.name.trim(),
+            description: validRow.description?.trim() ?? "",
+            price: Number(validRow.price),
+            durationMinutes: Number(validRow.durationMinutes),
+            status: "Active",
+          });
+        } else {
+          const society = await Society.findOne({
+            _id: validRow.societyId,
+            isDeleted: { $ne: true },
+          }).select("_id");
+          const flat = await Flat.findOne({
+            _id: validRow.flatId,
+            societyId: validRow.societyId,
+            isDeleted: { $ne: true },
+          }).select("_id");
+          if (!society || !flat) {
+            throw new AppError(400, "Society or flat does not belong to this company.");
+          }
+          await Car.create({
+            societyId: society._id,
+            flatId: flat._id,
+            ownerName: validRow.ownerName.trim(),
+            ownerPhone: validRow.ownerPhone.trim(),
+            ownerEmail: validRow.ownerEmail?.trim().toLowerCase() ?? "",
+            registrationNumber: validRow.registrationNumber.trim().toUpperCase(),
+            make: validRow.make.trim(),
+            model: validRow.model.trim(),
+            color: validRow.color.trim(),
+            carType: validRow.carType,
+            status: "Active",
+            verificationStatus: "VERIFIED",
+            verifiedBy: new Types.ObjectId(actorId),
+            verifiedAt: new Date(),
+            qrToken: randomBytes(32).toString("hex"),
+            createdBy: new Types.ObjectId(actorId),
+            createdByRole: "admin",
+            isDeleted: false,
+          });
+        }
+        created += 1;
+        if (type === "workers") activeWorkers += 1;
+      } catch (error) {
+        if (error instanceof AppError) {
+          errors.push({ row: index + 2, message: error.message });
+          continue;
+        }
+        if (
+          typeof error === "object" &&
+          error !== null &&
+          "code" in error &&
+          error.code === 11000
+        ) {
+          errors.push({
+            row: index + 2,
+            message: "Duplicate unique value (email, phone, or registration number).",
+          });
+          continue;
+        }
+        if (
+          typeof error === "object" &&
+          error !== null &&
+          "name" in error &&
+          error.name === "ValidationError" &&
+          "message" in error &&
+          typeof error.message === "string"
+        ) {
+          errors.push({ row: index + 2, message: error.message });
+          continue;
+        }
+        throw error;
+      }
+    }
+    return { type, total: rows.length, created, failed: errors.length, errors };
+  });
+};
+
+const startSupportSession = async (actorId: string, companyId: string) => {
+  const company = await Company.findById(companyId).select("_id name");
+  if (!company) throw new AppError(404, "Company not found.");
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+  const session = await CompanySupportSession.create({
+    actorId: new Types.ObjectId(actorId),
+    companyId: company._id,
+    tokenHash: createHash("sha256").update(token).digest("hex"),
+    expiresAt,
+  });
+  return {
+    id: String(session._id),
+    token,
+    expiresAt,
+    company: { _id: company._id, name: company.name },
+  };
+};
+
+const findSupportSession = (token: string, actorId: string, includeExpired = false) =>
+  CompanySupportSession.findOne({
+    tokenHash: createHash("sha256").update(token).digest("hex"),
+    actorId,
+    endedAt: null,
+    ...(includeExpired ? {} : { expiresAt: { $gt: new Date() } }),
+  }).select("+tokenHash");
+
+const endSupportSession = async (id: string, actorId: string) => {
+  const session = await CompanySupportSession.findOneAndUpdate(
+    { _id: id, actorId, endedAt: null },
+    { $set: { endedAt: new Date() } },
+    { new: true },
+  );
+  if (!session) throw new AppError(404, "Support session is no longer active.");
+  return session;
+};
+
+export const CompanySaasService = {
+  listPlans,
+  getCompanyUsage,
+  createPlan,
+  updatePlan,
+  updateSubscription,
+  updateCompanyFeatures,
+  updateCompanyBranding,
+  getPublicBranding,
+  getCompanyReports,
+  reportsToCsv,
+  importRows,
+  startSupportSession,
+  findSupportSession,
+  endSupportSession,
+};

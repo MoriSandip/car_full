@@ -1,8 +1,10 @@
 
 import { Schema, model } from "mongoose";
 import bcrypt from "bcrypt";
+import { applyTenantScope } from "../../app/tenancy/tenantContext";
 
 export interface ICustomer {
+  companyId?: Schema.Types.ObjectId;
   name: string;
   email: string;
   phone: string;
@@ -76,6 +78,8 @@ customerSchema.pre("save", async function () {
 
   this.password = await bcrypt.hash(this.password, 12);
 });
+
+applyTenantScope(customerSchema);
 
 export const Customer = model<ICustomer>(
   "Customer",

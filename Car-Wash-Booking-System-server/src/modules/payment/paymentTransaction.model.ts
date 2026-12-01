@@ -1,4 +1,5 @@
 import { model, Schema, Types } from 'mongoose';
+import { applyTenantScope } from '../../app/tenancy/tenantContext';
 
 export type TPaymentTransactionStatus =
   | 'Pending'
@@ -84,6 +85,8 @@ paymentTransactionSchema.pre('validate', function (next) {
 paymentTransactionSchema.index({ bookingId: 1, createdAt: -1 });
 paymentTransactionSchema.index({ membershipId: 1, createdAt: -1 });
 paymentTransactionSchema.index({ recordedByWorker: 1, provider: 1, createdAt: -1 });
+
+applyTenantScope(paymentTransactionSchema);
 
 export const PaymentTransaction = model<IPaymentTransaction>(
   'PaymentTransaction',

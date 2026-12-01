@@ -1,4 +1,5 @@
 import { Schema, model } from 'mongoose';
+import { applyTenantScope } from '../../app/tenancy/tenantContext';
 import { IBooking } from './booking.interface';
 
 const bookingSchema = new Schema<IBooking>(
@@ -202,6 +203,8 @@ bookingSchema.index({
   status: 1,
   isDeleted: 1,
 });
+
+applyTenantScope(bookingSchema);
 
 const Booking = model<IBooking>('NewBooking', bookingSchema);
 

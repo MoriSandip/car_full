@@ -17,6 +17,7 @@ import {
 } from "./requestUi";
 
 export const API_BASE_URL = "/api/v1";
+export const SUPPORT_SESSION_STORAGE_KEY = "carwash-support-session";
 
 const baseQuery = fetchBaseQuery({
   baseUrl: API_BASE_URL,
@@ -25,6 +26,12 @@ const baseQuery = fetchBaseQuery({
 
     if (token) {
       headers.set("authorization", `Bearer ${token}`);
+    }
+    if (typeof window !== "undefined") {
+      const supportSession = window.sessionStorage.getItem(
+        SUPPORT_SESSION_STORAGE_KEY,
+      );
+      if (supportSession) headers.set("x-support-session", supportSession);
     }
 
     return headers;
@@ -96,6 +103,11 @@ export const baseApi = createApi({
     "AdminRoles",
     "AdminUsers",
     "AppSettings",
+    "Companies",
+    "PlatformOverview",
+    "AuditLogs",
+    "CompanyPlans",
+    "CompanyReports",
   ],
   endpoints: () => ({}),
 });

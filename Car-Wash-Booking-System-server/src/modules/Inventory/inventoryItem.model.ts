@@ -1,4 +1,5 @@
 import { model, Schema } from "mongoose";
+import { applyTenantScope } from "../../app/tenancy/tenantContext";
 
 export const INVENTORY_UNITS = [
   "ml",
@@ -27,13 +28,15 @@ const inventoryItemSchema = new Schema(
 );
 
 inventoryItemSchema.index(
-  { sku: 1 },
+  { companyId: 1, sku: 1 },
   {
     unique: true,
     partialFilterExpression: { isDeleted: false },
-    name: "unique_active_inventory_sku",
+    name: "unique_active_inventory_sku_per_company",
   },
 );
 inventoryItemSchema.index({ category: 1, isActive: 1, isDeleted: 1 });
+
+applyTenantScope(inventoryItemSchema);
 
 export const InventoryItem = model("InventoryItem", inventoryItemSchema);

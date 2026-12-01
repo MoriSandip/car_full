@@ -118,6 +118,80 @@ customers to `/customer/bookings` after checkout. Keep Stripe keys only in the
 server environment and use Stripe test keys and a test webhook secret during
 development.
 
+## Super Admin and company onboarding
+
+The web admin panel has a Super Admin page at `/dashboard/super-admin`.
+Super Admins can register companies, create company administrator accounts,
+and assign each administrator an active permission role. Create or edit those
+roles in `/dashboard/settings` before assigning them to company administrators.
+Company registration and administrator management are also available through
+the Super Admin-only `GET/POST /api/v1/companies` and
+`PATCH /api/v1/companies/:id/status` endpoints.
+
+On server startup, existing operational records are assigned to a protected
+`Default Company`; existing Super Admin accounts remain platform-wide. New
+company administrators, workers, customers, bookings, settings, and related
+operational records are scoped to their company. Web customer registration
+requires selecting an active company. Older clients that do not send a
+`companyId` continue to register under the default company.
+
+The Super Admin page also shows platform-wide company, booking, customer,
+active-worker, and paid-revenue totals, plus company-by-company comparisons and
+an onboarding checklist. Payment readiness reflects the platform-level Stripe
+or AamarPay environment configuration; payment credentials are not exposed in
+the dashboard.
+
+Super Admins can enable or disable company administrator accounts and request a
+password-reset email through `PATCH /api/v1/settings/admin-users/:id/status`
+and `POST /api/v1/settings/admin-users/:id/password-reset`. SMTP must be
+configured for reset emails. Disabling an account blocks requests immediately
+and revokes its existing sessions. `GET /api/v1/settings/audit-logs` provides
+paginated company, role, administrator, and admin sign-in history; passwords
+and reset codes are never stored in audit records.
+
+### SaaS controls
+
+Subscription billing is manual: there is no SaaS charge or payment capture.
+Super Admins create and maintain plans at `GET/POST /api/v1/companies/plans`
+and `PATCH /api/v1/companies/plans/:id`, then assign a plan and update its
+status, payment status, renewal date, and manual price through
+`PATCH /api/v1/companies/:id/subscription`. Plan limits and included features are snapshotted when
+assigned. Monthly booking limits use the UTC calendar month; worker limits
+count active workers and society limits count non-deleted societies. Creating
+bookings, workers, and societies is rejected when a configured limit is met.
+Past-due, suspended, cancelled, or expired subscriptions cannot make write
+requests.
+Unassigned companies retain unlimited access for backward compatibility.
+
+Company feature flags are enforced by the API and can be changed through
+`PATCH /api/v1/companies/:id/features`. Company-filtered date reports are
+available from `GET /api/v1/companies/reports`; the CSV version is
+`GET /api/v1/companies/reports/export`. Export actions, plan/subscription
+changes, feature changes, branding changes, imports, and support sessions are
+recorded in the audit history.
+
+Company branding (logo URL, app name, support contact, and optional custom
+domain) is managed through `PATCH /api/v1/companies/:id/branding` and exposed
+to the public registration page by `GET /api/v1/companies/branding?companyId=<id>`.
+Custom-domain values are configuration only: DNS and deployment host routing
+must also be configured before a custom domain can serve the company.
+
+Imports accept CSV-derived JSON rows through
+`POST /api/v1/companies/:id/imports/:type` for `customers`, `vehicles`,
+`services`, or `workers`, with a maximum of 500 rows per request. Each row is
+validated and imported independently; the response reports created rows and
+row-numbered failures. Vehicle rows require existing company-owned
+`societyId` and `flatId` values. Customer passwords may be omitted (a random
+unshared password is generated); worker rows must include an initial password.
+Treat import CSVs containing passwords as sensitive and remove them after use.
+
+Super Admins can start a 15-minute read-only company support session. The
+returned opaque token is sent in the `x-support-session` header alongside the
+normal Super Admin access token. The server scopes reads to that company,
+rejects all mutations and platform-administration endpoints, and audits each
+authenticated read. The session can be ended from the dashboard or expires
+automatically.
+
 ## Car QR verification
 
 Customer-added cars remain unavailable for booking until an admin verifies

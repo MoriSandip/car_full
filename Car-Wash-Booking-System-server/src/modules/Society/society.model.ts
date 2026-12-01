@@ -1,5 +1,6 @@
 import { Schema, model } from "mongoose";
 import { SocietyModel, TSociety } from "./society.interface";
+import { applyTenantScope } from "../../app/tenancy/tenantContext";
 
 const societySchema = new Schema<TSociety, SocietyModel>(
   {
@@ -39,6 +40,8 @@ const societySchema = new Schema<TSociety, SocietyModel>(
   },
   { timestamps: true },
 );
+
+applyTenantScope(societySchema);
 
 export const Society = model<TSociety, SocietyModel>(
   "Society",

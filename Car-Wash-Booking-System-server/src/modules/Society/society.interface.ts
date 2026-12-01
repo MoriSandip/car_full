@@ -2,6 +2,7 @@ import mongoose, { Model } from "mongoose";
 export type TSocietyStatus = "PENDING" | "VERIFIED" | "REJECTED";
 
 export type TSociety = {
+  companyId?: mongoose.Types.ObjectId;
   _id?: mongoose.Types.ObjectId;
   name: string;
   address: string;

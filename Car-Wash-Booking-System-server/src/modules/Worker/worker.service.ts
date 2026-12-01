@@ -12,6 +12,7 @@ import { getScheduledDateTime } from '../../app/utils/scheduledDateTime';
 import AppError from '../../app/errors/AppError';
 import { PaymentTransaction } from '../payment/paymentTransaction.model';
 import { NotificationService } from '../Notification/notification.service';
+import { Company } from '../Company/company.model';
 
 const getIndiaDateKey = (date: Date) => {
   const parts = new Intl.DateTimeFormat('en-IN', {
@@ -143,6 +144,11 @@ const workerLoginFromDB = async (email: string, password: string) => {
   if (worker.status !== WORKER_STATUS.ACTIVE) {
     throw new Error('Worker account is inactive');
   }
+  const company = await Company.findOne({
+    _id: worker.companyId,
+    status: 'ACTIVE',
+  }).select('_id');
+  if (!company) throw new Error('Worker company is inactive or unavailable');
 
   const isPasswordMatched = await Worker.isPasswordMatched(
     password,

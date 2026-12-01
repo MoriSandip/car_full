@@ -22,11 +22,15 @@ import {
   BarChart3,
   LifeBuoy,
   Settings,
+  ShieldCheck,
   ChevronDown,
   ChevronRight,
+  type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
-import { Link, Outlet, useLocation } from "react-router-dom";
+import { useDispatch } from "react-redux";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -45,10 +49,21 @@ import {
 import DashboardHeader from "@/pages/Dashboard/DashboardHeader/DashboardHeader";
 import {
   useGetMyAdminAccessQuery,
+  useEndCompanySupportSessionMutation,
+  type CompanyFeatures,
   type PermissionModule,
 } from "@/redux/features/settings/settingsApi";
+import { baseApi, SUPPORT_SESSION_STORAGE_KEY } from "@/redux/api/baseApi";
+import type { AppDispatch } from "@/redux/store";
 
-const navGroups = [
+type NavItem = {
+  title: string;
+  href: string;
+  icon: LucideIcon;
+  superAdminOnly?: boolean;
+};
+
+const navGroups: Array<{ title: string; items: NavItem[] }> = [
   {
     title: "Dashboard",
     items: [{ title: "Dashboard", href: "/dashboard", icon: Home }],
@@ -150,6 +165,17 @@ const navGroups = [
     ],
   },
   {
+    title: "Platform",
+    items: [
+      {
+        title: "Super Admin",
+        href: "/dashboard/super-admin",
+        icon: ShieldCheck,
+        superAdminOnly: true,
+      },
+    ],
+  },
+  {
     title: "User Management",
     items: [
       { title: "Worker Management", href: "/dashboard/workers", icon: Users2 },
@@ -191,15 +217,54 @@ const permissionForPath = (path: string): PermissionModule => {
   return "users";
 };
 
+const featureForPath = (path: string): keyof CompanyFeatures | undefined => {
+  if (path.includes("/booking")) return "bookings";
+  if (path.includes("/society")) return "societies";
+  if (path.includes("/workers") || path.includes("/attendance") || path.includes("/leave-payroll")) {
+    return "workers";
+  }
+  if (path.includes("/inventory")) return "inventory";
+  if (path.includes("/offers")) return "offers";
+  if (path.includes("/reports")) return "reports";
+  if (path.includes("/membership") || path.includes("/plan")) return "memberships";
+  if (path.includes("/payment") || path.includes("/cash-collections")) return "payments";
+  if (path.includes("/support")) return "support";
+  return undefined;
+};
+
 const Sidebar: React.FC = () => {
   const location = useLocation();
+  const navigate = useNavigate();
+  const dispatch = useDispatch<AppDispatch>();
   const { data: accessResponse } = useGetMyAdminAccessQuery();
   const access = accessResponse?.data;
+  const supportModeActive = Boolean(
+    access?.supportMode ||
+      (typeof window !== "undefined" &&
+        window.sessionStorage.getItem(SUPPORT_SESSION_STORAGE_KEY)),
+  );
+  const [endSupportSession, endSupportState] =
+    useEndCompanySupportSessionMutation();
+  const leaveSupportMode = async () => {
+    try {
+      await endSupportSession().unwrap();
+      toast.success("Support session ended.");
+    } catch {
+      toast.error("Support session could not be closed on the server. It will expire automatically.");
+    } finally {
+      window.sessionStorage.removeItem(SUPPORT_SESSION_STORAGE_KEY);
+      dispatch(baseApi.util.resetApiState());
+      navigate("/dashboard/super-admin");
+    }
+  };
   const visibleNavGroups = navGroups
     .map((group) => ({
       ...group,
       items: group.items.filter((item) => {
         if (access?.isSuperAdmin) return true;
+        if ("superAdminOnly" in item && item.superAdminOnly) return false;
+        const feature = featureForPath(item.href);
+        if (feature && access?.features?.[feature] === false) return false;
         const permission = access?.permissions[permissionForPath(item.href)];
         return permission?.view || permission?.manage;
       }),
@@ -425,6 +490,23 @@ const Sidebar: React.FC = () => {
 
         {/* Main content: preserve child layout */}
         <div className="min-w-0 md:pl-16 lg:pl-48">
+          {supportModeActive ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 md:px-8">
+              <p>
+                <strong>Read-only support mode</strong> · Company data access is
+                temporary and logged. Changes are blocked.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={endSupportState.isLoading}
+                onClick={() => void leaveSupportMode()}
+              >
+                {endSupportState.isLoading ? "Ending..." : "Exit support mode"}
+              </Button>
+            </div>
+          ) : null}
           <DashboardHeader />
           <main className="min-w-0">
             <Outlet />

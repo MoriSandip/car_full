@@ -1,4 +1,5 @@
 import { model, Schema } from "mongoose";
+import { applyTenantScope } from "../../app/tenancy/tenantContext";
 import { AppSettingsPatch } from "./settings.constants";
 
 export type TAppSettingsRecord = {
@@ -19,6 +20,8 @@ const appSettingsSchema = new Schema<TAppSettingsRecord>(
   },
   { timestamps: true, versionKey: false },
 );
+
+applyTenantScope(appSettingsSchema);
 
 export const AppSettingsRecord = model<TAppSettingsRecord>(
   "AppSettings",

@@ -1,4 +1,5 @@
 import { model, Schema, Types } from "mongoose";
+import { applyTenantScope } from "../../app/tenancy/tenantContext";
 
 export type TPayroll = {
   workerId: Types.ObjectId;
@@ -50,5 +51,7 @@ const payrollSchema = new Schema<TPayroll>(
 );
 
 payrollSchema.index({ workerId: 1, periodStart: 1, periodEnd: 1 }, { unique: true });
+
+applyTenantScope(payrollSchema);
 
 export const Payroll = model<TPayroll>("Payroll", payrollSchema);

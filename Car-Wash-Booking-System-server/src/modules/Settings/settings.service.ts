@@ -4,6 +4,9 @@ import { User } from "../Auth/auth.model";
 import { Society } from "../Society/society.model";
 import { AdminRole } from "./adminRole.model";
 import { AppSettingsRecord } from "./appSettings.model";
+import { Company } from "../Company/company.model";
+import { PasswordResetService } from "../Auth/passwordReset.service";
+import { currentTenantContext } from "../../app/tenancy/tenantContext";
 import {
   ADMIN_PERMISSION_MODULES,
   AdminPermissions,
@@ -13,6 +16,7 @@ import {
   emptyAdminPermissions,
   superAdminPermissions,
 } from "./settings.constants";
+import type { CompanyFeatures } from "../Company/saas.types";
 
 const isSettingsEmpty = (settings: AppSettingsPatch) =>
   Object.keys(settings.general ?? {}).length === 0 &&
@@ -26,13 +30,23 @@ const mergeSettings = (
   booking: { ...base.booking, ...patch?.booking },
 });
 
+const globalSettingsScopeKey = () => {
+  const context = currentTenantContext();
+  return context?.companyId
+    ? `company:${context.companyId}:global`
+    : "platform:global";
+};
+
 const getGlobalSettings = async () => {
+  const scopeKey = globalSettingsScopeKey();
+  const companyId = currentTenantContext()?.companyId ?? null;
   const record = await AppSettingsRecord.findOneAndUpdate(
-    { scopeKey: "global" },
+    { scopeKey },
     {
       $setOnInsert: {
-        scopeKey: "global",
+        scopeKey,
         societyId: null,
+        companyId,
         settings: DEFAULT_APP_SETTINGS,
       },
     },
@@ -48,8 +62,9 @@ const assertActiveSociety = async (societyId: string) => {
   const society = await Society.findOne({
     _id: societyId,
     isDeleted: false,
-  }).select("_id");
+  }).select("_id companyId");
   if (!society) throw new AppError(404, "Society not found.");
+  return society;
 };
 
 const getConfig = async (societyId?: string) => {
@@ -58,9 +73,9 @@ const getConfig = async (societyId?: string) => {
     return { global, societyOverride: null, effective: global };
   }
 
-  await assertActiveSociety(societyId);
+  const society = await assertActiveSociety(societyId);
   const override = await AppSettingsRecord.findOne({
-    scopeKey: `society:${societyId}`,
+    scopeKey: `company:${society.companyId}:society:${societyId}`,
   }).lean();
   const societyOverride = override?.settings ?? null;
   return {
@@ -80,19 +95,24 @@ const updateConfig = async (
   settings: AppSettings,
 ) => {
   if (!societyId) {
+    const scopeKey = globalSettingsScopeKey();
     await AppSettingsRecord.updateOne(
-      { scopeKey: "global" },
+      { scopeKey },
       {
-        $set: { settings, societyId: null },
-        $setOnInsert: { scopeKey: "global" },
+        $set: {
+          settings,
+          societyId: null,
+          companyId: currentTenantContext()?.companyId ?? null,
+        },
+        $setOnInsert: { scopeKey },
       },
       { upsert: true, runValidators: true },
     );
     return getConfig();
   }
 
-  await assertActiveSociety(societyId);
-  const scopeKey = `society:${societyId}`;
+  const society = await assertActiveSociety(societyId);
+  const scopeKey = `company:${society.companyId}:society:${societyId}`;
   const global = await getGlobalSettings();
   const override: AppSettingsPatch = {};
   const general: NonNullable<AppSettingsPatch["general"]> = {};
@@ -139,7 +159,7 @@ const updateConfig = async (
   await AppSettingsRecord.updateOne(
     { scopeKey },
     {
-      $set: { settings: override, societyId },
+      $set: { settings: override, societyId, companyId: society.companyId },
       $setOnInsert: { scopeKey },
     },
     { upsert: true, runValidators: true },
@@ -148,8 +168,10 @@ const updateConfig = async (
 };
 
 const resetSocietyConfig = async (societyId: string) => {
-  await assertActiveSociety(societyId);
-  await AppSettingsRecord.deleteOne({ scopeKey: `society:${societyId}` });
+  const society = await assertActiveSociety(societyId);
+  await AppSettingsRecord.deleteOne({
+    scopeKey: `company:${society.companyId}:society:${societyId}`,
+  });
   return getConfig(societyId);
 };
 
@@ -168,7 +190,7 @@ const normalizedPermissions = (
 
 const getMyAdminAccess = async (userId: string) => {
   const user = await User.findOne({ _id: userId, role: "admin" }).select(
-    "adminRoleId",
+    "adminRoleId companyId",
   );
   if (!user) throw new AppError(404, "Administrator account not found.");
   if (!user.adminRoleId) {
@@ -176,8 +198,14 @@ const getMyAdminAccess = async (userId: string) => {
       isSuperAdmin: true,
       role: null,
       permissions: superAdminPermissions(),
+      features: null,
+      supportMode: false,
     };
   }
+  const company = user.companyId
+    ? await Company.findById(user.companyId).select("features subscriptionStatus subscriptionRenewalAt")
+    : null;
+  if (!company) throw new AppError(403, "Administrator company is unavailable.");
   const role = await AdminRole.findOne({
     _id: user.adminRoleId,
     isActive: true,
@@ -189,6 +217,28 @@ const getMyAdminAccess = async (userId: string) => {
     isSuperAdmin: false,
     role: { _id: role._id, name: role.name },
     permissions: normalizedPermissions(role.permissions),
+    features: company.features as CompanyFeatures,
+    subscriptionStatus: company.subscriptionStatus,
+    subscriptionRenewalAt: company.subscriptionRenewalAt,
+    supportMode: false,
+  };
+};
+
+const getSupportModeAdminAccess = async () => {
+  const companyId = currentTenantContext()?.companyId;
+  if (!companyId) throw new AppError(403, "Support company context is unavailable.");
+  const company = await Company.findById(companyId).select("features");
+  if (!company) throw new AppError(404, "Support company was not found.");
+  const permissions = emptyAdminPermissions();
+  for (const module of ADMIN_PERMISSION_MODULES) {
+    permissions[module] = { view: true, manage: false };
+  }
+  return {
+    isSuperAdmin: false,
+    role: { _id: "support", name: "Read-only Support" },
+    permissions,
+    features: company.features as CompanyFeatures,
+    supportMode: true,
   };
 };
 
@@ -283,12 +333,17 @@ const deleteRole = async (id: string) => {
 
 const listAdminUsers = async () =>
   User.find({ role: "admin", isDeleted: { $ne: true } })
-    .select("name email userStatus adminRoleId")
+    .select("name email userStatus adminRoleId companyId")
     .populate("adminRoleId", "name")
+    .populate("companyId", "name")
     .sort({ name: 1 })
     .lean();
 
-const assignAdminRole = async (userId: string, adminRoleId: string | null) => {
+const assignAdminRole = async (
+  userId: string,
+  adminRoleId: string | null,
+  companyId?: string,
+) => {
   const user = await User.findOne({
     _id: userId,
     role: "admin",
@@ -302,6 +357,18 @@ const assignAdminRole = async (userId: string, adminRoleId: string | null) => {
     }
     const role = await AdminRole.findOne({ _id: adminRoleId, isActive: true });
     if (!role) throw new AppError(404, "Active administrator role not found.");
+    const assignedCompanyId = companyId ?? String(user.companyId ?? "");
+    if (!Types.ObjectId.isValid(assignedCompanyId)) {
+      throw new AppError(
+        400,
+        "Select an active company before assigning an administrator role.",
+      );
+    }
+    const company = await Company.findOne({
+      _id: assignedCompanyId,
+      status: "ACTIVE",
+    }).select("_id");
+    if (!company) throw new AppError(404, "Active company not found.");
     if (!user.adminRoleId) {
       const otherSuperAdmins = await User.countDocuments({
         _id: { $ne: user._id },
@@ -317,6 +384,7 @@ const assignAdminRole = async (userId: string, adminRoleId: string | null) => {
         );
       }
     }
+    user.companyId = company._id;
   } else if (user.adminRoleId) {
     const otherSuperAdmins = await User.countDocuments({
       _id: { $ne: user._id },
@@ -331,14 +399,62 @@ const assignAdminRole = async (userId: string, adminRoleId: string | null) => {
         "At least one active Super Admin must remain in the system.",
       );
     }
+    user.companyId = undefined;
   }
 
   user.adminRoleId = adminRoleId ? new Types.ObjectId(adminRoleId) : null;
+  user.sessionVersion = (user.sessionVersion ?? 0) + 1;
   await user.save();
   return User.findById(user._id)
-    .select("name email userStatus adminRoleId")
+    .select("name email userStatus adminRoleId companyId")
     .populate("adminRoleId", "name")
+    .populate("companyId", "name")
     .lean();
+};
+
+const updateAdminStatus = async (
+  userId: string,
+  status: "ACTIVE" | "INACTIVE",
+) => {
+  const user = await User.findOne({
+    _id: userId,
+    role: "admin",
+    adminRoleId: { $exists: true, $ne: null },
+    companyId: { $exists: true, $ne: null },
+    isDeleted: { $ne: true },
+  });
+  if (!user) throw new AppError(404, "Company administrator not found.");
+
+  user.userStatus = status === "ACTIVE" ? "active" : "blocked";
+  user.sessionVersion = (user.sessionVersion ?? 0) + 1;
+  await user.save();
+  return User.findById(user._id)
+    .select("name email userStatus adminRoleId companyId")
+    .populate("adminRoleId", "name")
+    .populate("companyId", "name")
+    .lean();
+};
+
+const requestAdminPasswordReset = async (userId: string) => {
+  const user = await User.findOne({
+    _id: userId,
+    role: "admin",
+    adminRoleId: { $exists: true, $ne: null },
+    companyId: { $exists: true, $ne: null },
+    isDeleted: { $ne: true },
+  }).select("email userStatus");
+  if (!user) throw new AppError(404, "Company administrator not found.");
+  if (["blocked", "block"].includes(String(user.userStatus))) {
+    throw new AppError(
+      409,
+      "Activate the administrator account before requesting a password reset.",
+    );
+  }
+  const message = await PasswordResetService.requestPasswordReset(
+    user.email,
+    "ADMIN",
+  );
+  return { message, companyId: String(user.companyId) };
 };
 
 export const SettingsService = {
@@ -347,6 +463,7 @@ export const SettingsService = {
   updateConfig,
   resetSocietyConfig,
   getMyAdminAccess,
+  getSupportModeAdminAccess,
   listSocieties,
   listRoles,
   createRole,
@@ -354,4 +471,6 @@ export const SettingsService = {
   deleteRole,
   listAdminUsers,
   assignAdminRole,
+  updateAdminStatus,
+  requestAdminPasswordReset,
 };

@@ -1,0 +1,379 @@
+import { Request } from "express";
+import httpStatus from "http-status";
+import catchAsync from "../../app/utils/catchAsync";
+import sendResponse from "../../app/utils/sendResponse";
+import { AdminAuditLogService } from "../Settings/auditLog.service";
+import AppError from "../../app/errors/AppError";
+import { CompanySaasService } from "./companySaas.service";
+import { CompanyService } from "./company.service";
+import { defaultCompanyFeatures } from "./saas.types";
+
+const getAuditActor = (req: Request) => ({
+  actorId: String(req.user?.userId ?? ""),
+  actorEmail: req.user?.email,
+  actorRole: "admin",
+  ip: req.ip,
+  userAgent: req.get("user-agent"),
+});
+
+const getReportFilters = (req: Request) => ({
+  from: new Date(String(req.query.from)),
+  to: new Date(String(req.query.to)),
+  companyId:
+    typeof req.query.companyId === "string" ? req.query.companyId : undefined,
+});
+
+const listCompanies = catchAsync(async (_req, res) => {
+  const companies = await CompanyService.listCompanies();
+  const usage = await CompanySaasService.getCompanyUsage(
+    companies.map((company) => String(company._id)),
+  );
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Companies retrieved.",
+    data: companies.map((company) => ({
+      ...company,
+      subscriptionStatus: company.subscriptionStatus ?? "UNASSIGNED",
+      paymentStatus: company.paymentStatus ?? "UNPAID",
+      subscriptionPrice: company.subscriptionPrice ?? 0,
+      subscriptionCurrency: company.subscriptionCurrency ?? "INR",
+      limits: {
+        maxBookingsPerMonth: null,
+        maxWorkers: null,
+        maxSocieties: null,
+        ...company.limits,
+      },
+      features: { ...defaultCompanyFeatures(), ...company.features },
+      branding: {
+        logoUrl: "",
+        appName: "",
+        supportEmail: "",
+        supportPhone: "",
+        customDomain: "",
+        ...company.branding,
+      },
+      usage: usage[String(company._id)],
+    })),
+  });
+});
+
+const getPlatformOverview = catchAsync(async (_req, res) => {
+  const overview = await CompanyService.getPlatformOverview();
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Platform overview retrieved.",
+    data: overview,
+  });
+});
+
+const listActiveCompaniesForRegistration = catchAsync(async (_req, res) => {
+  const companies = await CompanyService.listActiveCompaniesForRegistration();
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Companies available for registration retrieved.",
+    data: companies,
+  });
+});
+
+const createCompany = catchAsync(async (req, res) => {
+  const company = await CompanyService.createCompany(
+    req.body,
+    String(req.user?.userId ?? ""),
+  );
+  await AdminAuditLogService.recordAdminAuditEvent({
+    ...getAuditActor(req),
+    action: "COMPANY_CREATED",
+    targetType: "Company",
+    targetId: company._id,
+    companyId: company._id,
+    details: { name: company.name },
+  });
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.CREATED,
+    message: "Company registered.",
+    data: company,
+  });
+});
+
+const updateCompanyStatus = catchAsync(async (req, res) => {
+  const company = await CompanyService.updateCompanyStatus(
+    req.params.id,
+    req.body.status,
+  );
+  await AdminAuditLogService.recordAdminAuditEvent({
+    ...getAuditActor(req),
+    action: "COMPANY_STATUS_UPDATED",
+    targetType: "Company",
+    targetId: company._id,
+    companyId: company._id,
+    details: { status: company.status },
+  });
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Company status updated.",
+    data: company,
+  });
+});
+
+const listPlans = catchAsync(async (_req, res) => {
+  const plans = await CompanySaasService.listPlans();
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Subscription plans retrieved.",
+    data: plans,
+  });
+});
+
+const createPlan = catchAsync(async (req, res) => {
+  const plan = await CompanySaasService.createPlan(req.body);
+  await AdminAuditLogService.recordAdminAuditEvent({
+    ...getAuditActor(req),
+    action: "PLAN_CREATED",
+    targetType: "PlatformPlan",
+    targetId: plan._id,
+    details: { name: plan.name, price: plan.price, currency: plan.currency },
+  });
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.CREATED,
+    message: "Subscription plan created.",
+    data: plan,
+  });
+});
+
+const updatePlan = catchAsync(async (req, res) => {
+  const plan = await CompanySaasService.updatePlan(req.params.id, req.body);
+  await AdminAuditLogService.recordAdminAuditEvent({
+    ...getAuditActor(req),
+    action: "PLAN_UPDATED",
+    targetType: "PlatformPlan",
+    targetId: plan._id,
+    details: { changedFields: Object.keys(req.body) },
+  });
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Subscription plan updated.",
+    data: plan,
+  });
+});
+
+const updateSubscription = catchAsync(async (req, res) => {
+  const company = await CompanySaasService.updateSubscription(
+    req.params.id,
+    req.body,
+  );
+  await AdminAuditLogService.recordAdminAuditEvent({
+    ...getAuditActor(req),
+    action: "COMPANY_SUBSCRIPTION_UPDATED",
+    targetType: "Company",
+    targetId: company._id,
+    companyId: company._id,
+    details: {
+      planId: company.planId ? String(company.planId) : null,
+      status: company.subscriptionStatus,
+      paymentStatus: company.paymentStatus,
+      renewalAt: company.subscriptionRenewalAt?.toISOString() ?? null,
+    },
+  });
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Company subscription updated.",
+    data: company,
+  });
+});
+
+const updateCompanyFeatures = catchAsync(async (req, res) => {
+  const company = await CompanySaasService.updateCompanyFeatures(
+    req.params.id,
+    req.body.features,
+  );
+  await AdminAuditLogService.recordAdminAuditEvent({
+    ...getAuditActor(req),
+    action: "COMPANY_FEATURES_UPDATED",
+    targetType: "Company",
+    targetId: company._id,
+    companyId: company._id,
+    details: { features: req.body.features },
+  });
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Company feature controls updated.",
+    data: company,
+  });
+});
+
+const updateCompanyBranding = catchAsync(async (req, res) => {
+  const company = await CompanySaasService.updateCompanyBranding(
+    req.params.id,
+    req.body,
+  );
+  await AdminAuditLogService.recordAdminAuditEvent({
+    ...getAuditActor(req),
+    action: "COMPANY_BRANDING_UPDATED",
+    targetType: "Company",
+    targetId: company._id,
+    companyId: company._id,
+    details: { changedFields: Object.keys(req.body) },
+  });
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Company branding updated.",
+    data: company,
+  });
+});
+
+const getPublicBranding = catchAsync(async (req, res) => {
+  const branding = await CompanySaasService.getPublicBranding(
+    typeof req.query.companyId === "string" ? req.query.companyId : undefined,
+    req.get("host") ?? "",
+  );
+  if (!branding) throw new AppError(httpStatus.NOT_FOUND, "Company not found.");
+  sendResponse(res, {
+    success: true,
+    statusCode: branding ? httpStatus.OK : httpStatus.NOT_FOUND,
+    message: "Company branding retrieved.",
+    data: branding,
+  });
+});
+
+const getCompanyReports = catchAsync(async (req, res) => {
+  const { from, to, companyId } = getReportFilters(req);
+  const rows = await CompanySaasService.getCompanyReports({
+    from,
+    to,
+    companyId,
+  });
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Company report retrieved.",
+    data: { from, to, rows },
+  });
+});
+
+const exportCompanyReports = catchAsync(async (req, res) => {
+  const { from, to, companyId } = getReportFilters(req);
+  const rows = await CompanySaasService.getCompanyReports({
+    from,
+    to,
+    companyId,
+  });
+  const csv = CompanySaasService.reportsToCsv(rows, from, to);
+  await AdminAuditLogService.recordAdminAuditEvent({
+    ...getAuditActor(req),
+    action: "COMPANY_REPORT_EXPORTED",
+    targetType: "Company",
+    ...(companyId ? { targetId: companyId, companyId } : {}),
+    details: { from: from.toISOString(), to: to.toISOString(), companyCount: rows.length },
+  });
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader(
+    "Content-Disposition",
+    `attachment; filename="company-report-${from.toISOString().slice(0, 10)}-${to.toISOString().slice(0, 10)}.csv"`,
+  );
+  res.status(httpStatus.OK).send(csv);
+});
+
+const importCompanyData = catchAsync(async (req, res) => {
+  const result = await CompanySaasService.importRows(
+    req.params.id,
+    String(req.user?.userId ?? ""),
+    req.params.type as "customers" | "vehicles" | "services" | "workers",
+    req.body.rows,
+  );
+  await AdminAuditLogService.recordAdminAuditEvent({
+    ...getAuditActor(req),
+    action: "COMPANY_DATA_IMPORTED",
+    targetType: "Company",
+    targetId: req.params.id,
+    companyId: req.params.id,
+    details: {
+      type: result.type,
+      total: result.total,
+      created: result.created,
+      failed: result.failed,
+    },
+  });
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Company data import finished.",
+    data: result,
+  });
+});
+
+const startSupportSession = catchAsync(async (req, res) => {
+  const session = await CompanySaasService.startSupportSession(
+    String(req.user?.userId ?? ""),
+    req.params.id,
+  );
+  await AdminAuditLogService.recordAdminAuditEvent({
+    ...getAuditActor(req),
+    action: "SUPPORT_SESSION_STARTED",
+    targetType: "Company",
+    targetId: req.params.id,
+    companyId: req.params.id,
+    details: { sessionId: session.id, expiresAt: session.expiresAt.toISOString() },
+  });
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.CREATED,
+    message: "Read-only support session started.",
+    data: session,
+  });
+});
+
+const endSupportSession = catchAsync(async (req, res) => {
+  const sessionId = (req as Request & { supportSessionId?: string }).supportSessionId;
+  if (!sessionId) {
+    throw new AppError(httpStatus.FORBIDDEN, "Support session context is missing.");
+  }
+  const session = await CompanySaasService.endSupportSession(
+    sessionId,
+    String(req.user?.userId ?? ""),
+  );
+  await AdminAuditLogService.recordAdminAuditEvent({
+    ...getAuditActor(req),
+    action: "SUPPORT_SESSION_ENDED",
+    targetType: "Company",
+    targetId: session.companyId,
+    companyId: session.companyId,
+    details: { sessionId: String(session._id) },
+  });
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Support session ended.",
+    data: null,
+  });
+});
+
+export const CompanyController = {
+  listCompanies,
+  getPlatformOverview,
+  listActiveCompaniesForRegistration,
+  createCompany,
+  updateCompanyStatus,
+  listPlans,
+  createPlan,
+  updatePlan,
+  updateSubscription,
+  updateCompanyFeatures,
+  updateCompanyBranding,
+  getPublicBranding,
+  getCompanyReports,
+  exportCompanyReports,
+  importCompanyData,
+  startSupportSession,
+  endSupportSession,
+};

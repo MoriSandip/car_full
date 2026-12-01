@@ -30,7 +30,7 @@ const getAccount = (role: PasswordResetRole, email: string) => {
       email,
       role: 'admin',
       isDeleted: false,
-      userStatus: { $ne: 'blocked' },
+      userStatus: { $nin: ['blocked', 'block'] },
     });
   }
   if (role === 'CUSTOMER') {
@@ -142,6 +142,12 @@ const resetPassword = async (
 
   account.password = newPassword;
   await account.save();
+  if (role === 'ADMIN') {
+    await User.updateOne(
+      { _id: account._id },
+      { $inc: { sessionVersion: 1 } },
+    );
+  }
 };
 
 export const PasswordResetService = {

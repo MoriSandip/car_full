@@ -3,6 +3,7 @@ import bcrypt from 'bcrypt';
 import mongoose, { Schema } from 'mongoose';
 import { IWorkerModel, TWorker } from './worker.interface';
 import { WORKER_STATUS } from './worker.constant';
+import { applyTenantScope } from '../../app/tenancy/tenantContext';
 
 const workerSchema = new Schema<TWorker, IWorkerModel>(
   {
@@ -53,6 +54,8 @@ const workerSchema = new Schema<TWorker, IWorkerModel>(
     timestamps: true,
   },
 );
+
+applyTenantScope(workerSchema);
 
 workerSchema.pre('save', async function () {
   if (!this.isModified('password')) return;

@@ -4,6 +4,7 @@ import {
     MembershipModel,
     TMembership,
 } from "./membership.interface";
+import { applyTenantScope } from "../../app/tenancy/tenantContext";
 
 const membershipSchema = new Schema<TMembership, MembershipModel>(
     {
@@ -117,6 +118,8 @@ membershipSchema.index({
 membershipSchema.index({ societyId: 1, flatId: 1 });
 membershipSchema.index({ status: 1, endDate: 1 });
 membershipSchema.index({ isDeleted: 1, createdAt: -1 });
+
+applyTenantScope(membershipSchema);
 
 const Membership = model<TMembership, MembershipModel>(
     "Membership",

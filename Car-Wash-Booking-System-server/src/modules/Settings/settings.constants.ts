@@ -1,3 +1,5 @@
+import type { CompanyFeature } from "../Company/saas.types";
+
 export const ADMIN_PERMISSION_MODULES = [
   "dashboard",
   "societies",
@@ -117,6 +119,32 @@ export const adminPermissionForPath = (
   return match?.[1];
 };
 
+const companyFeatureRoutes: Array<[string, CompanyFeature]> = [
+  ["/bookings", "bookings"],
+  ["/services/slots", "bookings"],
+  ["/slots", "bookings"],
+  ["/societies", "societies"],
+  ["/settings/societies", "societies"],
+  ["/workers", "workers"],
+  ["/inventory", "inventory"],
+  ["/offers", "offers"],
+  ["/reports", "reports"],
+  ["/memberships", "memberships"],
+  ["/plans", "memberships"],
+  ["/payment", "payments"],
+  ["/complaints", "support"],
+];
+
+export const companyFeatureForPath = (
+  originalUrl: string,
+): CompanyFeature | undefined => {
+  const path = originalUrl.split("?")[0].replace(/^\/api\/v\d+/, "");
+  const match = companyFeatureRoutes.find(
+    ([prefix]) => path === prefix || path.startsWith(`${prefix}/`),
+  );
+  return match?.[1];
+};
+
 export const isSuperAdminOnlyRequest = (
   method: string,
   originalUrl: string,
@@ -128,7 +156,10 @@ export const isSuperAdminOnlyRequest = (
     path === "/settings/roles" ||
     path.startsWith("/settings/roles/") ||
     path === "/settings/admin-users" ||
-    path.startsWith("/settings/admin-users/")
+    path.startsWith("/settings/admin-users/") ||
+    path === "/settings/audit-logs" ||
+    path === "/companies" ||
+    path.startsWith("/companies/")
   ) {
     return true;
   }
@@ -136,7 +167,7 @@ export const isSuperAdminOnlyRequest = (
     return (
       typeof body === "object" &&
       body !== null &&
-      "role" in body
+      ("role" in body || "userStatus" in body)
     );
   }
   return false;

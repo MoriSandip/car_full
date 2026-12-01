@@ -1,4 +1,5 @@
 import { model, Schema } from "mongoose";
+import { applyTenantScope } from "../../app/tenancy/tenantContext";
 
 const couponRedemptionSchema = new Schema(
   {
@@ -10,5 +11,7 @@ const couponRedemptionSchema = new Schema(
 );
 
 couponRedemptionSchema.index({ offerId: 1, customerId: 1 });
+
+applyTenantScope(couponRedemptionSchema);
 
 export default model("CouponRedemption", couponRedemptionSchema);

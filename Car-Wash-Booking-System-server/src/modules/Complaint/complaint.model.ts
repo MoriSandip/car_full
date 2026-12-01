@@ -1,4 +1,5 @@
 import { model, Schema } from "mongoose";
+import { applyTenantScope } from "../../app/tenancy/tenantContext";
 
 export const COMPLAINT_CATEGORIES = [
   "Booking",
@@ -68,5 +69,7 @@ const complaintSchema = new Schema(
 
 complaintSchema.index({ customerId:  1, updatedAt: -1 });
 complaintSchema.index({ status: 1, category: 1, updatedAt: -1 });
+
+applyTenantScope(complaintSchema);
 
 export const Complaint = model("Complaint", complaintSchema);

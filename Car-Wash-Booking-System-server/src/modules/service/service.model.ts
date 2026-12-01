@@ -1,4 +1,5 @@
 import { Schema, model } from 'mongoose';
+import { applyTenantScope } from '../../app/tenancy/tenantContext';
 import { ServiceModel, TService } from './service.interface';
 
 const serviceSchema = new Schema<TService, ServiceModel>(
@@ -40,5 +41,7 @@ const serviceSchema = new Schema<TService, ServiceModel>(
 serviceSchema.statics.isServiceExistsByCustomId = async (id: string) => {
   return await Service.findById(id);
 };
+
+applyTenantScope(serviceSchema);
 
 export const Service = model<TService, ServiceModel>('Service', serviceSchema);

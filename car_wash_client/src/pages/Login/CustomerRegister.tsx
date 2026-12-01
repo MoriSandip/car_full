@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Loader2, UserRound, Mail, Phone, MapPin, Lock } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Loader2, UserRound, Mail, Phone, MapPin, Lock, Building2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -13,14 +13,21 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useRegisterCustomerMutation } from "@/redux/features/customer/customerApi";
+import {
+  useGetPublicCompaniesQuery,
+  useGetPublicCompanyBrandingQuery,
+  useRegisterCustomerMutation,
+} from "@/redux/features/customer/customerApi";
  
 const CustomerRegister: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [registerCustomer, { isLoading }] = useRegisterCustomerMutation();
+  const companiesQuery = useGetPublicCompaniesQuery();
 
   const [formData, setFormData] = useState({
     name: "",
+    companyId: new URLSearchParams(location.search).get("companyId") || "",
     email: "",
     phone: "",
     address: "",
@@ -29,6 +36,10 @@ const CustomerRegister: React.FC = () => {
   });
   const [profileImage, setProfileImage] = useState<File | null>(null);
   const [profilePreview, setProfilePreview] = useState("");
+  const brandingQuery = useGetPublicCompanyBrandingQuery(formData.companyId, {
+    skip: !formData.companyId,
+  });
+  const companyBranding = brandingQuery.data?.data;
 
   useEffect(() => {
     if (!profileImage) {
@@ -40,7 +51,9 @@ const CustomerRegister: React.FC = () => {
     return () => URL.revokeObjectURL(previewUrl);
   }, [profileImage]);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
+  ) => {
     const { name, value } = e.target;
 
     setFormData((prev) => ({
@@ -90,6 +103,7 @@ const CustomerRegister: React.FC = () => {
       }
       const response = await registerCustomer({
         name: formData.name.trim(),
+        companyId: formData.companyId,
         email: formData.email.trim().toLowerCase(),
         phone: formData.phone.trim(),
         address: formData.address.trim(),
@@ -99,10 +113,18 @@ const CustomerRegister: React.FC = () => {
 
       toast.success(response?.message || "Registration successful");
       navigate("/customer/login", { replace: true });
-    } catch (error: any) {
-      toast.error(
-        error?.data?.message || "Customer registration failed"
-      );
+    } catch (error: unknown) {
+      const message =
+        typeof error === "object" &&
+        error !== null &&
+        "data" in error &&
+        typeof error.data === "object" &&
+        error.data !== null &&
+        "message" in error.data &&
+        typeof error.data.message === "string"
+          ? error.data.message
+          : "Customer registration failed";
+      toast.error(message);
     }
   };
 
@@ -140,6 +162,66 @@ const CustomerRegister: React.FC = () => {
                   autoComplete="name"
                 />
               </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="companyId">Car wash company</Label>
+              <div className="relative">
+                <Building2 className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                <select
+                  id="companyId"
+                  name="companyId"
+                  value={formData.companyId}
+                  onChange={handleChange}
+                  className="h-10 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm"
+                  required
+                  disabled={companiesQuery.isLoading}
+                >
+                  <option value="">
+                    {companiesQuery.isLoading
+                      ? "Loading companies..."
+                      : "Select your car wash company"}
+                  </option>
+                  {(companiesQuery.data?.data ?? []).map((company) => (
+                    <option key={company._id} value={company._id}>
+                      {company.name}{company.city ? ` - ${company.city}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {companiesQuery.isError ? (
+                <p className="text-sm text-red-600">
+                  Companies could not be loaded. Please refresh and try again.
+                </p>
+              ) : null}
+              {companyBranding ? (
+                <div className="flex items-center gap-3 rounded-md border border-slate-200 bg-white p-3">
+                  {companyBranding.branding.logoUrl ? (
+                    <img
+                      src={companyBranding.branding.logoUrl}
+                      alt={`${companyBranding.companyName} logo`}
+                      className="h-10 w-10 rounded object-contain"
+                    />
+                  ) : null}
+                  <div>
+                    <p className="font-medium text-slate-800">
+                      {companyBranding.branding.appName || companyBranding.companyName}
+                    </p>
+                    {companyBranding.branding.supportEmail ||
+                    companyBranding.branding.supportPhone ? (
+                      <p className="text-xs text-slate-500">
+                        Support:{" "}
+                        {[
+                          companyBranding.branding.supportEmail,
+                          companyBranding.branding.supportPhone,
+                        ]
+                          .filter(Boolean)
+                          .join(" / ")}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
             </div>
 
             <div className="space-y-2">

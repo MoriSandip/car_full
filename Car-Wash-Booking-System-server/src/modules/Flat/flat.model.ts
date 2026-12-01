@@ -1,5 +1,6 @@
 import { Schema, model } from "mongoose";
 import { TFlat } from "./flat.interface";
+import { applyTenantScope } from "../../app/tenancy/tenantContext";
 
 const flatSchema = new Schema<TFlat>(
   {
@@ -98,6 +99,8 @@ flatSchema.index(
     name: "unique_active_flat_per_society",
   }
 );
+
+applyTenantScope(flatSchema);
 
 const Flat = model<TFlat>("Flat", flatSchema);
 

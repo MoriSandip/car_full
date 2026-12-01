@@ -9,14 +9,70 @@ import { User } from '../../modules/Auth/auth.model';
 import { Worker } from '../../modules/Worker/worker.model';
 import { Customer } from '../../modules/Customer/customer.model';
 import { AdminRole } from '../../modules/Settings/adminRole.model';
+import { Company } from '../../modules/Company/company.model';
+import { CompanySaasService } from '../../modules/Company/companySaas.service';
+import { runWithTenantContext } from '../tenancy/tenantContext';
+import { AdminAuditLogService } from '../../modules/Settings/auditLog.service';
 import {
   adminPermissionForPath,
+  companyFeatureForPath,
   isSuperAdminOnlyRequest,
 } from '../../modules/Settings/settings.constants';
+
+const assertCompanyAccess = (
+  company: {
+    features?: Record<string, boolean>;
+    planId?: unknown;
+    subscriptionStatus?: string;
+    paymentStatus?: string;
+    subscriptionRenewalAt?: Date | null;
+  },
+  req: Request,
+  supportMode = false,
+) => {
+  const feature = companyFeatureForPath(req.originalUrl);
+  if (feature && company.features?.[feature] === false) {
+    throw new AppError(
+      httpStatus.FORBIDDEN,
+      `The ${feature} module is disabled for this company.`,
+    );
+  }
+  if (supportMode || req.method === 'GET' || !company.planId) return;
+
+  const expired =
+    company.subscriptionRenewalAt &&
+    company.subscriptionRenewalAt.getTime() < Date.now();
+  if (
+    ['PAST_DUE', 'SUSPENDED', 'CANCELLED', 'UNASSIGNED'].includes(
+      String(company.subscriptionStatus ?? ''),
+    ) ||
+    company.paymentStatus === 'OVERDUE' ||
+    expired
+  ) {
+    throw new AppError(
+      httpStatus.FORBIDDEN,
+      'The company subscription is inactive or expired. Contact a Super Admin.',
+    );
+  }
+};
 
 const auth = (...requiredRoles: string[]) => {
   return catchAsync(
     async (req: Request, res: Response, next: NextFunction) => {
+      const supportRequest = req as Request & {
+        supportMode?: boolean;
+        supportSessionId?: string;
+      };
+      if (supportRequest.supportMode && supportRequest.supportSessionId) {
+        if (requiredRoles.length > 0 && !requiredRoles.includes("admin")) {
+          throw new AppError(
+            httpStatus.FORBIDDEN,
+            "Support sessions can only access administrator read views.",
+          );
+        }
+        return next();
+      }
+
       const authorization = req.headers.authorization;
 
       if (!authorization) {
@@ -63,6 +119,9 @@ const auth = (...requiredRoles: string[]) => {
 
       // WORKER authentication.
       if (role === 'WORKER') {
+        if (req.get('x-support-session')) {
+          throw new AppError(httpStatus.FORBIDDEN, 'Support sessions require a Super Admin account.');
+        }
         if (!decoded.sub) {
           throw new AppError(
             httpStatus.UNAUTHORIZED,
@@ -85,15 +144,29 @@ const auth = (...requiredRoles: string[]) => {
             'Worker account is inactive!',
           );
         }
+        const company = await Company.findOne({
+          _id: worker.companyId,
+          status: 'ACTIVE',
+        }).select('_id features planId subscriptionStatus paymentStatus subscriptionRenewalAt');
+        if (!company) {
+          throw new AppError(
+            httpStatus.FORBIDDEN,
+            'Worker company is inactive or unavailable.',
+          );
+        }
+        assertCompanyAccess(company, req);
 
         (req as any).user = decoded;
         (req as any).worker = worker;
 
-        return next();
+        return runWithTenantContext({ companyId: company._id }, () => next());
       }
 
       // CUSTOMER authentication.
       if (role === 'CUSTOMER') {
+        if (req.get('x-support-session')) {
+          throw new AppError(httpStatus.FORBIDDEN, 'Support sessions require a Super Admin account.');
+        }
         if (!decoded.sub) {
           throw new AppError(
             httpStatus.UNAUTHORIZED,
@@ -116,11 +189,22 @@ const auth = (...requiredRoles: string[]) => {
             'Customer account is inactive!',
           );
         }
+        const company = await Company.findOne({
+          _id: customer.companyId,
+          status: 'ACTIVE',
+        }).select('_id features planId subscriptionStatus paymentStatus subscriptionRenewalAt');
+        if (!company) {
+          throw new AppError(
+            httpStatus.FORBIDDEN,
+            'Customer company is inactive or unavailable.',
+          );
+        }
+        assertCompanyAccess(company, req);
 
         (req as any).user = decoded;
         (req as any).customer = customer;
 
-        return next();
+        return runWithTenantContext({ companyId: company._id }, () => next());
       }
 
       // Existing Admin/User authentication.
@@ -167,9 +251,127 @@ const auth = (...requiredRoles: string[]) => {
           'Your permissions have changed. Please sign in again.',
         );
       }
+      if (
+        role === 'admin' &&
+        Number(decoded.sessionVersion ?? 0) !== Number(user.sessionVersion ?? 0)
+      ) {
+        throw new AppError(
+          httpStatus.UNAUTHORIZED,
+          'Your session has been revoked. Please sign in again.',
+        );
+      }
 
+      const supportToken = req.get('x-support-session');
+      if (supportToken) {
+        if (role !== 'admin' || user.adminRoleId) {
+          throw new AppError(
+            httpStatus.FORBIDDEN,
+            'Only a Super Admin can use a support session.',
+          );
+        }
+        const requestPath = req.originalUrl.split('?')[0].replace(/^\/api\/v\d+/, '');
+        const isExitRequest =
+          req.method === 'POST' &&
+          requestPath === '/companies/support-sessions/exit';
+        const supportSession = await CompanySaasService.findSupportSession(
+          supportToken,
+          String(user._id),
+          isExitRequest,
+        );
+        if (!supportSession) {
+          throw new AppError(
+            httpStatus.FORBIDDEN,
+            'Support session is invalid, expired, or has ended.',
+          );
+        }
+        req.user = decoded;
+        supportRequest.supportMode = true;
+        supportRequest.supportSessionId = String(supportSession._id);
+
+        if (isExitRequest) {
+          return runWithTenantContext(
+            { companyId: supportSession.companyId, supportMode: true },
+            () => next(),
+          );
+        }
+
+        const platformAdministration =
+          isSuperAdminOnlyRequest(req.method, req.originalUrl, req.body);
+        const supportCompany =
+          req.method === 'GET' && !platformAdministration
+            ? await Company.findById(supportSession.companyId).select('features')
+            : null;
+        const feature = companyFeatureForPath(req.originalUrl);
+        const featureAllowed =
+          !feature || supportCompany?.features?.[feature] !== false;
+        const supportReadAllowed =
+          req.method === 'GET' &&
+          !platformAdministration &&
+          Boolean(supportCompany) &&
+          featureAllowed;
+
+        await AdminAuditLogService.recordAdminAuditEvent({
+          actorId: user._id,
+          actorEmail: user.email,
+          actorRole: 'admin',
+          action: 'SUPPORT_SESSION_READ',
+          targetType: 'Company',
+          targetId: supportSession.companyId,
+          companyId: supportSession.companyId,
+          ip: req.ip,
+          userAgent: req.get('user-agent'),
+          details: {
+            method: req.method,
+            path: requestPath,
+            allowed: supportReadAllowed,
+          },
+        });
+        if (
+          req.method !== 'GET' ||
+          platformAdministration
+        ) {
+          throw new AppError(
+            httpStatus.FORBIDDEN,
+            'Support sessions are read-only and cannot access platform administration.',
+          );
+        }
+        if (!supportCompany) {
+          throw new AppError(httpStatus.NOT_FOUND, 'Support company was not found.');
+        }
+        assertCompanyAccess(supportCompany, req, true);
+        return runWithTenantContext(
+          { companyId: supportSession.companyId, supportMode: true },
+          () => next(),
+        );
+      }
+
+      let tenantContext: {
+        companyId?: import('mongoose').Types.ObjectId;
+        isSuperAdmin?: boolean;
+      } = {};
       if (role === 'admin') {
         const isSuperAdmin = !user.adminRoleId;
+        tenantContext = { isSuperAdmin };
+        if (!isSuperAdmin) {
+          if (!user.companyId) {
+            throw new AppError(
+              httpStatus.FORBIDDEN,
+              'Administrator account is not assigned to a company.',
+            );
+          }
+          const company = await Company.findOne({
+            _id: user.companyId,
+            status: 'ACTIVE',
+          }).select('_id features planId subscriptionStatus paymentStatus subscriptionRenewalAt');
+          if (!company) {
+            throw new AppError(
+              httpStatus.FORBIDDEN,
+              'Administrator company is inactive or unavailable.',
+            );
+          }
+          assertCompanyAccess(company, req);
+          tenantContext.companyId = company._id;
+        }
         if (isSuperAdminOnlyRequest(req.method, req.originalUrl, req.body)) {
           if (!isSuperAdmin) {
             throw new AppError(
@@ -219,7 +421,7 @@ const auth = (...requiredRoles: string[]) => {
               updateBody.role !== 'admin') ||
               ['blocked', 'block'].includes(String(updateBody?.userStatus)));
           if (changesSuperAdminState) {
-            const targetUserId = requestPath.split('/').at(-1);
+            const targetUserId = requestPath.split('/').pop();
             const target = targetUserId
               ? await User.findById(targetUserId).select('role adminRoleId')
               : null;
@@ -250,7 +452,7 @@ const auth = (...requiredRoles: string[]) => {
 
       (req as any).user = decoded;
 
-      return next();
+      return runWithTenantContext(tenantContext, () => next());
     },
   );
 };

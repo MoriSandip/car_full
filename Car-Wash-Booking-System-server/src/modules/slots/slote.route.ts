@@ -3,6 +3,7 @@ import validateRequest from '../../app/middlewares/validateRequest';
 import { SlotsValidation } from './slote.validation';
 import { SlotControllers } from './slote.controller';
 import auth from '../../app/middlewares/auth';
+import { optionalCompanyAuth } from '../../app/middlewares/publicCompanyContext';
 import { USER_ROLE } from '../Auth/auth.constant';
 
 const route = express.Router();
@@ -20,6 +21,10 @@ route.post(
   SlotControllers.createWashServiceSlots,
 );
 route.put('/:id', auth(USER_ROLE.admin), SlotControllers.getUpdateSlots);
-route.get('/availability', SlotControllers.getAvailableSlots);
+route.get(
+  '/availability',
+  optionalCompanyAuth(USER_ROLE.admin, 'CUSTOMER'),
+  SlotControllers.getAvailableSlots,
+);
 
 export const slotRoutes = route;

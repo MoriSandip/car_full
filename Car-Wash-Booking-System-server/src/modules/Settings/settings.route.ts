@@ -4,6 +4,8 @@ import validateRequest from "../../app/middlewares/validateRequest";
 import { SettingsController } from "./settings.controller";
 import {
   adminUserRoleSchema,
+  adminUserStatusSchema,
+  adminAuditLogQuerySchema,
   configQuerySchema,
   createRoleSchema,
   publicSettingsQuerySchema,
@@ -65,6 +67,24 @@ router.patch(
   auth("admin"),
   validateRequest(adminUserRoleSchema),
   SettingsController.assignAdminRole,
+);
+router.patch(
+  "/admin-users/:id/status",
+  auth("admin"),
+  validateRequest(adminUserStatusSchema),
+  SettingsController.updateAdminStatus,
+);
+router.post(
+  "/admin-users/:id/password-reset",
+  auth("admin"),
+  validateRequest(roleIdSchema),
+  SettingsController.requestAdminPasswordReset,
+);
+router.get(
+  "/audit-logs",
+  auth("admin"),
+  validateRequest(adminAuditLogQuerySchema),
+  SettingsController.getAdminAuditLogs,
 );
 
 router.get(

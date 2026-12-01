@@ -1,4 +1,5 @@
 import mongoose, { Schema, Types } from 'mongoose';
+import { applyTenantScope } from '../../app/tenancy/tenantContext';
 
 export interface IAttendance {
   workerId: Types.ObjectId;
@@ -32,6 +33,8 @@ const attendanceSchema = new Schema<IAttendance>(
 );
 
 attendanceSchema.index({ workerId: 1, dateKey: 1 }, { unique: true });
+
+applyTenantScope(attendanceSchema);
 
 export const Attendance = mongoose.model<IAttendance>(
   'Attendance',

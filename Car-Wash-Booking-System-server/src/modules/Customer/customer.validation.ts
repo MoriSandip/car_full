@@ -7,6 +7,7 @@ const registerCustomerValidationSchema = z.object({
     email: z.string().trim().email('Enter a valid email'),
     phone: z.string().trim().min(10, 'Enter a valid phone number'),
     password: z.string().min(8, 'Password must be at least 8 characters'),
+    companyId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
     address: z.string().trim().optional(),
     profileImage: z
       .object({

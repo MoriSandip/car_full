@@ -1,5 +1,6 @@
 import { Schema, model } from "mongoose";
 import { TPlan } from "./plan.interface";
+import { applyTenantScope } from "../../app/tenancy/tenantContext";
 
 const planSchema = new Schema<TPlan>(
   {
@@ -50,6 +51,8 @@ planSchema.index(
     name: "unique_active_plan_name_per_society",
   }
 );
+
+applyTenantScope(planSchema);
 
 const Plan = model<TPlan>("Plan", planSchema);
 export default Plan;

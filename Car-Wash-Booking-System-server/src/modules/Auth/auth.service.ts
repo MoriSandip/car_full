@@ -5,9 +5,42 @@ import { TLoginUser, TUser } from './auth.interface';
 import bcrypt from 'bcrypt';
 import { createToken, verifyToken } from './auth.utils';
 import config from '../../app/config';
+import { Company } from '../Company/company.model';
+import { AdminRole } from '../Settings/adminRole.model';
+import { Types } from 'mongoose';
 
 const createUserIntoDB = async (payload: TUser) => {
-  const result = await User.create(payload);
+  const userPayload: TUser = {
+    ...payload,
+    email: payload.email.trim().toLowerCase(),
+  };
+  if (payload.companyId) {
+    if (payload.role !== 'admin' || !payload.adminRoleId) {
+      throw new AppError(
+        httpStatus.BAD_REQUEST,
+        'Company administrators must have an active administrator role.',
+      );
+    }
+    if (!Types.ObjectId.isValid(payload.companyId)) {
+      throw new AppError(httpStatus.BAD_REQUEST, 'Invalid company.');
+    }
+    const [company, adminRole] = await Promise.all([
+      Company.findOne({ _id: payload.companyId, status: 'ACTIVE' }).select('_id'),
+      AdminRole.findOne({ _id: payload.adminRoleId, isActive: true }).select('_id'),
+    ]);
+    if (!company) throw new AppError(httpStatus.NOT_FOUND, 'Active company not found.');
+    if (!adminRole) {
+      throw new AppError(httpStatus.NOT_FOUND, 'Active administrator role not found.');
+    }
+    userPayload.companyId = company._id;
+    userPayload.adminRoleId = adminRole._id;
+  } else if (payload.adminRoleId) {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      'An administrator role can only be assigned to a company administrator.',
+    );
+  }
+  const result = await User.create(userPayload);
   return result;
 };
 const getAllUserIntoDB = async () => {
@@ -29,8 +62,20 @@ const loginUserIntoDB = async (payload: TLoginUser) => {
   }
   const userStatus = user?.userStatus;
 
-  if (userStatus === 'blocked') {
+  if (['blocked', 'block'].includes(String(userStatus))) {
     throw new AppError(httpStatus.FORBIDDEN, 'This user is blocked ! !');
+  }
+  if (user.adminRoleId) {
+    const company = await Company.findOne({
+      _id: user.companyId,
+      status: 'ACTIVE',
+    }).select('_id');
+    if (!company) {
+      throw new AppError(
+        httpStatus.FORBIDDEN,
+        'Administrator company is inactive or unavailable.',
+      );
+    }
   }
   //password check
   const checkPassword = await bcrypt.compare(password, user?.password);
@@ -42,6 +87,7 @@ const loginUserIntoDB = async (payload: TLoginUser) => {
     email: user.email,
     imageUrl: user.imageUrl,
     role: user.role,
+    sessionVersion: user.sessionVersion ?? 0,
   };
 
   const accessToken = createToken(
@@ -91,6 +137,7 @@ const refreshToken = async (token: string) => {
     email: user.email,
     imageUrl: user.imageUrl,
     role: user.role,
+    sessionVersion: user.sessionVersion ?? 0,
   };
 
   const accessToken = createToken(

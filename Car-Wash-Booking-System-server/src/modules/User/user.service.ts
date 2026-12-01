@@ -23,7 +23,16 @@ const getSingleUserFromDB = async (id: string) => {
   return user;
 };
 const updateSingleUserDB = async (updateData: TUserUpdate, id: string) => {
-  const updatedUser = await User.findByIdAndUpdate({ _id: id }, updateData, {
+  const existingUser = await User.findById(id).select('role');
+  const update =
+    existingUser?.role === 'admin' &&
+    ('role' in updateData || 'userStatus' in updateData)
+      ? {
+          $set: updateData,
+          $inc: { sessionVersion: 1 },
+        }
+      : updateData;
+  const updatedUser = await User.findByIdAndUpdate({ _id: id }, update, {
     new: true,
     runValidators: true,
   });

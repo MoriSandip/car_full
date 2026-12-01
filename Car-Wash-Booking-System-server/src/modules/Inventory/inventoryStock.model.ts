@@ -1,4 +1,5 @@
 import { model, Schema } from "mongoose";
+import { applyTenantScope } from "../../app/tenancy/tenantContext";
 
 const inventoryStockSchema = new Schema(
   {
@@ -20,5 +21,7 @@ const inventoryStockSchema = new Schema(
 
 inventoryStockSchema.index({ itemId: 1, societyId: 1 }, { unique: true });
 inventoryStockSchema.index({ societyId: 1, quantity: 1 });
+
+applyTenantScope(inventoryStockSchema);
 
 export const InventoryStock = model("InventoryStock", inventoryStockSchema);

@@ -1,4 +1,5 @@
 import { model, Schema, Types } from "mongoose";
+import { applyTenantScope } from "../../app/tenancy/tenantContext";
 
 export type TLeaveRequest = {
   workerId: Types.ObjectId;
@@ -30,5 +31,7 @@ const leaveRequestSchema = new Schema<TLeaveRequest>(
 );
 
 leaveRequestSchema.index({ workerId: 1, startDate: 1, endDate: 1, status: 1 });
+
+applyTenantScope(leaveRequestSchema);
 
 export const LeaveRequest = model<TLeaveRequest>("LeaveRequest", leaveRequestSchema);

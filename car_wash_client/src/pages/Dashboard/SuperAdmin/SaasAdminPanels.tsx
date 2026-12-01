@@ -1,0 +1,1115 @@
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useDispatch } from "react-redux";
+import { useNavigate } from "react-router-dom";
+import { Download, FileUp, LifeBuoy, Save, ShieldCheck } from "lucide-react";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  useCreatePlatformPlanMutation,
+  useLazyDownloadCompanyReportQuery,
+  useGetCompanyReportsQuery,
+  useGetPlatformPlansQuery,
+  useImportCompanyDataMutation,
+  useStartCompanySupportSessionMutation,
+  useUpdateCompanyBrandingMutation,
+  useUpdateCompanyFeaturesMutation,
+  useUpdateCompanySubscriptionMutation,
+  useUpdatePlatformPlanMutation,
+  type Company,
+  type CompanyBranding,
+  type CompanyDataImportResult,
+  type CompanyFeatures,
+  type CompanyLimits,
+  type PlatformPlan,
+} from "@/redux/features/settings/settingsApi";
+import { baseApi, SUPPORT_SESSION_STORAGE_KEY } from "@/redux/api/baseApi";
+import { parseCsv } from "@/utils/parseCsv";
+import imageUpload from "@/utils/ImageUp";
+
+const defaultFeatures: CompanyFeatures = {
+  bookings: true,
+  societies: true,
+  workers: true,
+  inventory: true,
+  offers: true,
+  reports: true,
+  memberships: true,
+  payments: true,
+  support: true,
+};
+
+const featureLabels: Array<[keyof CompanyFeatures, string]> = [
+  ["bookings", "Bookings"],
+  ["societies", "Societies"],
+  ["workers", "Workers"],
+  ["inventory", "Inventory"],
+  ["offers", "Offers"],
+  ["reports", "Reports"],
+  ["memberships", "Memberships"],
+  ["payments", "Payments"],
+  ["support", "Complaints & support"],
+];
+
+const importColumns: Record<
+  CompanyDataImportResult["type"],
+  { headers: string[]; required: string[]; label: string }
+> = {
+  customers: {
+    headers: ["name", "email", "phone", "address", "password"],
+    required: ["name", "email", "phone"],
+    label: "Customers",
+  },
+  vehicles: {
+    headers: [
+      "societyId",
+      "flatId",
+      "ownerName",
+      "ownerPhone",
+      "ownerEmail",
+      "registrationNumber",
+      "make",
+      "model",
+      "color",
+      "carType",
+    ],
+    required: [
+      "societyId",
+      "flatId",
+      "ownerName",
+      "ownerPhone",
+      "registrationNumber",
+      "make",
+      "model",
+      "color",
+      "carType",
+    ],
+    label: "Vehicles",
+  },
+  services: {
+    headers: ["name", "description", "price", "durationMinutes"],
+    required: ["name", "price", "durationMinutes"],
+    label: "Wash services",
+  },
+  workers: {
+    headers: ["name", "email", "phone", "address", "monthlySalary", "password"],
+    required: ["name", "email", "phone", "monthlySalary", "password"],
+    label: "Workers",
+  },
+};
+
+const getErrorMessage = (error: unknown) => {
+  if (typeof error === "object" && error !== null && "data" in error) {
+    const data = error.data;
+    if (typeof data === "object" && data !== null && "message" in data) {
+      if (typeof data.message === "string") return data.message;
+    }
+  }
+  return error instanceof Error ? error.message : "The request failed.";
+};
+
+const companyPlanId = (company: Company) =>
+  typeof company.planId === "string"
+    ? company.planId
+    : company.planId?._id ?? "";
+
+const dateForInput = (value?: string | null) =>
+  value ? new Date(value).toISOString().slice(0, 10) : "";
+
+const nullableLimit = (value: string) =>
+  value.trim() === "" ? null : Number(value);
+
+const PlanCatalog = () => {
+  const plansQuery = useGetPlatformPlansQuery();
+  const [createPlan, createState] = useCreatePlatformPlanMutation();
+  const [updatePlan, updateState] = useUpdatePlatformPlanMutation();
+  const [editingPlan, setEditingPlan] = useState<PlatformPlan | null>(null);
+  const [planForm, setPlanForm] = useState({
+    name: "",
+    description: "",
+    price: "0",
+    currency: "INR",
+    billingInterval: "MONTHLY" as "MONTHLY" | "YEARLY",
+    maxBookingsPerMonth: "",
+    maxWorkers: "",
+    maxSocieties: "",
+    features: { ...defaultFeatures },
+  });
+  const plans = plansQuery.data?.data ?? [];
+
+  const resetForm = () => {
+    setEditingPlan(null);
+    setPlanForm({
+      name: "",
+      description: "",
+      price: "0",
+      currency: "INR",
+      billingInterval: "MONTHLY",
+      maxBookingsPerMonth: "",
+      maxWorkers: "",
+      maxSocieties: "",
+      features: { ...defaultFeatures },
+    });
+  };
+
+  const editPlan = (plan: PlatformPlan) => {
+    setEditingPlan(plan);
+    setPlanForm({
+      name: plan.name,
+      description: plan.description ?? "",
+      price: String(plan.price),
+      currency: plan.currency,
+      billingInterval: plan.billingInterval,
+      maxBookingsPerMonth: plan.limits.maxBookingsPerMonth?.toString() ?? "",
+      maxWorkers: plan.limits.maxWorkers?.toString() ?? "",
+      maxSocieties: plan.limits.maxSocieties?.toString() ?? "",
+      features: { ...defaultFeatures, ...plan.features },
+    });
+  };
+
+  const submitPlan = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const limits: CompanyLimits = {
+      maxBookingsPerMonth: nullableLimit(planForm.maxBookingsPerMonth),
+      maxWorkers: nullableLimit(planForm.maxWorkers),
+      maxSocieties: nullableLimit(planForm.maxSocieties),
+    };
+    const payload = {
+      name: planForm.name.trim(),
+      description: planForm.description.trim(),
+      price: Number(planForm.price),
+      currency: planForm.currency.trim().toUpperCase(),
+      billingInterval: planForm.billingInterval,
+      limits,
+      features: planForm.features,
+      isActive: editingPlan?.isActive ?? true,
+    };
+    try {
+      if (editingPlan) {
+        await updatePlan({ id: editingPlan._id, body: payload }).unwrap();
+        toast.success("Subscription plan updated.");
+      } else {
+        await createPlan(payload).unwrap();
+        toast.success("Subscription plan created.");
+      }
+      resetForm();
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Manual subscription plans</CardTitle>
+        <CardDescription>
+          Set pricing and limits here. Billing and renewal status are managed by
+          the Super Admin; no automatic SaaS charge is made.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-6 xl:grid-cols-[1fr_1.2fr]">
+        <form onSubmit={submitPlan} className="space-y-4 rounded-lg border p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-semibold">
+              {editingPlan ? `Edit ${editingPlan.name}` : "Create plan"}
+            </h3>
+            {editingPlan ? (
+              <Button type="button" variant="ghost" size="sm" onClick={resetForm}>
+                Cancel
+              </Button>
+            ) : null}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1 sm:col-span-2">
+              <Label htmlFor="plan-name">Plan name</Label>
+              <Input
+                id="plan-name"
+                maxLength={80}
+                value={planForm.name}
+                onChange={(event) => setPlanForm({ ...planForm, name: event.target.value })}
+                required
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="plan-price">Price</Label>
+              <Input
+                id="plan-price"
+                type="number"
+                min="0"
+                step="0.01"
+                value={planForm.price}
+                onChange={(event) => setPlanForm({ ...planForm, price: event.target.value })}
+                required
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="plan-currency">Currency</Label>
+              <Input
+                id="plan-currency"
+                maxLength={3}
+                value={planForm.currency}
+                onChange={(event) => setPlanForm({ ...planForm, currency: event.target.value })}
+                required
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="plan-interval">Billing interval</Label>
+              <select
+                id="plan-interval"
+                value={planForm.billingInterval}
+                onChange={(event) =>
+                  setPlanForm({
+                    ...planForm,
+                    billingInterval: event.target.value as "MONTHLY" | "YEARLY",
+                  })
+                }
+                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <option value="MONTHLY">Monthly</option>
+                <option value="YEARLY">Yearly</option>
+              </select>
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <Label htmlFor="plan-description">Description</Label>
+              <Input
+                id="plan-description"
+                maxLength={500}
+                value={planForm.description}
+                onChange={(event) =>
+                  setPlanForm({ ...planForm, description: event.target.value })
+                }
+              />
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {([
+              ["maxBookingsPerMonth", "Bookings / month"],
+              ["maxWorkers", "Active workers"],
+              ["maxSocieties", "Societies"],
+            ] as const).map(([field, label]) => (
+              <div key={field} className="space-y-1">
+                <Label htmlFor={`plan-${field}`}>{label}</Label>
+                <Input
+                  id={`plan-${field}`}
+                  type="number"
+                  min="0"
+                  placeholder="Unlimited"
+                  value={planForm[field]}
+                  onChange={(event) =>
+                    setPlanForm({ ...planForm, [field]: event.target.value })
+                  }
+                />
+              </div>
+            ))}
+          </div>
+          <div className="space-y-2">
+            <p className="text-sm font-medium">Included modules</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {featureLabels.map(([key, label]) => (
+                <label key={key} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={planForm.features[key]}
+                    onChange={(event) =>
+                      setPlanForm({
+                        ...planForm,
+                        features: { ...planForm.features, [key]: event.target.checked },
+                      })
+                    }
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </div>
+          <Button type="submit" disabled={createState.isLoading || updateState.isLoading}>
+            <Save className="mr-2 h-4 w-4" />
+            {editingPlan ? "Save plan" : "Create plan"}
+          </Button>
+        </form>
+
+        <div className="space-y-3">
+          {plansQuery.isLoading ? (
+            <p className="text-sm text-slate-500">Loading plans...</p>
+          ) : plansQuery.isError ? (
+            <p className="text-sm text-red-600">Could not load subscription plans.</p>
+          ) : plans.length === 0 ? (
+            <p className="text-sm text-slate-500">No plans created yet.</p>
+          ) : plans.map((plan) => (
+            <div key={plan._id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <p className="font-semibold">{plan.name}</p>
+                  <Badge variant={plan.isActive ? "default" : "outline"}>
+                    {plan.isActive ? "ACTIVE" : "INACTIVE"}
+                  </Badge>
+                </div>
+                <p className="text-sm text-slate-600">
+                  {new Intl.NumberFormat("en-IN", {
+                    style: "currency",
+                    currency: plan.currency || "INR",
+                    maximumFractionDigits: 2,
+                  }).format(plan.price)}{" "}
+                  / {plan.billingInterval.toLowerCase()}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {plan.limits.maxBookingsPerMonth ?? "Unlimited"} bookings/month ·{" "}
+                  {plan.limits.maxWorkers ?? "Unlimited"} workers ·{" "}
+                  {plan.limits.maxSocieties ?? "Unlimited"} societies
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => editPlan(plan)}>
+                  Edit
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={updateState.isLoading}
+                  onClick={async () => {
+                    try {
+                      await updatePlan({
+                        id: plan._id,
+                        body: { isActive: !plan.isActive },
+                      }).unwrap();
+                      toast.success(`Plan ${plan.isActive ? "deactivated" : "activated"}.`);
+                    } catch (error) {
+                      toast.error(getErrorMessage(error));
+                    }
+                  }}
+                >
+                  {plan.isActive ? "Deactivate" : "Activate"}
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+};
+
+const CompanyEntitlements = ({ company }: { company: Company }) => {
+  const plansQuery = useGetPlatformPlansQuery();
+  const [updateSubscription, subscriptionState] = useUpdateCompanySubscriptionMutation();
+  const [updateFeatures, featuresState] = useUpdateCompanyFeaturesMutation();
+  const [startSupportSession, supportState] = useStartCompanySupportSessionMutation();
+  const navigate = useNavigate();
+  const dispatch = useDispatch();
+  const allPlans = plansQuery.data?.data ?? [];
+  const activePlans = allPlans.filter((plan) => plan.isActive);
+  const currentPlan = allPlans.find((plan) => plan._id === companyPlanId(company));
+  const selectablePlans =
+    currentPlan && !currentPlan.isActive
+      ? [...activePlans, currentPlan]
+      : activePlans;
+  type UiSubscriptionStatus =
+    | "UNASSIGNED"
+    | "TRIAL"
+    | "ACTIVE"
+    | "PAST_DUE"
+    | "SUSPENDED"
+    | "CANCELLED";
+  const [planId, setPlanId] = useState(companyPlanId(company));
+  const [status, setStatus] = useState<UiSubscriptionStatus>(
+    company.subscriptionStatus ?? "UNASSIGNED",
+  );
+  const [paymentStatus, setPaymentStatus] = useState<
+    "UNPAID" | "PENDING" | "PAID" | "OVERDUE"
+  >(company.paymentStatus ?? "UNPAID");
+  const [renewalAt, setRenewalAt] = useState(dateForInput(company.subscriptionRenewalAt));
+  const [subscriptionPrice, setSubscriptionPrice] = useState(
+    String(company.subscriptionPrice ?? 0),
+  );
+  const [subscriptionNotes, setSubscriptionNotes] = useState(
+    company.subscriptionNotes ?? "",
+  );
+  const [features, setFeatures] = useState<CompanyFeatures>({
+    ...defaultFeatures,
+    ...company.features,
+  });
+  const limits = company.limits ?? {
+    maxBookingsPerMonth: null,
+    maxWorkers: null,
+    maxSocieties: null,
+  };
+  const usage = company.usage ?? {
+    bookingsThisMonth: 0,
+    activeWorkers: 0,
+    societies: 0,
+  };
+
+  useEffect(() => {
+    setPlanId(companyPlanId(company));
+    setStatus(company.subscriptionStatus ?? "UNASSIGNED");
+    setPaymentStatus(company.paymentStatus ?? "UNPAID");
+    setRenewalAt(dateForInput(company.subscriptionRenewalAt));
+    setSubscriptionPrice(String(company.subscriptionPrice ?? 0));
+    setSubscriptionNotes(company.subscriptionNotes ?? "");
+    setFeatures({ ...defaultFeatures, ...company.features });
+  }, [company]);
+
+  const saveSubscription = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    try {
+      await updateSubscription({
+        id: company._id,
+        planId: planId || null,
+        status: status === "UNASSIGNED" ? "ACTIVE" : status,
+        paymentStatus,
+        startedAt: company.subscriptionStartedAt ?? new Date().toISOString(),
+        renewalAt: renewalAt
+          ? new Date(`${renewalAt}T23:59:59.999Z`).toISOString()
+          : null,
+        price: Number(subscriptionPrice),
+        notes: subscriptionNotes,
+      }).unwrap();
+      toast.success("Company subscription updated.");
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  };
+
+  const saveFeatures = async () => {
+    try {
+      await updateFeatures({ id: company._id, features }).unwrap();
+      toast.success("Company modules updated.");
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  };
+
+  const startReadOnlySupport = async () => {
+    if (!window.confirm(`Start a 15-minute read-only support session for ${company.name}?`)) {
+      return;
+    }
+    try {
+      const response = await startSupportSession(company._id).unwrap();
+      window.sessionStorage.setItem(
+        SUPPORT_SESSION_STORAGE_KEY,
+        response.data.token,
+      );
+      dispatch(baseApi.util.resetApiState());
+      toast.success("Read-only support session started.");
+      navigate("/dashboard");
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  };
+
+  return (
+    <div className="space-y-4 rounded-lg border p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="font-semibold">{company.name}</p>
+          <p className="text-xs text-slate-500">
+            Usage resets for bookings at the start of each UTC month.
+          </p>
+        </div>
+        {!company.isDefault ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={supportState.isLoading}
+            onClick={() => void startReadOnlySupport()}
+          >
+            <LifeBuoy className="mr-2 h-4 w-4" />
+            Support view (15 min)
+          </Button>
+        ) : null}
+      </div>
+      <div className="grid gap-3 text-sm sm:grid-cols-3">
+        <p>Bookings this month: <strong>{usage.bookingsThisMonth}</strong> / {limits.maxBookingsPerMonth ?? "Unlimited"}</p>
+        <p>Active workers: <strong>{usage.activeWorkers}</strong> / {limits.maxWorkers ?? "Unlimited"}</p>
+        <p>Societies: <strong>{usage.societies}</strong> / {limits.maxSocieties ?? "Unlimited"}</p>
+      </div>
+      <form onSubmit={saveSubscription} className="grid gap-3 border-t pt-4 sm:grid-cols-3">
+        <div className="space-y-1">
+          <Label htmlFor={`plan-${company._id}`}>Plan</Label>
+          <select
+            id={`plan-${company._id}`}
+            value={planId}
+            onChange={(event) => {
+              const nextPlanId = event.target.value;
+              setPlanId(nextPlanId);
+              setStatus(nextPlanId ? "ACTIVE" : "UNASSIGNED");
+            }}
+            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+          >
+            <option value="">Unassigned / unlimited legacy access</option>
+            {selectablePlans.map((plan) => (
+              <option key={plan._id} value={plan._id}>
+                {plan.name}{plan.isActive ? "" : " (Inactive, current only)"}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor={`subscription-status-${company._id}`}>Subscription status</Label>
+          <select
+            id={`subscription-status-${company._id}`}
+            value={status}
+            onChange={(event) => setStatus(event.target.value as UiSubscriptionStatus)}
+            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+          >
+            {(!planId ? ["UNASSIGNED"] : ["TRIAL", "ACTIVE", "PAST_DUE", "SUSPENDED", "CANCELLED"]).map((item) => (
+              <option key={item} value={item}>{item}</option>
+            ))}
+          </select>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor={`payment-status-${company._id}`}>Payment status</Label>
+          <select
+            id={`payment-status-${company._id}`}
+            value={paymentStatus}
+            onChange={(event) =>
+              setPaymentStatus(event.target.value as typeof paymentStatus)
+            }
+            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+          >
+            {["UNPAID", "PENDING", "PAID", "OVERDUE"].map((item) => (
+              <option key={item} value={item}>{item}</option>
+            ))}
+          </select>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor={`renewal-${company._id}`}>Renewal date</Label>
+          <Input
+            id={`renewal-${company._id}`}
+            type="date"
+            value={renewalAt}
+            onChange={(event) => setRenewalAt(event.target.value)}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor={`price-${company._id}`}>Manual plan price</Label>
+          <Input
+            id={`price-${company._id}`}
+            type="number"
+            min="0"
+            step="0.01"
+            value={subscriptionPrice}
+            onChange={(event) => setSubscriptionPrice(event.target.value)}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor={`subscription-notes-${company._id}`}>
+            Payment reference / admin note
+          </Label>
+          <Input
+            id={`subscription-notes-${company._id}`}
+            maxLength={1000}
+            value={subscriptionNotes}
+            onChange={(event) => setSubscriptionNotes(event.target.value)}
+          />
+        </div>
+        <div className="flex items-end">
+          <Button type="submit" disabled={subscriptionState.isLoading}>
+            Save subscription
+          </Button>
+        </div>
+      </form>
+      <div className="border-t pt-4">
+        <div className="mb-2 flex items-center justify-between">
+          <p className="font-medium">Company feature controls</p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={featuresState.isLoading}
+            onClick={() => void saveFeatures()}
+          >
+            <Save className="mr-2 h-4 w-4" />
+            Save modules
+          </Button>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {featureLabels.map(([key, label]) => (
+            <label key={key} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={features[key]}
+                onChange={(event) =>
+                  setFeatures({ ...features, [key]: event.target.checked })
+                }
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const CompanyBrandingForm = ({ company }: { company: Company }) => {
+  const [updateBranding, updateState] = useUpdateCompanyBrandingMutation();
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [branding, setBranding] = useState<CompanyBranding>({
+    logoUrl: "",
+    appName: "",
+    supportEmail: "",
+    supportPhone: "",
+    customDomain: "",
+    ...company.branding,
+  });
+  useEffect(() => {
+    setBranding({
+      logoUrl: "",
+      appName: "",
+      supportEmail: "",
+      supportPhone: "",
+      customDomain: "",
+      ...company.branding,
+    });
+  }, [company.branding]);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    try {
+      await updateBranding({ id: company._id, branding }).unwrap();
+      toast.success("Company branding saved.");
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  };
+
+  const uploadLogo = async (file?: File) => {
+    if (!file) return;
+    setUploadingLogo(true);
+    try {
+      const result = await imageUpload(file);
+      setBranding((current) => ({ ...current, logoUrl: result.data.url }));
+      toast.success("Logo uploaded. Save branding to apply it.");
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2">
+      <h3 className="font-semibold sm:col-span-2">{company.name}</h3>
+      {([
+        ["appName", "App name"],
+        ["logoUrl", "Logo URL"],
+        ["supportEmail", "Support email"],
+        ["supportPhone", "Support phone"],
+        ["customDomain", "Custom domain (DNS must point to this deployment)"],
+      ] as const).map(([field, label]) => (
+        <div key={field} className="space-y-1">
+          <Label htmlFor={`branding-${field}-${company._id}`}>{label}</Label>
+          <Input
+            id={`branding-${field}-${company._id}`}
+            type={field === "supportEmail" ? "email" : "text"}
+            value={branding[field]}
+            onChange={(event) =>
+              setBranding({ ...branding, [field]: event.target.value })
+            }
+          />
+        </div>
+      ))}
+      <div className="space-y-1">
+        <Label htmlFor={`branding-logo-file-${company._id}`}>Upload logo</Label>
+        <Input
+          id={`branding-logo-file-${company._id}`}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          disabled={uploadingLogo}
+          onChange={(event) => {
+            void uploadLogo(event.target.files?.[0]);
+            event.currentTarget.value = "";
+          }}
+        />
+        <p className="text-xs text-slate-500">JPEG, PNG, or WebP up to 5 MB.</p>
+      </div>
+      <div className="sm:col-span-2">
+        <Button type="submit" disabled={updateState.isLoading || uploadingLogo}>
+          Save branding
+        </Button>
+      </div>
+    </form>
+  );
+};
+
+const ReportsPanel = ({ companies }: { companies: Company[] }) => {
+  const now = new Date();
+  const defaultTo = now.toISOString().slice(0, 10);
+  const defaultFrom = new Date(now.getTime() - 29 * 24 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
+  const [from, setFrom] = useState(defaultFrom);
+  const [to, setTo] = useState(defaultTo);
+  const [companyId, setCompanyId] = useState("");
+  const [submitted, setSubmitted] = useState<{
+    from: string;
+    to: string;
+    companyId?: string;
+  } | null>(null);
+  const reportQuery = useGetCompanyReportsQuery(
+    submitted ?? { from: "", to: "" },
+    { skip: !submitted },
+  );
+  const [downloadReport, downloadState] = useLazyDownloadCompanyReportQuery();
+  const rows = reportQuery.data?.data.rows ?? [];
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (from > to) {
+      toast.error("Start date must be on or before end date.");
+      return;
+    }
+    setSubmitted({ from, to, ...(companyId ? { companyId } : {}) });
+  };
+
+  const download = async () => {
+    if (!submitted) return;
+    try {
+      const csv = await downloadReport(submitted).unwrap();
+      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `company-report-${submitted.from}-${submitted.to}.csv`;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast.success("Company report exported.");
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Company reports and export</CardTitle>
+        <CardDescription>
+          Filter bookings, customer creation, workforce, societies, paid revenue,
+          refunds, and successful payments by company and date. The usage column
+          shows current quota consumption.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <form onSubmit={submit} className="grid gap-3 sm:grid-cols-4">
+          <div className="space-y-1">
+            <Label htmlFor="report-from">From</Label>
+            <Input id="report-from" type="date" value={from} onChange={(event) => setFrom(event.target.value)} required />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="report-to">To</Label>
+            <Input id="report-to" type="date" value={to} onChange={(event) => setTo(event.target.value)} required />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="report-company">Company</Label>
+            <select
+              id="report-company"
+              value={companyId}
+              onChange={(event) => setCompanyId(event.target.value)}
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="">All companies</option>
+              {companies.map((company) => (
+                <option key={company._id} value={company._id}>{company.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="flex items-end gap-2">
+            <Button type="submit" disabled={reportQuery.isFetching}>Run report</Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!submitted || downloadState.isLoading}
+              onClick={() => void download()}
+            >
+              <Download className="mr-2 h-4 w-4" />
+              CSV
+            </Button>
+          </div>
+        </form>
+        {reportQuery.isError ? (
+          <p className="text-sm text-red-600">Could not load the company report.</p>
+        ) : null}
+        {reportQuery.isLoading || reportQuery.isFetching ? (
+          <p className="text-sm text-slate-500">Loading report...</p>
+        ) : submitted && rows.length === 0 ? (
+          <p className="text-sm text-slate-500">No report data for this filter.</p>
+        ) : rows.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-left text-sm">
+              <thead className="border-b text-xs uppercase text-slate-500">
+                <tr>
+                  <th className="p-2">Company</th>
+                  <th className="p-2">Bookings</th>
+                  <th className="p-2">Customers added</th>
+                  <th className="p-2">Usage / limits</th>
+                  <th className="p-2">Payments</th>
+                  <th className="p-2">Paid revenue</th>
+                  <th className="p-2">Refunds</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.companyId} className="border-b last:border-0">
+                    <td className="p-2 font-medium">{row.companyName}</td>
+                    <td className="p-2">{row.bookings}</td>
+                    <td className="p-2">{row.customersCreated}</td>
+                    <td className="p-2">
+                      <p>
+                        {row.bookingsThisMonth}/
+                        {row.limits.maxBookingsPerMonth ?? "Unlimited"} bookings
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {row.activeWorkers}/{row.limits.maxWorkers ?? "Unlimited"} workers /{" "}
+                        {row.societies}/{row.limits.maxSocieties ?? "Unlimited"} societies
+                      </p>
+                    </td>
+                    <td className="p-2">
+                      <p>{row.successfulPayments}/{row.paymentAttempts} paid / attempts</p>
+                      <p className="text-xs text-slate-500">
+                        {row.failedPayments} failed / {row.refundedPayments} refunded
+                      </p>
+                    </td>
+                    <td className="p-2">{formatCurrency(row.paidRevenue, row.currency)}</td>
+                    <td className="p-2">{formatCurrency(row.refundedAmount, row.currency)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-sm text-slate-500">Choose dates and run a report.</p>
+        )}
+      </CardContent>
+    </Card>
+  );
+};
+
+const formatCurrency = (amount: number, currency: string) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: currency || "INR",
+    maximumFractionDigits: 0,
+  }).format(amount);
+
+const ImportPanel = ({ companies }: { companies: Company[] }) => {
+  const [companyId, setCompanyId] = useState("");
+  const [type, setType] = useState<CompanyDataImportResult["type"]>("customers");
+  const [rows, setRows] = useState<Array<Record<string, string>>>([]);
+  const [fileName, setFileName] = useState("");
+  const [parseError, setParseError] = useState("");
+  const [result, setResult] = useState<CompanyDataImportResult | null>(null);
+  const [importData, importState] = useImportCompanyDataMutation();
+  const columns = importColumns[type];
+
+  const chooseFile = async (file?: File) => {
+    setRows([]);
+    setFileName("");
+    setParseError("");
+    setResult(null);
+    if (!file) return;
+    try {
+      const parsed = parseCsv(await file.text());
+      const unknownHeaders = parsed.headers.filter(
+        (header) => !columns.headers.includes(header),
+      );
+      const missingHeaders = columns.required.filter(
+        (header) => !parsed.headers.includes(header),
+      );
+      if (unknownHeaders.length) {
+        throw new Error(`Unknown CSV columns: ${unknownHeaders.join(", ")}.`);
+      }
+      if (missingHeaders.length) {
+        throw new Error(`Missing required columns: ${missingHeaders.join(", ")}.`);
+      }
+      setRows(parsed.rows);
+      setFileName(file.name);
+    } catch (error) {
+      setParseError(error instanceof Error ? error.message : "CSV could not be read.");
+    }
+  };
+
+  const downloadTemplate = () => {
+    const csv = `${columns.headers.join(",")}\r\n`;
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${type}-import-template.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const submit = async () => {
+    if (!companyId || rows.length === 0) return;
+    if (!window.confirm(`Import ${rows.length} ${type} records into the selected company?`)) {
+      return;
+    }
+    try {
+      const response = await importData({ id: companyId, type, rows }).unwrap();
+      setResult(response.data);
+      toast.success(`${response.data.created} records imported.`);
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Company CSV data import</CardTitle>
+        <CardDescription>
+          Import customers, vehicles, wash services, or workers into one company.
+          Each row is validated independently; successful rows are not rolled back
+          if other rows fail. Worker CSVs must include an initial password.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="space-y-1">
+            <Label htmlFor="import-company">Company</Label>
+            <select
+              id="import-company"
+              value={companyId}
+              onChange={(event) => setCompanyId(event.target.value)}
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="">Select a company</option>
+              {companies.filter((company) => !company.isDefault).map((company) => (
+                <option key={company._id} value={company._id}>{company.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="import-type">Data type</Label>
+            <select
+              id="import-type"
+              value={type}
+              onChange={(event) => {
+                setType(event.target.value as CompanyDataImportResult["type"]);
+                setRows([]);
+                setFileName("");
+                setResult(null);
+                setParseError("");
+              }}
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+            >
+              {Object.entries(importColumns).map(([key, item]) => (
+                <option key={key} value={key}>{item.label}</option>
+              ))}
+            </select>
+          </div>
+          <div className="flex items-end gap-2">
+            <Button type="button" variant="outline" onClick={downloadTemplate}>
+              <Download className="mr-2 h-4 w-4" />
+              CSV template
+            </Button>
+          </div>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="import-file">CSV file (up to 500 records)</Label>
+          <Input
+            id="import-file"
+            type="file"
+            accept=".csv,text/csv"
+            onChange={(event) => void chooseFile(event.target.files?.[0])}
+          />
+        </div>
+        {fileName ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-slate-50 p-3 text-sm">
+            <span>{fileName}: {rows.length} records ready</span>
+            <Button
+              type="button"
+              disabled={!companyId || importState.isLoading}
+              onClick={() => void submit()}
+            >
+              <FileUp className="mr-2 h-4 w-4" />
+              Import data
+            </Button>
+          </div>
+        ) : null}
+        {parseError ? <p className="text-sm text-red-600">{parseError}</p> : null}
+        {result ? (
+          <div className="space-y-2 rounded-md border p-3">
+            <p className="font-medium">
+              Imported {result.created} of {result.total}; {result.failed} failed.
+            </p>
+            {result.errors.length ? (
+              <ul className="max-h-48 space-y-1 overflow-y-auto text-sm text-red-700">
+                {result.errors.map((error) => (
+                  <li key={`${error.row}-${error.message}`}>Row {error.row}: {error.message}</li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+};
+
+const CompanyReportsAndImports = ({ companies }: { companies: Company[] }) => (
+  <>
+    <ReportsPanel companies={companies} />
+    <ImportPanel companies={companies} />
+  </>
+);
+
+const SaasAdminPanels = ({ companies }: { companies: Company[] }) => {
+  const customDomainCompanies = useMemo(
+    () => companies.filter((company) => !company.isDefault),
+    [companies],
+  );
+
+  return (
+    <div className="space-y-6">
+      <PlanCatalog />
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <ShieldCheck className="h-5 w-5" />
+            Company subscriptions and feature controls
+          </CardTitle>
+          <CardDescription>
+            Usage quotas are enforced by the API. Unassigned legacy companies
+            remain unlimited until a plan is assigned.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {companies.filter((company) => !company.isDefault).map((company) => (
+            <CompanyEntitlements key={company._id} company={company} />
+          ))}
+          {companies.filter((company) => !company.isDefault).length === 0 ? (
+            <p className="text-sm text-slate-500">Register a company before assigning a plan.</p>
+          ) : null}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Company-specific branding</CardTitle>
+          <CardDescription>
+            Custom domains are stored for deployment routing; DNS and host routing
+            still need to be configured by the operator.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {customDomainCompanies.map((company) => (
+            <CompanyBrandingForm key={company._id} company={company} />
+          ))}
+        </CardContent>
+      </Card>
+      <CompanyReportsAndImports companies={companies} />
+    </div>
+  );
+};
+
+export default SaasAdminPanels;

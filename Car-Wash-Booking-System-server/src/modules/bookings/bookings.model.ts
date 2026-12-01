@@ -1,4 +1,5 @@
 import { Schema, model } from 'mongoose';
+import { applyTenantScope } from '../../app/tenancy/tenantContext';
 import { TBooking } from './bookings.interface';
 
 const bookingSchema = new Schema<TBooking>(
@@ -46,5 +47,7 @@ const bookingSchema = new Schema<TBooking>(
   },
   { timestamps: true },
 );
+
+applyTenantScope(bookingSchema);
 
 export const Booking = model<TBooking>('Booking', bookingSchema);

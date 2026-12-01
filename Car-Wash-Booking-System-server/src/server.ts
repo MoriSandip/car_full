@@ -5,6 +5,7 @@ dns.setServers(['8.8.8.8', '1.1.1.1']);
 import mongoose from 'mongoose';
 import app from './app';
 import config from './app/config';
+import { CompanyService } from './modules/Company/company.service';
 
 async function main() {
   try {
@@ -49,6 +50,7 @@ async function main() {
     await mongoose.connect(config.database_url as string);
 
     console.log('MongoDB connected successfully');
+    await CompanyService.ensureDefaultCompanyAndMigrateLegacyData();
 
     // Step 4: Start server
     app.listen(config.port, () => {

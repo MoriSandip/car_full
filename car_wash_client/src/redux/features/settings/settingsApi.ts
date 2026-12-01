@@ -23,6 +23,40 @@ export const permissionModules = [
 export type PermissionModule = (typeof permissionModules)[number];
 export type ModulePermission = { view: boolean; manage: boolean };
 export type AdminPermissions = Record<PermissionModule, ModulePermission>;
+export type CompanyFeatures = {
+  bookings: boolean;
+  societies: boolean;
+  workers: boolean;
+  inventory: boolean;
+  offers: boolean;
+  reports: boolean;
+  memberships: boolean;
+  payments: boolean;
+  support: boolean;
+};
+export type CompanyLimits = {
+  maxBookingsPerMonth: number | null;
+  maxWorkers: number | null;
+  maxSocieties: number | null;
+};
+export type CompanyBranding = {
+  logoUrl: string;
+  appName: string;
+  supportEmail: string;
+  supportPhone: string;
+  customDomain: string;
+};
+export type PlatformPlan = {
+  _id: string;
+  name: string;
+  description?: string;
+  price: number;
+  currency: string;
+  billingInterval: "MONTHLY" | "YEARLY";
+  limits: CompanyLimits;
+  features: CompanyFeatures;
+  isActive: boolean;
+};
 export type AdminRole = {
   _id: string;
   name: string;
@@ -36,6 +70,10 @@ export type AdminAccess = {
   isSuperAdmin: boolean;
   role: { _id: string; name: string } | null;
   permissions: AdminPermissions;
+  features?: CompanyFeatures | null;
+  subscriptionStatus?: string;
+  subscriptionRenewalAt?: string | null;
+  supportMode?: boolean;
 };
 
 export type AdminAccount = {
@@ -44,6 +82,123 @@ export type AdminAccount = {
   email: string;
   userStatus: string;
   adminRoleId: string | { _id: string; name: string } | null;
+  companyId: string | { _id: string; name: string } | null;
+};
+
+export type Company = {
+  _id: string;
+  name: string;
+  email: string;
+  phone: string;
+  address: string;
+  city: string;
+  state?: string;
+  pincode?: string;
+  status: "ACTIVE" | "INACTIVE";
+  isDefault: boolean;
+  planId?: string | Pick<PlatformPlan, "_id" | "name" | "price" | "currency" | "billingInterval"> | null;
+  subscriptionStatus?: "UNASSIGNED" | "TRIAL" | "ACTIVE" | "PAST_DUE" | "SUSPENDED" | "CANCELLED";
+  paymentStatus?: "UNPAID" | "PENDING" | "PAID" | "OVERDUE";
+  subscriptionStartedAt?: string | null;
+  subscriptionRenewalAt?: string | null;
+  subscriptionPrice?: number;
+  subscriptionCurrency?: string;
+  subscriptionNotes?: string;
+  limits?: CompanyLimits;
+  features?: CompanyFeatures;
+  branding?: CompanyBranding;
+  usage?: {
+    bookingsThisMonth: number;
+    activeWorkers: number;
+    societies: number;
+  };
+  createdAt?: string;
+};
+
+export type CompanyInput = Pick<
+  Company,
+  "name" | "email" | "phone" | "address" | "city"
+> &
+  Partial<Pick<Company, "state" | "pincode">>;
+
+export type PlatformCompanyStats = {
+  company: Pick<Company, "_id" | "name" | "status" | "isDefault">;
+  bookings: number;
+  customers: number;
+  workers: number;
+  revenue: number;
+  onboarding: {
+    completedSteps: number;
+    totalSteps: number;
+    percentage: number;
+    checklist: Array<{
+      key: string;
+      label: string;
+      done: boolean;
+      count?: number;
+    }>;
+  };
+};
+
+export type PlatformOverview = {
+  metrics: {
+    totalCompanies: number;
+    activeCompanies: number;
+    bookings: number;
+    customers: number;
+    activeWorkers: number;
+    paidRevenue: number;
+    currency: string;
+  };
+  companies: PlatformCompanyStats[];
+};
+
+export type CompanyReportRow = {
+  companyId: string;
+  companyName: string;
+  bookings: number;
+  bookingsThisMonth: number;
+  customersCreated: number;
+  activeWorkers: number;
+  societies: number;
+  paidRevenue: number;
+  refundedAmount: number;
+  successfulPayments: number;
+  paymentAttempts: number;
+  failedPayments: number;
+  refundedPayments: number;
+  currency: string;
+  limits: CompanyLimits;
+};
+
+export type CompanyDataImportResult = {
+  type: "customers" | "vehicles" | "services" | "workers";
+  total: number;
+  created: number;
+  failed: number;
+  errors: Array<{ row: number; message: string }>;
+};
+
+export type AdminAuditLog = {
+  _id: string;
+  action: string;
+  actorEmail?: string;
+  actorRole: string;
+  targetType: string;
+  targetId?: string;
+  companyId?: string | { _id: string; name: string };
+  details?: Record<string, unknown>;
+  ip?: string;
+  userAgent?: string;
+  createdAt: string;
+};
+
+export type AdminAuditLogPage = {
+  items: AdminAuditLog[];
+  total: number;
+  page: number;
+  limit: number;
+  pages: number;
 };
 
 export type AppSettings = {
@@ -91,6 +246,147 @@ export const settingsApi = baseApi.injectEndpoints({
     >({
       query: () => ({ url: "/settings/societies" }),
     }),
+    getCompanies: builder.query<ListResponse<Company>, void>({
+      query: () => ({ url: "/companies" }),
+      providesTags: ["Companies"],
+    }),
+    getPlatformPlans: builder.query<ListResponse<PlatformPlan>, void>({
+      query: () => ({ url: "/companies/plans" }),
+      providesTags: ["CompanyPlans"],
+    }),
+    createPlatformPlan: builder.mutation<
+      ApiResponse<PlatformPlan>,
+      Omit<PlatformPlan, "_id">
+    >({
+      query: (body) => ({ url: "/companies/plans", method: "POST", body }),
+      invalidatesTags: ["CompanyPlans", "AuditLogs"],
+    }),
+    updatePlatformPlan: builder.mutation<
+      ApiResponse<PlatformPlan>,
+      { id: string; body: Partial<Omit<PlatformPlan, "_id">> }
+    >({
+      query: ({ id, body }) => ({
+        url: `/companies/plans/${id}`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: ["CompanyPlans", "AuditLogs"],
+    }),
+    updateCompanySubscription: builder.mutation<
+      ApiResponse<Company>,
+      {
+        id: string;
+        planId: string | null;
+        status: "TRIAL" | "ACTIVE" | "PAST_DUE" | "SUSPENDED" | "CANCELLED";
+        paymentStatus: "UNPAID" | "PENDING" | "PAID" | "OVERDUE";
+        startedAt?: string | null;
+        renewalAt?: string | null;
+        price?: number;
+        notes?: string;
+      }
+    >({
+      query: ({ id, ...body }) => ({
+        url: `/companies/${id}/subscription`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: ["Companies", "PlatformOverview", "AuditLogs"],
+    }),
+    updateCompanyFeatures: builder.mutation<
+      ApiResponse<Company>,
+      { id: string; features: Partial<CompanyFeatures> }
+    >({
+      query: ({ id, features }) => ({
+        url: `/companies/${id}/features`,
+        method: "PATCH",
+        body: { features },
+      }),
+      invalidatesTags: ["Companies", "AuditLogs"],
+    }),
+    updateCompanyBranding: builder.mutation<
+      ApiResponse<Company>,
+      { id: string; branding: Partial<CompanyBranding> }
+    >({
+      query: ({ id, branding }) => ({
+        url: `/companies/${id}/branding`,
+        method: "PATCH",
+        body: branding,
+      }),
+      invalidatesTags: ["Companies", "AuditLogs"],
+    }),
+    getCompanyReports: builder.query<
+      ApiResponse<{ from: string; to: string; rows: CompanyReportRow[] }>,
+      { from: string; to: string; companyId?: string }
+    >({
+      query: (params) => ({ url: "/companies/reports", params }),
+      providesTags: ["CompanyReports"],
+    }),
+    downloadCompanyReport: builder.query<
+      string,
+      { from: string; to: string; companyId?: string }
+    >({
+      query: (params) => ({
+        url: "/companies/reports/export",
+        params,
+        responseHandler: "text",
+      }),
+    }),
+    importCompanyData: builder.mutation<
+      ApiResponse<CompanyDataImportResult>,
+      {
+        id: string;
+        type: CompanyDataImportResult["type"];
+        rows: Array<Record<string, string>>;
+      }
+    >({
+      query: ({ id, type, rows }) => ({
+        url: `/companies/${id}/imports/${type}`,
+        method: "POST",
+        body: { rows },
+      }),
+      invalidatesTags: ["Companies", "PlatformOverview", "AuditLogs"],
+    }),
+    startCompanySupportSession: builder.mutation<
+      ApiResponse<{
+        id: string;
+        token: string;
+        expiresAt: string;
+        company: { _id: string; name: string };
+      }>,
+      string
+    >({
+      query: (id) => ({
+        url: `/companies/${id}/support-sessions`,
+        method: "POST",
+      }),
+      invalidatesTags: ["AuditLogs"],
+    }),
+    endCompanySupportSession: builder.mutation<ApiResponse<null>, void>({
+      query: () => ({
+        url: "/companies/support-sessions/exit",
+        method: "POST",
+      }),
+      invalidatesTags: ["AuditLogs"],
+    }),
+    getPlatformOverview: builder.query<ApiResponse<PlatformOverview>, void>({
+      query: () => ({ url: "/companies/overview" }),
+      providesTags: ["PlatformOverview"],
+    }),
+    createCompany: builder.mutation<ApiResponse<Company>, CompanyInput>({
+      query: (body) => ({ url: "/companies", method: "POST", body }),
+      invalidatesTags: ["Companies", "PlatformOverview", "AuditLogs"],
+    }),
+    updateCompanyStatus: builder.mutation<
+      ApiResponse<Company>,
+      { id: string; status: Company["status"] }
+    >({
+      query: ({ id, status }) => ({
+        url: `/companies/${id}/status`,
+        method: "PATCH",
+        body: { status },
+      }),
+      invalidatesTags: ["Companies", "PlatformOverview", "AuditLogs"],
+    }),
     getPublicAppSettings: builder.query<ApiResponse<AppSettings>, void>({
       query: () => ({ url: "/settings/public" }),
     }),
@@ -103,7 +399,7 @@ export const settingsApi = baseApi.injectEndpoints({
       Pick<AdminRole, "name" | "description" | "permissions">
     >({
       query: (body) => ({ url: "/settings/roles", method: "POST", body }),
-      invalidatesTags: ["AdminRoles"],
+      invalidatesTags: ["AdminRoles", "AuditLogs"],
     }),
     updateAdminRole: builder.mutation<
       ApiResponse<AdminRole>,
@@ -117,26 +413,51 @@ export const settingsApi = baseApi.injectEndpoints({
         method: "PATCH",
         body,
       }),
-      invalidatesTags: ["AdminRoles", "AdminUsers", "AdminAccess"],
+      invalidatesTags: ["AdminRoles", "AdminUsers", "AdminAccess", "AuditLogs"],
     }),
     deleteAdminRole: builder.mutation<ApiResponse<AdminRole>, string>({
       query: (id) => ({ url: `/settings/roles/${id}`, method: "DELETE" }),
-      invalidatesTags: ["AdminRoles"],
+      invalidatesTags: ["AdminRoles", "AuditLogs"],
     }),
     getAdminAccounts: builder.query<ListResponse<AdminAccount>, void>({
       query: () => ({ url: "/settings/admin-users" }),
       providesTags: ["AdminUsers"],
     }),
+    updateAdminStatus: builder.mutation<
+      ApiResponse<AdminAccount>,
+      { id: string; status: "ACTIVE" | "INACTIVE" }
+    >({
+      query: ({ id, status }) => ({
+        url: `/settings/admin-users/${id}/status`,
+        method: "PATCH",
+        body: { status },
+      }),
+      invalidatesTags: ["AdminUsers", "PlatformOverview", "AuditLogs"],
+    }),
+    requestAdminPasswordReset: builder.mutation<ApiResponse<null>, string>({
+      query: (id) => ({
+        url: `/settings/admin-users/${id}/password-reset`,
+        method: "POST",
+      }),
+      invalidatesTags: ["AuditLogs"],
+    }),
+    getAdminAuditLogs: builder.query<
+      ApiResponse<AdminAuditLogPage>,
+      { page?: number; limit?: number; companyId?: string } | void
+    >({
+      query: (params) => ({ url: "/settings/audit-logs", params: params ?? {} }),
+      providesTags: ["AuditLogs"],
+    }),
     assignAdminRole: builder.mutation<
       ApiResponse<AdminAccount>,
-      { id: string; adminRoleId: string | null }
+      { id: string; adminRoleId: string | null; companyId?: string }
     >({
-      query: ({ id, adminRoleId }) => ({
+      query: ({ id, adminRoleId, companyId }) => ({
         url: `/settings/admin-users/${id}/role`,
         method: "PATCH",
-        body: { adminRoleId },
+        body: { adminRoleId, ...(companyId ? { companyId } : {}) },
       }),
-      invalidatesTags: ["AdminUsers", "AdminAccess"],
+      invalidatesTags: ["AdminUsers", "AdminAccess", "PlatformOverview", "AuditLogs"],
     }),
     getAppConfiguration: builder.query<
       ApiResponse<AppConfiguration>,
@@ -172,12 +493,31 @@ export const settingsApi = baseApi.injectEndpoints({
 export const {
   useGetMyAdminAccessQuery,
   useGetSettingsSocietiesQuery,
+  useGetCompaniesQuery,
+  useGetPlatformPlansQuery,
+  useCreatePlatformPlanMutation,
+  useUpdatePlatformPlanMutation,
+  useUpdateCompanySubscriptionMutation,
+  useUpdateCompanyFeaturesMutation,
+  useUpdateCompanyBrandingMutation,
+  useGetCompanyReportsQuery,
+  useLazyGetCompanyReportsQuery,
+  useLazyDownloadCompanyReportQuery,
+  useImportCompanyDataMutation,
+  useStartCompanySupportSessionMutation,
+  useEndCompanySupportSessionMutation,
+  useGetPlatformOverviewQuery,
+  useCreateCompanyMutation,
+  useUpdateCompanyStatusMutation,
   useGetPublicAppSettingsQuery,
   useGetAdminRolesQuery,
   useCreateAdminRoleMutation,
   useUpdateAdminRoleMutation,
   useDeleteAdminRoleMutation,
   useGetAdminAccountsQuery,
+  useUpdateAdminStatusMutation,
+  useRequestAdminPasswordResetMutation,
+  useGetAdminAuditLogsQuery,
   useAssignAdminRoleMutation,
   useGetAppConfigurationQuery,
   useUpdateAppConfigurationMutation,

@@ -18,6 +18,7 @@ export type TCustomerRegisterPayload = {
   phone: string;
   password: string;
   address?: string;
+  companyId?: string;
   profileImage?: {
     image: string;
     mimeType: "image/jpeg" | "image/png" | "image/webp";
@@ -128,6 +129,38 @@ export const customerApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ['Customer'],
     }),
+    getPublicCompanies: builder.query<
+      {
+        success: boolean;
+        message: string;
+        data: Array<{ _id: string; name: string; city: string }>;
+      },
+      void
+    >({
+      query: () => ({ url: "/companies/public" }),
+    }),
+    getPublicCompanyBranding: builder.query<
+      {
+        success: boolean;
+        message: string;
+        data: {
+          companyId: string;
+          companyName: string;
+          branding: {
+            logoUrl?: string;
+            appName?: string;
+            supportEmail?: string;
+            supportPhone?: string;
+          };
+        };
+      },
+      string
+    >({
+      query: (companyId) => ({
+        url: "/companies/branding",
+        params: { companyId },
+      }),
+    }),
 
     customerLogin: builder.mutation<
       TApiResponse<TCustomerLoginResponse>,
@@ -158,6 +191,8 @@ export const {
   useUpdateCustomerMutation,
   useDeleteCustomerMutation,
   useRegisterCustomerMutation,
+  useGetPublicCompaniesQuery,
+  useGetPublicCompanyBrandingQuery,
   useCustomerLoginMutation,
   useGetMyCustomerProfileQuery,
 } = customerApi;
