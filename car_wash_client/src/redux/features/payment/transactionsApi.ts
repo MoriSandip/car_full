@@ -2,6 +2,7 @@ import { baseApi } from "@/redux/api/baseApi";
 
 export type PaymentTransaction = {
   _id: string;
+  purpose?: "Booking" | "Membership" | "WalletRecharge";
   bookingId?: {
     _id: string;
     bookingDate: string;
@@ -23,7 +24,7 @@ export type PaymentTransaction = {
   customerId?: { name?: string; email?: string; phone?: string };
   amount: number;
   currency: string;
-  provider: "Stripe" | "Cash" | "UPI";
+  provider: "Stripe" | "Cash" | "UPI" | "Wallet";
   status: "Pending" | "Paid" | "Failed" | "Refunded";
   reference?: string;
   refundReference?: string;
@@ -31,6 +32,30 @@ export type PaymentTransaction = {
   createdAt: string;
   verifiedAt?: string;
   refundedAt?: string;
+};
+
+export type WalletTransaction = {
+  _id: string;
+  type: "Recharge" | "BookingPayment" | "ReferralReward" | "LoyaltyEarn" | "LoyaltyRedemption" | "Refund";
+  balanceChange: number;
+  pointsChange: number;
+  balanceAfter: number;
+  pointsAfter: number;
+  description: string;
+  bookingId?: {
+    _id: string;
+    bookingDate: string;
+    bookingTime: string;
+    serviceNameSnapshot: string;
+  };
+  createdAt: string;
+};
+
+export type CustomerWallet = {
+  balance: number;
+  loyaltyPoints: number;
+  transactions: WalletTransaction[];
+  meta: { page: number; limit: number; total: number; totalPages: number };
 };
 
 type TransactionList = {
@@ -97,6 +122,51 @@ const recordOf = (value: unknown): Record<string, unknown> =>
 
 export const transactionsApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
+    getMyWallet: builder.query<
+      CustomerWallet,
+      { page?: number; limit?: number } | void
+    >({
+      query: (params) => ({ url: "/payment/wallet", params: params || {} }),
+      transformResponse: (response: unknown): CustomerWallet =>
+        recordOf(response).data as CustomerWallet,
+      providesTags: ["Wallet"],
+    }),
+    createWalletRechargeCheckout: builder.mutation<
+      { url: string; sessionId: string },
+      { amount: number }
+    >({
+      query: (body) => ({
+        url: "/payment/wallet/recharge-checkout",
+        method: "POST",
+        body,
+      }),
+      transformResponse: (response: unknown) =>
+        recordOf(recordOf(response).data) as { url: string; sessionId: string },
+    }),
+    redeemWalletLoyaltyPoints: builder.mutation<
+      WalletTransaction,
+      { points: number; requestId: string }
+    >({
+      query: (body) => ({
+        url: "/payment/wallet/redeem-points",
+        method: "POST",
+        body,
+      }),
+      transformResponse: (response: unknown) =>
+        recordOf(recordOf(response).data) as WalletTransaction,
+      invalidatesTags: ["Wallet"],
+    }),
+    payBookingWithWallet: builder.mutation<
+      unknown,
+      { bookingId: string }
+    >({
+      query: (body) => ({
+        url: "/payment/wallet/pay-booking",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["Wallet", "PaymentTransactions", "BookingNew"],
+    }),
     getPaymentTransactions: builder.query<
       TransactionList,
       { page?: number; limit?: number; status?: string; provider?: string } | void
@@ -214,6 +284,10 @@ export const transactionsApi = baseApi.injectEndpoints({
 });
 
 export const {
+  useGetMyWalletQuery,
+  useCreateWalletRechargeCheckoutMutation,
+  useRedeemWalletLoyaltyPointsMutation,
+  usePayBookingWithWalletMutation,
   useGetPaymentTransactionsQuery,
   useGetMyPaymentTransactionsQuery,
   useGetCashCollectionsQuery,

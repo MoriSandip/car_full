@@ -5,6 +5,7 @@ import { Attendance } from "../Attendance/attendance.model";
 import { Worker } from "./worker.model";
 import { LeaveRequest } from "./leaveRequest.model";
 import { Payroll } from "./payroll.model";
+import { currentTenantContext } from "../../app/tenancy/tenantContext";
 
 type TReassignment = { bookingId: string; workerId: string };
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -24,6 +25,14 @@ const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100)
 const weekday = (dateKey: string) => {
   const day = parseDate(dateKey).getUTCDay();
   return day !== 0 && day !== 6;
+};
+
+const getAssignedWorkerIds = async () => {
+  const societyIds = currentTenantContext()?.societyIds;
+  return Worker.distinct(
+    "_id",
+    societyIds ? { societyIds: { $in: societyIds } } : {},
+  );
 };
 
 const createLeaveRequest = async (
@@ -57,7 +66,8 @@ const createLeaveRequest = async (
 };
 
 const listLeaves = async (workerId?: string) => {
-  const leaves = await LeaveRequest.find(workerId ? { workerId } : {})
+  const workerIds = workerId ? [new Types.ObjectId(workerId)] : await getAssignedWorkerIds();
+  const leaves = await LeaveRequest.find({ workerId: { $in: workerIds } })
     .populate("workerId", "name email phone")
     .populate("reviewedBy", "name")
     .sort({ createdAt: -1 })
@@ -99,6 +109,13 @@ const reviewLeave = async (
   }
   const leave = await LeaveRequest.findById(leaveId);
   if (!leave) throw new AppError(404, "Leave request not found.");
+  const assignedWorker = await Worker.findOne({
+    _id: leave.workerId,
+    ...(currentTenantContext()?.societyIds
+      ? { societyIds: { $in: currentTenantContext()?.societyIds } }
+      : {}),
+  }).select("_id");
+  if (!assignedWorker) throw new AppError(404, "Leave request not found.");
   if (leave.status !== "Pending") throw new AppError(409, "Only pending leave requests can be reviewed.");
 
   if (payload.decision === "Approved") {
@@ -125,10 +142,26 @@ const reviewLeave = async (
     if (replacementIds.some((id) => !Types.ObjectId.isValid(id) || id === String(leave.workerId))) {
       throw new AppError(400, "Select a valid replacement worker.");
     }
-    const replacements = await Worker.find({ _id: { $in: replacementIds }, status: "ACTIVE" }).select("_id");
+    const replacements = await Worker.find({
+      _id: { $in: replacementIds },
+      status: "ACTIVE",
+    }).select("_id societyIds");
     if (replacements.length !== replacementIds.length) throw new AppError(400, "Replacement worker must be active.");
     for (const assignment of assignments) {
       const booking = bookings.find((item) => String(item._id) === assignment.bookingId)!;
+      const replacement = replacements.find(
+        (worker) => String(worker._id) === assignment.workerId,
+      );
+      if (
+        !replacement?.societyIds?.some(
+          (societyId) => String(societyId) === String(booking.societyId),
+        )
+      ) {
+        throw new AppError(
+          400,
+          "Replacement worker must be assigned to the booking society.",
+        );
+      }
       const dateKey = booking.bookingDate.toISOString().slice(0, 10);
       const conflictingLeave = await LeaveRequest.exists({
         workerId: assignment.workerId,
@@ -267,6 +300,10 @@ const calculatePayroll = async (
     overtimeHours: roundMoney(overtimeHours),
     overtimePay: roundMoney(overtimePay),
     deductions: roundMoney(deductions),
+    incentiveAmount: 0,
+    incentiveNote: "",
+    additionalDeductionAmount: 0,
+    deductionNote: "",
     grossPay: roundMoney(basePay + overtimePay),
     netPay: roundMoney(netPay),
     currency: "INR",
@@ -291,13 +328,18 @@ const generatePayroll = async (adminId: string, periodStart: string, periodEnd: 
   if (periodEnd >= todayKey) {
     throw new AppError(400, "Payroll can only be generated for a completed period ending before today.");
   }
-  const workers = await Worker.find({ status: "ACTIVE" }).select("_id monthlySalary createdAt");
+  const societyIds = currentTenantContext()?.societyIds;
+  const workers = await Worker.find({
+    status: "ACTIVE",
+    ...(societyIds ? { societyIds: { $in: societyIds } } : {}),
+  }).select("_id monthlySalary createdAt");
   if (!workers.length) return [];
   const missingSalary = workers.filter((worker) => Number(worker.monthlySalary || 0) <= 0);
   if (missingSalary.length) {
     throw new AppError(400, "Set a positive monthly salary for every active worker before generating payroll.");
   }
   const existing = await Payroll.findOne({
+    workerId: { $in: workers.map((worker) => worker._id) },
     periodStart: { $lte: periodEnd },
     periodEnd: { $gte: periodStart },
   }).select("_id");
@@ -318,23 +360,76 @@ const generatePayroll = async (adminId: string, periodStart: string, periodEnd: 
   }
 };
 
-const listPayroll = async (workerId?: string) =>
-  Payroll.find(workerId ? { workerId } : {})
+const listPayroll = async (workerId?: string) => {
+  const workerIds = workerId
+    ? [new Types.ObjectId(workerId)]
+    : await getAssignedWorkerIds();
+  return Payroll.find({ workerId: { $in: workerIds } })
     .populate("workerId", "name email phone monthlySalary")
     .sort({ periodStart: -1, createdAt: -1 })
     .lean();
+};
 
 const updatePayroll = async (
   id: string,
   adminId: string,
-  payload: { action: "approve" | "pay"; paymentReference?: string },
+  payload: {
+    action: "adjust" | "approve" | "pay";
+    paymentReference?: string;
+    incentiveAmount?: number;
+    incentiveNote?: string;
+    additionalDeductionAmount?: number;
+    deductionNote?: string;
+  },
 ) => {
   if (!Types.ObjectId.isValid(id) || !Types.ObjectId.isValid(adminId)) {
     throw new AppError(400, "Invalid payroll or administrator ID.");
   }
   const payroll = await Payroll.findById(id);
   if (!payroll) throw new AppError(404, "Payroll record not found.");
-  if (payload.action === "approve") {
+  const worker = await Worker.findOne({
+    _id: payroll.workerId,
+    ...(currentTenantContext()?.societyIds
+      ? { societyIds: { $in: currentTenantContext()?.societyIds } }
+      : {}),
+  }).select("_id");
+  if (!worker) throw new AppError(404, "Payroll record not found.");
+  if (payload.action === "adjust") {
+    if (payroll.status !== "Draft") {
+      throw new AppError(409, "Only draft payroll can be adjusted.");
+    }
+    if (
+      payload.incentiveAmount === undefined &&
+      payload.incentiveNote === undefined &&
+      payload.additionalDeductionAmount === undefined &&
+      payload.deductionNote === undefined
+    ) {
+      throw new AppError(400, "Provide at least one payroll adjustment.");
+    }
+    if (payload.incentiveAmount !== undefined) {
+      payroll.incentiveAmount = roundMoney(payload.incentiveAmount);
+    }
+    if (payload.incentiveNote !== undefined) {
+      payroll.incentiveNote = payload.incentiveNote;
+    }
+    if (payload.additionalDeductionAmount !== undefined) {
+      payroll.additionalDeductionAmount = roundMoney(
+        payload.additionalDeductionAmount,
+      );
+    }
+    if (payload.deductionNote !== undefined) {
+      payroll.deductionNote = payload.deductionNote;
+    }
+    payroll.grossPay = roundMoney(
+      payroll.basePay + payroll.overtimePay + payroll.incentiveAmount,
+    );
+    payroll.netPay = Math.max(
+      0,
+      roundMoney(
+        payroll.grossPay - payroll.deductions - payroll.additionalDeductionAmount,
+      ),
+    );
+  } else if (payload.action === "approve") {
     if (payroll.status !== "Draft") throw new AppError(409, "Only draft payroll can be approved.");
     payroll.status = "Approved";
     payroll.approvedBy = new Types.ObjectId(adminId);

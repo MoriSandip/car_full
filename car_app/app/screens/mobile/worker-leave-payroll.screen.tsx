@@ -218,7 +218,15 @@ const WorkerLeavePayrollScreen = () => {
               label="Overtime"
               value={`${record.overtimeHours}h · ${money(record.overtimePay)}`}
             />
+            <Detail
+              label="Incentive"
+              value={`${money(record.incentiveAmount || 0)}${record.incentiveNote ? ` · ${record.incentiveNote}` : ''}`}
+            />
             <Detail label="Deductions" value={money(record.deductions)} />
+            <Detail
+              label="Extra deduction"
+              value={`${money(record.additionalDeductionAmount || 0)}${record.deductionNote ? ` · ${record.deductionNote}` : ''}`}
+            />
           </View>
           <View style={styles.netRow}>
             <Text style={styles.netLabel}>Net pay</Text>
@@ -239,7 +247,9 @@ const WorkerLeavePayrollScreen = () => {
                     `Unpaid leave: ${record.unpaidLeaveDays} days`,
                     `Absent: ${record.absentDays} days`,
                     `Overtime: ${record.overtimeHours}h (${money(record.overtimePay)})`,
+                    `Incentive: ${money(record.incentiveAmount || 0)}${record.incentiveNote ? ` (${record.incentiveNote})` : ''}`,
                     `Deductions: ${money(record.deductions)}`,
+                    `Extra deduction: ${money(record.additionalDeductionAmount || 0)}${record.deductionNote ? ` (${record.deductionNote})` : ''}`,
                     `Net pay: ${money(record.netPay)}`,
                     record.paymentReference
                       ? `Payment reference: ${record.paymentReference}`

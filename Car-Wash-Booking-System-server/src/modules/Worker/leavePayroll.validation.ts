@@ -37,7 +37,11 @@ export const generatePayrollValidation = z.object({
 export const updatePayrollValidation = z.object({
   params: z.object({ id: objectId }),
   body: z.object({
-    action: z.enum(["approve", "pay"]),
+    action: z.enum(["adjust", "approve", "pay"]),
     paymentReference: z.string().trim().max(120).optional(),
+    incentiveAmount: z.number().finite().min(0).max(10_000_000).optional(),
+    incentiveNote: z.string().trim().max(500).optional(),
+    additionalDeductionAmount: z.number().finite().min(0).max(10_000_000).optional(),
+    deductionNote: z.string().trim().max(500).optional(),
   }),
 });

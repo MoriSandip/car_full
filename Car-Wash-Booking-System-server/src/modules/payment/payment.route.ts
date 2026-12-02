@@ -15,6 +15,9 @@ import {
   offlineMembershipPaymentValidationSchema,
   paymentListValidationSchema,
   refundPaymentValidationSchema,
+  walletListValidationSchema,
+  walletRechargeValidationSchema,
+  walletRedemptionValidationSchema,
 } from './stripe.validation';
 import { z } from 'zod';
 const router = express.Router();
@@ -47,6 +50,30 @@ router.post(
   auth('CUSTOMER'),
   validateRequest(membershipCheckoutValidationSchema),
   StripePaymentController.createMembershipCheckout,
+);
+router.get(
+  '/wallet',
+  auth(USER_ROLE.customer),
+  validateRequest(walletListValidationSchema),
+  StripePaymentController.getWallet,
+);
+router.post(
+  '/wallet/recharge-checkout',
+  auth(USER_ROLE.customer),
+  validateRequest(walletRechargeValidationSchema),
+  StripePaymentController.createWalletRechargeCheckout,
+);
+router.post(
+  '/wallet/redeem-points',
+  auth(USER_ROLE.customer),
+  validateRequest(walletRedemptionValidationSchema),
+  StripePaymentController.redeemLoyaltyPoints,
+);
+router.post(
+  '/wallet/pay-booking',
+  auth(USER_ROLE.customer),
+  validateRequest(bookingCheckoutValidationSchema),
+  StripePaymentController.payBookingWithWallet,
 );
 router.post(
   '/stripe/confirm',

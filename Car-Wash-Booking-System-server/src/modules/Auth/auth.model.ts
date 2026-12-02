@@ -37,6 +37,10 @@ const userSchema = new Schema<TUser>(
       ref: 'AdminRole',
       default: null,
     },
+    societyIds: {
+      type: [{ type: Schema.Types.ObjectId, ref: 'Society' }],
+      default: [],
+    },
     
     isDeleted: {
       type: Boolean,

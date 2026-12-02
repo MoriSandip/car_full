@@ -4,7 +4,7 @@ const STORAGE_KEY = 'carwash.pending-stripe-sessions';
 
 export type PendingStripePayment = {
   sessionId: string;
-  kind: 'booking' | 'membership';
+  kind: 'booking' | 'membership' | 'wallet';
 };
 
 export const savePendingStripePayment = async (
@@ -30,7 +30,9 @@ export const getPendingStripePayments = async () => {
   return parsed.filter(
     (payment): payment is PendingStripePayment =>
       typeof payment?.sessionId === 'string' &&
-      (payment.kind === 'booking' || payment.kind === 'membership'),
+      (payment.kind === 'booking' ||
+        payment.kind === 'membership' ||
+        payment.kind === 'wallet'),
   );
 };
 

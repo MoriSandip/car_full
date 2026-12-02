@@ -46,7 +46,7 @@ export type BookingNew = {
   servicePriceSnapshot: number;
   amountPayable: number;
   paymentStatus: "Pending" | "Paid" | "Failed" | "Refunded";
-  paymentMethod?: "Stripe" | "Cash" | "UPI";
+  paymentMethod?: "Stripe" | "Cash" | "UPI" | "Wallet";
   cashCollectionStatus?: "NotRecorded" | "Received" | "NotReceived";
   cashCollectionUpdatedAt?: string;
   status: BookingStatus;
@@ -72,6 +72,17 @@ export type BookingNew = {
   workerNotes?: string;
   customerRating?: number;
   customerReview?: string;
+};
+
+export type MonthlyBookingReminder = {
+  _id: string;
+  sourceBookingId: string;
+  serviceNameSnapshot: string;
+  bookingTime: string;
+  nextOccurrenceDate: string;
+  nextReminderAt: string;
+  endDate: string;
+  status: "Active" | "Cancelled" | "Completed";
 };
 
 export type BookingPayload = {
@@ -119,6 +130,37 @@ type BookingListApiResponse = {
 
 export const bookingNewApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
+    getMonthlyBookingReminders: builder.query<
+      { data: MonthlyBookingReminder[] },
+      void
+    >({
+      query: () => ({ url: "/bookings/recurring-reminders/mine" }),
+      providesTags: ["BookingNew"],
+    }),
+
+    createMonthlyBookingReminder: builder.mutation<
+      { data: MonthlyBookingReminder },
+      { bookingId: string; endDate: string }
+    >({
+      query: (body) => ({
+        url: "/bookings/recurring-reminders",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["BookingNew"],
+    }),
+
+    cancelMonthlyBookingReminder: builder.mutation<
+      { data: MonthlyBookingReminder },
+      string
+    >({
+      query: (id) => ({
+        url: `/bookings/recurring-reminders/${id}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["BookingNew"],
+    }),
+
     getBookings: builder.query<
       BookingListApiResponse,
       {
@@ -263,6 +305,9 @@ export const bookingNewApi = baseApi.injectEndpoints({
 });
 
 export const {
+  useGetMonthlyBookingRemindersQuery,
+  useCreateMonthlyBookingReminderMutation,
+  useCancelMonthlyBookingReminderMutation,
   useGetBookingsQuery,
   useGetBookingStatsQuery,
   useCreateBookingMutation,

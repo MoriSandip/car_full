@@ -42,6 +42,7 @@ import {
   useResetSocietyConfigurationMutation,
   useUpdateAdminRoleMutation,
   useUpdateAppConfigurationMutation,
+  type SettingsSociety,
 } from "@/redux/features/settings/settingsApi";
 
 type RoleDraft = {
@@ -95,6 +96,61 @@ const roleIdOf = (user: AdminAccount) =>
     ? user.adminRoleId
     : user.adminRoleId?._id ?? "";
 
+const AdminSocietySelector = ({
+  companyId,
+  selectedIds,
+  onChange,
+}: {
+  companyId: string;
+  selectedIds: string[];
+  onChange: (societyIds: string[]) => void;
+}) => {
+  const query = useGetSettingsSocietiesQuery(companyId, { skip: !companyId });
+  const societies = query.data?.data ?? [];
+  return (
+    <div className="w-full space-y-2 sm:max-w-64">
+      <Label>Assigned societies</Label>
+      <select
+        multiple
+        size={Math.min(Math.max(societies.length, 2), 5)}
+        value={selectedIds}
+        onChange={(event) =>
+          onChange(
+            Array.from(
+              event.currentTarget.selectedOptions,
+              (option) => option.value,
+            ),
+          )
+        }
+        disabled={!companyId || query.isLoading || query.isError}
+        className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+        aria-label="Assigned societies"
+      >
+        {societies.map((society: SettingsSociety) => (
+          <option key={society._id} value={society._id}>
+            {society.name}
+          </option>
+        ))}
+      </select>
+      {query.isLoading ? (
+        <p className="text-xs text-slate-500">Loading societies...</p>
+      ) : query.isError ? (
+        <p role="alert" className="text-xs text-red-600">
+          Societies could not be loaded.
+        </p>
+      ) : societies.length === 0 ? (
+        <p className="text-xs text-amber-700">
+          No societies are available for this company.
+        </p>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          Use Ctrl or Command to select multiple.
+        </p>
+      )}
+    </div>
+  );
+};
+
 const SettingsPermissions = () => {
   const accessQuery = useGetMyAdminAccessQuery();
   const access = accessQuery.data?.data;
@@ -103,16 +159,18 @@ const SettingsPermissions = () => {
   const usersQuery = useGetAdminAccountsQuery(undefined, { skip: !isSuperAdmin });
   const companiesQuery = useGetCompaniesQuery(undefined, { skip: !isSuperAdmin });
   const societiesQuery = useGetSettingsSocietiesQuery(undefined, {
-    skip: !access?.permissions.settings.view && !access?.permissions.settings.manage && !isSuperAdmin,
+    skip: isSuperAdmin || (!access?.permissions.settings.view && !access?.permissions.settings.manage),
   });
   const societies = societiesQuery.data?.data ?? [];
   const [selectedSocietyId, setSelectedSocietyId] = useState("");
   const canViewSettings =
-    isSuperAdmin ||
-    access?.permissions.settings.view ||
-    access?.permissions.settings.manage;
+    !isSuperAdmin &&
+    Boolean(
+      access?.permissions.settings.view ||
+        access?.permissions.settings.manage,
+    );
   const canManageSettings =
-    isSuperAdmin || access?.permissions.settings.manage;
+    !isSuperAdmin && access?.permissions.settings.manage;
   const configQuery = useGetAppConfigurationQuery(
     selectedSocietyId || undefined,
     { skip: !canViewSettings },
@@ -122,6 +180,12 @@ const SettingsPermissions = () => {
   const [roleDraft, setRoleDraft] = useState<RoleDraft | null>(null);
   const [adminCompanySelections, setAdminCompanySelections] = useState<
     Record<string, string>
+  >({});
+  const [adminRoleSelections, setAdminRoleSelections] = useState<
+    Record<string, string>
+  >({});
+  const [adminSocietySelections, setAdminSocietySelections] = useState<
+    Record<string, string[]>
   >({});
   const [createRole, createRoleState] = useCreateAdminRoleMutation();
   const [updateRole, updateRoleState] = useUpdateAdminRoleMutation();
@@ -195,21 +259,28 @@ const SettingsPermissions = () => {
     }
   };
 
-  const changeAdminRole = async (user: AdminAccount, value: string) => {
-    const companyId =
-      adminCompanySelections[user._id] ??
+  const saveAdminAccess = async (user: AdminAccount) => {
+    const roleId =
+      adminRoleSelections[user._id] ??
+      (roleIdOf(user) || "__super_admin__");
+    const companyId = adminCompanySelections[user._id] ??
       (typeof user.companyId === "string"
         ? user.companyId
         : user.companyId?._id ?? "");
-    if (value !== "__super_admin__" && !companyId) {
+    const societyIds = adminSocietySelections[user._id] ?? user.societyIds ?? [];
+    if (roleId !== "__super_admin__" && !companyId) {
       toast.error("Choose a company before assigning an administrator role.");
+      return;
+    }
+    if (roleId !== "__super_admin__" && societyIds.length === 0) {
+      toast.error("Assign at least one society before saving company admin access.");
       return;
     }
     try {
       await assignRole({
         id: user._id,
-        adminRoleId: value === "__super_admin__" ? null : value,
-        ...(value === "__super_admin__" ? {} : { companyId }),
+        adminRoleId: roleId === "__super_admin__" ? null : roleId,
+        ...(roleId === "__super_admin__" ? {} : { companyId, societyIds }),
       }).unwrap();
       toast.success(`Access updated for ${user.name || user.email}.`);
     } catch (error) {
@@ -499,7 +570,7 @@ const SettingsPermissions = () => {
       </div>
     );
   }
-  if (!canViewSettings) {
+  if (!isSuperAdmin && !canViewSettings) {
     return (
       <div className="p-8 text-sm text-red-600">
         Your administrator role does not grant application settings access.
@@ -534,7 +605,9 @@ const SettingsPermissions = () => {
               <TabsTrigger value="admins">Admin access</TabsTrigger>
             </>
           ) : null}
-          <TabsTrigger value="configuration">Application settings</TabsTrigger>
+          {!isSuperAdmin ? (
+            <TabsTrigger value="configuration">Application settings</TabsTrigger>
+          ) : null}
         </TabsList>
         {isSuperAdmin ? (
           <>
@@ -544,8 +617,7 @@ const SettingsPermissions = () => {
                   <div>
                     <CardTitle>Administrator roles</CardTitle>
                     <CardDescription className="mt-1">
-                      Super Admin accounts retain full access. Custom roles use
-                      explicit view and manage permissions.
+                      Custom roles use explicit permissions and require assigned societies.
                     </CardDescription>
                   </div>
                   <Button onClick={openNewRole}>
@@ -611,8 +683,7 @@ const SettingsPermissions = () => {
                 <CardHeader>
                   <CardTitle>Admin account access</CardTitle>
                   <CardDescription>
-                    Unassigned accounts are Super Admins. Keep at least one
-                    active Super Admin.
+                    Super Admin accounts are limited to platform and company administration.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
@@ -640,59 +711,103 @@ const SettingsPermissions = () => {
                           </p>
                           <p className="text-sm text-slate-500">{user.email}</p>
                         </div>
-                        <Select
-                          value={
-                            adminCompanySelections[user._id] ??
-                            (typeof user.companyId === "string"
-                              ? user.companyId
-                              : user.companyId?._id ?? "")
-                          }
-                          onValueChange={(companyId) =>
-                            setAdminCompanySelections((current) => ({
-                              ...current,
-                              [user._id]: companyId,
-                            }))
-                          }
-                        >
-                          <SelectTrigger
-                            className="w-full sm:w-64"
-                            aria-label={`Company for ${user.email}`}
+                        <div className="flex w-full flex-wrap gap-3 sm:w-auto">
+                          <Select
+                            value={
+                              adminCompanySelections[user._id] ??
+                              (typeof user.companyId === "string"
+                                ? user.companyId
+                                : user.companyId?._id ?? "")
+                            }
+                            onValueChange={(companyId) => {
+                              setAdminCompanySelections((current) => ({
+                                ...current,
+                                [user._id]: companyId,
+                              }));
+                              setAdminSocietySelections((current) => ({
+                                ...current,
+                                [user._id]: [],
+                              }));
+                            }}
                           >
-                            <SelectValue placeholder="Select company" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {companies
-                              .filter((company) => company.status === "ACTIVE")
-                              .map((company) => (
-                                <SelectItem key={company._id} value={company._id}>
-                                  {company.name}
-                                </SelectItem>
-                              ))}
-                          </SelectContent>
-                        </Select>
-                        <Select
-                          value={roleIdOf(user) || "__super_admin__"}
-                          onValueChange={(value) => changeAdminRole(user, value)}
-                        >
-                          <SelectTrigger
-                            className="w-full sm:w-64"
-                            aria-label={`Role for ${user.email}`}
+                            <SelectTrigger
+                              className="w-full sm:w-64"
+                              aria-label={`Company for ${user.email}`}
+                            >
+                              <SelectValue placeholder="Select company" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {companies
+                                .filter((company) => company.status === "ACTIVE")
+                                .map((company) => (
+                                  <SelectItem key={company._id} value={company._id}>
+                                    {company.name}
+                                  </SelectItem>
+                                ))}
+                            </SelectContent>
+                          </Select>
+                          <Select
+                            value={
+                              adminRoleSelections[user._id] ??
+                              (roleIdOf(user) || "__super_admin__")
+                            }
+                            onValueChange={(value) =>
+                              setAdminRoleSelections((current) => ({
+                                ...current,
+                                [user._id]: value,
+                              }))
+                            }
                           >
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="__super_admin__">
-                              Super Admin
-                            </SelectItem>
-                            {roles
-                              .filter((role) => role.isActive)
-                              .map((role) => (
-                                <SelectItem key={role._id} value={role._id}>
-                                  {role.name}
-                                </SelectItem>
-                              ))}
-                          </SelectContent>
-                        </Select>
+                            <SelectTrigger
+                              className="w-full sm:w-64"
+                              aria-label={`Role for ${user.email}`}
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="__super_admin__">
+                                Super Admin
+                              </SelectItem>
+                              {roles
+                                .filter((role) => role.isActive)
+                                .map((role) => (
+                                  <SelectItem key={role._id} value={role._id}>
+                                    {role.name}
+                                  </SelectItem>
+                                ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        {(adminRoleSelections[user._id] ??
+                          (roleIdOf(user) || "__super_admin__")) !==
+                        "__super_admin__" ? (
+                          <AdminSocietySelector
+                            companyId={
+                              adminCompanySelections[user._id] ??
+                              (typeof user.companyId === "string"
+                                ? user.companyId
+                                : user.companyId?._id ?? "")
+                            }
+                            selectedIds={
+                              adminSocietySelections[user._id] ??
+                              user.societyIds ??
+                              []
+                            }
+                            onChange={(societyIds) =>
+                              setAdminSocietySelections((current) => ({
+                                ...current,
+                                [user._id]: societyIds,
+                              }))
+                            }
+                          />
+                        ) : null}
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => saveAdminAccess(user)}
+                        >
+                          Save access
+                        </Button>
                       </div>
                     ))
                   )}
@@ -701,7 +816,9 @@ const SettingsPermissions = () => {
             </TabsContent>
           </>
         ) : null}
-        <TabsContent value="configuration">{settingsForm}</TabsContent>
+        {!isSuperAdmin ? (
+          <TabsContent value="configuration">{settingsForm}</TabsContent>
+        ) : null}
       </Tabs>
 
       {roleDraft ? (

@@ -11,6 +11,7 @@ import {
   publicSettingsQuerySchema,
   resetSocietyConfigSchema,
   roleIdSchema,
+  settingsSocietyQuerySchema,
   updateConfigSchema,
   updateRoleSchema,
 } from "./settings.validation";
@@ -30,6 +31,7 @@ router.get(
 router.get(
   "/societies",
   auth("admin"),
+  validateRequest(settingsSocietyQuerySchema),
   SettingsController.listSocieties,
 );
 

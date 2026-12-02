@@ -30,6 +30,22 @@ export type TOffer = {
   updatedAt?: string;
 };
 
+export type TReferralCustomer =
+  | string
+  | { _id?: string; name?: string; email?: string; phone?: string };
+
+export type TReferral = {
+  _id: string;
+  referrerId: TReferralCustomer;
+  referredId: TReferralCustomer;
+  code: string;
+  status: "Pending" | "Completed" | "Cancelled";
+  rewardAmount: number;
+  membershipId?: string;
+  completedAt?: string;
+  createdAt: string;
+};
+
 export type TOfferPayload = {
   planId: string;
   title: string;
@@ -90,10 +106,7 @@ export const offerApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["Offer"],
     }),
-    getReferrals: builder.query<
-      { success: boolean; data: unknown[] },
-      void
-    >({
+    getReferrals: builder.query<{ success: boolean; data: TReferral[] }, void>({
       query: () => ({ url: "/offers/referrals" }),
       providesTags: ["Offer"],
     }),

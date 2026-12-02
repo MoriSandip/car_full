@@ -114,6 +114,7 @@ const CustomerPaymentHistory = () => {
               <option value="Stripe">Online (Stripe)</option>
               <option value="UPI">UPI</option>
               <option value="Cash">Cash</option>
+              <option value="Wallet">Wallet</option>
             </select>
             <select
               value={status}
@@ -189,6 +190,8 @@ const CustomerPaymentHistory = () => {
                       const membership = transaction.membershipId;
                       const description = booking
                         ? booking.serviceNameSnapshot || "Individual booking"
+                        : transaction.purpose === "WalletRecharge"
+                          ? "Wallet recharge"
                         : "Membership purchase";
                       const schedule = booking
                         ? `${new Date(booking.bookingDate).toLocaleDateString()} · ${booking.bookingTime}`
@@ -209,6 +212,8 @@ const CustomerPaymentHistory = () => {
                           <TableCell>
                             {transaction.provider === "Stripe"
                               ? "Online (Stripe)"
+                              : transaction.provider === "Wallet"
+                                ? "Wallet"
                               : transaction.provider}
                           </TableCell>
                           <TableCell className="whitespace-nowrap">

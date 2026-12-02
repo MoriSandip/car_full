@@ -203,6 +203,26 @@ const CustomerMemberships = () => {
     }
   };
 
+  const shareReferralCode = async () => {
+    const code = referralQuery.data?.data?.code;
+    if (!code) {
+      toast.error("Your referral code is not available yet.");
+      return;
+    }
+    const message = `Use my CarWash referral code ${code} when you purchase a membership.`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "CarWash referral", text: message });
+      } else {
+        await navigator.clipboard.writeText(code);
+        toast.success("Referral code copied.");
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
+      toast.error("Referral code could not be shared.");
+    }
+  };
+
   const memberships = membershipsQuery.data ?? [];
   return (
     <div className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
@@ -218,7 +238,7 @@ const CustomerMemberships = () => {
         <CardHeader>
           <CardTitle>Offers & Referral Rewards</CardTitle>
           <CardDescription>
-            Share your referral code and earn ₹100 reward when a referred member completes a membership.
+            Share your referral code. When a referred member completes their first paid membership, you receive ₹100 wallet credit; the member also receives up to ₹100 off.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -243,6 +263,21 @@ const CustomerMemberships = () => {
             </p>
           </div>
         </CardContent>
+        <div className="px-6 pb-6">
+          {referralQuery.isError ? (
+            <p role="alert" className="mb-3 text-sm text-destructive">
+              Referral details could not be loaded.
+            </p>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            disabled={referralQuery.isLoading}
+            onClick={() => void shareReferralCode()}
+          >
+            Share referral code
+          </Button>
+        </div>
       </Card>
 
       <Card>

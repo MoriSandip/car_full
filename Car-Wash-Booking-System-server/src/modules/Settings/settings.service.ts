@@ -190,7 +190,7 @@ const normalizedPermissions = (
 
 const getMyAdminAccess = async (userId: string) => {
   const user = await User.findOne({ _id: userId, role: "admin" }).select(
-    "adminRoleId companyId",
+    "adminRoleId companyId societyIds",
   );
   if (!user) throw new AppError(404, "Administrator account not found.");
   if (!user.adminRoleId) {
@@ -200,6 +200,7 @@ const getMyAdminAccess = async (userId: string) => {
       permissions: superAdminPermissions(),
       features: null,
       supportMode: false,
+      societies: [],
     };
   }
   const company = user.companyId
@@ -213,6 +214,13 @@ const getMyAdminAccess = async (userId: string) => {
   if (!role) {
     throw new AppError(403, "Your administrator role is inactive.");
   }
+  const societies = await Society.find({
+    _id: { $in: user.societyIds ?? [] },
+    isDeleted: false,
+  })
+    .select("name status latitude longitude")
+    .sort({ name: 1 })
+    .lean();
   return {
     isSuperAdmin: false,
     role: { _id: role._id, name: role.name },
@@ -221,6 +229,7 @@ const getMyAdminAccess = async (userId: string) => {
     subscriptionStatus: company.subscriptionStatus,
     subscriptionRenewalAt: company.subscriptionRenewalAt,
     supportMode: false,
+    societies,
   };
 };
 
@@ -242,11 +251,26 @@ const getSupportModeAdminAccess = async () => {
   };
 };
 
-const listSocieties = async () =>
-  Society.find({ isDeleted: false })
+const listSocieties = async (companyId?: string) => {
+  const context = currentTenantContext();
+  if (context?.isSuperAdmin) {
+    if (!companyId || !Types.ObjectId.isValid(companyId)) {
+      throw new AppError(400, "A valid companyId is required.");
+    }
+    const companyExists = await Company.exists({
+      _id: companyId,
+      status: "ACTIVE",
+    });
+    if (!companyExists) throw new AppError(404, "Active company not found.");
+  }
+  return Society.find({
+    isDeleted: false,
+    ...(companyId ? { companyId } : {}),
+  })
     .select("name status")
     .sort({ name: 1 })
     .lean();
+};
 
 const listRoles = async () =>
   AdminRole.find().select("name description permissions isActive createdAt updatedAt").sort({
@@ -333,7 +357,7 @@ const deleteRole = async (id: string) => {
 
 const listAdminUsers = async () =>
   User.find({ role: "admin", isDeleted: { $ne: true } })
-    .select("name email userStatus adminRoleId companyId")
+    .select("name email userStatus adminRoleId companyId societyIds")
     .populate("adminRoleId", "name")
     .populate("companyId", "name")
     .sort({ name: 1 })
@@ -343,6 +367,7 @@ const assignAdminRole = async (
   userId: string,
   adminRoleId: string | null,
   companyId?: string,
+  societyIds: string[] = [],
 ) => {
   const user = await User.findOne({
     _id: userId,
@@ -369,6 +394,27 @@ const assignAdminRole = async (
       status: "ACTIVE",
     }).select("_id");
     if (!company) throw new AppError(404, "Active company not found.");
+    if (
+      societyIds.length === 0 ||
+      societyIds.some((id) => !Types.ObjectId.isValid(id)) ||
+      new Set(societyIds).size !== societyIds.length
+    ) {
+      throw new AppError(
+        400,
+        "Assign at least one valid, unique society to the administrator.",
+      );
+    }
+    const assignedSocietyCount = await Society.countDocuments({
+      _id: { $in: societyIds },
+      companyId: company._id,
+      isDeleted: false,
+    });
+    if (assignedSocietyCount !== societyIds.length) {
+      throw new AppError(
+        400,
+        "Every assigned society must belong to the selected company.",
+      );
+    }
     if (!user.adminRoleId) {
       const otherSuperAdmins = await User.countDocuments({
         _id: { $ne: user._id },
@@ -385,6 +431,7 @@ const assignAdminRole = async (
       }
     }
     user.companyId = company._id;
+    user.societyIds = societyIds.map((id) => new Types.ObjectId(id));
   } else if (user.adminRoleId) {
     const otherSuperAdmins = await User.countDocuments({
       _id: { $ne: user._id },
@@ -400,13 +447,18 @@ const assignAdminRole = async (
       );
     }
     user.companyId = undefined;
+    user.societyIds = [];
   }
 
+  if (!adminRoleId) {
+    user.companyId = undefined;
+    user.societyIds = [];
+  }
   user.adminRoleId = adminRoleId ? new Types.ObjectId(adminRoleId) : null;
   user.sessionVersion = (user.sessionVersion ?? 0) + 1;
   await user.save();
   return User.findById(user._id)
-    .select("name email userStatus adminRoleId companyId")
+    .select("name email userStatus adminRoleId companyId societyIds")
     .populate("adminRoleId", "name")
     .populate("companyId", "name")
     .lean();
@@ -429,7 +481,7 @@ const updateAdminStatus = async (
   user.sessionVersion = (user.sessionVersion ?? 0) + 1;
   await user.save();
   return User.findById(user._id)
-    .select("name email userStatus adminRoleId companyId")
+    .select("name email userStatus adminRoleId companyId societyIds")
     .populate("adminRoleId", "name")
     .populate("companyId", "name")
     .lean();

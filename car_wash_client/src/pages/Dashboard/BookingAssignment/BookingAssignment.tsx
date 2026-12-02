@@ -39,7 +39,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { addMonths, endOfMonth, format, startOfMonth } from "date-fns";
-import { TAssignmentBooking, useAssignWorkerToBookingMutation, useAssignWorkerToMembershipBookingsMutation, useGetBookingsForAssignmentQuery, useGetWorkersForAssignmentQuery, useUnassignWorkerFromBookingMutation, useUnassignWorkerFromMembershipBookingsMutation } from "@/redux/features/bookingNew/bookingAssignmentApi";
+import { TAssignmentBooking, useAssignWorkerToBookingMutation, useAssignWorkerToMembershipBookingsMutation, useAutoAssignUnassignedBookingsMutation, useGetBookingsForAssignmentQuery, useGetWorkersForAssignmentQuery, useUnassignWorkerFromBookingMutation, useUnassignWorkerFromMembershipBookingsMutation } from "@/redux/features/bookingNew/bookingAssignmentApi";
 
 const getId = (value: any): string => {
   if (value == null) return "";
@@ -216,6 +216,9 @@ const BookingAssignment: React.FC = () => {
   const [unassignWorker, { isLoading: isUnassigning }] =
     useUnassignWorkerFromBookingMutation();
 
+  const [autoAssignBookings, { isLoading: isAutoAssigning }] =
+    useAutoAssignUnassignedBookingsMutation();
+
   const bookings = useMemo(
     () => getList(bookingResponse),
     [bookingResponse]
@@ -385,6 +388,29 @@ const BookingAssignment: React.FC = () => {
     refetchWorkers();
   };
 
+  const handleAutoAssign = async () => {
+    const from = format(monthStart, "yyyy-MM-dd");
+    const to = format(endOfMonth(selectedMonth), "yyyy-MM-dd");
+    if (
+      !window.confirm(
+        `Auto-assign eligible unassigned bookings from ${from} through ${to}?`,
+      )
+    ) {
+      return;
+    }
+
+    setActionError("");
+    setActionSuccess("");
+    try {
+      const { data: result } = await autoAssignBookings({ from, to }).unwrap();
+      setActionSuccess(
+        `Automatic assignment checked ${result.scanned} booking(s): ${result.assigned} assigned, ${result.unassigned} still unassigned because no eligible worker was available.`,
+      );
+    } catch (error) {
+      setActionError(getErrorMessage(error));
+    }
+  };
+
   const exportCSV = () => {
     const headers = [
       "Booking ID",
@@ -449,6 +475,14 @@ const BookingAssignment: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            onClick={() => void handleAutoAssign()}
+            disabled={isAutoAssigning || isFetching}
+          >
+            <Users className="mr-2 h-4 w-4" />
+            {isAutoAssigning ? "Assigning…" : "Auto-assign month"}
+          </Button>
           <Button variant="outline" onClick={exportCSV}>
             <Download className="mr-2 h-4 w-4" />
             Export CSV
@@ -468,6 +502,17 @@ const BookingAssignment: React.FC = () => {
           </Button>
         </div>
       </div>
+
+      {actionError ? (
+        <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">
+          {actionError}
+        </p>
+      ) : null}
+      {actionSuccess ? (
+        <p role="status" className="rounded-md bg-emerald-50 p-3 text-sm text-emerald-700">
+          {actionSuccess}
+        </p>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>

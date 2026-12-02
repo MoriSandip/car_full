@@ -15,6 +15,7 @@ export type TUser = {
   sessionVersion?: number;
   adminRoleId?: mongoose.Types.ObjectId | null;
   companyId?: mongoose.Types.ObjectId;
+  societyIds?: mongoose.Types.ObjectId[];
   createdAt?: string;
   updatedAt?: string;
 };

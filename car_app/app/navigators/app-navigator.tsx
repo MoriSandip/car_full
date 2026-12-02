@@ -21,6 +21,7 @@ import CustomerHomeScreen from '../screens/mobile/customer-home.screen';
 import CustomerBookingScreen from '../screens/mobile/customer-booking.screen';
 import CustomerBookingsScreen from '../screens/mobile/customer-bookings.screen';
 import CustomerPaymentHistoryScreen from '../screens/mobile/customer-payment-history.screen';
+import CustomerWalletScreen from '../screens/mobile/customer-wallet.screen';
 import CustomerStatusScreen from '../screens/mobile/customer-status.screen';
 import CustomerAssetsScreen from '../screens/mobile/customer-assets.screen';
 import CustomerMembershipsScreen from '../screens/mobile/customer-memberships.screen';
@@ -142,6 +143,7 @@ const CustomerFlow = () => (
       name="CustomerTransactions"
       component={CustomerPaymentHistoryScreen}
     />
+    <Stack.Screen name="CustomerWallet" component={CustomerWalletScreen} />
     <Stack.Screen name="CustomerBookings" component={CustomerBookingsScreen} />
     <Stack.Screen name="CustomerStatus" component={CustomerStatusScreen} />
     <Stack.Screen

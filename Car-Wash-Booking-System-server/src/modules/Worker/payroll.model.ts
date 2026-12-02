@@ -13,6 +13,10 @@ export type TPayroll = {
   overtimeHours: number;
   overtimePay: number;
   deductions: number;
+  incentiveAmount: number;
+  incentiveNote?: string;
+  additionalDeductionAmount: number;
+  deductionNote?: string;
   grossPay: number;
   netPay: number;
   currency: string;
@@ -37,6 +41,15 @@ const payrollSchema = new Schema<TPayroll>(
     overtimeHours: { type: Number, required: true, min: 0 },
     overtimePay: { type: Number, required: true, min: 0 },
     deductions: { type: Number, required: true, min: 0 },
+    incentiveAmount: { type: Number, required: true, min: 0, default: 0 },
+    incentiveNote: { type: String, trim: true, maxlength: 500, default: '' },
+    additionalDeductionAmount: {
+      type: Number,
+      required: true,
+      min: 0,
+      default: 0,
+    },
+    deductionNote: { type: String, trim: true, maxlength: 500, default: '' },
     grossPay: { type: Number, required: true, min: 0 },
     netPay: { type: Number, required: true, min: 0 },
     currency: { type: String, default: "INR", required: true },

@@ -57,7 +57,10 @@ const PaymentTransactions = () => {
       toast.error("Enter a reason for the refund.");
       return;
     }
-    if (selected.provider !== "Stripe" && !refundReference.trim()) {
+    if (
+      !["Stripe", "Wallet"].includes(selected.provider) &&
+      !refundReference.trim()
+    ) {
       toast.error("Enter the cash/UPI refund reference.");
       return;
     }
@@ -123,7 +126,7 @@ const PaymentTransactions = () => {
               aria-label="Filter by provider"
             >
               <option value="">All methods</option>
-              {["Stripe", "Cash", "UPI"].map((item) => (
+              {["Stripe", "Cash", "UPI", "Wallet"].map((item) => (
                 <option key={item}>{item}</option>
               ))}
             </select>
@@ -159,6 +162,8 @@ const PaymentTransactions = () => {
                           ? `Booking · ${transaction.bookingId.serviceNameSnapshot}`
                           : transaction.membershipId
                             ? "Membership"
+                            : transaction.purpose === "WalletRecharge"
+                              ? "Wallet recharge"
                             : "—"}
                       </TableCell>
                       <TableCell>₹{transaction.amount}</TableCell>
@@ -168,7 +173,8 @@ const PaymentTransactions = () => {
                         {transaction.refundReference || transaction.reference || "—"}
                       </TableCell>
                       <TableCell>
-                        {transaction.status === "Paid" ? (
+                        {transaction.status === "Paid" &&
+                        transaction.purpose !== "WalletRecharge" ? (
                           <Button
                             size="sm"
                             variant="outline"
@@ -211,7 +217,9 @@ const PaymentTransactions = () => {
             <DialogDescription>
               {selected?.provider === "Stripe"
                 ? "This submits a refund through Stripe. Refunds may take time to appear in the customer’s account."
-                : "Confirm that the offline refund has been issued, then record its reference."}
+                : selected?.provider === "Wallet"
+                  ? "The amount will be returned to the customer’s wallet."
+                  : "Confirm that the offline refund has been issued, then record its reference."}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
@@ -227,7 +235,8 @@ const PaymentTransactions = () => {
                 maxLength={500}
               />
             </div>
-            {selected?.provider !== "Stripe" ? (
+            {selected &&
+            !["Stripe", "Wallet"].includes(selected.provider) ? (
               <div className="space-y-2">
                 <Label htmlFor="refund-reference">Refund reference</Label>
                 <Input

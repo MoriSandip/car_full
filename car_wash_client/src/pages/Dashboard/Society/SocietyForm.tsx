@@ -29,6 +29,8 @@ const emptyForm: TSocietyPayload = {
   phone: "",
   email: "",
   description: "",
+  latitude: null,
+  longitude: null,
 };
 
 const statusStyles: Record<string, string> = {
@@ -70,6 +72,8 @@ const SocietyForm: React.FC<SocietyFormProps> = ({
         phone: initialData.phone || "",
         email: initialData.email || "",
         description: initialData.description || "",
+        latitude: initialData.latitude ?? null,
+        longitude: initialData.longitude ?? null,
       });
     } else {
       setFormData({ ...emptyForm });
@@ -82,10 +86,16 @@ const SocietyForm: React.FC<SocietyFormProps> = ({
     event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
   ) => {
     const { name, value } = event.target;
+    const nextValue =
+      name === "latitude" || name === "longitude"
+        ? value === ""
+          ? null
+          : Number(value)
+        : value;
 
     setFormData((previous) => ({
       ...previous,
-      [name]: value,
+      [name]: nextValue,
     }));
 
     if (error) {
@@ -136,6 +146,19 @@ const SocietyForm: React.FC<SocietyFormProps> = ({
       return;
     }
 
+    const latitude = formData.latitude ?? null;
+    const longitude = formData.longitude ?? null;
+    if (
+      (latitude === null) !== (longitude === null) ||
+      (latitude !== null &&
+        (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) ||
+      (longitude !== null &&
+        (!Number.isFinite(longitude) || longitude < -180 || longitude > 180))
+    ) {
+      setError("Enter both valid GPS coordinates, or leave both empty.");
+      return;
+    }
+
     // Correct email validation regex.
     if (
       email &&
@@ -155,6 +178,8 @@ const SocietyForm: React.FC<SocietyFormProps> = ({
       phone,
       email,
       description: formData.description?.trim() || "",
+      latitude: formData.latitude ?? null,
+      longitude: formData.longitude ?? null,
     };
 
     try {
@@ -334,6 +359,41 @@ const SocietyForm: React.FC<SocietyFormProps> = ({
         <h3 className="col-span-full border-b pb-2 text-sm font-semibold">
           Contact and address
         </h3>
+        <div className="space-y-2 md:col-span-2 xl:col-span-3">
+          <p className="text-sm font-medium">Attendance geofence</p>
+          <p className="text-xs text-muted-foreground">
+            Set the society worksite coordinates. Worker punch-in and punch-out
+            must be within 150 metres.
+          </p>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="society-latitude">Latitude</Label>
+          <Input
+            id="society-latitude"
+            name="latitude"
+            type="number"
+            min="-90"
+            max="90"
+            step="any"
+            value={formData.latitude ?? ""}
+            onChange={handleChange}
+            disabled={isView || loading}
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="society-longitude">Longitude</Label>
+          <Input
+            id="society-longitude"
+            name="longitude"
+            type="number"
+            min="-180"
+            max="180"
+            step="any"
+            value={formData.longitude ?? ""}
+            onChange={handleChange}
+            disabled={isView || loading}
+          />
+        </div>
         {/* Email */}
         <div className="space-y-2 md:col-span-2 xl:col-span-3">
           <Label htmlFor="society-email">Email Address</Label>

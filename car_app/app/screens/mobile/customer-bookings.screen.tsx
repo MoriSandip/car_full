@@ -1,13 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Modal,
   Pressable,
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import Feather from 'react-native-vector-icons/Feather';
 import {
+  ActionButton,
   Card,
   colors,
   FilterBottomSheet,
@@ -17,11 +20,15 @@ import {
   SearchFilterBar,
 } from '../../components/mobile/ui';
 import {
+  useCancelMonthlyBookingReminderMutation,
+  useCreateMonthlyBookingReminderMutation,
   useGetMyBookingsQuery,
   useGetMyCarsQuery,
+  useGetMyMonthlyBookingRemindersQuery,
+  type MonthlyBookingReminder,
 } from '../../store/customer.api';
 import { BookingPreview } from './customer-home.screen';
-import { Car, RelatedEntity } from '../../store/types';
+import { Booking, Car, RelatedEntity } from '../../store/types';
 import { StackScreenProps } from '@react-navigation/stack';
 import { NavigatorParamList } from '../../navigators/navigation-route';
 
@@ -47,7 +54,19 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
   const [search, setSearch] = useState('');
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState(false);
+  const [monthlyReminderBooking, setMonthlyReminderBooking] =
+    useState<Booking | null>(null);
+  const [monthlyReminderEndDate, setMonthlyReminderEndDate] = useState('');
+  const [monthlyReminderError, setMonthlyReminderError] = useState('');
   const bookings = useMemo(() => data?.data ?? [], [data?.data]);
+  const remindersQuery = useGetMyMonthlyBookingRemindersQuery();
+  const [createMonthlyReminder, createReminderState] =
+    useCreateMonthlyBookingReminderMutation();
+  const [cancelMonthlyReminder] = useCancelMonthlyBookingReminderMutation();
+  const reminders = useMemo(
+    () => remindersQuery.data?.data ?? [],
+    [remindersQuery.data?.data],
+  );
   const cars = useMemo(
     () => carsQuery.data?.data ?? [],
     [carsQuery.data?.data],
@@ -89,19 +108,77 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
   const refreshPage = () => {
     setIsPullRefreshing(true);
     setRefreshError(false);
-    Promise.all([refetch(), carsQuery.refetch()])
-      .then(([bookingsResult, carsResult]) => {
-        setRefreshError('error' in bookingsResult || 'error' in carsResult);
+    Promise.all([
+      refetch(),
+      carsQuery.refetch(),
+      remindersQuery.refetch(),
+    ])
+      .then(([bookingsResult, carsResult, remindersResult]) => {
+        setRefreshError(
+          'error' in bookingsResult ||
+            'error' in carsResult ||
+            'error' in remindersResult,
+        );
       })
       .catch(() => setRefreshError(true))
       .finally(() => setIsPullRefreshing(false));
+  };
+  const formatDate = (date: string) =>
+    new Date(`${date.slice(0, 10)}T12:00:00`).toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+  const saveMonthlyReminder = async () => {
+    if (!monthlyReminderBooking || !monthlyReminderEndDate) {
+      setMonthlyReminderError('Choose an end date for monthly reminders.');
+      return;
+    }
+    setMonthlyReminderError('');
+    try {
+      await createMonthlyReminder({
+        bookingId: monthlyReminderBooking._id,
+        endDate: monthlyReminderEndDate,
+      }).unwrap();
+      setMonthlyReminderBooking(null);
+      setMonthlyReminderEndDate('');
+    } catch (error) {
+      const response = error as {data?: {message?: string}};
+      setMonthlyReminderError(
+        response.data?.message || 'Unable to set monthly reminders.',
+      );
+    }
+  };
+  const stopMonthlyReminder = async (id: string) => {
+    setMonthlyReminderError('');
+    try {
+      await cancelMonthlyReminder(id).unwrap();
+    } catch (error) {
+      const response = error as {data?: {message?: string}};
+      setMonthlyReminderError(
+        response.data?.message || 'Unable to stop monthly reminders.',
+      );
+    }
   };
 
   return (
     <Page
       listData={isLoading || isError ? [] : visibleBookings}
       listKeyExtractor={booking => booking._id}
-      renderListItem={({ item }) => <BookingPreview booking={item} />}
+      renderListItem={({ item }) => (
+        <BookingPreview
+          booking={item}
+          onMonthlyReminder={
+            reminders.some(
+              reminder =>
+                reminder.status === 'Active' &&
+                reminder.sourceBookingId === item._id,
+            )
+              ? undefined
+              : setMonthlyReminderBooking
+          }
+        />
+      )}
       refreshControl={
         <RefreshControl
           refreshing={isPullRefreshing}
@@ -122,6 +199,46 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
           setFilterVisible(true);
         }}
       />
+      <Card style={styles.reminderCard}>
+        <Text style={styles.reminderTitle}>Monthly rebooking reminders</Text>
+        <Text style={styles.reminderCopy}>
+          We email you 24 hours before the next monthly date. You still book and
+          pay separately.
+        </Text>
+        {remindersQuery.isError ? (
+          <InfoMessage
+            text="Monthly reminders could not be loaded. Pull down to retry."
+            variant="error"
+          />
+        ) : reminders.filter(item => item.status === 'Active').length === 0 ? (
+          <Text style={styles.reminderCopy}>No active monthly reminders.</Text>
+        ) : (
+          reminders
+            .filter(item => item.status === 'Active')
+            .map((reminder: MonthlyBookingReminder) => (
+              <View key={reminder._id} style={styles.reminderRow}>
+                <View style={styles.reminderDetails}>
+                  <Text style={styles.reminderTitle}>
+                    {reminder.serviceNameSnapshot}
+                  </Text>
+                  <Text style={styles.reminderCopy}>
+                    Next: {formatDate(reminder.nextOccurrenceDate)} · ends{' '}
+                    {formatDate(reminder.endDate)}
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => stopMonthlyReminder(reminder._id)}
+                  style={styles.stopReminderButton}>
+                  <Text style={styles.stopReminderText}>Stop</Text>
+                </Pressable>
+              </View>
+            ))
+        )}
+        {monthlyReminderError ? (
+          <InfoMessage text={monthlyReminderError} variant="error" />
+        ) : null}
+      </Card>
       <View style={styles.activeFilters}>
         <Text style={styles.activeFilterLabel}>Showing</Text>
         <View style={styles.activeFilterChip}>
@@ -154,6 +271,58 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
         ]}
         onApply={() => setSelectedCarId(draftCarId)}
       />
+      <Modal
+        visible={Boolean(monthlyReminderBooking)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => {
+          setMonthlyReminderBooking(null);
+          setMonthlyReminderError('');
+        }}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.reminderModal}>
+            <Text style={styles.modalTitle}>
+              Set monthly rebooking reminders
+            </Text>
+            <Text style={styles.reminderCopy}>
+              We’ll email you 24 hours before each monthly date to remind you to
+              book. No booking or payment will be created.
+            </Text>
+            <TextInput
+              accessibilityLabel="Last reminder date"
+              value={monthlyReminderEndDate}
+              onChangeText={setMonthlyReminderEndDate}
+              placeholder="End date (YYYY-MM-DD)"
+              keyboardType="numbers-and-punctuation"
+              autoCapitalize="none"
+              style={styles.endDateInput}
+            />
+            {monthlyReminderError ? (
+              <InfoMessage text={monthlyReminderError} variant="error" />
+            ) : null}
+            <ActionButton
+              title={
+                createReminderState.isLoading
+                  ? 'Saving...'
+                  : 'Set reminders'
+              }
+              onPress={saveMonthlyReminder}
+              disabled={
+                createReminderState.isLoading || !monthlyReminderEndDate
+              }
+            />
+            <ActionButton
+              title="Cancel"
+              variant="secondary"
+              onPress={() => {
+                setMonthlyReminderBooking(null);
+                setMonthlyReminderError('');
+              }}
+              disabled={createReminderState.isLoading}
+            />
+          </View>
+        </View>
+      </Modal>
       {refreshError ? (
         <InfoMessage
           text="Some booking details could not be refreshed. Pull down to try again."
@@ -225,6 +394,47 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
 };
 
 const styles = StyleSheet.create({
+  reminderCard: {gap: 10, borderRadius: 19},
+  reminderTitle: {fontSize: 14, fontWeight: '800', color: colors.ink},
+  reminderCopy: {fontSize: 12, lineHeight: 18, color: colors.muted},
+  reminderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  reminderDetails: {flex: 1, gap: 3},
+  stopReminderButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: colors.paleBlue,
+  },
+  stopReminderText: {fontSize: 12, fontWeight: '800', color: colors.primaryDark},
+  modalBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+  },
+  reminderModal: {
+    gap: 14,
+    padding: 22,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    backgroundColor: colors.white,
+  },
+  modalTitle: {fontSize: 18, fontWeight: '800', color: colors.ink},
+  endDateInput: {
+    minHeight: 48,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    color: colors.ink,
+  },
   activeFilters: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   activeFilterLabel: { fontSize: 11, fontWeight: '600', color: colors.muted },
   activeFilterChip: {

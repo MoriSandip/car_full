@@ -60,7 +60,10 @@ const bookingSchema = new Schema<IBooking>(
     servicePriceSnapshot: {
       type: Number,
       required: true,
-      min: 0,
+    },
+    serviceDurationSnapshot: {
+      type: Number,
+      min: 1,
     },
     amountPayable: {
       type: Number,
@@ -75,7 +78,7 @@ const bookingSchema = new Schema<IBooking>(
     },
     paymentMethod: {
       type: String,
-      enum: ['Stripe', 'Cash', 'UPI'],
+      enum: ['Stripe', 'Cash', 'UPI', 'Wallet'],
     },
     paymentReference: {
       type: String,
@@ -127,6 +130,11 @@ const bookingSchema = new Schema<IBooking>(
     assignedBy: {
       type: Schema.Types.ObjectId,
       ref: 'User',
+      default: null,
+    },
+    assignmentSource: {
+      type: String,
+      enum: ['Manual', 'Automatic'],
       default: null,
     },
 
@@ -186,6 +194,8 @@ const bookingSchema = new Schema<IBooking>(
       ref: 'Car',
       default: null,
     },
+    reminder24hSentAt: { type: Date, default: null },
+    reminder24hClaimedAt: { type: Date, default: null },
     customerRating: { type: Number, min: 1, max: 5 },
     customerReview: { type: String, trim: true, maxlength: 1000, default: '' },
     reviewedAt: { type: Date },
@@ -202,6 +212,11 @@ bookingSchema.index({
   bookingDate: 1,
   status: 1,
   isDeleted: 1,
+});
+bookingSchema.index({
+  bookingDate: 1,
+  status: 1,
+  reminder24hSentAt: 1,
 });
 
 applyTenantScope(bookingSchema);

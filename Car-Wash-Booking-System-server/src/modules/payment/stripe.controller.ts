@@ -35,6 +35,62 @@ const createMembershipCheckout = catchAsync(
   },
 );
 
+const createWalletRechargeCheckout = catchAsync(
+  async (req: Request, res: Response) => {
+    const result = await StripePaymentService.createWalletRechargeCheckout(
+      String(req.user.sub),
+      Number(req.body.amount),
+    );
+    sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: 'Wallet recharge checkout created successfully',
+      data: result,
+    });
+  },
+);
+
+const getWallet = catchAsync(async (req: Request, res: Response) => {
+  const result = await StripePaymentService.getWallet(
+    String(req.user.sub),
+    Number(req.query.page) || 1,
+    Number(req.query.limit) || 20,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Wallet retrieved successfully',
+    data: result,
+  });
+});
+
+const redeemLoyaltyPoints = catchAsync(async (req: Request, res: Response) => {
+  const result = await StripePaymentService.redeemLoyaltyPoints(
+    String(req.user.sub),
+    Number(req.body.points),
+    String(req.body.requestId),
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Loyalty points converted to wallet credit',
+    data: result,
+  });
+});
+
+const payBookingWithWallet = catchAsync(async (req: Request, res: Response) => {
+  const result = await StripePaymentService.payBookingWithWallet(
+    String(req.user.sub),
+    req.body.bookingId,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Booking paid with wallet successfully',
+    data: result,
+  });
+});
+
 const confirmBookingCheckout = catchAsync(async (req: Request, res: Response) => {
   const result = await StripePaymentService.confirmBookingCheckout(
     String(req.user.sub),
@@ -213,6 +269,10 @@ const stripeWebhook = catchAsync(async (req: Request, res: Response) => {
 export const StripePaymentController = {
   createBookingCheckout,
   createMembershipCheckout,
+  createWalletRechargeCheckout,
+  getWallet,
+  redeemLoyaltyPoints,
+  payBookingWithWallet,
   confirmBookingCheckout,
   recordOfflineBookingPayment,
   recordOfflineMembershipPayment,

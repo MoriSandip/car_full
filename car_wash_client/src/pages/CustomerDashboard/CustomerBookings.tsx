@@ -45,7 +45,11 @@ import {
   useSubmitBookingReviewMutation,
   useStartStripeBookingCheckoutMutation,
   useConfirmStripeBookingPaymentMutation,
+  useGetMonthlyBookingRemindersQuery,
+  useCreateMonthlyBookingReminderMutation,
+  useCancelMonthlyBookingReminderMutation,
   type BookingNew,
+  type MonthlyBookingReminder,
 } from "@/redux/features/bookingNew/bookingNewApi";
 import {
   useGetWashServicesQuery,
@@ -56,7 +60,10 @@ import {
   type TAvailableSlot,
 } from "@/redux/features/slots/slots";
 import { useGetCustomerMembershipsQuery } from "@/redux/features/membership/membershipApi";
-import { useCreateCashReceiptLinkMutation } from "@/redux/features/payment/transactionsApi";
+import {
+  useCreateCashReceiptLinkMutation,
+  usePayBookingWithWalletMutation,
+} from "@/redux/features/payment/transactionsApi";
 
 type RelatedValue =
   | string
@@ -170,6 +177,17 @@ const labelOf = (value: unknown): string => {
 
 const formatDate = (value: string) => {
   const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "—"
+    : date.toLocaleDateString(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+      });
+};
+
+const formatDateOnly = (value: string) => {
+  const date = new Date(`${value.slice(0, 10)}T12:00:00`);
   return Number.isNaN(date.getTime())
     ? "—"
     : date.toLocaleDateString(undefined, {
@@ -326,6 +344,9 @@ const CustomerBookings = ({
     null,
   );
   const [historyCarId, setHistoryCarId] = useState("all");
+  const [monthlyReminderBooking, setMonthlyReminderBooking] =
+    useState<CustomerBooking | null>(null);
+  const [monthlyReminderEndDate, setMonthlyReminderEndDate] = useState("");
 
   useEffect(() => {
     if (openBookingOnLoad) setDialogOpen(true);
@@ -342,6 +363,7 @@ const CustomerBookings = ({
     useStartStripeBookingCheckoutMutation();
   const [createReceiptLink, receiptState] =
     useCreateCashReceiptLinkMutation();
+  const [payWithWallet, walletPaymentState] = usePayBookingWithWalletMutation();
   const [confirmCheckout] = useConfirmStripeBookingPaymentMutation();
   const {
     data: carsResponse,
@@ -378,6 +400,18 @@ const CustomerBookings = ({
   );
   const [createBooking, createState] = useCreateBookingMutation();
   const [updateBooking, updateBookingState] = useUpdateBookingMutation();
+  const {
+    data: monthlyRemindersResponse,
+    isError: monthlyRemindersError,
+    refetch: refetchMonthlyReminders,
+  } = useGetMonthlyBookingRemindersQuery();
+  const [createMonthlyReminder, createMonthlyReminderState] =
+    useCreateMonthlyBookingReminderMutation();
+  const [cancelMonthlyReminder] = useCancelMonthlyBookingReminderMutation();
+  const monthlyReminders = useMemo(
+    () => getArray<MonthlyBookingReminder>(monthlyRemindersResponse),
+    [monthlyRemindersResponse],
+  );
   const slots = useMemo(() => slotsResponse?.data ?? [], [slotsResponse]);
   const {
     data: rescheduleSlotsResponse,
@@ -431,6 +465,17 @@ const CustomerBookings = ({
     }
   };
 
+  const startWalletPayment = async (bookingId: string) => {
+    try {
+      await payWithWallet({ bookingId }).unwrap();
+      toast.success("Booking paid from your wallet.");
+      await refetchBookings();
+    } catch (error) {
+      const response = error as { data?: { message?: string } };
+      toast.error(response.data?.message || "Wallet payment could not be completed.");
+    }
+  };
+
   const downloadCashReceipt = async (bookingId: string) => {
     try {
       const result = await createReceiptLink(bookingId).unwrap();
@@ -469,6 +514,39 @@ const CustomerBookings = ({
     } catch (error) {
       const response = error as { data?: { message?: string } };
       toast.error(response.data?.message || "Unable to reschedule booking.");
+    }
+  };
+
+  const saveMonthlyReminder = async () => {
+    if (!monthlyReminderBooking || !monthlyReminderEndDate) {
+      toast.error("Choose an end date for monthly reminders.");
+      return;
+    }
+    try {
+      await createMonthlyReminder({
+        bookingId: monthlyReminderBooking._id,
+        endDate: monthlyReminderEndDate,
+      }).unwrap();
+      toast.success("Monthly rebooking reminders are set.");
+      setMonthlyReminderBooking(null);
+      setMonthlyReminderEndDate("");
+    } catch (error) {
+      const response = error as { data?: { message?: string } };
+      toast.error(
+        response.data?.message || "Unable to set monthly reminders.",
+      );
+    }
+  };
+
+  const stopMonthlyReminder = async (reminderId: string) => {
+    try {
+      await cancelMonthlyReminder(reminderId).unwrap();
+      toast.success("Monthly rebooking reminders stopped.");
+    } catch (error) {
+      const response = error as { data?: { message?: string } };
+      toast.error(
+        response.data?.message || "Unable to stop monthly reminders.",
+      );
     }
   };
 
@@ -755,6 +833,7 @@ const CustomerBookings = ({
 
   const retryLoad = () => {
     refetchBookings();
+    refetchMonthlyReminders();
     refetchCars();
     refetchMemberships();
     refetchServices();
@@ -844,6 +923,58 @@ const CustomerBookings = ({
           </Card>
         ))}
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Monthly rebooking reminders</CardTitle>
+          <CardDescription>
+            Get an email 24 hours before your next monthly wash date. This only
+            reminds you to book; it does not reserve a slot or charge you.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {monthlyRemindersError ? (
+            <p className="text-sm text-red-700">
+              Monthly reminders could not be loaded. Refresh and try again.
+            </p>
+          ) : monthlyReminders.filter(
+              (reminder) => reminder.status === "Active",
+            ).length === 0 ? (
+            <p className="text-sm text-slate-500">
+              No active monthly reminders.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {monthlyReminders
+                .filter((reminder) => reminder.status === "Active")
+                .map((reminder) => (
+                  <li
+                    key={reminder._id}
+                    className="flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="text-sm">
+                      <p className="font-medium">
+                        {reminder.serviceNameSnapshot} ·{" "}
+                        {formatDateOnly(reminder.nextOccurrenceDate)}
+                      </p>
+                      <p className="text-slate-500">
+                        Monthly at {reminder.bookingTime}; ends{" "}
+                        {formatDateOnly(reminder.endDate)}
+                      </p>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => stopMonthlyReminder(reminder._id)}
+                    >
+                      Stop reminders
+                    </Button>
+                  </li>
+                ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
@@ -1037,6 +1168,23 @@ const CustomerBookings = ({
                           >
                             Details
                           </Button>
+                          {booking.status !== "Cancelled" &&
+                            !monthlyReminders.some(
+                              (reminder) =>
+                                reminder.status === "Active" &&
+                                idOf(reminder.sourceBookingId) === booking._id,
+                            ) && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setMonthlyReminderBooking(booking);
+                                  setMonthlyReminderEndDate("");
+                                }}
+                              >
+                                Repeat monthly
+                              </Button>
+                            )}
                           {booking.paymentType === "Individual" &&
                             booking.paymentStatus !== "Paid" &&
                             booking.paymentMethod !== "Cash" &&
@@ -1049,6 +1197,19 @@ const CustomerBookings = ({
                                 onClick={() => startBookingPayment(booking._id)}
                               >
                                 {checkoutState.isLoading ? "Opening…" : "Pay"}
+                              </Button>
+                            )}
+                          {booking.paymentType === "Individual" &&
+                            booking.paymentStatus !== "Paid" &&
+                            booking.paymentMethod !== "Cash" &&
+                            !["Cancelled", "Completed"].includes(booking.status) && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={walletPaymentState.isLoading}
+                                onClick={() => startWalletPayment(booking._id)}
+                              >
+                                {walletPaymentState.isLoading ? "Paying…" : "Wallet"}
                               </Button>
                             )}
                           {booking.paymentMethod === "Cash" &&
@@ -1090,6 +1251,56 @@ const CustomerBookings = ({
           )}
         </CardContent>
       </Card>
+
+      <Dialog
+        open={Boolean(monthlyReminderBooking)}
+        onOpenChange={(open) => {
+          if (!open && !createMonthlyReminderState.isLoading) {
+            setMonthlyReminderBooking(null);
+            setMonthlyReminderEndDate("");
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Set monthly rebooking reminders</DialogTitle>
+            <DialogDescription>
+              We’ll email you 24 hours before each monthly date to remind you
+              to book this service. No booking or payment will be created.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="monthly-reminder-end-date">Last reminder date</Label>
+            <input
+              id="monthly-reminder-end-date"
+              type="date"
+              value={monthlyReminderEndDate}
+              onChange={(event) => setMonthlyReminderEndDate(event.target.value)}
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setMonthlyReminderBooking(null)}
+              disabled={createMonthlyReminderState.isLoading}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={saveMonthlyReminder}
+              disabled={
+                !monthlyReminderEndDate ||
+                createMonthlyReminderState.isLoading
+              }
+            >
+              {createMonthlyReminderState.isLoading
+                ? "Saving…"
+                : "Set reminders"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={Boolean(detailBooking)}

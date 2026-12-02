@@ -26,7 +26,7 @@ import {
   useGetMyPaymentTransactionsQuery,
 } from '../../store/customer.api';
 import type { CustomerPaymentTransaction } from '../../store/customer.api';
-type ProviderFilter = '' | 'Stripe' | 'Cash' | 'UPI';
+type ProviderFilter = '' | 'Stripe' | 'Cash' | 'UPI' | 'Wallet';
 type StatusFilter = '' | 'Pending' | 'Paid' | 'Failed' | 'Refunded';
 
 const providerFilters: { label: string; value: ProviderFilter }[] = [
@@ -34,6 +34,7 @@ const providerFilters: { label: string; value: ProviderFilter }[] = [
   { label: 'Online', value: 'Stripe' },
   { label: 'Cash', value: 'Cash' },
   { label: 'UPI', value: 'UPI' },
+  { label: 'Wallet', value: 'Wallet' },
 ];
 const statusFilters: { label: string; value: StatusFilter }[] = [
   { label: 'All', value: '' },
@@ -170,6 +171,8 @@ const PaymentRow = ({
   const membership = transaction.membershipId;
   const title = booking
     ? booking.serviceNameSnapshot || 'Individual booking'
+    : transaction.purpose === 'WalletRecharge'
+    ? 'Wallet recharge'
     : 'Membership purchase';
   const details = booking
     ? `${new Date(booking.bookingDate).toLocaleDateString()} · ${
@@ -189,6 +192,8 @@ const PaymentRow = ({
   const paymentMethod =
     transaction.provider === 'Stripe'
       ? 'Online · Stripe'
+      : transaction.provider === 'Wallet'
+      ? 'Wallet'
       : transaction.provider;
   return (
     <>

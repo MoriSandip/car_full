@@ -90,6 +90,7 @@ const customerDrawerItems: DrawerItem[] = [
     route: 'CustomerTransactions',
     icon: 'credit-card',
   },
+  { label: 'My wallet', route: 'CustomerWallet', icon: 'dollar-sign' },
   {
     label: 'Complaints & Support',
     route: 'CustomerSupport',
@@ -137,6 +138,7 @@ const screenTitles: Record<string, string> = {
   CustomerProfile: 'Profile',
   CustomerBookings: 'My bookings',
   CustomerTransactions: 'Payment history',
+  CustomerWallet: 'My wallet',
   CustomerSupport: 'Complaints & Support',
   CustomerStatus: 'Cleaning status',
   CustomerMemberships: 'Memberships',
@@ -179,6 +181,7 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
       | 'CustomerFlat'
       | 'CustomerCar'
       | 'CustomerTransactions'
+      | 'CustomerWallet'
       | 'CustomerSupport',
   ) => {
     const homeRoute = {
@@ -239,6 +242,9 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
         break;
       case 'CustomerTransactions':
         resetCustomerStack('CustomerTransactions');
+        break;
+      case 'CustomerWallet':
+        resetCustomerStack('CustomerWallet');
         break;
       case 'CustomerSupport':
         resetCustomerStack('CustomerSupport');

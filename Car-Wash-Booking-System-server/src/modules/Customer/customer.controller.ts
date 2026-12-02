@@ -59,6 +59,28 @@ const getMyProfile = catchAsync(async (req, res) => {
   });
 });
 
+const updateMyProfile = catchAsync(async (req, res) => {
+  const customerId = String(req.user?.sub ?? '');
+  if (!customerId) {
+    const error = new Error('Customer authentication required') as Error & {
+      statusCode?: number;
+    };
+    error.statusCode = httpStatus.UNAUTHORIZED;
+    throw error;
+  }
+
+  const customer = await CustomerServices.updateMyCustomerProfile(
+    customerId,
+    req.body,
+  );
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: 'Customer profile updated successfully',
+    data: customer,
+  });
+});
+
 const createCustomer = catchAsync(async (req, res) => {
   const customer = await CustomerServices.registerCustomerIntoDB(req.body);
   sendResponse(res, {
@@ -116,6 +138,7 @@ export const CustomerControllers = {
   registerCustomer,
   customerLogin,
   getMyProfile,
+  updateMyProfile,
   createCustomer,
   getAllCustomers,
   getSingleCustomer,

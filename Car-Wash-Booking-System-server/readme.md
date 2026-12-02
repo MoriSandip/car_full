@@ -65,6 +65,7 @@ SMTP_PORT=587
 SMTP_USER=your SMTP username
 SMTP_PASSWORD=your SMTP password
 SMTP_FROM=CarWash <no-reply@example.com>
+CRON_SECRET=a-long-random-secret-for-vercel-cron
 STRIPE_SECRET_KEY=your Stripe secret key
 STRIPE_WEBHOOK_SECRET=your Stripe webhook signing secret
 APP_BASE_URL=https://your-customer-app.example.com
@@ -134,6 +135,15 @@ company administrators, workers, customers, bookings, settings, and related
 operational records are scoped to their company. Web customer registration
 requires selecting an active company. Older clients that do not send a
 `companyId` continue to register under the default company.
+
+Super Admin accounts are limited to platform/company administration and cannot
+use society-operational routes. Assign each company administrator one or more
+societies in `/dashboard/settings`; company admins with no society assignment
+may create their company's first society, which is then assigned to them.
+Assign every worker to at least one society in Worker Management. Admin and
+worker operational queries are restricted to their assigned societies.
+Existing staff without assignments must be assigned before they can use
+operational endpoints.
 
 The Super Admin page also shows platform-wide company, booking, customer,
 active-worker, and paid-revenue totals, plus company-by-company comparisons and
@@ -225,6 +235,28 @@ Completed/in-progress bookings and memberships with used or reserved washes
 cannot be refunded. Refunds also update the related booking/membership and are
 included in the payment transaction audit trail.
 
+## Customer wallet, rewards, and payment reporting
+
+Customers can view wallet balances and activity at `GET /api/v1/payment/wallet`.
+Wallet top-ups use Stripe Checkout through
+`POST /api/v1/payment/wallet/recharge-checkout`; the permitted range is INR 100
+to INR 50,000, in whole paise. Configure the Stripe webhook described above;
+the authenticated return confirmation and webhook both apply top-ups
+idempotently. Wallet booking payment is available at
+`POST /api/v1/payment/wallet/pay-booking` and requires enough balance to cover
+the entire payable amount. Partial wallet/Stripe payments are not supported.
+
+Customers earn one loyalty point per INR 100 actually paid for bookings or
+memberships (wallet top-ups do not earn points). One point can be converted to
+INR 1 wallet credit at `POST /api/v1/payment/wallet/redeem-points`. Balance
+changes are recorded in the wallet transaction ledger.
+
+The referred customer continues to receive a discount of up to INR 100 on
+their first membership. The referrer receives INR 100 wallet credit after that
+membership's first successful payment; free memberships do not trigger a
+payment reward. Wallet top-ups are reported separately from collected service
+revenue to avoid counting the same funds again when spent on a booking.
+
 ## Membership wash booking and worker assignment
 
 Each membership wash is booked for its own date and available time slot; a
@@ -251,6 +283,14 @@ rescheduled. Configure SMTP to email customers about payment, booking status,
 assignment, and reschedule events; active workers also receive assignment
 emails. Notification delivery errors are logged without undoing a completed
 booking or payment operation.
+Configure an external scheduler to call `GET
+/api/v1/cron/booking-reminders` every five minutes with
+`Authorization: Bearer <CRON_SECRET>`. Booked-wash emails are sent within five
+minutes of 24 hours before the appointment. Customers can also set monthly
+rebooking prompts from booking history; these prompt customers to book again
+and do not reserve a slot or charge them. Configure `CRON_SECRET` and the SMTP
+variables in the server deployment environment for scheduled emails to work.
+The endpoint rejects requests when the secret is missing or invalid.
 Do not use default or example admin credentials. Provision administrator
 accounts through a trusted, access-controlled deployment process and use a
 unique password.
@@ -271,7 +311,9 @@ salary-derived hourly rate for recorded attendance beyond 8 hours per day.
 Overlapping payroll periods are rejected. Generated payslips start as Draft,
 must be approved, then can be manually marked Paid with an optional payment
 reference. Workers can view their payslips in the web/mobile app; the web
-version can be printed or saved as PDF.
+version can be printed or saved as PDF. Before approval, administrators can
+add a manual incentive and/or extra deduction with optional notes; adjustments
+recalculate gross and net pay and remain locked after approval.
 
 Worker endpoints:
 
@@ -317,6 +359,30 @@ Workers can start a confirmed booking only at or after its scheduled date and
 time in India Standard Time. The API rejects early starts with HTTP 400 and
 leaves the booking unchanged.
 
+New individual bookings are automatically assigned to an eligible worker.
+Admins can also run automatic assignment for unassigned individual bookings in
+a date range of up to 31 days with
+`POST /api/v1/bookings/auto-assign` and a request body such as:
+
+```json
+{ "from": "2026-12-01", "to": "2026-12-31" }
+```
+
+Assignment chooses the worker with the fewest open bookings who is active,
+assigned to the booking's society, scheduled for the full booking duration, not
+on approved leave, and free from overlapping work. The response reports
+scanned, assigned, and still-unassigned counts. Membership bookings that have
+no assigned worker are not batch auto-assigned.
+
+Admins schedule one shift per worker/date in the Worker Shifts screen. A
+verified society must have both latitude and longitude configured in its admin
+form, and each scheduled worker must be assigned to that society. Admin APIs
+are `GET /api/v1/workers/shifts?date=YYYY-MM-DD`,
+`POST /api/v1/workers/shifts`, `PATCH /api/v1/workers/shifts/:id`, and
+`DELETE /api/v1/workers/shifts/:id`; workers can view their date-specific shift
+with `GET /api/v1/workers/shifts/mine`. Shift times use Asia/Kolkata time and
+must end on the same day.
+
 ## Slot schedule
 
 Admins can create wash-service slots for an inclusive date range with
@@ -329,19 +395,29 @@ single-day `date` field remains supported.
 ## Worker attendance
 
 Workers can punch in once per India-local calendar day and punch out once after
-punching in. Both actions require a JPEG, PNG, or WebP selfie (up to 5 MB).
+punching in. A shift must be scheduled for the date, and both actions require a
+JPEG, PNG, or WebP selfie (up to 5 MB) plus the device's current GPS coordinates
+within 150 metres of the shift's society. The server stores the verified
+distance, not the submitted coordinates.
 Worker-only endpoints are `GET /api/v1/workers/attendance/me`,
 `GET /api/v1/workers/attendance/my-history?page=1&limit=10`,
 `POST /api/v1/workers/attendance/punch-in`, and
-`POST /api/v1/workers/attendance/punch-out`; punch requests send
-`{ "selfie": "data:image/jpeg;base64,..." }`.
+`POST /api/v1/workers/attendance/punch-out`; punch requests send a JSON body:
+
+```json
+{
+  "selfie": "data:image/jpeg;base64,...",
+  "latitude": 19.076,
+  "longitude": 72.8777
+}
+```
 The history endpoint returns only the authenticated worker's records, newest
 first, with pagination metadata.
 
 Admins can retrieve a worker-wise daily report with
 `GET /api/v1/workers/attendance?date=YYYY-MM-DD` and optionally filter by
-`workerId`. Active workers without a record for the selected date are reported
-as absent.
+`workerId`. Active workers with a scheduled shift and no record are reported as
+absent; workers without a shift are reported as not scheduled.
 
 ## Reports and analytics
 

@@ -13,9 +13,11 @@ import { Company } from '../../modules/Company/company.model';
 import { CompanySaasService } from '../../modules/Company/companySaas.service';
 import { runWithTenantContext } from '../tenancy/tenantContext';
 import { AdminAuditLogService } from '../../modules/Settings/auditLog.service';
+import { Society } from '../../modules/Society/society.model';
 import {
   adminPermissionForPath,
   companyFeatureForPath,
+  isSuperAdminPlatformRequest,
   isSuperAdminOnlyRequest,
 } from '../../modules/Settings/settings.constants';
 
@@ -144,6 +146,13 @@ const auth = (...requiredRoles: string[]) => {
             'Worker account is inactive!',
           );
         }
+        const societyIds = worker.societyIds ?? [];
+        if (societyIds.length === 0) {
+          throw new AppError(
+            httpStatus.FORBIDDEN,
+            'Worker is not assigned to a society.',
+          );
+        }
         const company = await Company.findOne({
           _id: worker.companyId,
           status: 'ACTIVE',
@@ -155,11 +164,25 @@ const auth = (...requiredRoles: string[]) => {
           );
         }
         assertCompanyAccess(company, req);
+        const validSocietyIds = await Society.distinct('_id', {
+          _id: { $in: societyIds },
+          companyId: company._id,
+          isDeleted: { $ne: true },
+        });
+        if (validSocietyIds.length === 0) {
+          throw new AppError(
+            httpStatus.FORBIDDEN,
+            'Worker has no active society assignment. Contact an administrator.',
+          );
+        }
 
         (req as any).user = decoded;
         (req as any).worker = worker;
 
-        return runWithTenantContext({ companyId: company._id }, () => next());
+        return runWithTenantContext(
+          { companyId: company._id, societyIds: validSocietyIds },
+          () => next(),
+        );
       }
 
       // CUSTOMER authentication.
@@ -347,12 +370,34 @@ const auth = (...requiredRoles: string[]) => {
 
       let tenantContext: {
         companyId?: import('mongoose').Types.ObjectId;
+        societyIds?: import('mongoose').Types.ObjectId[];
         isSuperAdmin?: boolean;
       } = {};
       if (role === 'admin') {
         const isSuperAdmin = !user.adminRoleId;
         tenantContext = { isSuperAdmin };
+        const requestPath = req.originalUrl
+          .split('?')[0]
+          .replace(/^\/api\/v\d+/, '');
+        if (
+          isSuperAdmin &&
+          !isSuperAdminPlatformRequest(
+            req.method,
+            req.originalUrl,
+            req.body,
+          )
+        ) {
+          throw new AppError(
+            httpStatus.FORBIDDEN,
+            'Super Admin accounts are limited to platform and company administration.',
+          );
+        }
         if (!isSuperAdmin) {
+          const assignedSocietyIds = user.societyIds ?? [];
+          const canBootstrapSociety =
+            req.method === 'POST' &&
+            requestPath === '/societies' &&
+            assignedSocietyIds.length === 0;
           if (!user.companyId) {
             throw new AppError(
               httpStatus.FORBIDDEN,
@@ -371,6 +416,29 @@ const auth = (...requiredRoles: string[]) => {
           }
           assertCompanyAccess(company, req);
           tenantContext.companyId = company._id;
+          if (
+            !(req.method === 'GET' && requestPath === '/settings/me/access') &&
+            !canBootstrapSociety
+          ) {
+            if (assignedSocietyIds.length === 0) {
+              throw new AppError(
+                httpStatus.FORBIDDEN,
+                'Administrator account is not assigned to a society.',
+              );
+            }
+            const validSocietyIds = await Society.distinct('_id', {
+              _id: { $in: assignedSocietyIds },
+              companyId: company._id,
+              isDeleted: { $ne: true },
+            });
+            if (validSocietyIds.length === 0) {
+              throw new AppError(
+                httpStatus.FORBIDDEN,
+                'Administrator has no active society assignment. Contact a Super Admin.',
+              );
+            }
+            tenantContext.societyIds = validSocietyIds;
+          }
         }
         if (isSuperAdminOnlyRequest(req.method, req.originalUrl, req.body)) {
           if (!isSuperAdmin) {

@@ -26,7 +26,7 @@ export type TBookingStatus =
   | 'Cancelled';
 
 export type TBookingPaymentStatus = 'Pending' | 'Paid' | 'Failed' | 'Refunded';
-export type TBookingPaymentMethod = 'Stripe' | 'Cash' | 'UPI';
+export type TBookingPaymentMethod = 'Stripe' | 'Cash' | 'UPI' | 'Wallet';
 export type TCashCollectionStatus = 'NotRecorded' | 'Received' | 'NotReceived';
 
 export interface IBooking {
@@ -44,6 +44,7 @@ export interface IBooking {
   paymentType: TBookingPaymentType;
   serviceNameSnapshot: string;
   servicePriceSnapshot: number;
+  serviceDurationSnapshot?: number;
   amountPayable: number;
 
   paymentStatus: TBookingPaymentStatus;
@@ -61,6 +62,7 @@ export interface IBooking {
   workerId?: any | null;
   assignedAt?: Date | null;
   assignedBy?: any | null;
+  assignmentSource?: 'Manual' | 'Automatic';
   workStatus: TWorkStatus;
   currentWorkStartedAt: Date | null;
   workSessions: IWorkSession[];
@@ -73,6 +75,8 @@ export interface IBooking {
   vehicleQrVerifiedAt?: Date | null;
   vehicleQrVerifiedBy?: Types.ObjectId | null;
   vehicleQrVerifiedCarId?: Types.ObjectId | null;
+  reminder24hSentAt?: Date | null;
+  reminder24hClaimedAt?: Date | null;
   customerRating?: number;
   customerReview?: string;
   reviewedAt?: Date;

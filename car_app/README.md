@@ -32,7 +32,7 @@ server, and `localhost` on a phone refers to the phone itself.
   verification tracking; flat registration/update/removal; car
   registration/update/removal; month calendar and slot booking; booking
   history, online payment and rescheduling; membership plan/offer discovery,
-  purchase and payment; and profile/sign out.
+  purchase and payment; and editable profile/sign out.
 - **Worker:** sign in with an administrator-created worker account; dashboard;
   monthly schedule with date-grouped jobs, assigned-job search/status filters;
   start, pause, resume, and complete actions; and profile/sign out.
@@ -40,8 +40,11 @@ server, and `localhost` on a phone refers to the phone itself.
   the app back to sign in.
 
 These screens call the existing backend through Redux Toolkit Query. Requests
-include the current bearer token automatically. The mobile endpoints cover
-`/customers/login`, `/customers/register`, `/customers/me`, `/societies/my`,
+include the current bearer token automatically. Customer and worker profiles
+can be updated through authenticated `PATCH /customers/me` and
+`PATCH /workers/me` requests; status, salary, and credentials remain
+administrator-managed. The mobile endpoints cover `/customers/login`,
+`/customers/register`, `/customers/me`, `/societies/my`,
 `/flats/my`, `/cars/my`, `/wash-services`, `/slots/availability`, `/bookings`,
 `/workers/login`, `/workers/me`, `/workers/dashboard`, and
 `/workers/assigned-bookings` (including work actions).

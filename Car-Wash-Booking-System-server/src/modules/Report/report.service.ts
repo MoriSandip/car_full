@@ -5,6 +5,8 @@ import Membership from "../Membership/membership.model";
 import { Society } from "../Society/society.model";
 import { PaymentTransaction } from "../payment/paymentTransaction.model";
 import { Worker } from "../Worker/worker.model";
+import { Car } from "../Car/car.model";
+import { currentTenantContext } from "../../app/tenancy/tenantContext";
 
 type TReportFilters = {
   from: string;
@@ -27,10 +29,19 @@ const parseDateRange = ({ from, to, societyId }: TReportFilters) => {
   if (societyId && !Types.ObjectId.isValid(societyId)) {
     throw new AppError(400, "Society ID is invalid.");
   }
+  const allowedSocietyIds = currentTenantContext()?.societyIds;
+  if (
+    societyId &&
+    allowedSocietyIds &&
+    !allowedSocietyIds.some((id) => String(id) === societyId)
+  ) {
+    throw new AppError(403, "The selected society is outside your access.");
+  }
   return {
     start,
     endExclusive,
     societyObjectId: societyId ? new Types.ObjectId(societyId) : undefined,
+    allowedSocietyIds,
   };
 };
 
@@ -48,6 +59,7 @@ const transactionPipeline = (
   start: Date,
   endExclusive: Date,
   societyObjectId?: Types.ObjectId,
+  allowedSocietyIds?: Types.ObjectId[],
 ) => [
   {
     $match: {
@@ -84,16 +96,52 @@ const transactionPipeline = (
   ...(societyObjectId
     ? [{ $match: { reportSocietyId: societyObjectId } }]
     : []),
+  ...(allowedSocietyIds
+    ? [{ $match: { reportSocietyId: { $in: allowedSocietyIds } } }]
+    : []),
 ];
 
 const getAnalytics = async (filters: TReportFilters) => {
-  const { start, endExclusive, societyObjectId } = parseDateRange(filters);
+  const { start, endExclusive, societyObjectId, allowedSocietyIds } =
+    parseDateRange(filters);
   const match = bookingMatch(start, endExclusive, societyObjectId);
   const revenuePipeline = transactionPipeline(
     start,
     endExclusive,
     societyObjectId,
+    allowedSocietyIds,
   );
+  const servicePaymentPipeline = [
+    ...revenuePipeline,
+    { $match: { purpose: { $ne: "WalletRecharge" } } },
+  ];
+  const walletRechargePipeline = [
+    {
+      $match: {
+        createdAt: { $gte: start, $lt: endExclusive },
+        purpose: "WalletRecharge",
+        status: "Paid",
+      },
+    },
+    {
+      $lookup: {
+        from: Car.collection.name,
+        localField: "customerId",
+        foreignField: "createdBy",
+        as: "walletCars",
+      },
+    },
+    ...(societyObjectId
+      ? [{ $match: { "walletCars.societyId": societyObjectId } }]
+      : []),
+    ...(allowedSocietyIds
+      ? [{ $match: { "walletCars.societyId": { $in: allowedSocietyIds } } }]
+      : []),
+  ];
+  const walletBookingPipeline = [
+    ...revenuePipeline,
+    { $match: { provider: "Wallet", purpose: "Booking", status: "Paid" } },
+  ];
 
   const [
     [bookingSummary],
@@ -105,6 +153,9 @@ const getAnalytics = async (filters: TReportFilters) => {
     paymentMethods,
     dailyRevenue,
     revenueByType,
+    [walletRechargeSummary],
+    dailyWalletRecharges,
+    [walletBookingSummary],
   ] = await Promise.all([
     Booking.aggregate([
       { $match: match },
@@ -242,7 +293,7 @@ const getAnalytics = async (filters: TReportFilters) => {
       },
     ]),
     PaymentTransaction.aggregate([
-      ...revenuePipeline,
+      ...servicePaymentPipeline,
       {
         $group: {
           _id: null,
@@ -259,7 +310,7 @@ const getAnalytics = async (filters: TReportFilters) => {
     ]),
     PaymentTransaction.aggregate([
       ...revenuePipeline,
-      { $match: { status: "Paid" } },
+      { $match: { status: "Paid", purpose: { $ne: "WalletRecharge" } } },
       {
         $group: {
           _id: "$provider",
@@ -271,7 +322,7 @@ const getAnalytics = async (filters: TReportFilters) => {
       { $project: { _id: 0, provider: "$_id", transactions: 1, amount: 1 } },
     ]),
     PaymentTransaction.aggregate([
-      ...revenuePipeline,
+      ...servicePaymentPipeline,
       { $match: { status: "Paid" } },
       {
         $group: {
@@ -290,12 +341,15 @@ const getAnalytics = async (filters: TReportFilters) => {
       { $project: { _id: 0, date: "$_id", amount: 1, transactions: 1 } },
     ]),
     PaymentTransaction.aggregate([
-      ...revenuePipeline,
+      ...servicePaymentPipeline,
       { $match: { status: "Paid" } },
       {
         $group: {
           _id: {
-            $cond: [{ $ne: ["$bookingId", null] }, "Booking", "Membership"],
+            $switch: {
+              branches: [{ case: { $ne: ["$bookingId", null] }, then: "Booking" }],
+              default: "Membership",
+            },
           },
           transactions: { $sum: 1 },
           amount: { $sum: "$amount" },
@@ -303,6 +357,46 @@ const getAnalytics = async (filters: TReportFilters) => {
       },
       { $sort: { amount: -1, _id: 1 } },
       { $project: { _id: 0, type: "$_id", transactions: 1, amount: 1 } },
+    ]),
+    PaymentTransaction.aggregate([
+      ...walletRechargePipeline,
+      {
+        $group: {
+          _id: null,
+          amount: { $sum: "$amount" },
+          transactions: { $sum: 1 },
+        },
+      },
+      { $project: { _id: 0 } },
+    ]),
+    PaymentTransaction.aggregate([
+      ...walletRechargePipeline,
+      {
+        $group: {
+          _id: {
+            $dateToString: {
+              format: "%Y-%m-%d",
+              date: "$createdAt",
+              timezone: "UTC",
+            },
+          },
+          amount: { $sum: "$amount" },
+          transactions: { $sum: 1 },
+        },
+      },
+      { $sort: { _id: 1 } },
+      { $project: { _id: 0, date: "$_id", amount: 1, transactions: 1 } },
+    ]),
+    PaymentTransaction.aggregate([
+      ...walletBookingPipeline,
+      {
+        $group: {
+          _id: null,
+          amount: { $sum: "$amount" },
+          transactions: { $sum: 1 },
+        },
+      },
+      { $project: { _id: 0 } },
     ]),
   ]);
 
@@ -323,9 +417,14 @@ const getAnalytics = async (filters: TReportFilters) => {
       collectedRevenue: paymentSummary?.collected ?? 0,
       refundedAmount: paymentSummary?.refunded ?? 0,
       successfulPayments: paymentSummary?.paidCount ?? 0,
+      walletRechargeAmount: walletRechargeSummary?.amount ?? 0,
+      walletRechargeCount: walletRechargeSummary?.transactions ?? 0,
+      walletBookingAmount: walletBookingSummary?.amount ?? 0,
+      walletBookingCount: walletBookingSummary?.transactions ?? 0,
     },
     dailyBookings,
     dailyRevenue,
+    dailyWalletRecharges,
     servicePerformance,
     societyPerformance,
     workerPerformance,

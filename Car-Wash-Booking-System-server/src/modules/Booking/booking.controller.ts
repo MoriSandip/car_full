@@ -1,9 +1,13 @@
 
 import { Request, Response } from "express";
+import { Buffer } from "node:buffer";
 import httpStatus from "http-status"; 
 import { BookingService } from "./booking.service";
+import { BookingReminderService } from "./bookingReminder.service";
 import catchAsync from "../../app/utils/catchAsync";
 import sendResponse from "../../app/utils/sendResponse";
+import config from "../../app/config";
+import { timingSafeEqual } from "node:crypto";
 
 const bookingListParams = (req: Request, customerId?: string) => ({
   searchTerm: String(req.query.searchTerm ?? ""),
@@ -34,6 +38,16 @@ const create = catchAsync(async (req: Request, res: Response) => {
     statusCode: httpStatus.CREATED,
     success: true,
     message: "Booking created successfully",
+    data: result,
+  });
+});
+
+const autoAssignUnassigned = catchAsync(async (req: Request, res: Response) => {
+  const result = await BookingService.autoAssignUnassignedBookings(req.body);
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: "Automatic worker assignment completed.",
     data: result,
   });
 });
@@ -127,6 +141,83 @@ const submitReview = catchAsync(async (req: Request, res: Response) => {
     data: result,
   });
 });
+
+const createMonthlyReminder = catchAsync(
+  async (req: Request, res: Response) => {
+    const result = await BookingReminderService.createMonthlyBookingReminder(
+      String(req.user.sub),
+      req.body.bookingId,
+      req.body.endDate,
+    );
+    sendResponse(res, {
+      statusCode: httpStatus.CREATED,
+      success: true,
+      message: "Monthly rebooking reminder created successfully",
+      data: result,
+    });
+  },
+);
+
+const listMonthlyReminders = catchAsync(
+  async (req: Request, res: Response) => {
+    const result = await BookingReminderService.getMonthlyBookingReminders(
+      String(req.user.sub),
+    );
+    sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: "Monthly rebooking reminders retrieved successfully",
+      data: result,
+    });
+  },
+);
+
+const cancelMonthlyReminder = catchAsync(
+  async (req: Request, res: Response) => {
+    const result = await BookingReminderService.cancelMonthlyBookingReminder(
+      String(req.user.sub),
+      req.params.id,
+    );
+    sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: "Monthly rebooking reminder cancelled successfully",
+      data: result,
+    });
+  },
+);
+
+const runScheduledReminders = catchAsync(
+  async (req: Request, res: Response) => {
+    const secret = config.cron_secret;
+    if (!secret) {
+      res.status(httpStatus.SERVICE_UNAVAILABLE).json({
+        success: false,
+        message: "CRON_SECRET is not configured",
+      });
+      return;
+    }
+
+    const expected = Buffer.from(`Bearer ${secret}`);
+    const actual = Buffer.from(req.get("authorization") ?? "");
+    if (
+      expected.length !== actual.length ||
+      !timingSafeEqual(expected, actual)
+    ) {
+      res.status(httpStatus.UNAUTHORIZED).json({
+        success: false,
+        message: "Unauthorized scheduled reminder request",
+      });
+      return;
+    }
+
+    const result = await BookingReminderService.runDueReminders();
+    res.status(result.failures > 0 ? httpStatus.INTERNAL_SERVER_ERROR : httpStatus.OK).json({
+      success: result.failures === 0,
+      data: result,
+    });
+  },
+);
 
 const changeStatus = catchAsync(
   async (req: Request, res: Response) => {
@@ -244,12 +335,17 @@ const unassignWorker = catchAsync(
 
 export const BookingController = {
   create,
+  autoAssignUnassigned,
   list,
   listMine,
   stats,
   getOne,
   update,
   submitReview,
+  createMonthlyReminder,
+  listMonthlyReminders,
+  cancelMonthlyReminder,
+  runScheduledReminders,
   changeStatus,
   remove,
   assignWorker,

@@ -44,6 +44,8 @@ const punchIn = catchAsync(async (req, res) => {
   const attendance = await AttendanceServices.punchIn(
     getWorkerId(req),
     req.body.selfie,
+    req.body.latitude,
+    req.body.longitude,
   );
   sendResponse(res, {
     success: true,
@@ -57,6 +59,8 @@ const punchOut = catchAsync(async (req, res) => {
   const attendance = await AttendanceServices.punchOut(
     getWorkerId(req),
     req.body.selfie,
+    req.body.latitude,
+    req.body.longitude,
   );
   sendResponse(res, {
     success: true,

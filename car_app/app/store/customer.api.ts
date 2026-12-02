@@ -98,7 +98,8 @@ export type CustomerPaymentTransaction = {
     status: string;
   };
   amount: number;
-  provider: 'Stripe' | 'Cash' | 'UPI';
+  purpose?: 'Booking' | 'Membership' | 'WalletRecharge';
+  provider: 'Stripe' | 'Cash' | 'UPI' | 'Wallet';
   status: 'Pending' | 'Paid' | 'Failed' | 'Refunded';
   reference?: string;
   recordedByWorker?: {name?: string};
@@ -120,6 +121,30 @@ export type CustomerPaymentHistory = {
       onlinePaidAmount: number;
     };
   };
+};
+
+export type CustomerWalletTransaction = {
+  _id: string;
+  type:
+    | 'Recharge'
+    | 'BookingPayment'
+    | 'ReferralReward'
+    | 'LoyaltyEarn'
+    | 'LoyaltyRedemption'
+    | 'Refund';
+  balanceChange: number;
+  pointsChange: number;
+  balanceAfter: number;
+  pointsAfter: number;
+  description: string;
+  createdAt: string;
+};
+
+export type CustomerWallet = {
+  balance: number;
+  loyaltyPoints: number;
+  transactions: CustomerWalletTransaction[];
+  meta: {page: number; limit: number; total: number; totalPages: number};
 };
 
 const normalizeList = <T,>(response: RawListResponse<T>): ListEnvelope<T> => {
@@ -152,6 +177,17 @@ export type CustomerBookingPayload = {
   paymentType: 'Individual' | 'Membership';
   paymentMethod?: 'Stripe' | 'Cash';
   membershipId?: string;
+};
+
+export type MonthlyBookingReminder = {
+  _id: string;
+  sourceBookingId: string;
+  serviceNameSnapshot: string;
+  bookingTime: string;
+  nextOccurrenceDate: string;
+  nextReminderAt: string;
+  endDate: string;
+  status: 'Active' | 'Cancelled' | 'Completed';
 };
 
 export type SocietyPayload = {
@@ -214,6 +250,13 @@ export const customerApi = api.injectEndpoints({
     getCustomerProfile: builder.query<ApiEnvelope<AppUser>, void>({
       query: () => '/customers/me',
       providesTags: ['Profile'],
+    }),
+    updateCustomerProfile: builder.mutation<
+      ApiEnvelope<AppUser>,
+      Partial<Pick<AppUser, 'name' | 'email' | 'phone' | 'address'>>
+    >({
+      query: body => ({url: '/customers/me', method: 'PATCH', body}),
+      invalidatesTags: ['Profile'],
     }),
     getMyCars: builder.query<ListEnvelope<Car>, void>({
       query: () => '/cars/my',
@@ -372,6 +415,72 @@ export const customerApi = api.injectEndpoints({
         params: params || {},
       }),
     }),
+    getMyWallet: builder.query<ApiEnvelope<CustomerWallet>, void>({
+      query: () => '/payment/wallet',
+      providesTags: ['Wallet'],
+    }),
+    createWalletRechargeCheckout: builder.mutation<
+      ApiEnvelope<{url: string; sessionId: string}>,
+      {amount: number}
+    >({
+      query: body => ({
+        url: '/payment/wallet/recharge-checkout',
+        method: 'POST',
+        body,
+      }),
+    }),
+    redeemWalletLoyaltyPoints: builder.mutation<
+      ApiEnvelope<CustomerWalletTransaction>,
+      {points: number; requestId: string}
+    >({
+      query: body => ({
+        url: '/payment/wallet/redeem-points',
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['Wallet'],
+    }),
+    payBookingWithWallet: builder.mutation<
+      ApiEnvelope<Booking>,
+      {bookingId: string}
+    >({
+      query: body => ({
+        url: '/payment/wallet/pay-booking',
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['Wallet', 'Bookings'],
+    }),
+    getMyMonthlyBookingReminders: builder.query<
+      ListEnvelope<MonthlyBookingReminder>,
+      void
+    >({
+      query: () => '/bookings/recurring-reminders/mine',
+      transformResponse: (response: RawListResponse<MonthlyBookingReminder>) =>
+        normalizeList(response),
+      providesTags: ['Bookings'],
+    }),
+    createMonthlyBookingReminder: builder.mutation<
+      ApiEnvelope<MonthlyBookingReminder>,
+      {bookingId: string; endDate: string}
+    >({
+      query: body => ({
+        url: '/bookings/recurring-reminders',
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['Bookings'],
+    }),
+    cancelMonthlyBookingReminder: builder.mutation<
+      ApiEnvelope<MonthlyBookingReminder>,
+      string
+    >({
+      query: id => ({
+        url: `/bookings/recurring-reminders/${id}`,
+        method: 'DELETE',
+      }),
+      invalidatesTags: ['Bookings'],
+    }),
     createCashReceiptLink: builder.mutation<
       ApiEnvelope<{url: string; expiresInSeconds: number}>,
       string
@@ -493,6 +602,7 @@ export const customerApi = api.injectEndpoints({
 export const {
   useGetMyReferralQuery,
   useGetCustomerProfileQuery,
+  useUpdateCustomerProfileMutation,
   useGetMyCarsQuery,
   useGetMyCarQrQuery,
   useUploadImageMutation,
@@ -514,6 +624,13 @@ export const {
   useCreateSupportTicketMutation,
   useReplyToSupportTicketMutation,
   useGetMyPaymentTransactionsQuery,
+  useGetMyWalletQuery,
+  useCreateWalletRechargeCheckoutMutation,
+  useRedeemWalletLoyaltyPointsMutation,
+  usePayBookingWithWalletMutation,
+  useGetMyMonthlyBookingRemindersQuery,
+  useCreateMonthlyBookingReminderMutation,
+  useCancelMonthlyBookingReminderMutation,
   useCreateCashReceiptLinkMutation,
   useUpdateCustomerBookingMutation,
   useSubmitBookingReviewMutation,

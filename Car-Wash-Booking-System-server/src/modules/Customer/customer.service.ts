@@ -6,6 +6,26 @@ import mongoose from 'mongoose';
 import { ImageUploadService } from '../Upload/imageUpload.service';
 import { Company } from '../Company/company.model';
 import { currentTenantContext } from '../../app/tenancy/tenantContext';
+import { Car } from '../Car/car.model';
+import Booking from '../Booking/booking.model';
+
+const societyCustomerFilter = async () => {
+  const societyIds = currentTenantContext()?.societyIds;
+  if (!societyIds) return undefined;
+  const [carCustomerIds, bookingCustomerIds] = await Promise.all([
+    Car.distinct('createdBy', {
+      societyId: { $in: societyIds },
+      createdByRole: 'CUSTOMER',
+      isDeleted: false,
+    }),
+    Booking.distinct('customerId', {
+      societyId: { $in: societyIds },
+      isDeleted: { $ne: true },
+    }),
+  ]);
+  const customerIds = [...new Set([...carCustomerIds, ...bookingCustomerIds])];
+  return { _id: { $in: customerIds } };
+};
 
 const registerCustomerIntoDB = async (
   payload: Pick<TCustomer, 'name' | 'email' | 'phone' | 'password' | 'address'> & {
@@ -138,7 +158,10 @@ const getMyCustomerProfile = async (customerId: string) => {
 };
 
 const getAllCustomersFromDB = async () => {
-  return Customer.find().select('-password').sort({ createdAt: -1 });
+  const societyFilter = await societyCustomerFilter();
+  return Customer.find(societyFilter ?? {})
+    .select('-password')
+    .sort({ createdAt: -1 });
 };
 
 const getSingleCustomerFromDB = async (id: string) => {
@@ -150,7 +173,10 @@ const getSingleCustomerFromDB = async (id: string) => {
     throw error;
   }
 
-  const customer = await Customer.findById(id).select('-password');
+  const customer = await Customer.findOne({
+    _id: id,
+    ...(await societyCustomerFilter()),
+  }).select('-password');
   if (!customer) {
     const error = new Error('Customer not found') as Error & {
       statusCode?: number;
@@ -174,7 +200,10 @@ const updateCustomerInDB = async (
     throw error;
   }
 
-  const customer = await Customer.findById(id);
+  const customer = await Customer.findOne({
+    _id: id,
+    ...(await societyCustomerFilter()),
+  });
   if (!customer) {
     const error = new Error('Customer not found') as Error & {
       statusCode?: number;
@@ -216,6 +245,11 @@ const updateCustomerInDB = async (
   return customer;
 };
 
+const updateMyCustomerProfile = async (
+  id: string,
+  payload: Partial<Pick<TCustomer, 'name' | 'email' | 'phone' | 'address' | 'imageUrl'>>,
+) => updateCustomerInDB(id, payload);
+
 const deleteCustomerFromDB = async (id: string) => {
   if (!mongoose.Types.ObjectId.isValid(id)) {
     const error = new Error('Invalid customer ID') as Error & {
@@ -225,7 +259,10 @@ const deleteCustomerFromDB = async (id: string) => {
     throw error;
   }
 
-  const customer = await Customer.findByIdAndDelete(id).select('-password');
+  const customer = await Customer.findOneAndDelete({
+    _id: id,
+    ...(await societyCustomerFilter()),
+  }).select('-password');
   if (!customer) {
     const error = new Error('Customer not found') as Error & {
       statusCode?: number;
@@ -244,5 +281,6 @@ export const CustomerServices = {
   getAllCustomersFromDB,
   getSingleCustomerFromDB,
   updateCustomerInDB,
+  updateMyCustomerProfile,
   deleteCustomerFromDB,
 };

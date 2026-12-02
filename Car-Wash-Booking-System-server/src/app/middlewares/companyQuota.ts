@@ -2,7 +2,10 @@ import { NextFunction, Request, Response } from "express";
 import { Types } from "mongoose";
 import AppError from "../errors/AppError";
 import catchAsync from "../utils/catchAsync";
-import { currentTenantContext } from "../tenancy/tenantContext";
+import {
+  currentTenantContext,
+  runWithTenantContext,
+} from "../tenancy/tenantContext";
 import { Company } from "../../modules/Company/company.model";
 import Booking from "../../modules/Booking/booking.model";
 import { Society } from "../../modules/Society/society.model";
@@ -53,10 +56,12 @@ export const enforceCompanyQuota = (quota: Quota) =>
       const now = new Date();
       const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
       const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-      used = await Booking.countDocuments({
-        createdAt: { $gte: monthStart, $lt: nextMonth },
-        isDeleted: { $ne: true },
-      });
+      used = await runWithTenantContext({ companyId }, () =>
+        Booking.countDocuments({
+          createdAt: { $gte: monthStart, $lt: nextMonth },
+          isDeleted: { $ne: true },
+        }),
+      );
     } else if (quota === "workers") {
       if (
         _req.method === "PATCH" &&
@@ -69,9 +74,13 @@ export const enforceCompanyQuota = (quota: Quota) =>
           return;
         }
       }
-      used = await Worker.countDocuments({ status: "ACTIVE" });
+      used = await runWithTenantContext({ companyId }, () =>
+        Worker.countDocuments({ status: "ACTIVE" }),
+      );
     } else {
-      used = await Society.countDocuments({ isDeleted: { $ne: true } });
+      used = await runWithTenantContext({ companyId }, () =>
+        Society.countDocuments({ isDeleted: { $ne: true } }),
+      );
     }
 
     if (used >= limit) {

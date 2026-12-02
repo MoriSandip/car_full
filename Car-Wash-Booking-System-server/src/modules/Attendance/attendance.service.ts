@@ -3,6 +3,48 @@ import mongoose, { Types } from 'mongoose';
 import AppError from '../../app/errors/AppError';
 import { Worker } from '../Worker/worker.model';
 import { Attendance } from './attendance.model';
+import { currentTenantContext } from '../../app/tenancy/tenantContext';
+import { WorkerShift } from '../Worker/workerShift.model';
+import { Society } from '../Society/society.model';
+import {
+  distanceBetweenCoordinatesMeters,
+  isWithinAttendanceGeofence,
+} from './attendance.utils';
+
+const getGeofenceDistance = async (
+  societyId: Types.ObjectId,
+  latitude: number,
+  longitude: number,
+) => {
+  const society = await Society.findOne({
+    _id: societyId,
+    status: 'VERIFIED',
+    isDeleted: { $ne: true },
+  }).select('latitude longitude');
+  if (
+    !society ||
+    !Number.isFinite(society.latitude) ||
+    !Number.isFinite(society.longitude)
+  ) {
+    throw new AppError(
+      httpStatus.CONFLICT,
+      'The scheduled society has no valid GPS coordinates. Contact an administrator.',
+    );
+  }
+  const distance = distanceBetweenCoordinatesMeters(
+    latitude,
+    longitude,
+    society.latitude!,
+    society.longitude!,
+  );
+  if (!isWithinAttendanceGeofence(distance)) {
+    throw new AppError(
+      httpStatus.FORBIDDEN,
+      `Attendance can only be recorded within 150 metres of the scheduled society. Current distance: ${Math.round(distance)} metres.`,
+    );
+  }
+  return distance;
+};
 
 const getIndiaDateKey = (date = new Date()) => {
   const dateParts = new Intl.DateTimeFormat('en-US', {
@@ -68,13 +110,33 @@ const getMyAttendanceHistory = async (
   };
 };
 
-const punchIn = async (workerId: string, selfie: string) => {
+const punchIn = async (
+  workerId: string,
+  selfie: string,
+  latitude: number,
+  longitude: number,
+) => {
+  const dateKey = getIndiaDateKey();
+  const shift = await WorkerShift.findOne({ workerId, shiftDate: dateKey });
+  if (!shift) {
+    throw new AppError(
+      httpStatus.CONFLICT,
+      'No shift is scheduled for you today. Contact an administrator.',
+    );
+  }
+  const distance = await getGeofenceDistance(
+    shift.societyId,
+    latitude,
+    longitude,
+  );
   try {
     return await Attendance.create({
       workerId,
-      dateKey: getIndiaDateKey(),
+      societyId: shift.societyId,
+      dateKey,
       punchInAt: new Date(),
       punchInSelfie: selfie,
+      punchInDistanceMeters: distance,
     });
   } catch (error) {
     if (
@@ -90,14 +152,48 @@ const punchIn = async (workerId: string, selfie: string) => {
   }
 };
 
-const punchOut = async (workerId: string, selfie: string) => {
+const punchOut = async (
+  workerId: string,
+  selfie: string,
+  latitude: number,
+  longitude: number,
+) => {
+  const dateKey = getIndiaDateKey();
+  const currentAttendance = await Attendance.findOne({
+    workerId,
+    dateKey,
+    punchOutAt: null,
+  }).select('societyId');
+  if (!currentAttendance) {
+    throw new AppError(
+      httpStatus.CONFLICT,
+      'Punch in first, or punch out has already been completed today.',
+    );
+  }
+  const shift = currentAttendance.societyId
+    ? null
+    : await WorkerShift.findOne({ workerId, shiftDate: dateKey });
+  const societyId = currentAttendance.societyId ?? shift?.societyId;
+  if (!societyId) {
+    throw new AppError(
+      httpStatus.CONFLICT,
+      'Today’s attendance has no scheduled society. Contact an administrator.',
+    );
+  }
+  const distance = await getGeofenceDistance(societyId, latitude, longitude);
   const attendance = await Attendance.findOneAndUpdate(
     {
       workerId,
-      dateKey: getIndiaDateKey(),
+      dateKey,
       punchOutAt: null,
     },
-    { $set: { punchOutAt: new Date(), punchOutSelfie: selfie } },
+    {
+      $set: {
+        punchOutAt: new Date(),
+        punchOutSelfie: selfie,
+        punchOutDistanceMeters: distance,
+      },
+    },
     { new: true, runValidators: true },
   )
     .select('+punchInSelfie +punchOutSelfie')
@@ -135,18 +231,34 @@ const getDailyReport = async (dateValue: unknown, workerValue: unknown) => {
   }
 
   const workerFilter: Record<string, unknown> = { status: 'ACTIVE' };
+  const societyIds = currentTenantContext()?.societyIds;
+  if (societyIds) workerFilter.societyIds = { $in: societyIds };
   if (workerId) workerFilter._id = new Types.ObjectId(workerId);
 
   const workers = await Worker.find(workerFilter)
     .select('name email phone')
     .sort({ name: 1 })
     .lean();
-  const attendances = await Attendance.find({
-    dateKey,
-    ...(workerId ? { workerId: new Types.ObjectId(workerId) } : {}),
-  })
-    .select('+punchInSelfie +punchOutSelfie')
-    .lean();
+  const [shifts, attendances] = await Promise.all([
+    WorkerShift.find({
+      shiftDate: dateKey,
+      workerId: { $in: workers.map((worker) => worker._id) },
+    })
+      .populate('societyId', 'name')
+      .lean(),
+    Attendance.find({
+      dateKey,
+      workerId: {
+        $in: workers.map((worker) => worker._id),
+        ...(workerId ? { $eq: new Types.ObjectId(workerId) } : {}),
+      },
+    })
+      .select('+punchInSelfie +punchOutSelfie')
+      .lean(),
+  ]);
+  const shiftByWorker = new Map(
+    shifts.map((shift) => [String(shift.workerId), shift]),
+  );
   const byWorker = new Map(
     attendances.map((attendance) => [
       String(attendance.workerId),
@@ -155,19 +267,25 @@ const getDailyReport = async (dateValue: unknown, workerValue: unknown) => {
   );
   const records = workers.map((worker) => {
     const attendance = byWorker.get(String(worker._id));
+    const shift = shiftByWorker.get(String(worker._id));
     return {
       worker,
+      shift: shift ?? null,
       attendance: attendance ?? null,
-      status: attendance ? 'PRESENT' : 'ABSENT',
+      status: attendance ? 'PRESENT' : shift ? 'ABSENT' : 'NOT_SCHEDULED',
     };
   });
+  const scheduled = records.filter((record) => record.shift).length;
 
   return {
     date: dateKey,
     summary: {
       totalWorkers: records.length,
+      scheduled,
       present: records.filter((record) => record.status === 'PRESENT').length,
       absent: records.filter((record) => record.status === 'ABSENT').length,
+      notScheduled: records.filter((record) => record.status === 'NOT_SCHEDULED')
+        .length,
     },
     records,
   };

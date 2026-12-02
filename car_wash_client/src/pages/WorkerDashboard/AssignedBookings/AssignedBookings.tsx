@@ -84,7 +84,7 @@ type TBooking = {
   servicePriceSnapshot?: number;
   paymentType?: "Membership" | "Individual";
   paymentStatus?: string;
-  paymentMethod?: "Stripe" | "Cash" | "UPI";
+  paymentMethod?: "Stripe" | "Cash" | "UPI" | "Wallet";
   cashCollectionStatus?: "NotRecorded" | "Received" | "NotReceived";
   membershipId?: { _id?: string } | string;
 

@@ -24,6 +24,10 @@ const workerSchema = new Schema<TWorker, IWorkerModel>(
       required: true,
       trim: true,
     },
+    societyIds: {
+      type: [{ type: Schema.Types.ObjectId, ref: 'Society' }],
+      default: [],
+    },
     password: {
       type: String,
       required: true,
@@ -55,7 +59,10 @@ const workerSchema = new Schema<TWorker, IWorkerModel>(
   },
 );
 
-applyTenantScope(workerSchema);
+applyTenantScope(workerSchema, {
+  societyIdsField: 'societyIds',
+  includeUnassignedSocietyIds: true,
+});
 
 workerSchema.pre('save', async function () {
   if (!this.isModified('password')) return;

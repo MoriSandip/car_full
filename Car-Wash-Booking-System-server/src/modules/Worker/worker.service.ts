@@ -11,8 +11,11 @@ import { AttendanceServices } from '../Attendance/attendance.service';
 import { getScheduledDateTime } from '../../app/utils/scheduledDateTime';
 import AppError from '../../app/errors/AppError';
 import { PaymentTransaction } from '../payment/paymentTransaction.model';
+import { WalletService } from '../payment/wallet.service';
 import { NotificationService } from '../Notification/notification.service';
 import { Company } from '../Company/company.model';
+import { Society } from '../Society/society.model';
+import { currentTenantContext, runWithTenantContext } from '../../app/tenancy/tenantContext';
 
 const getIndiaDateKey = (date: Date) => {
   const parts = new Intl.DateTimeFormat('en-IN', {
@@ -34,8 +37,25 @@ const getReferenceId = (value: unknown) => {
   return String(value ?? '');
 };
 
+const validateWorkerSocieties = async (societyIds: string[]) => {
+  const societies = await Society.find({
+    _id: { $in: societyIds },
+    isDeleted: false,
+  }).select('_id');
+  if (societies.length !== societyIds.length) {
+    throw new AppError(
+      400,
+      'Every worker society must be active and within your assigned societies.',
+    );
+  }
+};
+
 const createWorkerIntoDB = async (payload: TWorker) => {
   const email = payload.email.toLowerCase().trim();
+  if (!payload.societyIds?.length) {
+    throw new AppError(400, 'Assign the worker to at least one society.');
+  }
+  await validateWorkerSocieties(payload.societyIds.map(String));
 
   const existingWorker = await Worker.findOne({ email });
   if (existingWorker) {
@@ -101,6 +121,47 @@ const updateWorkerInDB = async (
   const worker = await Worker.findById(id).select('+password');
 
   if (!worker) throw new Error('Worker not found');
+  if (payload.societyIds) {
+    const previousSocietyIds = (worker.societyIds ?? []).map(String);
+    const nextSocietyIds = payload.societyIds.map(String);
+    const addedSocietyIds = nextSocietyIds.filter(
+      (societyId) => !previousSocietyIds.includes(societyId),
+    );
+    if (addedSocietyIds.length) {
+      await validateWorkerSocieties(addedSocietyIds);
+    }
+
+    const removedSocietyIds = previousSocietyIds.filter(
+      (societyId) => !nextSocietyIds.includes(societyId),
+    );
+    if (removedSocietyIds.length) {
+      const companyId = currentTenantContext()?.companyId;
+      const [activeBooking, activeMembership] = await runWithTenantContext(
+        companyId ? { companyId } : {},
+        () =>
+          Promise.all([
+            Booking.exists({
+              workerId: worker._id,
+              societyId: { $in: removedSocietyIds },
+              status: { $nin: ['Completed', 'Cancelled'] },
+              isDeleted: { $ne: true },
+            }),
+            Membership.exists({
+              workerId: worker._id,
+              societyId: { $in: removedSocietyIds },
+              status: 'Active',
+              isDeleted: false,
+            }),
+          ]),
+      );
+      if (activeBooking || activeMembership) {
+        throw new AppError(
+          409,
+          "Reassign or complete the worker's active bookings and memberships before removing a society.",
+        );
+      }
+    }
+  }
 
   if (payload.email && payload.email !== worker.email) {
     const duplicate = await Worker.findOne({
@@ -119,6 +180,11 @@ const updateWorkerInDB = async (
 
   return result;
 };
+
+const updateMyProfile = async (
+  id: string,
+  payload: Partial<Pick<TWorker, 'name' | 'email' | 'phone' | 'address' | 'imageUrl'>>,
+) => updateWorkerInDB(id, { ...payload });
 
 const deleteWorkerFromDB = async (id: string) => {
   if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -823,6 +889,7 @@ const updateAssignedBookingWork = async (
       cashTransaction.status = 'Paid';
       cashTransaction.verifiedAt = now;
       await cashTransaction.save();
+      await WalletService.applyPaymentRewards(cashTransaction._id);
       if (booking.customerId) {
         await NotificationService.sendCustomerNotification(
           booking.customerId,
@@ -926,6 +993,7 @@ export const WorkerServices = {
   getWorkerStatsFromDB,
   getSingleWorkerFromDB,
   updateWorkerInDB,
+  updateMyProfile,
   deleteWorkerFromDB,
   workerLoginFromDB,
   getWorkerDashboard,

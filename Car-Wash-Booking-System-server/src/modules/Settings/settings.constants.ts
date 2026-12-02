@@ -75,12 +75,7 @@ export const emptyAdminPermissions = (): AdminPermissions =>
   ) as AdminPermissions;
 
 export const superAdminPermissions = (): AdminPermissions =>
-  Object.fromEntries(
-    ADMIN_PERMISSION_MODULES.map((module) => [
-      module,
-      { view: true, manage: true },
-    ]),
-  ) as AdminPermissions;
+  emptyAdminPermissions();
 
 const routeModules: Array<[string, AdminPermissionModule]> = [
   ["/bookings/stats", "dashboard"],
@@ -171,4 +166,17 @@ export const isSuperAdminOnlyRequest = (
     );
   }
   return false;
+};
+
+export const isSuperAdminPlatformRequest = (
+  method: string,
+  originalUrl: string,
+  body: unknown,
+) => {
+  const path = originalUrl.split("?")[0].replace(/^\/api\/v\d+/, "");
+  if (isSuperAdminOnlyRequest(method, originalUrl, body)) return true;
+  return (
+    (method === "GET" && path === "/settings/me/access") ||
+    (method === "GET" && path === "/settings/societies")
+  );
 };

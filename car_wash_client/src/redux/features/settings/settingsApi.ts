@@ -74,6 +74,7 @@ export type AdminAccess = {
   subscriptionStatus?: string;
   subscriptionRenewalAt?: string | null;
   supportMode?: boolean;
+  societies?: SettingsSociety[];
 };
 
 export type AdminAccount = {
@@ -83,6 +84,15 @@ export type AdminAccount = {
   userStatus: string;
   adminRoleId: string | { _id: string; name: string } | null;
   companyId: string | { _id: string; name: string } | null;
+  societyIds: string[];
+};
+
+export type SettingsSociety = {
+  _id: string;
+  name: string;
+  status: string;
+  latitude?: number | null;
+  longitude?: number | null;
 };
 
 export type Company = {
@@ -241,10 +251,13 @@ export const settingsApi = baseApi.injectEndpoints({
       providesTags: ["AdminAccess"],
     }),
     getSettingsSocieties: builder.query<
-      ApiResponse<Array<{ _id: string; name: string; status: string }>>,
-      void
+      ApiResponse<SettingsSociety[]>,
+      string | void
     >({
-      query: () => ({ url: "/settings/societies" }),
+      query: (companyId) => ({
+        url: "/settings/societies",
+        params: companyId ? { companyId } : {},
+      }),
     }),
     getCompanies: builder.query<ListResponse<Company>, void>({
       query: () => ({ url: "/companies" }),
@@ -450,12 +463,21 @@ export const settingsApi = baseApi.injectEndpoints({
     }),
     assignAdminRole: builder.mutation<
       ApiResponse<AdminAccount>,
-      { id: string; adminRoleId: string | null; companyId?: string }
+      {
+        id: string;
+        adminRoleId: string | null;
+        companyId?: string;
+        societyIds?: string[];
+      }
     >({
-      query: ({ id, adminRoleId, companyId }) => ({
+      query: ({ id, adminRoleId, companyId, societyIds }) => ({
         url: `/settings/admin-users/${id}/role`,
         method: "PATCH",
-        body: { adminRoleId, ...(companyId ? { companyId } : {}) },
+        body: {
+          adminRoleId,
+          ...(companyId ? { companyId } : {}),
+          ...(societyIds ? { societyIds } : {}),
+        },
       }),
       invalidatesTags: ["AdminUsers", "AdminAccess", "PlatformOverview", "AuditLogs"],
     }),

@@ -243,6 +243,10 @@ const createAnalyticsCsv = (report: ReportAnalytics): CsvCell[][] => {
     ["Collected revenue", summary.collectedRevenue],
     ["Refunded amount", summary.refundedAmount],
     ["Successful payments", summary.successfulPayments],
+    ["Wallet recharge amount", summary.walletRechargeAmount],
+    ["Wallet recharge count", summary.walletRechargeCount],
+    ["Wallet booking payments", summary.walletBookingAmount],
+    ["Wallet booking payment count", summary.walletBookingCount],
     [],
     ["Daily bookings"],
     ["Date", "Bookings", "Completed"],
@@ -251,6 +255,14 @@ const createAnalyticsCsv = (report: ReportAnalytics): CsvCell[][] => {
     ["Daily collected revenue"],
     ["Date", "Amount", "Transactions"],
     ...report.dailyRevenue.map((row) => [row.date, row.amount, row.transactions]),
+    [],
+    ["Daily wallet recharges"],
+    ["Date", "Amount", "Transactions"],
+    ...report.dailyWalletRecharges.map((row) => [
+      row.date,
+      row.amount,
+      row.transactions,
+    ]),
     [],
     ["Service performance"],
     ["Service", "Bookings", "Completed", "Paid booking value"],
@@ -537,13 +549,26 @@ export default function ReportsAnalytics() {
 
       {analytics && summary ? (
         <>
-          <section aria-label="Report summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          <section aria-label="Report summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
             <Metric label="Bookings" value={summary.totalBookings} caption="In selected period" />
             <Metric label="Completed" value={summary.completedBookings} caption={`${summary.cancelledBookings} cancelled`} />
             <Metric label="Collected revenue" value={money(summary.collectedRevenue)} caption={`${summary.successfulPayments} successful payments`} />
             <Metric label="Refunded" value={money(summary.refundedAmount)} caption="Refunded transactions" />
             <Metric label="Paid booking value" value={money(summary.paidBookingValue)} caption="Paid booking records" />
+            <Metric label="Wallet recharges" value={money(summary.walletRechargeAmount)} caption={`${summary.walletRechargeCount} successful top-ups`} />
+            <Metric label="Wallet booking payments" value={money(summary.walletBookingAmount)} caption={`${summary.walletBookingCount} bookings paid from wallet`} />
           </section>
+
+          <TableCard
+            title="Wallet recharge activity"
+            description="Successful wallet top-ups. Excluded from service revenue until the balance is spent."
+            headers={["Date", "Recharges", "Amount"]}
+            rows={analytics.dailyWalletRecharges.map((row) => [
+              dateLabel(row.date),
+              row.transactions,
+              money(row.amount),
+            ])}
+          />
 
           <section className="grid gap-6 xl:grid-cols-2">
             <Card>
@@ -634,7 +659,7 @@ export default function ReportsAnalytics() {
               />
               <TableCard
                 title="Revenue by type"
-                description="Booking and membership payments"
+                description="Booking, membership and wallet recharge payments"
                 headers={["Type", "Payments", "Amount"]}
                 rows={analytics.revenueByType.map((row) => [
                   row.type,

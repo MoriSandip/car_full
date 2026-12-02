@@ -34,7 +34,7 @@
 		<true/>
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>location</string>
+	<string>Your location verifies that attendance is recorded at the scheduled worksite.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connect to the Car Wash service on your local network.</string>
 	<key>NSCameraUsageDescription</key>

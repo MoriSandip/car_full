@@ -122,6 +122,29 @@ const getMyProfile = catchAsync(async (req, res) => {
   });
 });
 
+const updateMyProfile = catchAsync(async (req, res) => {
+  const workerRequest = req as Request & {
+    worker?: { _id?: string | { toString(): string } };
+  };
+  const workerId = String(workerRequest.worker?._id ?? '');
+  if (!workerId) {
+    return sendResponse(res, {
+      success: false,
+      statusCode: httpStatus.UNAUTHORIZED,
+      message: 'Authenticated worker not found',
+      data: null,
+    });
+  }
+
+  const worker = await WorkerServices.updateMyProfile(workerId, req.body);
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: 'Worker profile updated successfully',
+    data: worker,
+  });
+});
+
 const getWorkerDashboard = catchAsync(
   async (req: Request, res: Response) => {
     // auth middleware sets req.worker for a verified WORKER token.
@@ -289,6 +312,7 @@ export const WorkerControllers = {
   deleteWorker,
   workerLogin,
   getMyProfile,
+  updateMyProfile,
   getWorkerDashboard,
   getAssignedBookings,
   getMyCashTransactions,

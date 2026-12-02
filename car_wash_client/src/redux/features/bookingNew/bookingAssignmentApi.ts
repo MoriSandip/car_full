@@ -54,6 +54,12 @@ type TMembershipUnassignmentResult = {
   futureBookingsAutoUnassigned: boolean;
 };
 
+type TAutoAssignmentResult = {
+  scanned: number;
+  assigned: number;
+  unassigned: number;
+};
+
 const getArray = <T,>(response: unknown): T[] => {
   if (Array.isArray(response)) return response as T[];
   if (!response || typeof response !== "object") return [];
@@ -179,6 +185,18 @@ export const bookingAssignmentApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["Booking"],
     }),
+
+    autoAssignUnassignedBookings: builder.mutation<
+      { data: TAutoAssignmentResult },
+      { from: string; to: string }
+    >({
+      query: (body) => ({
+        url: "/bookings/auto-assign",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["Booking"],
+    }),
   }),
 });
 
@@ -189,4 +207,5 @@ export const {
   useAssignWorkerToMembershipBookingsMutation,
   useUnassignWorkerFromMembershipBookingsMutation,
   useUnassignWorkerFromBookingMutation,
+  useAutoAssignUnassignedBookingsMutation,
 } = bookingAssignmentApi;

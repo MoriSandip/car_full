@@ -13,6 +13,8 @@ export type TSociety = {
   phone?: string;
   email?: string;
   description?: string;
+  latitude?: number | null;
+  longitude?: number | null;
 
   status?: TSocietyStatus;
   verificationNote?: string;

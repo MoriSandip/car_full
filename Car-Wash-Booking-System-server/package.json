@@ -7,7 +7,7 @@
     },
     "scripts": {
         "start:prod": "node ./dist/server.js",
-        "test": "echo \"Error: no test specified\" && exit 1",
+        "test": "node --test --require ts-node/register/transpile-only src/modules/Booking/bookingReminder.utils.test.ts src/modules/payment/wallet.utils.test.ts src/modules/Worker/workerShift.utils.test.ts src/modules/Attendance/attendance.utils.test.ts",
         "build": "tsc",
         "start:dev": "ts-node-dev --respawn --transpile-only src/server.ts",
         "lint": "eslint src --ignore-path .eslintignore --ext .ts",

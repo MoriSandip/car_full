@@ -178,11 +178,13 @@ const AttendanceReport = () => {
 
       {data ? (
         <>
-          <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             {[
               ["Workers", data.summary.totalWorkers],
+              ["Scheduled", data.summary.scheduled],
               ["Present", data.summary.present],
               ["Absent", data.summary.absent],
+              ["Not scheduled", data.summary.notScheduled],
             ].map(([label, count]) => (
               <div key={label} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                 <p className="text-sm text-slate-500">{label}</p>
@@ -202,6 +204,7 @@ const AttendanceReport = () => {
                 <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                   <tr>
                     <th className="px-4 py-3">Worker</th>
+                    <th className="px-4 py-3">Shift</th>
                     <th className="px-4 py-3">Status</th>
                     <th className="px-4 py-3">Punch in</th>
                     <th className="px-4 py-3">In selfie</th>
@@ -211,20 +214,43 @@ const AttendanceReport = () => {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {isLoading ? (
-                    <tr><td className="px-4 py-8 text-slate-500" colSpan={6}>Loading report…</td></tr>
+                    <tr><td className="px-4 py-8 text-slate-500" colSpan={7}>Loading report…</td></tr>
                   ) : data.records.length ? (
-                    data.records.map(({ worker, attendance, status }) => (
+                    data.records.map(({ worker, shift, attendance, status }) => (
                       <tr key={worker._id}>
                         <td className="px-4 py-3">
                           <p className="font-medium text-slate-900">{worker.name}</p>
                           <p className="text-xs text-slate-500">{worker.phone || worker.email}</p>
                         </td>
                         <td className="px-4 py-3">
-                          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-                            status === "PRESENT" ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"
-                          }`}>{status}</span>
+                          {shift ? (
+                            <>
+                              <p>{shift.startTime}–{shift.endTime}</p>
+                              <p className="text-xs text-slate-500">
+                                {typeof shift.societyId === "object"
+                                  ? shift.societyId.name
+                                  : "Society"}
+                              </p>
+                            </>
+                          ) : "—"}
                         </td>
-                        <td className="px-4 py-3">{time(attendance?.punchInAt)}</td>
+                        <td className="px-4 py-3">
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                            status === "PRESENT"
+                              ? "bg-emerald-100 text-emerald-700"
+                              : status === "ABSENT"
+                                ? "bg-red-100 text-red-700"
+                                : "bg-slate-100 text-slate-600"
+                          }`}>{status.replace("_", " ")}</span>
+                        </td>
+                        <td className="px-4 py-3">
+                          {time(attendance?.punchInAt)}
+                          {attendance?.punchInDistanceMeters != null ? (
+                            <p className="text-xs text-slate-500">
+                              {Math.round(attendance.punchInDistanceMeters)}m from site
+                            </p>
+                          ) : null}
+                        </td>
                         <td className="px-4 py-3">
                           {attendance?.punchInSelfie ? (
                             <a href={attendance.punchInSelfie} target="_blank" rel="noreferrer">
@@ -236,7 +262,14 @@ const AttendanceReport = () => {
                             </a>
                           ) : "—"}
                         </td>
-                        <td className="px-4 py-3">{time(attendance?.punchOutAt)}</td>
+                        <td className="px-4 py-3">
+                          {time(attendance?.punchOutAt)}
+                          {attendance?.punchOutDistanceMeters != null ? (
+                            <p className="text-xs text-slate-500">
+                              {Math.round(attendance.punchOutDistanceMeters)}m from site
+                            </p>
+                          ) : null}
+                        </td>
                         <td className="px-4 py-3">
                           {attendance?.punchOutSelfie ? (
                             <a href={attendance.punchOutSelfie} target="_blank" rel="noreferrer">
@@ -251,7 +284,7 @@ const AttendanceReport = () => {
                       </tr>
                     ))
                   ) : (
-                    <tr><td className="px-4 py-8 text-slate-500" colSpan={6}>No active workers found.</td></tr>
+                    <tr><td className="px-4 py-8 text-slate-500" colSpan={7}>No active workers found.</td></tr>
                   )}
                 </tbody>
               </table>

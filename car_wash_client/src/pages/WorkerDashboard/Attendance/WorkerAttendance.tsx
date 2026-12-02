@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Camera, Clock3, LogIn, LogOut, RefreshCw } from "lucide-react";
 import {
   useGetMyAttendanceQuery,
+  useGetMyShiftQuery,
   usePunchAttendanceMutation,
 } from "@/redux/features/worker/workerApi";
 
@@ -38,12 +39,41 @@ const formatTime = (value?: string | null) =>
       })
     : "—";
 
+const getCurrentLocation = () =>
+  new Promise<{ latitude: number; longitude: number }>((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error("This browser does not support GPS attendance."));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) =>
+        resolve({ latitude: coords.latitude, longitude: coords.longitude }),
+      (error) =>
+        reject(
+          new Error(
+            error.code === error.PERMISSION_DENIED
+              ? "Allow location access to record attendance."
+              : error.code === error.TIMEOUT
+                ? "GPS location timed out. Move outdoors and try again."
+                : "Could not read GPS location. Check device location settings.",
+          ),
+        ),
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 15_000 },
+    );
+  });
+
 const WorkerAttendance = () => {
   const fileInput = useRef<HTMLInputElement>(null);
   const [selfie, setSelfie] = useState("");
   const [error, setError] = useState("");
   const { data: attendance, isLoading, isError, refetch, isFetching } =
     useGetMyAttendanceQuery();
+  const {
+    data: shift,
+    isLoading: isShiftLoading,
+    isError: isShiftError,
+    refetch: refetchShift,
+  } = useGetMyShiftQuery();
   const [punch, mutation] = usePunchAttendanceMutation();
   const isPunchedIn = Boolean(attendance);
   const isPunchedOut = Boolean(attendance?.punchOutAt);
@@ -71,7 +101,12 @@ const WorkerAttendance = () => {
     }
     setError("");
     try {
-      await punch({ action: isPunchedIn ? "out" : "in", selfie }).unwrap();
+      const location = await getCurrentLocation();
+      await punch({
+        action: isPunchedIn ? "out" : "in",
+        selfie,
+        ...location,
+      }).unwrap();
       setSelfie("");
       await refetch();
     } catch (cause) {
@@ -104,7 +139,9 @@ const WorkerAttendance = () => {
           </div>
           <button
             type="button"
-            onClick={() => refetch()}
+            onClick={() => {
+              void Promise.all([refetch(), refetchShift()]);
+            }}
             disabled={isFetching}
             className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 disabled:opacity-50"
             aria-label="Refresh attendance"
@@ -121,6 +158,33 @@ const WorkerAttendance = () => {
           </div>
         ) : (
           <>
+            <div className="mt-4 rounded-lg bg-slate-50 p-4 text-sm">
+              {isShiftLoading ? (
+                <p className="text-slate-500">Loading scheduled shift…</p>
+              ) : isShiftError ? (
+                <p role="alert" className="text-red-700">
+                  Could not load today&apos;s shift. Refresh and retry.
+                </p>
+              ) : shift ? (
+                <>
+                  <p className="font-semibold text-slate-900">
+                    {shift.startTime}–{shift.endTime}
+                  </p>
+                  <p className="text-slate-600">
+                    {typeof shift.societyId === "object"
+                      ? shift.societyId.name
+                      : "Scheduled society"}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Punch in and out from within 150 metres of this worksite.
+                  </p>
+                </>
+              ) : (
+                <p role="status" className="text-amber-800">
+                  No shift is scheduled for today. Contact your administrator.
+                </p>
+              )}
+            </div>
             <div className="mt-6 grid gap-3 sm:grid-cols-2">
               <div className="rounded-lg bg-slate-50 p-4">
                 <p className="text-sm text-slate-500">Punch in</p>
@@ -189,7 +253,14 @@ const WorkerAttendance = () => {
               <button
                 type="button"
                 onClick={() => void submitPunch()}
-                disabled={mutation.isLoading || isLoading || isError}
+                disabled={
+                  mutation.isLoading ||
+                  isLoading ||
+                  isError ||
+                  isShiftLoading ||
+                  isShiftError ||
+                  !shift
+                }
                 className={`mt-5 w-full rounded-lg px-4 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 ${
                   isPunchedIn ? "bg-orange-600 hover:bg-orange-700" : "bg-sky-700 hover:bg-sky-800"
                 }`}

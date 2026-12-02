@@ -8,6 +8,7 @@ export interface TWorker {
   name: string;
   email: string;
   phone: string;
+  societyIds?: string[];
   status: TWorkerStatus;
   address?: string;
   imageUrl?: string;
@@ -20,6 +21,7 @@ export type TWorkerPayload = {
   name: string;
   email: string;
   phone: string;
+  societyIds?: string[];
   password?: string;
   status: TWorkerStatus;
   address?: string;
@@ -104,20 +106,51 @@ export interface TWorkerLoginResponse {
 
 export type WorkerAttendance = {
   _id: string;
+  societyId?: string;
   dateKey: string;
   punchInAt: string;
   punchInSelfie: string;
+  punchInDistanceMeters?: number;
   punchOutAt?: string | null;
   punchOutSelfie?: string | null;
+  punchOutDistanceMeters?: number | null;
+};
+
+export type WorkerShift = {
+  _id: string;
+  workerId: string | Pick<TWorker, "_id" | "name" | "email">;
+  societyId: string | { _id: string; name: string };
+  shiftDate: string;
+  startTime: string;
+  endTime: string;
+};
+
+export type WorkerShiftPayload = {
+  workerId: string;
+  societyId: string;
+  shiftDate: string;
+  startTime: string;
+  endTime: string;
 };
 
 export type DailyAttendanceReport = {
   date: string;
-  summary: { totalWorkers: number; present: number; absent: number };
+  summary: {
+    totalWorkers: number;
+    scheduled: number;
+    present: number;
+    absent: number;
+    notScheduled: number;
+  };
   records: {
     worker: Pick<TWorker, "_id" | "name" | "email" | "phone">;
     attendance: WorkerAttendance | null;
-    status: "PRESENT" | "ABSENT";
+    shift: {
+      startTime: string;
+      endTime: string;
+      societyId: string | { name: string };
+    } | null;
+    status: "PRESENT" | "ABSENT" | "NOT_SCHEDULED";
   }[];
 };
 
@@ -164,6 +197,10 @@ export type WorkerPayroll = {
     overtimeHours: number;
     overtimePay: number;
     deductions: number;
+    incentiveAmount: number;
+    incentiveNote?: string;
+    additionalDeductionAmount: number;
+    deductionNote?: string;
     grossPay: number;
     netPay: number;
     currency: string;
@@ -303,6 +340,18 @@ getMyProfile: builder.query<any, void>({
   }),
   providesTags: ["Worker"],
 }),
+updateMyProfile: builder.mutation<
+  TWorker,
+  Partial<Pick<TWorker, "name" | "email" | "phone" | "address" | "imageUrl">>
+>({
+  query: (body) => ({
+    url: "/workers/me",
+    method: "PATCH",
+    body,
+  }),
+  transformResponse: unwrap,
+  invalidatesTags: ["Worker"],
+}),
     getWorkerDashboard: builder.query({
       query: () => ({
         url: "/workers/dashboard",
@@ -411,6 +460,38 @@ updateWorkerBookingProgress: builder.mutation<
       transformResponse: (response) => unwrapNullable<WorkerAttendance>(response),
       providesTags: ["Attendance"],
     }),
+    getMyShift: builder.query<WorkerShift | null, void>({
+      query: () => ({ url: "/workers/shifts/mine" }),
+      transformResponse: (response) => unwrapNullable<WorkerShift>(response),
+      providesTags: ["WorkerShifts"],
+    }),
+    getWorkerShifts: builder.query<WorkerShift[], { date: string }>({
+      query: (params) => ({ url: "/workers/shifts", params }),
+      transformResponse: unwrap,
+      providesTags: ["WorkerShifts"],
+    }),
+    createWorkerShift: builder.mutation<WorkerShift, WorkerShiftPayload>({
+      query: (body) => ({ url: "/workers/shifts", method: "POST", body }),
+      transformResponse: unwrap,
+      invalidatesTags: ["WorkerShifts", "Attendance"],
+    }),
+    updateWorkerShift: builder.mutation<
+      WorkerShift,
+      { id: string; data: WorkerShiftPayload }
+    >({
+      query: ({ id, data }) => ({
+        url: `/workers/shifts/${id}`,
+        method: "PATCH",
+        body: data,
+      }),
+      transformResponse: unwrap,
+      invalidatesTags: ["WorkerShifts", "Attendance"],
+    }),
+    deleteWorkerShift: builder.mutation<WorkerShift, string>({
+      query: (id) => ({ url: `/workers/shifts/${id}`, method: "DELETE" }),
+      transformResponse: unwrap,
+      invalidatesTags: ["WorkerShifts", "Attendance"],
+    }),
     getMyCashTransactions: builder.query<
       WorkerCashTransactions,
       {
@@ -440,12 +521,17 @@ updateWorkerBookingProgress: builder.mutation<
     }),
     punchAttendance: builder.mutation<
       WorkerAttendance,
-      { action: "in" | "out"; selfie: string }
+      {
+        action: "in" | "out";
+        selfie: string;
+        latitude: number;
+        longitude: number;
+      }
     >({
-      query: ({ action, selfie }) => ({
+      query: ({ action, ...body }) => ({
         url: `/workers/attendance/punch-${action}`,
         method: "POST",
-        body: { selfie },
+        body,
       }),
       transformResponse: unwrap,
       invalidatesTags: ["Attendance"],
@@ -509,7 +595,15 @@ updateWorkerBookingProgress: builder.mutation<
     }),
     updatePayroll: builder.mutation<
       WorkerPayroll,
-      { id: string; action: "approve" | "pay"; paymentReference?: string }
+      {
+        id: string;
+        action: "adjust" | "approve" | "pay";
+        paymentReference?: string;
+        incentiveAmount?: number;
+        incentiveNote?: string;
+        additionalDeductionAmount?: number;
+        deductionNote?: string;
+      }
     >({
       query: ({ id, ...body }) => ({ url: `/workers/payroll/${id}`, method: "PATCH", body }),
       transformResponse: unwrap,
@@ -529,10 +623,16 @@ export const {
   useGetWorkerDashboardQuery,
   useGetWorkerAssignedBookingsQuery,
   useGetMyProfileQuery,
+  useUpdateMyProfileMutation,
   useUpdateWorkerBookingWorkActionMutation,
   useVerifyWorkerBookingVehicleMutation,
   useUpdateWorkerBookingProgressMutation,
   useGetMyAttendanceQuery,
+  useGetMyShiftQuery,
+  useGetWorkerShiftsQuery,
+  useCreateWorkerShiftMutation,
+  useUpdateWorkerShiftMutation,
+  useDeleteWorkerShiftMutation,
   useGetMyAttendanceHistoryQuery,
   useGetMyCashTransactionsQuery,
   usePunchAttendanceMutation,

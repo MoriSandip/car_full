@@ -21,6 +21,24 @@ export const membershipCheckoutValidationSchema = z.object({
   body: z.object({ membershipId: objectId }),
 });
 
+export const walletRechargeValidationSchema = z.object({
+  body: z.object({ amount: z.coerce.number().finite().min(100).max(50000) }),
+});
+
+export const walletRedemptionValidationSchema = z.object({
+  body: z.object({
+    points: z.coerce.number().int().positive(),
+    requestId: z.string().regex(/^[\w.-]{8,100}$/),
+  }),
+});
+
+export const walletListValidationSchema = z.object({
+  query: z.object({
+    page: z.coerce.number().int().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+  }),
+});
+
 export const confirmCheckoutValidationSchema = z.object({
   body: z.object({ sessionId: z.string().min(1).max(255) }),
 });
@@ -46,7 +64,7 @@ export const paymentListValidationSchema = z.object({
     page: z.coerce.number().int().min(1).optional(),
     limit: z.coerce.number().int().min(1).max(100).optional(),
     status: z.enum(['Pending', 'Paid', 'Failed', 'Refunded']).optional(),
-    provider: z.enum(['Stripe', 'Cash', 'UPI']).optional(),
+    provider: z.enum(['Stripe', 'Cash', 'UPI', 'Wallet']).optional(),
   }),
 });
 
@@ -55,7 +73,7 @@ export const customerPaymentListValidationSchema = z.object({
     page: z.coerce.number().int().min(1).optional(),
     limit: z.coerce.number().int().min(1).max(100).optional(),
     status: z.enum(['Pending', 'Paid', 'Failed', 'Refunded']).optional(),
-    provider: z.enum(['Stripe', 'Cash', 'UPI']).optional(),
+    provider: z.enum(['Stripe', 'Cash', 'UPI', 'Wallet']).optional(),
     from: dateKey.optional(),
     to: dateKey.optional(),
   }).refine(

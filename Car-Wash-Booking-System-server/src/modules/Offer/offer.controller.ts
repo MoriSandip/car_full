@@ -96,12 +96,7 @@ const redeemReferralCode = async (req: Request, res: Response) => {
 
 const getReferralList = async (_req: Request, res: Response) => {
   try {
-    const { default: Referral } = await import("./referral.model");
-    const data = await Referral.find()
-      .populate("referrerId", "name email phone")
-      .populate("referredId", "name email phone")
-      .sort({ createdAt: -1 })
-      .lean();
+    const data = await OfferServices.getReferralList();
     return res.status(200).json({ success: true, message: "Referrals retrieved", data });
   } catch (error) {
     return sendError(res, error);

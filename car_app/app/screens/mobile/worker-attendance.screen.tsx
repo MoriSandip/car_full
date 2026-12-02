@@ -10,6 +10,8 @@ import {
 } from 'react-native';
 import Feather from 'react-native-vector-icons/Feather';
 import { launchCamera } from 'react-native-image-picker';
+import Geolocation from '@react-native-community/geolocation';
+import {PERMISSIONS, RESULTS, request} from 'react-native-permissions';
 import {
   ActionButton,
   Card,
@@ -20,6 +22,7 @@ import {
 } from '../../components/mobile/ui';
 import {
   useGetMyAttendanceQuery,
+  useGetMyShiftQuery,
   usePunchAttendanceMutation,
 } from '../../store/worker.api';
 import {
@@ -43,9 +46,43 @@ const formatTime = (value?: string | null) =>
       })
     : '—';
 
+const getCurrentLocation = async () => {
+  if (Platform.OS === 'android') {
+    const permission = await PermissionsAndroid.request(
+      PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+    );
+    if (permission !== PermissionsAndroid.RESULTS.GRANTED) {
+      throw new Error('Allow precise location to record attendance.');
+    }
+  } else if (Platform.OS === 'ios') {
+    const permission = await request(PERMISSIONS.IOS.LOCATION_WHEN_IN_USE);
+    if (permission !== RESULTS.GRANTED) {
+      throw new Error('Allow location access to record attendance.');
+    }
+  }
+  return new Promise<{latitude: number; longitude: number}>(
+    (resolve, reject) => {
+      Geolocation.getCurrentPosition(
+        ({coords}) =>
+          resolve({latitude: coords.latitude, longitude: coords.longitude}),
+        error =>
+          reject(
+            new Error(
+              error.code === 3
+                ? 'GPS location timed out. Move outdoors and try again.'
+                : 'Could not read GPS location. Check device location settings.',
+            ),
+          ),
+        {enableHighAccuracy: true, maximumAge: 0, timeout: 15_000},
+      );
+    },
+  );
+};
+
 const WorkerAttendanceScreen = () => {
   const { data, isLoading, isError, refetch, isFetching } =
     useGetMyAttendanceQuery();
+  const shiftQuery = useGetMyShiftQuery();
   const [punch, mutation] = usePunchAttendanceMutation();
   const [selfie, setSelfie] = useState('');
   const [selfiePreview, setSelfiePreview] = useState('');
@@ -115,7 +152,12 @@ const WorkerAttendanceScreen = () => {
     }
     setError('');
     try {
-      await punch({ action: isPunchedIn ? 'out' : 'in', selfie }).unwrap();
+      const location = await getCurrentLocation();
+      await punch({
+        action: isPunchedIn ? 'out' : 'in',
+        selfie,
+        ...location,
+      }).unwrap();
       setSelfie('');
       setSelfiePreview('');
       await refetch();
@@ -129,8 +171,8 @@ const WorkerAttendanceScreen = () => {
       refreshControl={
         <RefreshControl
           refreshing={isFetching}
-          onRefresh={() => {
-            refetch();
+          onRefresh={async () => {
+            await Promise.all([refetch(), shiftQuery.refetch()]);
           }}
           tintColor={colors.primary}
         />
@@ -153,13 +195,23 @@ const WorkerAttendanceScreen = () => {
               <View style={styles.cardHeadingCopy}>
                 <Text style={styles.heading}>Today's shift</Text>
                 <Text style={styles.copy}>
-                  {new Date().toLocaleDateString('en-IN', {
-                    weekday: 'long',
-                    day: '2-digit',
-                    month: 'long',
-                    year: 'numeric',
-                  })}
+                  {shiftQuery.data?.data
+                    ? `${shiftQuery.data.data.startTime}–${shiftQuery.data.data.endTime} · ${
+                        typeof shiftQuery.data.data.societyId === 'object'
+                          ? shiftQuery.data.data.societyId.name
+                          : 'Scheduled society'
+                      }`
+                    : shiftQuery.isLoading
+                      ? 'Loading scheduled shift…'
+                      : shiftQuery.isError
+                        ? 'Could not load today’s scheduled shift. Refresh to retry.'
+                        : 'No shift scheduled today. Contact your administrator.'}
                 </Text>
+                {shiftQuery.data?.data ? (
+                  <Text style={styles.copy}>
+                    Punch in and out within 150 metres of this worksite.
+                  </Text>
+                ) : null}
               </View>
             </View>
             <View style={styles.row}>
@@ -242,7 +294,13 @@ const WorkerAttendanceScreen = () => {
                   : 'Punch in'
               }
               onPress={submitPunch}
-              disabled={mutation.isLoading || (!!selfiePreview && !selfie)}
+              disabled={
+                mutation.isLoading ||
+                (!!selfiePreview && !selfie) ||
+                shiftQuery.isLoading ||
+                shiftQuery.isError ||
+                !shiftQuery.data?.data
+              }
               variant={isPunchedIn ? 'danger' : 'primary'}
             />
           )}

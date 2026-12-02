@@ -40,6 +40,7 @@ export type NavigatorParamList = {
   ['CustomerBooking']: undefined;
   ['CustomerBookings']: undefined;
   ['CustomerTransactions']: undefined;
+  ['CustomerWallet']: undefined;
   ['CustomerStatus']: undefined;
   ['CustomerMemberships']: undefined;
   ['CustomerSupport']: undefined;

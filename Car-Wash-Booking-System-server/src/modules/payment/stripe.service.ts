@@ -11,6 +11,9 @@ import { NotificationService } from '../Notification/notification.service';
 import jwt from 'jsonwebtoken';
 import { createCashReceiptPdf } from './cashReceiptPdf';
 import AppError from '../../app/errors/AppError';
+import { currentTenantContext } from '../../app/tenancy/tenantContext';
+import { WalletService } from './wallet.service';
+import { isValidRechargeAmount } from './wallet.utils';
 
 const stripeClient = () => {
   if (!config.stripe_secret_key) {
@@ -30,6 +33,30 @@ const readStringField = (value: unknown, key: string) => {
   if (!value || typeof value !== 'object') return undefined;
   const field = (value as Record<string, unknown>)[key];
   return typeof field === 'string' ? field : undefined;
+};
+
+const getSocietyPaymentFilter = async () => {
+  const societyIds = currentTenantContext()?.societyIds;
+  if (!societyIds) return undefined;
+  const [bookingIds, membershipIds] = await Promise.all([
+    Booking.distinct('_id', { societyId: { $in: societyIds } }),
+    Membership.distinct('_id', { societyId: { $in: societyIds } }),
+  ]);
+  const walletCustomerIds = await Car.distinct('createdBy', {
+    societyId: { $in: societyIds },
+    createdByRole: 'CUSTOMER',
+    isDeleted: false,
+  });
+  return {
+    $or: [
+      { bookingId: { $in: bookingIds } },
+      { membershipId: { $in: membershipIds } },
+      {
+        purpose: 'WalletRecharge',
+        customerId: { $in: walletCustomerIds },
+      },
+    ],
+  };
 };
 
 const createBookingCheckout = async (customerId: string, bookingId: string) => {
@@ -236,6 +263,94 @@ const createMembershipCheckout = async (
   }
 };
 
+const createWalletRechargeCheckout = async (
+  customerId: string,
+  amount: number,
+) => {
+  if (!Types.ObjectId.isValid(customerId)) {
+    throw new AppError(400, 'Invalid customer ID');
+  }
+  if (!isValidRechargeAmount(amount)) {
+    throw new AppError(
+      400,
+      'Wallet recharge must be between INR 100 and INR 50,000.',
+    );
+  }
+  const customer = await Customer.findById(customerId).select('email');
+  if (!customer) throw new AppError(404, 'Customer not found');
+
+  const stripe = stripeClient();
+  const pendingTransactions = await PaymentTransaction.find({
+    customerId,
+    purpose: 'WalletRecharge',
+    provider: 'Stripe',
+    amount,
+    status: 'Pending',
+    stripeSessionId: { $exists: true },
+  }).sort({ createdAt: -1 });
+  for (const transaction of pendingTransactions) {
+    const existingSession = await stripe.checkout.sessions.retrieve(
+      transaction.stripeSessionId!,
+    );
+    if (existingSession.status === 'open' && existingSession.url) {
+      return { url: existingSession.url, sessionId: existingSession.id };
+    }
+    if (existingSession.status === 'expired') {
+      transaction.status = 'Failed';
+      await transaction.save();
+    }
+  }
+
+  const transaction = await PaymentTransaction.create({
+    customerId,
+    purpose: 'WalletRecharge',
+    amount,
+    currency: 'inr',
+    provider: 'Stripe',
+    status: 'Pending',
+  });
+  try {
+    const session = await stripe.checkout.sessions.create(
+      {
+        mode: 'payment',
+        customer_email: customer.email,
+        client_reference_id: customerId,
+        metadata: {
+          paymentTransactionId: String(transaction._id),
+          purpose: 'WalletRecharge',
+          customerId,
+        },
+        line_items: [
+          {
+            quantity: 1,
+            price_data: {
+              currency: 'inr',
+              unit_amount: Math.round(amount * 100),
+              product_data: {
+                name: 'Car wash wallet recharge',
+                description: `Wallet recharge of INR ${amount}`,
+              },
+            },
+          },
+        ],
+        success_url: `${appUrl()}/customer/wallet?payment=success&session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${appUrl()}/customer/wallet?payment=cancelled`,
+      },
+      { idempotencyKey: `wallet-recharge-${transaction._id}` },
+    );
+    if (!session.url) {
+      throw new Error('Stripe did not return a checkout URL');
+    }
+    transaction.stripeSessionId = session.id;
+    await transaction.save();
+    return { url: session.url, sessionId: session.id };
+  } catch (error) {
+    transaction.status = 'Failed';
+    await transaction.save();
+    throw error;
+  }
+};
+
 const applyPaidCheckoutSession = async (
   session: Stripe.Checkout.Session,
   expectedCustomerId?: string,
@@ -258,6 +373,44 @@ const applyPaidCheckoutSession = async (
     throw new Error('Payment transaction has no customer owner');
   }
 
+  const purpose =
+    transaction.purpose ??
+    (transaction.bookingId
+      ? 'Booking'
+      : transaction.membershipId
+        ? 'Membership'
+        : 'WalletRecharge');
+  if (purpose === 'WalletRecharge') {
+    if (
+      session.payment_status !== 'paid' ||
+      session.currency !== transaction.currency ||
+      session.amount_total !== Math.round(transaction.amount * 100) ||
+      session.metadata?.purpose !== 'WalletRecharge' ||
+      session.metadata?.customerId !== String(transaction.customerId)
+    ) {
+      throw new Error('Stripe payment does not match the wallet recharge amount or owner');
+    }
+    if (transaction.status === 'Refunded') {
+      throw new Error('A refunded payment cannot be applied again');
+    }
+    await WalletService.applyWalletRechargePayment(
+      transaction.customerId,
+      transaction._id,
+      transaction.amount,
+      typeof session.payment_intent === 'string'
+        ? session.payment_intent
+        : session.payment_intent?.id,
+    );
+    if (transaction.status !== 'Paid') {
+      await NotificationService.sendCustomerNotification(
+        transaction.customerId,
+        'CarWash wallet recharged',
+        `INR ${transaction.amount} has been added to your wallet.`,
+      );
+    }
+    return WalletService.getWallet(String(transaction.customerId));
+  }
+
   const targetId = transaction.membershipId ?? transaction.bookingId;
   const targetMetadata = transaction.membershipId
     ? session.metadata?.membershipId
@@ -274,6 +427,7 @@ const applyPaidCheckoutSession = async (
   }
 
   if (transaction.status === 'Paid') {
+    await WalletService.applyPaymentRewards(transaction._id);
     return transaction.membershipId
       ? Membership.findById(transaction.membershipId)
       : Booking.findById(transaction.bookingId);
@@ -364,6 +518,7 @@ const applyPaidCheckoutSession = async (
       : session.payment_intent?.id;
   transaction.verifiedAt = new Date();
   await transaction.save();
+  await WalletService.applyPaymentRewards(transaction._id);
 
   const paymentTargetLabel = transaction.membershipId
     ? 'membership'
@@ -461,6 +616,7 @@ const recordOfflineBookingPayment = async (
     transaction.status = 'Paid';
     transaction.verifiedAt = new Date();
     await transaction.save();
+    await WalletService.applyPaymentRewards(transaction._id);
     await NotificationService.sendCustomerNotification(
       booking.customerId,
       'CarWash payment confirmed',
@@ -525,6 +681,7 @@ const recordOfflineMembershipPayment = async (
     transaction.status = 'Paid';
     transaction.verifiedAt = new Date();
     await transaction.save();
+    await WalletService.applyPaymentRewards(transaction._id);
     await NotificationService.sendCustomerNotification(
       car.createdBy,
       'CarWash membership payment confirmed',
@@ -552,6 +709,8 @@ const listPaymentTransactions = async (filters: {
   const query: Record<string, unknown> = {};
   if (filters.status) query.status = filters.status;
   if (filters.provider) query.provider = filters.provider;
+  const societyFilter = await getSocietyPaymentFilter();
+  if (societyFilter) query.$and = [societyFilter];
   const [data, total] = await Promise.all([
     PaymentTransaction.find(query)
       .populate('bookingId')
@@ -936,9 +1095,20 @@ const refundPayment = async (
   }
   const transaction = await PaymentTransaction.findById(transactionId);
   if (!transaction) throw new Error('Payment transaction not found');
+  if (currentTenantContext()?.societyIds) {
+    const linkedRecord = transaction.bookingId
+      ? await Booking.exists({ _id: transaction.bookingId })
+      : transaction.membershipId
+        ? await Membership.exists({ _id: transaction.membershipId })
+        : null;
+    if (!linkedRecord) throw new AppError(404, 'Payment transaction not found');
+  }
   if (transaction.status === 'Refunded') return transaction;
   if (transaction.status !== 'Paid') {
     throw new Error('Only paid transactions can be refunded');
+  }
+  if (transaction.purpose === 'WalletRecharge') {
+    throw new AppError(400, 'Wallet recharges cannot be refunded from this screen.');
   }
 
   let booking;
@@ -984,6 +1154,9 @@ const refundPayment = async (
       { idempotencyKey: `refund-${transaction._id}` },
     );
     providerRefundReference = refund.id;
+  } else if (transaction.provider === 'Wallet') {
+    await WalletService.refundWalletPayment(transaction._id);
+    providerRefundReference = `WALLET-${transaction._id}`;
   } else if (!providerRefundReference) {
     throw new Error(
       'Enter the cash/UPI refund reference before recording a refund',
@@ -1135,6 +1308,10 @@ export const StripePaymentService = {
   stripeClient,
   createBookingCheckout,
   createMembershipCheckout,
+  createWalletRechargeCheckout,
+  getWallet: WalletService.getWallet,
+  redeemLoyaltyPoints: WalletService.redeemLoyaltyPoints,
+  payBookingWithWallet: WalletService.payBookingWithWallet,
   confirmBookingCheckout,
   recordOfflineBookingPayment,
   recordOfflineMembershipPayment,

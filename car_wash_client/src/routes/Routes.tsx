@@ -2,7 +2,7 @@ import { createBrowserRouter, Navigate } from "react-router-dom";
 import ErrorPage from "@/pages/ErrorPage/ErrorPage";
 import Login from "@/pages/Login/Login";
 import { Dashboard } from "@/components/layout/DashboardLayout";
-import { DashboardHome } from "@/pages/Dashboard/DashboardHome/DashboardHome";
+import DashboardHomeEntry from "@/pages/Dashboard/DashboardHome/DashboardHomeEntry";
 import AllUser from "@/pages/Dashboard/AllUser/AllUser";
 import ProtectedRoute from "@/components/layout/ProtectedRoute";
 import AddService from "@/pages/Dashboard/AddService/AddService";
@@ -15,6 +15,7 @@ import Membership from "@/pages/Dashboard/Membership/Membership";
 import WashServicePage from "@/pages/Dashboard/wash-services/WashServicePage";
 import BookingPage from "@/pages/Dashboard/bookingNew/BookingPage";
 import Worker from "@/pages/Dashboard/Worker/Worker";
+import ShiftScheduling from "@/pages/Dashboard/Worker/ShiftScheduling";
 import BookingAssignment from "@/pages/Dashboard/BookingAssignment/BookingAssignment";
 import { WorkerDashboardLayout } from "@/components/layout/WorkerDashboardLayout";
 import WorkerDashboard from "@/pages/WorkerDashboard/WorkerDashboard";
@@ -29,6 +30,7 @@ import CFlat from "@/pages/CustomerDashboard/CustomerFlat/CFlat";
 import CCar from "@/pages/CustomerDashboard/CustomerCars/CCar";
 import CustomerBookings from "@/pages/CustomerDashboard/CustomerBookings";
 import CustomerPaymentHistory from "@/pages/CustomerDashboard/CustomerPaymentHistory";
+import CustomerWallet from "@/pages/CustomerDashboard/CustomerWallet";
 import CustomerWorkStatus from "@/pages/CustomerDashboard/CustomerWorkStatus";
 import CustomerMemberships from "@/pages/CustomerDashboard/CustomerMemberships";
 import SlotManagement from "@/pages/Dashboard/Slots/SlotManagement";
@@ -97,7 +99,7 @@ const routes = createBrowserRouter([
     children: [
       {
         path: "dashboard",
-        element: <DashboardHome />,
+        element: <DashboardHomeEntry />,
       },
       {
         path: "dashboard/booking",
@@ -154,6 +156,10 @@ const routes = createBrowserRouter([
       {
         path: "dashboard/bookingsNew",
         element: <BookingPage />,
+      },
+      {
+        path: "dashboard/workers/shifts",
+        element: <ShiftScheduling />,
       },
       {
         path: "dashboard/workers",
@@ -283,6 +289,10 @@ const routes = createBrowserRouter([
       {
         path: "transactions",
         element: <CustomerPaymentHistory />,
+      },
+      {
+        path: "wallet",
+        element: <CustomerWallet />,
       },
       {
         path: "status",

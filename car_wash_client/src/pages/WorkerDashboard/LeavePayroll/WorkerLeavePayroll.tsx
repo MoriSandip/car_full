@@ -96,7 +96,9 @@ export default function WorkerLeavePayroll() {
                 <div><dt className="text-slate-500">Absent days</dt><dd>{payroll.absentDays}</dd></div>
                 <div><dt className="text-slate-500">Paid / unpaid leave</dt><dd>{payroll.paidLeaveDays} / {payroll.unpaidLeaveDays} days</dd></div>
                 <div><dt className="text-slate-500">Overtime</dt><dd>{payroll.overtimeHours}h · {money(payroll.overtimePay)}</dd></div>
+                <div><dt className="text-slate-500">Incentive</dt><dd>{money(payroll.incentiveAmount || 0)}{payroll.incentiveNote ? ` · ${payroll.incentiveNote}` : ""}</dd></div>
                 <div><dt className="text-slate-500">Deductions</dt><dd>{money(payroll.deductions)}</dd></div>
+                <div><dt className="text-slate-500">Extra deduction</dt><dd>{money(payroll.additionalDeductionAmount || 0)}{payroll.deductionNote ? ` · ${payroll.deductionNote}` : ""}</dd></div>
               </dl>
               <p className="mt-4 flex justify-between border-t pt-3 font-bold"><span>Net pay</span><span>{money(payroll.netPay)}</span></p>
               {payroll.paymentReference ? <p className="mt-2 text-xs text-slate-500">Payment reference: {payroll.paymentReference}</p> : null}

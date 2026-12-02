@@ -17,6 +17,10 @@ export type ReportSummary = {
   collectedRevenue: number;
   refundedAmount: number;
   successfulPayments: number;
+  walletRechargeAmount: number;
+  walletRechargeCount: number;
+  walletBookingAmount: number;
+  walletBookingCount: number;
 };
 
 export type ReportAnalytics = {
@@ -24,6 +28,7 @@ export type ReportAnalytics = {
   summary: ReportSummary;
   dailyBookings: { date: string; bookings: number; completed: number }[];
   dailyRevenue: { date: string; amount: number; transactions: number }[];
+  dailyWalletRecharges: { date: string; amount: number; transactions: number }[];
   servicePerformance: {
     service: string;
     bookings: number;

@@ -10,11 +10,18 @@ const dateKey = z
     return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
   }, 'Invalid date');
 
+const societyIds = z
+  .array(z.string().regex(/^[0-9a-f]{24}$/i, 'Invalid society ID'))
+  .min(1, 'Assign the worker to at least one society')
+  .max(100)
+  .refine((ids) => new Set(ids).size === ids.length, 'Society IDs must be unique');
+
 const createWorkerValidationSchema = z.object({
   body: z.object({
     name: z.string().min(1, 'Name is required'),
     email: z.string().email('Invalid email'),
     phone: z.string().min(1, 'Phone is required'),
+    societyIds,
     password: z.string().min(8, 'Password must be at least 8 characters'),
     status: z.nativeEnum(WORKER_STATUS).optional(),
     address: z.string().optional(),
@@ -28,6 +35,7 @@ const updateWorkerValidationSchema = z.object({
     name: z.string().min(1).optional(),
     email: z.string().email().optional(),
     phone: z.string().min(1).optional(),
+    societyIds: societyIds.optional(),
     password: z.string().min(8).optional(),
     status: z.nativeEnum(WORKER_STATUS).optional(),
     address: z.string().optional(),
@@ -37,6 +45,21 @@ const updateWorkerValidationSchema = z.object({
     (data) => Object.keys(data).length > 0,
     'At least one field is required',
   ),
+});
+
+const updateMyProfileValidationSchema = z.object({
+  body: z
+    .object({
+      name: z.string().trim().min(1).optional(),
+      email: z.string().trim().email().optional(),
+      phone: z.string().trim().min(1).optional(),
+      address: z.string().trim().optional(),
+      imageUrl: z.string().trim().url().max(2048).optional().or(z.literal('')),
+    })
+    .refine(
+      (data) => Object.keys(data).length > 0,
+      'At least one profile field is required',
+    ),
 });
 
 const workerLoginValidationSchema = z.object({
@@ -100,6 +123,7 @@ const cashTransactionListValidationSchema = z.object({
 export const WorkerValidation = {
   createWorkerValidationSchema,
   updateWorkerValidationSchema,
+  updateMyProfileValidationSchema,
   workerLoginValidationSchema,
   cleaningProgressValidationSchema,
   verifyAssignedVehicleQrValidationSchema,

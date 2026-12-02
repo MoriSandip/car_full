@@ -2,6 +2,8 @@ import { Types } from "mongoose";
 import AppError from "../../app/errors/AppError";
 import Booking from "../Booking/booking.model";
 import { Customer } from "../Customer/customer.model";
+import { Car } from "../Car/car.model";
+import { currentTenantContext } from "../../app/tenancy/tenantContext";
 import {
   COMPLAINT_PRIORITIES,
   COMPLAINT_STATUSES,
@@ -53,6 +55,47 @@ const setTicketState = (
     ticket.closedAt = status === "Closed" ? new Date() : null;
   }
   if (priority) ticket.priority = priority;
+};
+
+const getAdminComplaintScope = async () => {
+  const societyIds = currentTenantContext()?.societyIds;
+  if (!societyIds) return undefined;
+  const [bookingIds, carCustomerIds, bookingCustomerIds] = await Promise.all([
+    Booking.distinct("_id", { societyId: { $in: societyIds } }),
+    Car.distinct("createdBy", {
+      societyId: { $in: societyIds },
+      createdByRole: "CUSTOMER",
+      isDeleted: false,
+    }),
+    Booking.distinct("customerId", {
+      societyId: { $in: societyIds },
+      isDeleted: { $ne: true },
+    }),
+  ]);
+  const customerIds = [...new Set([...carCustomerIds, ...bookingCustomerIds])];
+  return {
+    $or: [
+      { bookingId: { $in: bookingIds } },
+      { bookingId: null, customerId: { $in: customerIds } },
+    ],
+  };
+};
+
+const assertAdminComplaintAccess = async (
+  ticket: { bookingId?: Types.ObjectId | null; customerId: Types.ObjectId },
+) => {
+  if (!currentTenantContext()?.societyIds) return;
+  const inScope = ticket.bookingId
+    ? await Booking.exists({ _id: ticket.bookingId })
+    : Boolean(
+        (await Car.exists({
+          createdBy: ticket.customerId,
+          createdByRole: "CUSTOMER",
+          isDeleted: false,
+        })) ||
+          (await Booking.exists({ customerId: ticket.customerId })),
+      );
+  if (!inScope) throw new AppError(404, "Support ticket not found.");
 };
 
 const createCustomerComplaint = async (
@@ -156,6 +199,9 @@ const getAdminComplaints = async (filters: {
     ...(filters.status ? { status: filters.status } : {}),
     ...(filters.category ? { category: filters.category } : {}),
   };
+  const clauses: Record<string, unknown>[] = [];
+  const accessScope = await getAdminComplaintScope();
+  if (accessScope) clauses.push(accessScope);
   const search = filters.search?.trim();
   if (search) {
     const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -165,12 +211,15 @@ const getAdminComplaints = async (filters: {
         { email: { $regex: escaped, $options: "i" } },
       ],
     }).select("_id");
-    query.$or = [
-      { ticketNo: { $regex: escaped, $options: "i" } },
-      { subject: { $regex: escaped, $options: "i" } },
-      { customerId: { $in: matchingCustomers.map(({ _id }) => _id) } },
-    ];
+    clauses.push({
+      $or: [
+        { ticketNo: { $regex: escaped, $options: "i" } },
+        { subject: { $regex: escaped, $options: "i" } },
+        { customerId: { $in: matchingCustomers.map(({ _id }) => _id) } },
+      ],
+    });
   }
+  if (clauses.length) query.$and = clauses;
   const [data, total] = await Promise.all([
     Complaint.find(query)
       .populate("customerId", "name email phone")
@@ -185,12 +234,12 @@ const getAdminComplaints = async (filters: {
 };
 
 const getAdminComplaint = async (id: string) => {
-  const ticket = await Complaint.findById(id)
-    .populate("customerId", "name email phone")
-    .populate("bookingId", "bookingDate bookingTime serviceNameSnapshot")
-    .lean();
+  const ticket = await Complaint.findById(id);
   if (!ticket) throw new AppError(404, "Support ticket not found.");
-  return ticket;
+  await assertAdminComplaintAccess(ticket);
+  await ticket.populate("customerId", "name email phone");
+  await ticket.populate("bookingId", "bookingDate bookingTime serviceNameSnapshot");
+  return ticket.toObject();
 };
 
 const replyAsAdmin = async (adminId: string, id: string, payload: TReply) => {
@@ -199,6 +248,7 @@ const replyAsAdmin = async (adminId: string, id: string, payload: TReply) => {
   }
   const ticket = await Complaint.findById(id);
   if (!ticket) throw new AppError(404, "Support ticket not found.");
+  await assertAdminComplaintAccess(ticket);
   appendMessage(ticket, "ADMIN", adminId, payload.message);
   setTicketState(ticket, payload.status ?? "InProgress", payload.priority);
   await ticket.save();
@@ -211,6 +261,7 @@ const updateAdminComplaint = async (
 ) => {
   const ticket = await Complaint.findById(id);
   if (!ticket) throw new AppError(404, "Support ticket not found.");
+  await assertAdminComplaintAccess(ticket);
   setTicketState(ticket, payload.status, payload.priority);
   await ticket.save();
   return ticket;

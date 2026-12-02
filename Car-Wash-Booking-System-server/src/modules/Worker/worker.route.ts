@@ -9,6 +9,13 @@ import { AttendanceControllers } from '../Attendance/attendance.controller';
 import { AttendanceValidation } from '../Attendance/attendance.validation';
 import loginRateLimiter from '../../app/middlewares/loginRateLimiter';
 import { LeavePayrollControllers } from './leavePayroll.controller';
+import { WorkerShiftController } from './workerShift.controller';
+import {
+  listWorkerShiftsValidation,
+  updateWorkerShiftValidation,
+  workerShiftIdValidation,
+  workerShiftValidation,
+} from './workerShift.validation';
 import {
   createLeaveValidation,
   generatePayrollValidation,
@@ -50,6 +57,12 @@ router.get(
   WorkerControllers.getMyProfile,
 );
 router.patch(
+  '/me',
+  auth('WORKER'),
+  validateRequest(WorkerValidation.updateMyProfileValidationSchema),
+  WorkerControllers.updateMyProfile,
+);
+router.patch(
   "/assigned-bookings/:id/work-action",
   auth("WORKER"),
   WorkerControllers.updateAssignedBookingWork,
@@ -86,6 +99,31 @@ router.post(
   AttendanceControllers.punchOut,
 );
 router.get('/attendance', auth('admin'), AttendanceControllers.getDailyReport);
+router.get('/shifts/mine', auth('WORKER'), WorkerShiftController.getMyShift);
+router.get(
+  '/shifts',
+  auth('admin'),
+  validateRequest(listWorkerShiftsValidation),
+  WorkerShiftController.listShifts,
+);
+router.post(
+  '/shifts',
+  auth('admin'),
+  validateRequest(workerShiftValidation),
+  WorkerShiftController.createShift,
+);
+router.patch(
+  '/shifts/:id',
+  auth('admin'),
+  validateRequest(updateWorkerShiftValidation),
+  WorkerShiftController.updateShift,
+);
+router.delete(
+  '/shifts/:id',
+  auth('admin'),
+  validateRequest(workerShiftIdValidation),
+  WorkerShiftController.deleteShift,
+);
 router.get('/leaves/mine', auth('WORKER'), LeavePayrollControllers.getLeaves);
 router.post(
   '/leaves',

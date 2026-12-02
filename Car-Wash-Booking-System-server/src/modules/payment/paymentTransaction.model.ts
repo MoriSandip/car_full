@@ -7,13 +7,16 @@ export type TPaymentTransactionStatus =
   | 'Failed'
   | 'Refunded';
 
+export type TPaymentTransactionPurpose = 'Booking' | 'Membership' | 'WalletRecharge';
+
 export interface IPaymentTransaction {
   bookingId?: Types.ObjectId;
   membershipId?: Types.ObjectId;
   customerId?: Types.ObjectId;
+  purpose?: TPaymentTransactionPurpose;
   amount: number;
   currency: 'inr';
-  provider: 'Stripe' | 'Cash' | 'UPI';
+  provider: 'Stripe' | 'Cash' | 'UPI' | 'Wallet';
   status: TPaymentTransactionStatus;
   stripeSessionId?: string;
   stripePaymentIntentId?: string;
@@ -46,11 +49,15 @@ const paymentTransactionSchema = new Schema<IPaymentTransaction>(
       ref: 'Customer',
       index: true,
     },
+    purpose: {
+      type: String,
+      enum: ['Booking', 'Membership', 'WalletRecharge'],
+    },
     amount: { type: Number, required: true, min: 0 },
     currency: { type: String, enum: ['inr'], required: true, default: 'inr' },
     provider: {
       type: String,
-      enum: ['Stripe', 'Cash', 'UPI'],
+      enum: ['Stripe', 'Cash', 'UPI', 'Wallet'],
       required: true,
     },
     status: {
@@ -75,8 +82,18 @@ const paymentTransactionSchema = new Schema<IPaymentTransaction>(
 );
 
 paymentTransactionSchema.pre('validate', function (next) {
-  if (Boolean(this.bookingId) === Boolean(this.membershipId)) {
-    next(new Error('A payment transaction must reference exactly one booking or membership'));
+  const purpose =
+    this.purpose ??
+    (this.bookingId ? 'Booking' : this.membershipId ? 'Membership' : 'WalletRecharge');
+  this.purpose = purpose;
+  const hasBooking = Boolean(this.bookingId);
+  const hasMembership = Boolean(this.membershipId);
+  if (
+    (purpose === 'Booking' && (!hasBooking || hasMembership)) ||
+    (purpose === 'Membership' && (hasBooking || !hasMembership)) ||
+    (purpose === 'WalletRecharge' && (hasBooking || hasMembership || !this.customerId))
+  ) {
+    next(new Error('Payment transaction purpose does not match its payment target'));
     return;
   }
   next();

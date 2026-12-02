@@ -16,6 +16,7 @@ import {
   ChevronDown,
   ChevronRight,
   LifeBuoy,
+  Wallet,
 } from "lucide-react";
 import { useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
@@ -60,6 +61,11 @@ const navGroups = [
         title: "Payment History",
         href: "/customer/transactions",
         icon: ReceiptText,
+      },
+      {
+        title: "My Wallet",
+        href: "/customer/wallet",
+        icon: Wallet,
       },
     ],
   },

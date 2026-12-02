@@ -520,7 +520,7 @@ async function createCustomerMembership(
       String(membership._id),
     );
   }
-  const referralReward = await OfferServices.applyCompletedReferralReward(
+  const referralReward = await OfferServices.applyReferralDiscount(
     customerId,
     String(membership._id),
     amount,

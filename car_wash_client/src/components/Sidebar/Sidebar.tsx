@@ -180,6 +180,11 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
     items: [
       { title: "Worker Management", href: "/dashboard/workers", icon: Users2 },
       {
+        title: "Worker Shifts",
+        href: "/dashboard/workers/shifts",
+        icon: CalendarDays,
+      },
+      {
         title: "Customer Management",
         href: "/dashboard/customers",
         icon: UserRound,
@@ -261,7 +266,12 @@ const Sidebar: React.FC = () => {
     .map((group) => ({
       ...group,
       items: group.items.filter((item) => {
-        if (access?.isSuperAdmin) return true;
+        if (access?.isSuperAdmin) {
+          return (
+            item.superAdminOnly === true ||
+            item.href === "/dashboard/settings"
+          );
+        }
         if ("superAdminOnly" in item && item.superAdminOnly) return false;
         const feature = featureForPath(item.href);
         if (feature && access?.features?.[feature] === false) return false;

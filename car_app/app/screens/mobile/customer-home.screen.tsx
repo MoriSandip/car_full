@@ -33,6 +33,7 @@ import {
   useGetMyBookingsQuery,
   useGetMyCarsQuery,
   useCreateCashReceiptLinkMutation,
+  usePayBookingWithWalletMutation,
   useStartStripeBookingCheckoutMutation,
   useSubmitBookingReviewMutation,
   useUpdateCustomerBookingMutation,
@@ -281,7 +282,13 @@ const DetailRow = ({title, value}: {title: string; value: string}) => (
   </View>
 );
 
-export const BookingPreview = ({booking}: {booking: Booking}) => {
+export const BookingPreview = ({
+  booking,
+  onMonthlyReminder,
+}: {
+  booking: Booking;
+  onMonthlyReminder?: (booking: Booking) => void;
+}) => {
   const [rescheduling, setRescheduling] = useState(false);
   const [datePickerVisible, setDatePickerVisible] = useState(false);
   const [rescheduleDate, setRescheduleDate] = useState('');
@@ -296,6 +303,8 @@ export const BookingPreview = ({booking}: {booking: Booking}) => {
     useStartStripeBookingCheckoutMutation();
   const [createReceiptLink, receiptState] =
     useCreateCashReceiptLinkMutation();
+  const [payWithWallet, walletPaymentState] =
+    usePayBookingWithWalletMutation();
   const [updateBooking, updateState] = useUpdateCustomerBookingMutation();
   const [submitReview, reviewState] = useSubmitBookingReviewMutation();
   const serviceId =
@@ -361,6 +370,19 @@ export const BookingPreview = ({booking}: {booking: Booking}) => {
       Alert.alert(
         'Checkout unavailable',
         'Unable to start payment. Please try again later.',
+      );
+    }
+  };
+
+  const payWithWalletBalance = async () => {
+    try {
+      await payWithWallet({bookingId: booking._id}).unwrap();
+      Alert.alert('Payment complete', 'The booking was paid from your wallet.');
+    } catch (error) {
+      Alert.alert(
+        'Wallet payment unavailable',
+        (error as {data?: {message?: string}})?.data?.message ||
+          'Your wallet must cover the full booking amount.',
       );
     }
   };
@@ -635,11 +657,19 @@ export const BookingPreview = ({booking}: {booking: Booking}) => {
         booking.paymentMethod !== 'Cash' &&
         booking.paymentStatus !== 'Paid' &&
         !['Cancelled', 'Completed'].includes(booking.status) ? (
-          <ActionButton
-            title={checkoutState.isLoading ? 'Opening checkout...' : 'Pay online'}
-            onPress={payOnline}
-            disabled={checkoutState.isLoading}
-          />
+          <>
+            <ActionButton
+              title={checkoutState.isLoading ? 'Opening checkout...' : 'Pay online'}
+              onPress={payOnline}
+              disabled={checkoutState.isLoading}
+            />
+            <ActionButton
+              title={walletPaymentState.isLoading ? 'Paying…' : 'Pay with wallet'}
+              variant="secondary"
+              onPress={payWithWalletBalance}
+              disabled={walletPaymentState.isLoading}
+            />
+          </>
         ) : null}
         {!['Completed', 'Cancelled', 'InProgress'].includes(booking.status) ? (
           <ActionButton
@@ -654,6 +684,16 @@ export const BookingPreview = ({booking}: {booking: Booking}) => {
               setRescheduleError('');
               setDetailsVisible(false);
               setRescheduling(true);
+            }}
+          />
+        ) : null}
+        {onMonthlyReminder && booking.status !== 'Cancelled' ? (
+          <ActionButton
+            title="Set monthly rebooking reminder"
+            variant="secondary"
+            onPress={() => {
+              setDetailsVisible(false);
+              onMonthlyReminder(booking);
             }}
           />
         ) : null}

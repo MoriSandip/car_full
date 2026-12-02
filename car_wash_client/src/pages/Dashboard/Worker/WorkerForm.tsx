@@ -23,6 +23,8 @@ import {
 
 type TWorkerFormProps = {
   initialData?: TWorker | null;
+  societies: Array<{ _id: string; name: string; status: string }>;
+  societiesError?: boolean;
   mode: "add" | "edit" | "view";
   loading?: boolean;
   onSubmit: (data: TWorkerPayload) => Promise<void> | void;
@@ -33,6 +35,7 @@ const defaultForm: TWorkerPayload = {
   name: "",
   email: "",
   phone: "",
+  societyIds: [],
   password: "",
   status: "ACTIVE",
   address: "",
@@ -47,6 +50,8 @@ const getErrorMessage = (error: any) =>
 
 const WorkerForm: React.FC<TWorkerFormProps> = ({
   initialData,
+  societies,
+  societiesError = false,
   mode,
   loading = false,
   onSubmit,
@@ -84,6 +89,7 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
       name: initialData.name || "",
       email: initialData.email || "",
       phone: initialData.phone || "",
+      societyIds: initialData.societyIds || [],
       password: "",
       status: initialData.status || "ACTIVE",
       address: initialData.address || "",
@@ -114,9 +120,10 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
     const name = form.name.trim();
     const email = form.email.trim().toLowerCase();
     const phone = form.phone.trim();
+    const assignedSocietyIds = form.societyIds || [];
 
-    if (!name || !email || !phone) {
-      setError("Name, email and phone are required.");
+    if (!name || !email || !phone || assignedSocietyIds.length === 0) {
+      setError("Name, email, phone and at least one society are required.");
       return;
     }
 
@@ -144,6 +151,14 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
       imageUrl: form.imageUrl || "",
       monthlySalary: Number(form.monthlySalary) || 0,
     };
+
+    const initialSocietyIds = initialData?.societyIds ?? [];
+    const societyAssignmentsChanged =
+      initialSocietyIds.length !== assignedSocietyIds.length ||
+      initialSocietyIds.some((id) => !assignedSocietyIds.includes(id));
+    if (mode === "add" || societyAssignmentsChanged) {
+      payload.societyIds = assignedSocietyIds;
+    }
 
     if (mode === "add" || form.password) {
       payload.password = form.password;
@@ -239,6 +254,53 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
             autoComplete="new-password"
             required={mode === "add"}
           />
+        </div>
+
+        <div className="space-y-2 md:col-span-2">
+          <Label htmlFor="worker-societies">Assigned societies *</Label>
+          <select
+            id="worker-societies"
+            multiple
+            size={Math.min(Math.max(societies.length, 2), 5)}
+            value={form.societyIds || []}
+            onChange={(event) =>
+              updateField(
+                "societyIds",
+                Array.from(event.currentTarget.selectedOptions, (option) => option.value),
+              )
+            }
+            disabled={isView || societies.length === 0}
+            required
+            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+          >
+            {(form.societyIds ?? [])
+              .filter(
+                (id) => !societies.some((society) => society._id === id),
+              )
+              .map((id) => (
+                <option key={id} value={id}>
+                  Assigned society ({id})
+                </option>
+              ))}
+            {societies.map((society) => (
+              <option key={society._id} value={society._id}>
+                {society.name}
+              </option>
+            ))}
+          </select>
+          {societiesError ? (
+            <p role="alert" className="text-sm text-red-600">
+              Society assignments could not be loaded.
+            </p>
+          ) : societies.length === 0 ? (
+            <p className="text-sm text-amber-700">
+              No assigned societies are available to assign.
+            </p>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Use Ctrl or Command to select more than one society.
+            </p>
+          )}
         </div>
 
         <div className="space-y-2">

@@ -33,9 +33,12 @@ import {
   useCreateOfferMutation,
   useDeleteOfferMutation,
   useGetOffersQuery,
+  useGetReferralsQuery,
   useUpdateOfferMutation,
   type TOffer,
   type TOfferPayload,
+  type TReferral,
+  type TReferralCustomer,
 } from "@/redux/features/offer/offerApi";
 
 type TMode = "add" | "edit";
@@ -83,6 +86,11 @@ const getOffers = (response: unknown): TOffer[] => {
 const planInfo = (offer: TOffer) =>
   typeof offer.planId === "object" ? offer.planId : undefined;
 
+const referralCustomerName = (customer: TReferralCustomer) =>
+  typeof customer === "string"
+    ? customer
+    : customer.name || customer.email || customer.phone || "Customer";
+
 const formatDate = (date: string) =>
   new Date(date).toLocaleDateString("en-IN", {
     day: "numeric",
@@ -114,11 +122,13 @@ export default function Offers() {
   const [deleteError, setDeleteError] = useState("");
 
   const offersQuery = useGetOffersQuery();
+  const referralsQuery = useGetReferralsQuery();
   const plansQuery = useGetPlansQuery();
   const [createOffer, createState] = useCreateOfferMutation();
   const [updateOffer, updateState] = useUpdateOfferMutation();
   const [deleteOffer, deleteState] = useDeleteOfferMutation();
   const offers = useMemo(() => getOffers(offersQuery.data), [offersQuery.data]);
+  const referrals = referralsQuery.data?.data ?? [];
   const plans = useMemo(() => getPlans(plansQuery.data), [plansQuery.data]);
   const visibleOffers = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -294,6 +304,73 @@ export default function Offers() {
                       </TableCell>
                     </TableRow>
                   ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Referral activity</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {referralsQuery.isLoading ? (
+            <p className="py-8 text-center text-muted-foreground">Loading referrals…</p>
+          ) : referralsQuery.isError ? (
+            <div className="space-y-3 py-8 text-center">
+              <p role="alert" className="text-sm text-destructive">
+                Referral activity could not be loaded.
+              </p>
+              <Button variant="outline" onClick={() => void referralsQuery.refetch()}>
+                Retry
+              </Button>
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Referrer</TableHead>
+                    <TableHead>Referred customer</TableHead>
+                    <TableHead>Code</TableHead>
+                    <TableHead>Reward</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Date</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {referrals.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
+                        No referrals yet.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    referrals.map((referral: TReferral) => (
+                      <TableRow key={referral._id}>
+                        <TableCell>{referralCustomerName(referral.referrerId)}</TableCell>
+                        <TableCell>{referralCustomerName(referral.referredId)}</TableCell>
+                        <TableCell className="font-mono">{referral.code}</TableCell>
+                        <TableCell>₹{Number(referral.rewardAmount || 0).toLocaleString("en-IN")}</TableCell>
+                        <TableCell>
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                            referral.status === "Completed"
+                              ? "bg-green-100 text-green-700"
+                              : referral.status === "Pending"
+                                ? "bg-amber-100 text-amber-700"
+                                : "bg-muted text-muted-foreground"
+                          }`}>
+                            {referral.status}
+                          </span>
+                        </TableCell>
+                        <TableCell>
+                          {formatDate(referral.completedAt ?? referral.createdAt)}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
                 </TableBody>
               </Table>
             </div>

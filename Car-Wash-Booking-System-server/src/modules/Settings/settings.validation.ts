@@ -87,6 +87,7 @@ export const adminUserRoleSchema = z.object({
     .object({
       adminRoleId: objectId.nullable(),
       companyId: objectId.optional(),
+      societyIds: z.array(objectId).max(100).optional(),
     })
     .strict(),
 });
@@ -106,6 +107,10 @@ export const adminAuditLogQuerySchema = z.object({
 
 export const configQuerySchema = z.object({
   query: z.object({ societyId: objectId.optional() }),
+});
+
+export const settingsSocietyQuerySchema = z.object({
+  query: z.object({ companyId: objectId.optional() }),
 });
 
 export const publicSettingsQuerySchema = z.object({

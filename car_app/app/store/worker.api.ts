@@ -2,6 +2,17 @@ import {api} from './api';
 import type {Booking, WorkerAttendance, WorkerDashboard} from './types';
 
 type ApiResponse<T> = {success: boolean; data: T};
+export type WorkerProfile = {
+  _id: string;
+  name: string;
+  email: string;
+  phone: string;
+  address?: string;
+  imageUrl?: string;
+  status: string;
+  createdAt?: string;
+  updatedAt?: string;
+};
 type ListEnvelope<T> = {
   success: boolean;
   data: T[];
@@ -27,6 +38,14 @@ type AttendanceHistory = {
   meta: {page: number; limit: number; total: number; totalPages: number};
 };
 
+export type WorkerShiftRecord = {
+  _id: string;
+  shiftDate: string;
+  startTime: string;
+  endTime: string;
+  societyId: string | { _id: string; name: string };
+};
+
 export type WorkerLeaveRequest = {
   _id: string;
   startDate: string;
@@ -50,6 +69,10 @@ export type WorkerPayroll = {
   overtimeHours: number;
   overtimePay: number;
   deductions: number;
+  incentiveAmount: number;
+  incentiveNote?: string;
+  additionalDeductionAmount: number;
+  deductionNote?: string;
   grossPay: number;
   netPay: number;
   currency: string;
@@ -140,6 +163,10 @@ export const workerApi = api.injectEndpoints({
       query: () => '/workers/attendance/me',
       providesTags: ['Attendance'],
     }),
+    getMyShift: builder.query<ApiResponse<WorkerShiftRecord | null>, void>({
+      query: () => '/workers/shifts/mine',
+      providesTags: ['WorkerShifts'],
+    }),
     getMyAttendanceHistory: builder.query<
       ApiResponse<AttendanceHistory>,
       {page: number; limit: number}
@@ -187,12 +214,17 @@ export const workerApi = api.injectEndpoints({
     }),
     punchAttendance: builder.mutation<
       ApiResponse<WorkerAttendance>,
-      {action: 'in' | 'out'; selfie: string}
+      {
+        action: 'in' | 'out';
+        selfie: string;
+        latitude: number;
+        longitude: number;
+      }
     >({
-      query: ({action, selfie}) => ({
+      query: ({action, ...body}) => ({
         url: `/workers/attendance/punch-${action}`,
         method: 'POST',
-        body: {selfie},
+        body,
       }),
       invalidatesTags: ['Attendance'],
     }),
@@ -311,9 +343,16 @@ export const workerApi = api.injectEndpoints({
       }),
       invalidatesTags: ['Bookings'],
     }),
-    getWorkerProfile: builder.query<ApiResponse<Record<string, string>>, void>({
+    getWorkerProfile: builder.query<ApiResponse<WorkerProfile>, void>({
       query: () => '/workers/me',
       providesTags: ['Profile'],
+    }),
+    updateWorkerProfile: builder.mutation<
+      ApiResponse<WorkerProfile>,
+      Partial<Pick<WorkerProfile, 'name' | 'email' | 'phone' | 'address' | 'imageUrl'>>
+    >({
+      query: body => ({url: '/workers/me', method: 'PATCH', body}),
+      invalidatesTags: ['Profile'],
     }),
   }),
 });
@@ -325,7 +364,9 @@ export const {
   useVerifyAssignedVehicleQrMutation,
   useUpdateCleaningProgressMutation,
   useGetWorkerProfileQuery,
+  useUpdateWorkerProfileMutation,
   useGetMyAttendanceQuery,
+  useGetMyShiftQuery,
   useGetMyLeavesQuery,
   useRequestLeaveMutation,
   useCancelLeaveMutation,

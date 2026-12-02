@@ -47,8 +47,10 @@ const getMyAccess = catchAsync(async (req, res) => {
   });
 });
 
-const listSocieties = catchAsync(async (_req, res) => {
-  const societies = await SettingsService.listSocieties();
+const listSocieties = catchAsync(async (req, res) => {
+  const societies = await SettingsService.listSocieties(
+    typeof req.query.companyId === "string" ? req.query.companyId : undefined,
+  );
   sendResponse(res, {
     success: true,
     statusCode: httpStatus.OK,
@@ -137,6 +139,7 @@ const assignAdminRole = catchAsync(async (req, res) => {
     req.params.id,
     req.body.adminRoleId,
     req.body.companyId,
+    req.body.societyIds,
   );
   await AdminAuditLogService.recordAdminAuditEvent({
     ...getAuditActor(req),
@@ -146,6 +149,7 @@ const assignAdminRole = catchAsync(async (req, res) => {
     companyId: getCompanyId(user?.companyId),
     details: {
       adminRoleId: req.body.adminRoleId,
+      societyIds: req.body.societyIds ?? [],
     },
   });
   sendResponse(res, {

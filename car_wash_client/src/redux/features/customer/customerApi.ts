@@ -181,6 +181,17 @@ export const customerApi = baseApi.injectEndpoints({
       }),
       providesTags: ['Customer'],
     }),
+    updateMyCustomerProfile: builder.mutation<
+      TApiResponse<TCustomer>,
+      Partial<Pick<TCustomer, 'name' | 'email' | 'phone' | 'address' | 'imageUrl'>>
+    >({
+      query: (body) => ({
+        url: '/customers/me',
+        method: 'PATCH',
+        body,
+      }),
+      invalidatesTags: ['Customer'],
+    }),
   }),
   overrideExisting: false,
 });
@@ -195,4 +206,5 @@ export const {
   useGetPublicCompanyBrandingQuery,
   useCustomerLoginMutation,
   useGetMyCustomerProfileQuery,
+  useUpdateMyCustomerProfileMutation,
 } = customerApi;

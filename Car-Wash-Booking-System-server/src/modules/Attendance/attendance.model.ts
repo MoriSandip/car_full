@@ -3,11 +3,14 @@ import { applyTenantScope } from '../../app/tenancy/tenantContext';
 
 export interface IAttendance {
   workerId: Types.ObjectId;
+  societyId: Types.ObjectId;
   dateKey: string;
   punchInAt: Date;
   punchInSelfie: string;
+  punchInDistanceMeters: number;
   punchOutAt?: Date | null;
   punchOutSelfie?: string | null;
+  punchOutDistanceMeters?: number | null;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -19,6 +22,12 @@ const attendanceSchema = new Schema<IAttendance>(
       ref: 'Worker',
       required: true,
     },
+    societyId: {
+      type: Schema.Types.ObjectId,
+      ref: "Society",
+      required: true,
+      index: true,
+    },
     dateKey: {
       type: String,
       required: true,
@@ -26,8 +35,10 @@ const attendanceSchema = new Schema<IAttendance>(
     },
     punchInAt: { type: Date, required: true },
     punchInSelfie: { type: String, required: true, select: false },
+    punchInDistanceMeters: { type: Number, required: true, min: 0 },
     punchOutAt: { type: Date, default: null },
     punchOutSelfie: { type: String, default: null, select: false },
+    punchOutDistanceMeters: { type: Number, default: null, min: 0 },
   },
   { timestamps: true },
 );

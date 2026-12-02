@@ -5,6 +5,10 @@ import Offer from "./offer.model";
 import CouponRedemption from "./couponRedemption.model";
 import Referral from "./referral.model";
 import { Customer } from "../Customer/customer.model";
+import { currentTenantContext } from "../../app/tenancy/tenantContext";
+import { Car } from "../Car/car.model";
+import AppError from "../../app/errors/AppError";
+import Booking from "../Booking/booking.model";
 
 type TOfferPayload = {
   planId?: string;
@@ -31,6 +35,15 @@ const ensurePlan = async (planId: string) => {
   if (!plan) throw new Error("Active plan not found");
 };
 
+const getAllowedPlanIds = async () => {
+  const societyIds = currentTenantContext()?.societyIds;
+  if (!societyIds) return undefined;
+  return Plan.distinct("_id", {
+    societyId: { $in: societyIds },
+    isDeleted: false,
+  });
+};
+
 const createOffer = async (payload: TOfferPayload) => {
   if (!payload.planId) throw new Error("Plan is required");
   await ensurePlan(payload.planId);
@@ -50,9 +63,18 @@ const createOffer = async (payload: TOfferPayload) => {
 
 const getOffers = async (query: Record<string, unknown>) => {
   const filter: Record<string, unknown> = { isDeleted: false };
+  const allowedPlanIds = await getAllowedPlanIds();
   if (typeof query.planId === "string" && query.planId) {
     if (!Types.ObjectId.isValid(query.planId)) throw new Error("Invalid Plan ID");
+    if (
+      allowedPlanIds &&
+      !allowedPlanIds.some((id) => String(id) === query.planId)
+    ) {
+      throw new AppError(403, "The selected plan is outside your society access.");
+    }
     filter.planId = query.planId;
+  } else if (allowedPlanIds) {
+    filter.planId = { $in: allowedPlanIds };
   }
   if (
     typeof query.status === "string" &&
@@ -78,7 +100,12 @@ const getOffers = async (query: Record<string, unknown>) => {
 
 const getOffer = async (id: string) => {
   if (!Types.ObjectId.isValid(id)) throw new Error("Invalid Offer ID");
-  const offer = await Offer.findOne({ _id: id, isDeleted: false }).populate(
+  const allowedPlanIds = await getAllowedPlanIds();
+  const offer = await Offer.findOne({
+    _id: id,
+    isDeleted: false,
+    ...(allowedPlanIds ? { planId: { $in: allowedPlanIds } } : {}),
+  }).populate(
     "planId",
     "name price societyId",
   );
@@ -88,7 +115,12 @@ const getOffer = async (id: string) => {
 
 const updateOffer = async (id: string, payload: TOfferPayload) => {
   if (!Types.ObjectId.isValid(id)) throw new Error("Invalid Offer ID");
-  const existing = await Offer.findOne({ _id: id, isDeleted: false });
+  const allowedPlanIds = await getAllowedPlanIds();
+  const existing = await Offer.findOne({
+    _id: id,
+    isDeleted: false,
+    ...(allowedPlanIds ? { planId: { $in: allowedPlanIds } } : {}),
+  });
   if (!existing) throw new Error("Offer not found");
   if (
     payload.planId &&
@@ -135,7 +167,11 @@ const updateOffer = async (id: string, payload: TOfferPayload) => {
     updateOperations.$unset = { usageLimit: 1 };
   }
   return Offer.findOneAndUpdate(
-    { _id: id, isDeleted: false },
+    {
+      _id: id,
+      isDeleted: false,
+      ...(allowedPlanIds ? { planId: { $in: allowedPlanIds } } : {}),
+    },
     updateOperations,
     { new: true, runValidators: true },
   ).populate("planId", "name price societyId");
@@ -143,8 +179,13 @@ const updateOffer = async (id: string, payload: TOfferPayload) => {
 
 const deleteOffer = async (id: string) => {
   if (!Types.ObjectId.isValid(id)) throw new Error("Invalid Offer ID");
+  const allowedPlanIds = await getAllowedPlanIds();
   const offer = await Offer.findOneAndUpdate(
-    { _id: id, isDeleted: false },
+    {
+      _id: id,
+      isDeleted: false,
+      ...(allowedPlanIds ? { planId: { $in: allowedPlanIds } } : {}),
+    },
     { $set: { isDeleted: true, status: "Inactive" } },
     { new: true },
   );
@@ -246,6 +287,37 @@ const getReferralSummary = async (customerId: string) => {
   };
 };
 
+const getReferralList = async () => {
+  const societyIds = currentTenantContext()?.societyIds;
+  if (!societyIds) {
+    return Referral.find()
+      .populate("referrerId", "name email phone")
+      .populate("referredId", "name email phone")
+      .sort({ createdAt: -1 })
+      .lean();
+  }
+  const [carCustomerIds, bookingCustomerIds] = await Promise.all([
+    Car.distinct("createdBy", {
+      societyId: { $in: societyIds },
+      createdByRole: "CUSTOMER",
+      isDeleted: false,
+    }),
+    Booking.distinct("customerId", {
+      societyId: { $in: societyIds },
+      isDeleted: { $ne: true },
+    }),
+  ]);
+  const customerIds = [...new Set([...carCustomerIds, ...bookingCustomerIds])];
+  return Referral.find({
+    referrerId: { $in: customerIds },
+    referredId: { $in: customerIds },
+  })
+    .populate("referrerId", "name email phone")
+    .populate("referredId", "name email phone")
+    .sort({ createdAt: -1 })
+    .lean();
+};
+
 const redeemReferralCode = async (referredId: string, rawCode: string) => {
   if (!Types.ObjectId.isValid(referredId)) throw new Error("Invalid customer");
   const code = rawCode.trim().toUpperCase();
@@ -258,24 +330,30 @@ const redeemReferralCode = async (referredId: string, rawCode: string) => {
   return Referral.create({ referrerId: referrer._id, referredId, code });
 };
 
-const applyCompletedReferralReward = async (
+const applyReferralDiscount = async (
   referredId: string,
   membershipId: string,
   amount: number,
 ) => {
-  const referral = await Referral.findOne({ referredId, status: "Pending" });
+  if (!Types.ObjectId.isValid(membershipId)) {
+    throw new AppError(400, "Invalid membership ID");
+  }
+  const membershipObjectId = new Types.ObjectId(membershipId);
+  const referral = await Referral.findOneAndUpdate(
+    {
+      referredId,
+      status: "Pending",
+      $or: [
+        { membershipId: { $exists: false } },
+        { membershipId: null },
+        { membershipId: membershipObjectId },
+      ],
+    },
+    { $set: { membershipId: membershipObjectId } },
+    { new: true },
+  );
   if (!referral) return { amount, referralReward: 0 };
   const referralReward = Math.min(Number(referral.rewardAmount || 100), amount);
-  await Referral.updateOne(
-    { _id: referral._id, status: "Pending" },
-    {
-      $set: {
-        status: "Completed",
-        membershipId,
-        completedAt: new Date(),
-      },
-    },
-  );
   return { amount: Math.max(0, amount - referralReward), referralReward };
 };
 
@@ -288,6 +366,7 @@ export const OfferServices = {
   validateCoupon,
   recordCouponRedemption,
   getReferralSummary,
+  getReferralList,
   redeemReferralCode,
-  applyCompletedReferralReward,
+  applyReferralDiscount,
 };

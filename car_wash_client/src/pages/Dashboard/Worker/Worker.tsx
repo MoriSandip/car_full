@@ -12,6 +12,7 @@ import {
 } from "@/redux/features/worker/workerApi";
 
 import WorkerForm from "./WorkerForm";
+import { useGetMyAdminAccessQuery } from "@/redux/features/settings/settingsApi";
 
 import {
   Card,
@@ -113,6 +114,8 @@ const Worker: React.FC = () => {
     isError,
     refetch,
   } = useGetWorkersQuery({});
+  const accessQuery = useGetMyAdminAccessQuery();
+  const societies = accessQuery.data?.data.societies ?? [];
 
   const [createWorker, { isLoading: isCreating }] =
     useCreateWorkerMutation();
@@ -543,6 +546,8 @@ const Worker: React.FC = () => {
           <WorkerForm
             key={`${mode}-${selectedWorker?._id || "new"}`}
             initialData={selectedWorker}
+            societies={societies}
+            societiesError={accessQuery.isError}
             mode={mode}
             loading={isCreating || isUpdating}
             onSubmit={handleFormSubmit}

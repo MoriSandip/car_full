@@ -33,10 +33,18 @@ const PaymentReturnHandler = () => {
                   }),
                 )
                 .unwrap();
-            } else {
+            } else if (payment.kind === 'membership') {
               await store
                 .dispatch(
                   customerApi.endpoints.confirmStripeMembershipPayment.initiate({
+                    sessionId: payment.sessionId,
+                  }),
+                )
+                .unwrap();
+            } else {
+              await store
+                .dispatch(
+                  customerApi.endpoints.confirmStripeBookingPayment.initiate({
                     sessionId: payment.sessionId,
                   }),
                 )
@@ -52,7 +60,7 @@ const PaymentReturnHandler = () => {
               alertedSessions.current.add(payment.sessionId);
               Alert.alert(
                 'Payment not confirmed yet',
-                'Your booking or membership will update after Stripe confirms payment. Return to this app while online to retry.',
+                'Your booking, membership or wallet will update after Stripe confirms payment. Return to this app while online to retry.',
               );
             }
           }

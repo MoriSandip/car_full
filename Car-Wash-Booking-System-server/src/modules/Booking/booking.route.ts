@@ -6,8 +6,10 @@ import { enforceCompanyQuota } from "../../app/middlewares/companyQuota";
 import { USER_ROLE } from "../Auth/auth.constant";
 import { BookingController } from "./booking.controller";
 import {
+  autoAssignBookingsValidationSchema,
   assignWorkerValidationSchema,
   bookingReviewValidationSchema,
+  createMonthlyBookingReminderValidationSchema,
   createBookingValidationSchema,
   updateBookingStatusValidationSchema,
   updateBookingValidationSchema,
@@ -16,6 +18,25 @@ import {
 const route = express.Router();
 
 // GET routes
+route.get(
+  "/recurring-reminders/mine",
+  auth("CUSTOMER"),
+  BookingController.listMonthlyReminders,
+);
+
+route.post(
+  "/recurring-reminders",
+  auth("CUSTOMER"),
+  validateRequest(createMonthlyBookingReminderValidationSchema),
+  BookingController.createMonthlyReminder,
+);
+
+route.delete(
+  "/recurring-reminders/:id",
+  auth("CUSTOMER"),
+  BookingController.cancelMonthlyReminder,
+);
+
 route.get("/stats", auth(USER_ROLE.admin), BookingController.stats);
 
 route.get("/mine", auth("CUSTOMER"), BookingController.listMine);
@@ -23,6 +44,13 @@ route.get("/mine", auth("CUSTOMER"), BookingController.listMine);
 route.get("/", auth(USER_ROLE.admin, "CUSTOMER"), BookingController.list);
 
 route.get("/:id", auth(USER_ROLE.admin, "CUSTOMER"), BookingController.getOne);
+
+route.post(
+  "/auto-assign",
+  auth(USER_ROLE.admin),
+  validateRequest(autoAssignBookingsValidationSchema),
+  BookingController.autoAssignUnassigned,
+);
 
 // POST — Admin and customer
 route.post(

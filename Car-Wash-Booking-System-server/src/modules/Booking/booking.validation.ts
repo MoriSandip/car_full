@@ -83,8 +83,35 @@ export const bookingReviewValidationSchema = z.object({
   }),
 });
 
+export const createMonthlyBookingReminderValidationSchema = z.object({
+  body: z.object({
+    bookingId: objectId,
+    endDate: z.coerce.date(),
+  }),
+});
+
 export const assignWorkerValidationSchema = z.object({
   body: z.object({
     workerId: objectId,
   }),
+});
+
+const dateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must use YYYY-MM-DD.");
+
+export const autoAssignBookingsValidationSchema = z.object({
+  body: z
+    .object({
+      from: dateKey,
+      to: dateKey,
+      societyId: objectId.optional(),
+    })
+    .refine(
+      ({ from, to }) =>
+        new Date(`${from}T00:00:00.000Z`) <=
+          new Date(`${to}T00:00:00.000Z`) &&
+        new Date(`${to}T00:00:00.000Z`).getTime() -
+          new Date(`${from}T00:00:00.000Z`).getTime() <=
+          30 * 86_400_000,
+      { message: "Choose a date range of at most 31 days." },
+    ),
 });

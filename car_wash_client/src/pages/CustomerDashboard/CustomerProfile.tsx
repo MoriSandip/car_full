@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { FormEvent, useMemo, useState } from "react";
 import {
   UserRound,
   Mail,
@@ -17,7 +17,21 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { useGetMyCustomerProfileQuery } from "@/redux/features/customer/customerApi";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  useGetMyCustomerProfileQuery,
+  useUpdateMyCustomerProfileMutation,
+} from "@/redux/features/customer/customerApi";
+import { toast } from "sonner";
 
  
 type TCustomerProfile = {
@@ -58,6 +72,15 @@ const getDisplayValue = (value?: string) =>
   value?.trim() || "Not provided";
 
 export default function CustomerProfile() {
+  const [editOpen, setEditOpen] = useState(false);
+  const [editError, setEditError] = useState("");
+  const [draft, setDraft] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    address: "",
+  });
+  const [updateMyProfile, updateState] = useUpdateMyCustomerProfileMutation();
   const {
     data: response,
     isLoading,
@@ -90,6 +113,35 @@ export default function CustomerProfile() {
 
   const status = customer?.status || "Unknown";
   const isActive = status.toUpperCase() === "ACTIVE";
+
+  const openEdit = () => {
+    setDraft({
+      name: customer?.name ?? "",
+      email: customer?.email ?? "",
+      phone: customer?.phone ?? "",
+      address: customer?.address ?? "",
+    });
+    setEditError("");
+    setEditOpen(true);
+  };
+
+  const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setEditError("");
+    try {
+      await updateMyProfile({
+        name: draft.name.trim(),
+        email: draft.email.trim(),
+        phone: draft.phone.trim(),
+        address: draft.address.trim(),
+      }).unwrap();
+      setEditOpen(false);
+      toast.success("Profile updated.");
+    } catch (error) {
+      const response = error as { data?: { message?: string } };
+      setEditError(response.data?.message || "Profile could not be updated.");
+    }
+  };
 
   if (isLoading) {
     return (
@@ -145,19 +197,24 @@ export default function CustomerProfile() {
           </p>
         </div>
 
-        <Button
-          variant="outline"
-          onClick={() => refetch()}
-          disabled={isFetching}
-          className="w-fit bg-white"
-        >
-          <RefreshCw
-            className={`mr-2 h-4 w-4 ${
-              isFetching ? "animate-spin" : ""
-            }`}
-          />
-          Refresh
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={openEdit} className="w-fit bg-white">
+            Edit profile
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => refetch()}
+            disabled={isFetching}
+            className="w-fit bg-white"
+          >
+            <RefreshCw
+              className={`mr-2 h-4 w-4 ${
+                isFetching ? "animate-spin" : ""
+              }`}
+            />
+            Refresh
+          </Button>
+        </div>
       </div>
 
       {/* Profile banner */}
@@ -300,6 +357,65 @@ export default function CustomerProfile() {
           </CardContent>
         </Card>
       </div>
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit your profile</DialogTitle>
+            <DialogDescription>
+              Update your contact information. Account status and credentials cannot be changed here.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={saveProfile} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="customer-profile-name">Name</Label>
+              <Input
+                id="customer-profile-name"
+                required
+                minLength={2}
+                value={draft.name}
+                onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="customer-profile-email">Email</Label>
+              <Input
+                id="customer-profile-email"
+                type="email"
+                required
+                value={draft.email}
+                onChange={(event) => setDraft({ ...draft, email: event.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="customer-profile-phone">Phone</Label>
+              <Input
+                id="customer-profile-phone"
+                required
+                minLength={10}
+                value={draft.phone}
+                onChange={(event) => setDraft({ ...draft, phone: event.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="customer-profile-address">Address</Label>
+              <Input
+                id="customer-profile-address"
+                value={draft.address}
+                onChange={(event) => setDraft({ ...draft, address: event.target.value })}
+              />
+            </div>
+            {editError && <p role="alert" className="text-sm text-destructive">{editError}</p>}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={updateState.isLoading}>
+                {updateState.isLoading ? "Saving…" : "Save profile"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

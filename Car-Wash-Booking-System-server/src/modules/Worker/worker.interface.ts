@@ -7,6 +7,7 @@ export type TWorker = {
   name: string;
   email: string;
   companyId?: mongoose.Types.ObjectId;
+  societyIds?: mongoose.Types.ObjectId[];
   phone: string;
   password: string;
   status: keyof typeof WORKER_STATUS;

@@ -3,6 +3,7 @@ import {
   Linking,
   Pressable,
   RefreshControl,
+  Share,
   ScrollView,
   StyleSheet,
   Text,
@@ -180,6 +181,22 @@ const CustomerMembershipsScreen = () => {
     }
   };
 
+  const shareReferralCode = async () => {
+    const code = referralQuery.data?.data?.code;
+    if (!code) {
+      setError('Your referral code is not available yet.');
+      return;
+    }
+    try {
+      await Share.share({
+        title: 'CarWash referral',
+        message: `Use my CarWash referral code ${code} when you purchase a membership.`,
+      });
+    } catch {
+      setError('Referral code could not be shared.');
+    }
+  };
+
   return (
     <Page
       listData={
@@ -224,9 +241,23 @@ const CustomerMembershipsScreen = () => {
           Your code: {referralQuery.data?.data?.code ?? 'Loading...'}
         </Text>
         <Text style={styles.body}>
-          Referrals: {referralQuery.data?.data?.totalReferrals ?? 0} · Earned: ₹
+          Referrals: {referralQuery.data?.data?.totalReferrals ?? 0} · Wallet credit earned: ₹
           {referralQuery.data?.data?.earnedAmount ?? 0}
         </Text>
+        {referralQuery.isError ? (
+          <InfoMessage
+            text="Referral details could not be loaded."
+            variant="error"
+          />
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          disabled={!referralQuery.data?.data?.code}
+          onPress={shareReferralCode}
+          style={styles.referralShareButton}>
+          <Feather name="share-2" size={15} color={colors.primary} />
+          <Text style={styles.referralShareText}>Share referral code</Text>
+        </Pressable>
       </Card>
       {!purchaseVisible && error ? (
         <InfoMessage text={error} variant="error" />
@@ -956,6 +987,18 @@ const styles = StyleSheet.create({
   detailsScroll: { flexShrink: 1 },
   detailsContent: { gap: 12, padding: 16, paddingBottom: 28 },
   purchaseCard: { borderRadius: 16 },
+  referralShareButton: {
+    minHeight: 42,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 11,
+  },
+  referralShareText: { fontSize: 12, fontWeight: '700', color: colors.primary },
   purchaseHeading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   purchaseIcon: {
     width: 34,

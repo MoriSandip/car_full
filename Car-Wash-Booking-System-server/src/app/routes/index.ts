@@ -11,6 +11,7 @@ import { carRoute } from '../../modules/Car/car.route';
 import { planRoute } from '../../modules/PlanCharges/plan.route';
 import { membershipRoute } from '../../modules/Membership/membership.route';
 import { bookingNewRoute } from '../../modules/Booking/booking.route';
+import { BookingController } from '../../modules/Booking/booking.controller';
 import { washServiceRoute } from '../../modules/WashService/washService.route';
 import { workerRoutes } from '../../modules/Worker/worker.route';
 import { customerRoutes } from '../../modules/Customer/customer.route';
@@ -25,6 +26,13 @@ import { companyRoute } from '../../modules/Company/company.route';
 const router = Router();
 
 const moduleRoutes = [
+  {
+    path: '/cron',
+    route: Router().get(
+      '/booking-reminders',
+      BookingController.runScheduledReminders,
+    ),
+  },
   // {
   //   path: '/',
   //   route: bookingRoutes,

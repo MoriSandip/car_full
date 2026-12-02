@@ -1,0 +1,72 @@
+import httpStatus from "http-status";
+import catchAsync from "../../app/utils/catchAsync";
+import sendResponse from "../../app/utils/sendResponse";
+import { WorkerShiftService } from "./workerShift.service";
+import { AttendanceServices } from "../Attendance/attendance.service";
+
+const listShifts = catchAsync(async (req, res) => {
+  const data = await WorkerShiftService.listShifts(String(req.query.date));
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Worker shifts retrieved successfully.",
+    data,
+  });
+});
+
+const getMyShift = catchAsync(async (req, res) => {
+  const data = await WorkerShiftService.getMyShift(
+    String(req.user.sub),
+    req.query.date
+      ? String(req.query.date)
+      : AttendanceServices.getIndiaDateKey(),
+  );
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Your shift retrieved successfully.",
+    data,
+  });
+});
+
+const createShift = catchAsync(async (req, res) => {
+  const data = await WorkerShiftService.createShift(req.body, String(req.user.sub));
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.CREATED,
+    message: "Worker shift created successfully.",
+    data,
+  });
+});
+
+const updateShift = catchAsync(async (req, res) => {
+  const data = await WorkerShiftService.updateShift(
+    req.params.id,
+    req.body,
+    String(req.user.sub),
+  );
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Worker shift updated successfully.",
+    data,
+  });
+});
+
+const deleteShift = catchAsync(async (req, res) => {
+  const data = await WorkerShiftService.deleteShift(req.params.id);
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Worker shift deleted successfully.",
+    data,
+  });
+});
+
+export const WorkerShiftController = {
+  listShifts,
+  getMyShift,
+  createShift,
+  updateShift,
+  deleteShift,
+};

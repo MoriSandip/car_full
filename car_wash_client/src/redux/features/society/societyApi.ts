@@ -14,6 +14,8 @@ export type TSociety = {
   phone?: string;
   email?: string;
   description?: string;
+  latitude?: number | null;
+  longitude?: number | null;
   status?: TSocietyStatus;
   verificationNote?: string;
   verifiedAt?: string | null;
@@ -31,6 +33,8 @@ export type TSocietyPayload = {
   phone?: string;
   email?: string;
   description?: string;
+  latitude?: number | null;
+  longitude?: number | null;
 };
 
 type TSocietyApiResponse = {
@@ -73,7 +77,7 @@ const SocietyApi = baseApi.injectEndpoints({
         method: "POST",
         body: payload,
       }),
-      invalidatesTags: ["society"],
+      invalidatesTags: ["society", "AdminAccess"],
     }),
 
     // Update society

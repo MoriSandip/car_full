@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useEffect, useState} from 'react';
 import {Image, Pressable, StyleSheet, Text, View} from 'react-native';
 import Feather from 'react-native-vector-icons/Feather';
 import {
@@ -7,17 +7,36 @@ import {
   InfoMessage,
   LoadingSkeleton,
   Page,
+  TextField,
 } from '../../components/mobile/ui';
-import {useGetCustomerProfileQuery} from '../../store/customer.api';
-import {useGetWorkerProfileQuery} from '../../store/worker.api';
+import {
+  useGetCustomerProfileQuery,
+  useUpdateCustomerProfileMutation,
+} from '../../store/customer.api';
+import {
+  useGetWorkerProfileQuery,
+  useUpdateWorkerProfileMutation,
+} from '../../store/worker.api';
 import {logout} from '../../store/store';
 import {useAppSelector} from '../../store/hooks';
 
 const ProfileScreen = () => {
+  const [editing, setEditing] = useState(false);
+  const [editError, setEditError] = useState('');
+  const [draft, setDraft] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    address: '',
+  });
   const user = useAppSelector(state => state.auth.user);
   const isWorker = user?.role === 'WORKER';
   const customerQuery = useGetCustomerProfileQuery(undefined, {skip: isWorker});
   const workerQuery = useGetWorkerProfileQuery(undefined, {skip: !isWorker});
+  const [updateCustomerProfile, customerUpdate] =
+    useUpdateCustomerProfileMutation();
+  const [updateWorkerProfile, workerUpdate] =
+    useUpdateWorkerProfileMutation();
   const profile = isWorker ? workerQuery.data?.data : customerQuery.data?.data;
   const isLoading = isWorker ? workerQuery.isLoading : customerQuery.isLoading;
   const isError = isWorker ? workerQuery.isError : customerQuery.isError;
@@ -36,6 +55,46 @@ const ProfileScreen = () => {
     .map(part => part[0]?.toUpperCase())
     .join('');
   const isStatusActive = ['active', 'approved'].includes(status.toLowerCase());
+  const isSaving = customerUpdate.isLoading || workerUpdate.isLoading;
+
+  useEffect(() => {
+    if (!profile) return;
+    setDraft({
+      name: profile.name ?? '',
+      email: profile.email ?? '',
+      phone: profile.phone ?? '',
+      address: profile.address ?? '',
+    });
+  }, [profile]);
+
+  const saveProfile = async () => {
+    setEditError('');
+    const payload = {
+      name: draft.name.trim(),
+      email: draft.email.trim(),
+      phone: draft.phone.trim(),
+      address: draft.address.trim(),
+    };
+    if (
+      !payload.name ||
+      !payload.email.includes('@') ||
+      payload.phone.length < 10
+    ) {
+      setEditError('Enter a name, valid email, and phone number.');
+      return;
+    }
+    try {
+      if (isWorker) {
+        await updateWorkerProfile(payload).unwrap();
+      } else {
+        await updateCustomerProfile(payload).unwrap();
+      }
+      setEditing(false);
+    } catch (error) {
+      const value = error as {data?: {message?: string}; message?: string};
+      setEditError(value.data?.message || value.message || 'Profile could not be updated.');
+    }
+  };
 
   const formatDate = (value?: string) => {
     if (!value) return 'Not available';
@@ -133,6 +192,75 @@ const ProfileScreen = () => {
         </>
       )}
 
+      {editing ? (
+        <Card style={styles.editCard}>
+          <Text style={styles.sectionTitle}>Edit personal information</Text>
+          <TextField
+            accessibilityLabel="Name"
+            placeholder="Name"
+            value={draft.name}
+            onChangeText={value => setDraft(old => ({...old, name: value}))}
+            autoCapitalize="words"
+          />
+          <TextField
+            accessibilityLabel="Email"
+            placeholder="Email"
+            value={draft.email}
+            onChangeText={value => setDraft(old => ({...old, email: value}))}
+            keyboardType="email-address"
+            autoCapitalize="none"
+          />
+          <TextField
+            accessibilityLabel="Phone"
+            placeholder="Phone"
+            value={draft.phone}
+            onChangeText={value => setDraft(old => ({...old, phone: value}))}
+            keyboardType="phone-pad"
+          />
+          <TextField
+            accessibilityLabel="Address"
+            placeholder="Address"
+            value={draft.address}
+            onChangeText={value => setDraft(old => ({...old, address: value}))}
+          />
+          {editError ? (
+            <InfoMessage text={editError} variant="error" />
+          ) : null}
+          <View style={styles.editActions}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setEditing(false)}
+              disabled={isSaving}
+              style={styles.cancelButton}>
+              <Text style={styles.cancelButtonText}>Cancel</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={saveProfile}
+              disabled={isSaving}
+              style={[styles.saveButton, isSaving && styles.buttonDisabled]}>
+              <Text style={styles.saveButtonText}>
+                {isSaving ? 'Saving…' : 'Save profile'}
+              </Text>
+            </Pressable>
+          </View>
+        </Card>
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            setEditError('');
+            setEditing(true);
+          }}
+          style={({pressed}) => [
+            styles.editButton,
+            pressed && styles.buttonPressed,
+          ]}>
+          <Feather name="edit-2" size={16} color={colors.white} />
+          <Text style={styles.editButtonText}>Edit profile</Text>
+        </Pressable>
+      )}
+
       <Pressable
         accessibilityRole="button"
         onPress={() => refetch()}
@@ -199,6 +327,35 @@ const ProfileRow = ({
 
 const styles = StyleSheet.create({
   page: {paddingTop: 16, gap: 12},
+  editCard: {padding: 16, gap: 12},
+  editActions: {flexDirection: 'row', justifyContent: 'flex-end', gap: 9},
+  cancelButton: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 15,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+  },
+  cancelButtonText: {fontSize: 13, fontWeight: '700', color: colors.ink},
+  saveButton: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    backgroundColor: colors.primary,
+  },
+  saveButtonText: {fontSize: 13, fontWeight: '800', color: colors.white},
+  editButton: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderRadius: 14,
+    backgroundColor: colors.primary,
+  },
+  editButtonText: {fontSize: 14, fontWeight: '800', color: colors.white},
   profileHero: {
     overflow: 'hidden',
     padding: 22,

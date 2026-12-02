@@ -21,7 +21,7 @@ const appSettingsSchema = new Schema<TAppSettingsRecord>(
   { timestamps: true, versionKey: false },
 );
 
-applyTenantScope(appSettingsSchema);
+applyTenantScope(appSettingsSchema, { disableSocietyScope: true });
 
 export const AppSettingsRecord = model<TAppSettingsRecord>(
   "AppSettings",

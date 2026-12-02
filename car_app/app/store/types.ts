@@ -102,7 +102,7 @@ export type Booking = {
   amountPayable: number;
   paymentStatus: string;
   paymentType: string;
-  paymentMethod?: 'Stripe' | 'Cash' | 'UPI';
+  paymentMethod?: 'Stripe' | 'Cash' | 'UPI' | 'Wallet';
   cashCollectionStatus?: 'NotRecorded' | 'Received' | 'NotReceived';
   cashCollectionUpdatedAt?: string | null;
   cashCollectionUpdatedByWorker?: RelatedEntity;
@@ -211,9 +211,12 @@ export type WorkerDashboard = {
 
 export type WorkerAttendance = {
   _id: string;
+  societyId?: string;
   dateKey: string;
   punchInAt: string;
   punchInSelfie: string;
+  punchInDistanceMeters?: number;
   punchOutAt?: string | null;
   punchOutSelfie?: string | null;
+  punchOutDistanceMeters?: number | null;
 };

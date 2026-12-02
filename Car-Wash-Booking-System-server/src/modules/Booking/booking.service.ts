@@ -1,4 +1,4 @@
-import { FilterQuery, Types } from 'mongoose';
+import { FilterQuery, HydratedDocument, Types } from 'mongoose';
 import Booking from './booking.model';
 import Membership from '../Membership/membership.model';
 import WashService from '../WashService/washService.model';
@@ -13,6 +13,25 @@ import { NotificationService } from '../Notification/notification.service';
 import { getScheduledDateTime } from '../../app/utils/scheduledDateTime';
 import AppError from '../../app/errors/AppError';
 import { SettingsService } from '../Settings/settings.service';
+import { WorkerShift } from '../Worker/workerShift.model';
+import { LeaveRequest } from '../Worker/leaveRequest.model';
+import {
+  bookingTimesOverlap,
+  isValidDateKey,
+  shiftCoversBooking,
+} from '../Worker/workerShift.utils';
+
+const getBookingDateKey = (date: Date) => {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const value = (type: 'year' | 'month' | 'day') =>
+    parts.find((part) => part.type === type)?.value;
+  return `${value('year')}-${value('month')}-${value('day')}`;
+};
 
 type ListParams = {
   searchTerm?: string;
@@ -142,6 +161,211 @@ const validateConfiguredCancellationWindow = async (
   }
 };
 
+const chooseLeastLoadedWorker = async (booking: IBooking) => {
+  const bookingDate = new Date(booking.bookingDate);
+  const shiftDate = getBookingDateKey(bookingDate);
+  const serviceDuration =
+    booking.serviceDurationSnapshot ??
+    (await WashService.findById(booking.serviceId)
+      .select('durationMinutes')
+      .then((service) => service?.durationMinutes));
+  if (!serviceDuration) return null;
+
+  const shifts = await WorkerShift.find({
+    societyId: booking.societyId,
+    shiftDate,
+  }).lean();
+  const availableShiftWorkerIds = shifts
+    .filter((shift) =>
+      shiftCoversBooking(
+        shift.startTime,
+        shift.endTime,
+        booking.bookingTime,
+        serviceDuration,
+      ),
+    )
+    .map((shift) => shift.workerId);
+  if (availableShiftWorkerIds.length === 0) return null;
+
+  const workers = await Worker.find({
+    _id: { $in: availableShiftWorkerIds },
+    societyIds: booking.societyId,
+    status: 'ACTIVE',
+  })
+    .select('_id name email societyIds')
+    .lean();
+  if (workers.length === 0) return null;
+
+  const onLeave = await LeaveRequest.distinct('workerId', {
+    workerId: { $in: workers.map((worker) => worker._id) },
+    status: 'Approved',
+    startDate: { $lte: shiftDate },
+    endDate: { $gte: shiftDate },
+  });
+  const eligibleWorkers = workers.filter(
+    (worker) =>
+      !onLeave.some((workerId) => String(workerId) === String(worker._id)),
+  );
+  if (eligibleWorkers.length === 0) return null;
+
+  const dayStart = new Date(`${shiftDate}T00:00:00.000Z`);
+  const dayEnd = new Date(dayStart);
+  dayEnd.setUTCDate(dayEnd.getUTCDate() + 1);
+  const existingBookings = await Booking.find({
+    societyId: booking.societyId,
+    workerId: { $in: eligibleWorkers.map((worker) => worker._id) },
+    bookingDate: { $gte: dayStart, $lt: dayEnd },
+    status: { $in: ['Pending', 'Confirmed', 'InProgress'] },
+    isDeleted: false,
+  })
+    .select('workerId bookingTime serviceDurationSnapshot serviceId')
+    .lean();
+  const durationServiceIds = existingBookings
+    .filter((existing) => !existing.serviceDurationSnapshot)
+    .map((existing) => existing.serviceId);
+  const services = await WashService.find({ _id: { $in: durationServiceIds } })
+    .select('durationMinutes')
+    .lean();
+  const durationByService = new Map(
+    services.map((service) => [String(service._id), service.durationMinutes]),
+  );
+  const blockedWorkers = new Set(
+    existingBookings
+      .filter((existing) => {
+        const existingDuration =
+          existing.serviceDurationSnapshot ??
+          durationByService.get(String(existing.serviceId));
+        return (
+          !existingDuration ||
+          bookingTimesOverlap(
+            booking.bookingTime,
+            serviceDuration,
+            existing.bookingTime,
+            existingDuration,
+          )
+        );
+      })
+      .map((existing) => String(existing.workerId)),
+  );
+  const availableWorkers = eligibleWorkers.filter(
+    (worker) => !blockedWorkers.has(String(worker._id)),
+  );
+  if (availableWorkers.length === 0) return null;
+  const loads = await Booking.aggregate([
+    {
+      $match: {
+        societyId: booking.societyId,
+        workerId: { $in: availableWorkers.map((worker) => worker._id) },
+        bookingDate: { $gte: dayStart, $lt: dayEnd },
+        status: { $in: ['Pending', 'Confirmed', 'InProgress'] },
+        isDeleted: false,
+      },
+    },
+    { $group: { _id: '$workerId', count: { $sum: 1 } } },
+  ]);
+  const loadByWorker = new Map(
+    loads.map((row) => [String(row._id), Number(row.count)]),
+  );
+  return availableWorkers.sort(
+    (left, right) =>
+      (loadByWorker.get(String(left._id)) ?? 0) -
+        (loadByWorker.get(String(right._id)) ?? 0) ||
+      String(left._id).localeCompare(String(right._id)),
+  )[0];
+};
+
+const autoAssignBooking = async (booking: HydratedDocument<IBooking>) => {
+  if (
+    booking.paymentType !== 'Individual' ||
+    booking.workerId ||
+    ['Completed', 'Cancelled', 'InProgress'].includes(booking.status)
+  ) {
+    return null;
+  }
+  const worker = await chooseLeastLoadedWorker(booking);
+  if (!worker) return null;
+  const updatedBooking = await Booking.findOneAndUpdate(
+    {
+      _id: booking._id,
+      workerId: null,
+      status: { $in: ['Pending', 'Confirmed'] },
+      isDeleted: false,
+    },
+    {
+      $set: {
+        workerId: worker._id,
+        assignedAt: new Date(),
+        assignedBy: null,
+        assignmentSource: 'Automatic',
+      },
+    },
+    { new: true, runValidators: true },
+  );
+  if (!updatedBooking) return null;
+  const notifications = [];
+  if (booking.customerId) {
+    notifications.push(
+      NotificationService.sendCustomerNotification(
+        booking.customerId,
+        'Worker assigned to your CarWash booking',
+        `A worker has been assigned to your booking on ${new Date(booking.bookingDate).toLocaleDateString()} at ${booking.bookingTime}.`,
+      ),
+    );
+  }
+  if (worker.email) {
+    notifications.push(
+      NotificationService.sendNotificationEmail(
+        worker.email,
+        'New CarWash job assigned',
+        `You have been assigned a ${booking.serviceNameSnapshot} booking on ${new Date(booking.bookingDate).toLocaleDateString()} at ${booking.bookingTime}.`,
+      ),
+    );
+  }
+  await Promise.all(notifications);
+  return updatedBooking;
+};
+
+const autoAssignUnassignedBookings = async (filters: {
+  from: string;
+  to: string;
+  societyId?: string;
+}) => {
+  if (!isValidDateKey(filters.from) || !isValidDateKey(filters.to)) {
+    throw new AppError(400, 'Choose valid YYYY-MM-DD dates.');
+  }
+  const start = new Date(`${filters.from}T00:00:00.000Z`);
+  const end = new Date(`${filters.to}T00:00:00.000Z`);
+  if (
+    Number.isNaN(start.getTime()) ||
+    Number.isNaN(end.getTime()) ||
+    start > end ||
+    (end.getTime() - start.getTime()) / 86_400_000 > 30
+  ) {
+    throw new AppError(400, 'Choose a valid date range of at most 31 days.');
+  }
+  if (filters.societyId && !Types.ObjectId.isValid(filters.societyId)) {
+    throw new AppError(400, 'Society ID is invalid.');
+  }
+  const endExclusive = new Date(end);
+  endExclusive.setUTCDate(endExclusive.getUTCDate() + 1);
+  const query: FilterQuery<IBooking> = {
+    bookingDate: { $gte: start, $lt: endExclusive },
+    paymentType: 'Individual',
+    workerId: null,
+    status: { $in: ['Pending', 'Confirmed'] },
+    isDeleted: false,
+    ...(filters.societyId ? { societyId: filters.societyId } : {}),
+  };
+  let scanned = 0;
+  let assigned = 0;
+  const cursor = Booking.find(query).sort({ bookingDate: 1, bookingTime: 1 }).cursor();
+  for await (const booking of cursor) {
+    scanned += 1;
+    if (await autoAssignBooking(booking)) assigned += 1;
+  }
+  return { scanned, assigned, unassigned: scanned - assigned };
+};
+
 const createBooking = async (data: any) => {
   const [car, society, flat, service] = await Promise.all([
     Car.findOne({
@@ -216,6 +440,7 @@ const createBooking = async (data: any) => {
     bookingDate,
     serviceNameSnapshot: service.name,
     servicePriceSnapshot: Number(service.price),
+    serviceDurationSnapshot: Number(service.durationMinutes),
     remarks: data.remarks ?? '',
   };
 
@@ -335,8 +560,9 @@ const createBooking = async (data: any) => {
   }
 
   const reservedSlot = await reserveCustomerSlot(data, bookingDate);
+  let booking: HydratedDocument<IBooking>;
   try {
-    return await Booking.create({
+    booking = await Booking.create({
       ...baseBooking,
       ...(reservedSlot ? { slotId: reservedSlot._id } : {}),
       paymentType: 'Individual',
@@ -353,6 +579,7 @@ const createBooking = async (data: any) => {
     await releaseSlot(reservedSlot?._id);
     throw error;
   }
+  return (await autoAssignBooking(booking)) ?? booking;
 };
 
 const getBookings = async (params: ListParams) => {
@@ -651,6 +878,8 @@ const updateBooking = async (
           bookingDate: nextDate,
           bookingTime: nextTime,
           slotId: nextSlot._id,
+          reminder24hSentAt: null,
+          reminder24hClaimedAt: null,
           ...(payload.remarks !== undefined ? { remarks: payload.remarks } : {}),
         },
       },
@@ -1019,6 +1248,13 @@ const assignWorkerToBooking = async (
       'Active worker not found. Verify the worker ID and status.',
     );
   }
+  if (
+    !(worker.societyIds ?? []).some(
+      (societyId) => String(societyId) === String(booking.societyId),
+    )
+  ) {
+    throw new Error('Worker is not assigned to this booking society');
+  }
 
   const updatedBooking = await Booking.findOneAndUpdate(
     {
@@ -1031,6 +1267,7 @@ const assignWorkerToBooking = async (
         workerId: worker._id,
         assignedAt: new Date(),
         assignedBy: new Types.ObjectId(adminId),
+        assignmentSource: 'Manual',
       },
     },
     {
@@ -1083,7 +1320,7 @@ const assignWorkerToMembershipBookings = async (
       status: 'Active',
       paymentStatus: 'Paid',
       isDeleted: false,
-    }).select('_id carId startDate endDate'),
+    }).select('_id carId societyId startDate endDate'),
     Worker.findOne({
       _id: workerId,
       status: 'ACTIVE',
@@ -1095,6 +1332,13 @@ const assignWorkerToMembershipBookings = async (
     throw new Error(
       'Active worker not found. Verify the worker ID and status.',
     );
+  }
+  if (
+    !(worker.societyIds ?? []).some(
+      (societyId) => String(societyId) === String(membership.societyId),
+    )
+  ) {
+    throw new Error('Worker is not assigned to this membership society');
   }
 
   const fromToday = new Date();
@@ -1128,6 +1372,7 @@ const assignWorkerToMembershipBookings = async (
         workerId: worker._id,
         assignedAt,
         assignedBy: new Types.ObjectId(adminId),
+        assignmentSource: 'Manual',
       },
     },
     { new: true },
@@ -1160,6 +1405,7 @@ const assignWorkerToMembershipBookings = async (
             workerId: worker._id,
             assignedAt,
             assignedBy: new Types.ObjectId(adminId),
+            assignmentSource: 'Manual',
           },
         },
       )
@@ -1266,6 +1512,7 @@ const unassignWorkerFromMembershipBookings = async (membershipId: string) => {
         assignedAt: null,
         assignedBy: null,
       },
+      $unset: { assignmentSource: 1 },
     },
   );
 
@@ -1309,6 +1556,7 @@ const unassignWorkerFromBooking = async (bookingId: string) => {
         assignedAt: null,
         assignedBy: null,
       },
+      $unset: { assignmentSource: 1 },
     },
     {
       new: true,
@@ -1326,6 +1574,7 @@ const unassignWorkerFromBooking = async (bookingId: string) => {
 
 export const BookingService = {
   createBooking,
+  autoAssignUnassignedBookings,
   getBookings,
   getBookingById,
   updateBooking,

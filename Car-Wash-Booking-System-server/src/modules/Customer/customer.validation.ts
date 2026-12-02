@@ -40,8 +40,23 @@ const updateCustomerValidationSchema = z.object({
     }),
 });
 
+const updateMyProfileValidationSchema = z.object({
+    body: z
+      .object({
+        name: z.string().trim().min(2).optional(),
+        email: z.string().trim().email().optional(),
+        phone: z.string().trim().min(10).optional(),
+        address: z.string().trim().optional(),
+        imageUrl: z.string().trim().url().max(2048).optional().or(z.literal('')),
+      })
+      .refine((data) => Object.keys(data).length > 0, {
+        message: 'At least one profile field is required',
+      }),
+});
+
 export const CustomerValidation = {
   registerCustomerValidationSchema,
   customerLoginValidationSchema,
   updateCustomerValidationSchema,
+    updateMyProfileValidationSchema,
 };

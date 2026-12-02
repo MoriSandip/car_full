@@ -13,6 +13,8 @@ const societySchema = new Schema<TSociety, SocietyModel>(
     phone: { type: String, trim: true },
     email: { type: String, trim: true, lowercase: true },
     description: { type: String, trim: true },
+    latitude: { type: Number, min: -90, max: 90, default: null },
+    longitude: { type: Number, min: -180, max: 180, default: null },
     isDeleted: { type: Boolean, default: false },
     status: {
       type: String,
@@ -41,7 +43,7 @@ const societySchema = new Schema<TSociety, SocietyModel>(
   { timestamps: true },
 );
 
-applyTenantScope(societySchema);
+applyTenantScope(societySchema, { societyIdField: "_id" });
 
 export const Society = model<TSociety, SocietyModel>(
   "Society",

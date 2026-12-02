@@ -30,6 +30,12 @@ export default function LeavePayroll() {
   const [leaveError, setLeaveError] = useState("");
   const [payrollError, setPayrollError] = useState("");
   const [paymentReference, setPaymentReference] = useState<Record<string, string>>({});
+  const [payrollAdjustments, setPayrollAdjustments] = useState<Record<string, {
+    incentiveAmount: string;
+    incentiveNote: string;
+    additionalDeductionAmount: string;
+    deductionNote: string;
+  }>>({});
   const [reviewTypes, setReviewTypes] = useState<Record<string, "Paid" | "Unpaid">>({});
   const leavesQuery = useGetAdminLeavesQuery();
   const payrollQuery = useGetPayrollQuery();
@@ -84,12 +90,27 @@ export default function LeavePayroll() {
     }
   };
 
-  const changePayroll = async (id: string, action: "approve" | "pay") => {
+  const changePayroll = async (
+    id: string,
+    action: "adjust" | "approve" | "pay",
+  ) => {
     setPayrollError("");
     try {
       await updatePayroll({
         id,
         action,
+        ...(action === "adjust"
+          ? {
+              incentiveAmount: Number(
+                payrollAdjustments[id]?.incentiveAmount ?? 0,
+              ),
+              incentiveNote: payrollAdjustments[id]?.incentiveNote ?? "",
+              additionalDeductionAmount: Number(
+                payrollAdjustments[id]?.additionalDeductionAmount ?? 0,
+              ),
+              deductionNote: payrollAdjustments[id]?.deductionNote ?? "",
+            }
+          : {}),
         ...(action === "pay" && paymentReference[id]
           ? { paymentReference: paymentReference[id].trim() }
           : {}),
@@ -215,11 +236,84 @@ export default function LeavePayroll() {
                   <td className="p-3">{record.absentDays} days</td>
                   <td className="p-3">{record.paidLeaveDays} paid / {record.unpaidLeaveDays} unpaid</td>
                   <td className="p-3">{record.overtimeHours}h · {money(record.overtimePay)}</td>
-                  <td className="p-3">{money(record.deductions)}</td>
+                  <td className="p-3">{money(record.deductions + (record.additionalDeductionAmount || 0))}</td>
                   <td className="p-3 font-semibold">{money(record.netPay)}</td>
                   <td className="space-y-2 p-3">
                     <span className="block">{record.status}</span>
-                    {record.status === "Draft" ? <button type="button" disabled={updateState.isLoading} onClick={() => void changePayroll(record._id, "approve")} className="rounded bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white">Approve</button> : null}
+                    {record.status === "Draft" ? (
+                      <div className="min-w-60 space-y-2">
+                        <label className="grid gap-1 text-xs">
+                          Incentive amount
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={payrollAdjustments[record._id]?.incentiveAmount ?? String(record.incentiveAmount || 0)}
+                            onChange={(event) => setPayrollAdjustments((old) => ({
+                              ...old,
+                              [record._id]: {
+                                incentiveAmount: event.target.value,
+                                incentiveNote: old[record._id]?.incentiveNote ?? record.incentiveNote ?? "",
+                                additionalDeductionAmount: old[record._id]?.additionalDeductionAmount ?? String(record.additionalDeductionAmount || 0),
+                                deductionNote: old[record._id]?.deductionNote ?? record.deductionNote ?? "",
+                              },
+                            }))}
+                            className="h-8 rounded border px-2"
+                          />
+                        </label>
+                        <input
+                          aria-label={`Incentive note for ${relatedName(record.workerId)}`}
+                          placeholder="Incentive reason (optional)"
+                          value={payrollAdjustments[record._id]?.incentiveNote ?? record.incentiveNote ?? ""}
+                          onChange={(event) => setPayrollAdjustments((old) => ({
+                            ...old,
+                            [record._id]: {
+                              incentiveAmount: old[record._id]?.incentiveAmount ?? String(record.incentiveAmount || 0),
+                              incentiveNote: event.target.value,
+                              additionalDeductionAmount: old[record._id]?.additionalDeductionAmount ?? String(record.additionalDeductionAmount || 0),
+                              deductionNote: old[record._id]?.deductionNote ?? record.deductionNote ?? "",
+                            },
+                          }))}
+                          className="h-8 w-full rounded border px-2 text-xs"
+                        />
+                        <label className="grid gap-1 text-xs">
+                          Extra deduction amount
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={payrollAdjustments[record._id]?.additionalDeductionAmount ?? String(record.additionalDeductionAmount || 0)}
+                            onChange={(event) => setPayrollAdjustments((old) => ({
+                              ...old,
+                              [record._id]: {
+                                incentiveAmount: old[record._id]?.incentiveAmount ?? String(record.incentiveAmount || 0),
+                                incentiveNote: old[record._id]?.incentiveNote ?? record.incentiveNote ?? "",
+                                additionalDeductionAmount: event.target.value,
+                                deductionNote: old[record._id]?.deductionNote ?? record.deductionNote ?? "",
+                              },
+                            }))}
+                            className="h-8 rounded border px-2"
+                          />
+                        </label>
+                        <input
+                          aria-label={`Deduction note for ${relatedName(record.workerId)}`}
+                          placeholder="Deduction reason (optional)"
+                          value={payrollAdjustments[record._id]?.deductionNote ?? record.deductionNote ?? ""}
+                          onChange={(event) => setPayrollAdjustments((old) => ({
+                            ...old,
+                            [record._id]: {
+                              incentiveAmount: old[record._id]?.incentiveAmount ?? String(record.incentiveAmount || 0),
+                              incentiveNote: old[record._id]?.incentiveNote ?? record.incentiveNote ?? "",
+                              additionalDeductionAmount: old[record._id]?.additionalDeductionAmount ?? String(record.additionalDeductionAmount || 0),
+                              deductionNote: event.target.value,
+                            },
+                          }))}
+                          className="h-8 w-full rounded border px-2 text-xs"
+                        />
+                        <button type="button" disabled={updateState.isLoading} onClick={() => void changePayroll(record._id, "adjust")} className="rounded border px-3 py-1.5 text-xs font-semibold">Save adjustments</button>
+                        <button type="button" disabled={updateState.isLoading} onClick={() => void changePayroll(record._id, "approve")} className="rounded bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white">Approve</button>
+                      </div>
+                    ) : null}
                     {record.status === "Approved" ? (
                       <div className="flex gap-1">
                         <input aria-label="Payment reference" value={paymentReference[record._id] ?? ""} onChange={(event) => setPaymentReference((old) => ({ ...old, [record._id]: event.target.value }))} placeholder="Payment ref" className="h-8 w-28 rounded border px-2 text-xs" />
