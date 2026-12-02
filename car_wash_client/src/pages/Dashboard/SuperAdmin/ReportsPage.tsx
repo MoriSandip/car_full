@@ -1,6 +1,6 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useGetCompaniesQuery } from "@/redux/features/settings/settingsApi";
-import { ImportPanel, ReportsPanel } from "./SaasAdminPanels";
+import { ReportsPanel } from "./SaasAdminPanels";
 import { SuperAdminPageHeader } from "./SuperAdminRouteGuard";
 
 const ReportsPage = () => {
@@ -8,10 +8,10 @@ const ReportsPage = () => {
   const companies = (companiesQuery.data?.data ?? []).filter((company) => !company.isDefault);
 
   return (
-    <main className="space-y-6 p-4 md:p-8">
+    <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
       <SuperAdminPageHeader
-        title="Company reports & data"
-        description="Compare company performance, export reports and import supported company records."
+        title="Company reports"
+        description="Compare company performance and export filtered platform reports."
       />
       {companiesQuery.isLoading ? (
         <p className="text-sm text-slate-500">Loading company data...</p>
@@ -24,20 +24,12 @@ const ReportsPage = () => {
           <CardHeader>
             <CardTitle>No company data available</CardTitle>
             <CardDescription>
-              Register a company to access reports and import tools.
+              Register a company to access platform reports.
             </CardDescription>
           </CardHeader>
         </Card>
       ) : (
-        <>
-          <ReportsPanel companies={companies} />
-          <ImportPanel companies={companies} />
-          <Card>
-            <CardContent className="pt-6 text-xs text-slate-500">
-              Imports are validated by the server. Review any row-level errors before re-uploading.
-            </CardContent>
-          </Card>
-        </>
+        <ReportsPanel companies={companies} />
       )}
     </main>
   );

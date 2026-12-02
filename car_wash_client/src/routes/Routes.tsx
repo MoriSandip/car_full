@@ -57,8 +57,13 @@ import ActivityLogs from "@/pages/Dashboard/SuperAdmin/ActivityLogs";
 import AdministratorsPage from "@/pages/Dashboard/SuperAdmin/AdministratorsPage";
 import AuditHistoryPage from "@/pages/Dashboard/SuperAdmin/AuditHistoryPage";
 import CompaniesPage from "@/pages/Dashboard/SuperAdmin/CompaniesPage";
+import CompanyBrandingPage from "@/pages/Dashboard/SuperAdmin/CompanyBrandingPage";
+import CompanyFeaturesPage from "@/pages/Dashboard/SuperAdmin/CompanyFeaturesPage";
+import CompanySubscriptionsPage from "@/pages/Dashboard/SuperAdmin/CompanySubscriptionsPage";
+import CompanySupportPage from "@/pages/Dashboard/SuperAdmin/CompanySupportPage";
+import DataImportsPage from "@/pages/Dashboard/SuperAdmin/DataImportsPage";
+import PlansPage from "@/pages/Dashboard/SuperAdmin/PlansPage";
 import ReportsPage from "@/pages/Dashboard/SuperAdmin/ReportsPage";
-import SubscriptionsPage from "@/pages/Dashboard/SuperAdmin/SubscriptionsPage";
 import { SuperAdminRouteGuard } from "@/pages/Dashboard/SuperAdmin/SuperAdminRouteGuard";
 import SuperAdminLogin from "@/pages/Login/SuperAdminLogin";
 import SuperAdminRegister from "@/pages/Login/SuperAdminRegister";
@@ -221,12 +226,32 @@ const routes = createBrowserRouter([
             element: <AdministratorsPage />,
           },
           {
+            path: "plans",
+            element: <PlansPage />,
+          },
+          {
             path: "subscriptions",
-            element: <SubscriptionsPage />,
+            element: <CompanySubscriptionsPage />,
+          },
+          {
+            path: "features",
+            element: <CompanyFeaturesPage />,
+          },
+          {
+            path: "branding",
+            element: <CompanyBrandingPage />,
           },
           {
             path: "reports",
             element: <ReportsPage />,
+          },
+          {
+            path: "imports",
+            element: <DataImportsPage />,
+          },
+          {
+            path: "support",
+            element: <CompanySupportPage />,
           },
           {
             path: "audit",

@@ -9,7 +9,7 @@ import { ActivityLogService } from "./activityLog.service";
 const getAuditActor = (req: Request) => ({
   actorId: String(req.user?.userId ?? ""),
   actorEmail: req.user?.email,
-  actorRole: "admin",
+  actorRole: req.activityActor?.role === "SUPER_ADMIN" ? "superadmin" : "admin",
   ip: req.ip,
   userAgent: req.get("user-agent"),
 });
@@ -135,12 +135,32 @@ const listAdminUsers = catchAsync(async (_req, res) => {
   });
 });
 
+const updateAdminAccount = catchAsync(async (req, res) => {
+  const user = await SettingsService.updateAdminAccount(
+    req.params.id,
+    req.body,
+  );
+  await AdminAuditLogService.recordAdminAuditEvent({
+    ...getAuditActor(req),
+    action: "ADMIN_ACCOUNT_UPDATED",
+    targetType: "Admin",
+    targetId: req.params.id,
+    companyId: getCompanyId(user?.companyId),
+    details: { changedFields: Object.keys(req.body) },
+  });
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Administrator account updated.",
+    data: user,
+  });
+});
+
 const assignAdminRole = catchAsync(async (req, res) => {
   const user = await SettingsService.assignAdminRole(
     req.params.id,
     req.body.adminRoleId,
     req.body.companyId,
-    req.body.societyIds,
   );
   await AdminAuditLogService.recordAdminAuditEvent({
     ...getAuditActor(req),
@@ -150,7 +170,6 @@ const assignAdminRole = catchAsync(async (req, res) => {
     companyId: getCompanyId(user?.companyId),
     details: {
       adminRoleId: req.body.adminRoleId,
-      societyIds: req.body.societyIds ?? [],
     },
   });
   sendResponse(res, {
@@ -286,6 +305,7 @@ export const SettingsController = {
   updateRole,
   deleteRole,
   listAdminUsers,
+  updateAdminAccount,
   assignAdminRole,
   updateAdminStatus,
   requestAdminPasswordReset,

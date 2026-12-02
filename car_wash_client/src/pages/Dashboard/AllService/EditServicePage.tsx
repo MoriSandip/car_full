@@ -41,45 +41,53 @@ const EditServicePage = () => {
   };
 
   if (isLoading) {
-    return <p className="p-8 text-center text-slate-500">Loading service…</p>;
+    return (
+      <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
+        <p className="text-center text-slate-500">Loading service…</p>
+      </main>
+    );
   }
   if (isError || !service) {
     return (
-      <div role="alert" className="m-8 rounded-lg bg-red-50 p-4 text-red-700">
-        Could not load this service. Return to the service catalog and try again.
-        <button
-          type="button"
-          onClick={() => navigate("/dashboard/allService")}
-          className="ml-2 font-semibold underline"
-        >
-          Service catalog
-        </button>
-      </div>
+      <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
+        <div role="alert" className="rounded-lg bg-red-50 p-4 text-red-700">
+          Could not load this service. Return to the service catalog and try again.
+          <button
+            type="button"
+            onClick={() => navigate("/dashboard/allService")}
+            className="ml-2 font-semibold underline"
+          >
+            Service catalog
+          </button>
+        </div>
+      </main>
     );
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4 p-4 md:p-8">
-      <button
-        type="button"
-        onClick={() => navigate("/dashboard/allService")}
-        className="text-sm font-medium text-sky-700 hover:underline"
-      >
-        Back to service catalog
-      </button>
-      <h1 className="text-2xl font-bold text-slate-900">Edit service</h1>
-      <EditService
-        defaultValues={{
-          title: service.title,
-          description: service.description,
-          price: service.price,
-          duration: service.duration,
-          image: service.image,
-        }}
-        onSubmit={saveService}
-        UpdateLoading={isSaving}
-      />
-    </div>
+    <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
+      <div className="mx-auto max-w-5xl space-y-4">
+        <button
+          type="button"
+          onClick={() => navigate("/dashboard/allService")}
+          className="text-sm font-medium text-sky-700 hover:underline"
+        >
+          Back to service catalog
+        </button>
+        <h1 className="text-2xl font-bold text-slate-900">Edit service</h1>
+        <EditService
+          defaultValues={{
+            title: service.title,
+            description: service.description,
+            price: service.price,
+            duration: service.duration,
+            image: service.image,
+          }}
+          onSubmit={saveService}
+          UpdateLoading={isSaving}
+        />
+      </div>
+    </main>
   );
 };
 

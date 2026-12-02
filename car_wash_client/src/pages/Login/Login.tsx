@@ -340,17 +340,6 @@ const Login = () => {
               </Link>
             </p>
           )}
-          {activeRole === "admin" && (
-            <p className="mt-6 text-center text-sm text-black/60">
-              Platform owner?{" "}
-              <Link
-                to="/super-admin/login"
-                className="font-semibold text-black underline underline-offset-4"
-              >
-                Super Admin sign in
-              </Link>
-            </p>
-          )}
         </section>
       </div>
     </main>

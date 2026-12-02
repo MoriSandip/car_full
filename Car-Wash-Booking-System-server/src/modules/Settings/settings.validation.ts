@@ -90,11 +90,28 @@ export const adminUserRoleSchema = z.object({
   params: z.object({ id: objectId }),
   body: z
     .object({
-      adminRoleId: objectId.nullable(),
-      companyId: objectId.optional(),
-      societyIds: z.array(objectId).max(100).optional(),
+      adminRoleId: objectId,
+      companyId: objectId,
     })
     .strict(),
+});
+
+export const updateAdminAccountSchema = z.object({
+  params: z.object({ id: objectId }),
+  body: z
+    .object({
+      name: z.string().trim().min(2).max(120).optional(),
+      phone: z.string().trim().min(7).max(30).optional(),
+      adminRoleId: objectId.optional(),
+      companyId: objectId.optional(),
+    })
+    .strict()
+    .refine((body) => Object.keys(body).length > 0)
+    .refine(
+      (body) =>
+        (body.adminRoleId === undefined) === (body.companyId === undefined),
+      { message: "Company and permission role must be updated together." },
+    ),
 });
 
 export const adminUserStatusSchema = z.object({

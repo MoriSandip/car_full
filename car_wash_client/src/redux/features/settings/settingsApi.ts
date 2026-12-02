@@ -81,10 +81,18 @@ export type AdminAccount = {
   _id: string;
   name: string;
   email: string;
+  phone?: string;
   userStatus: string;
   adminRoleId: string | { _id: string; name: string } | null;
   companyId: string | { _id: string; name: string } | null;
   societyIds: string[];
+};
+
+export type AdminAccountUpdate = {
+  name?: string;
+  phone?: string;
+  adminRoleId?: string;
+  companyId?: string;
 };
 
 export type SettingsSociety = {
@@ -461,6 +469,17 @@ export const settingsApi = baseApi.injectEndpoints({
       query: () => ({ url: "/settings/admin-users" }),
       providesTags: ["AdminUsers"],
     }),
+    updateAdminAccount: builder.mutation<
+      ApiResponse<AdminAccount>,
+      { id: string; body: AdminAccountUpdate }
+    >({
+      query: ({ id, body }) => ({
+        url: `/settings/admin-users/${id}`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: ["AdminUsers", "AdminAccess", "PlatformOverview", "AuditLogs"],
+    }),
     updateAdminStatus: builder.mutation<
       ApiResponse<AdminAccount>,
       { id: string; status: "ACTIVE" | "INACTIVE" }
@@ -518,18 +537,16 @@ export const settingsApi = baseApi.injectEndpoints({
       ApiResponse<AdminAccount>,
       {
         id: string;
-        adminRoleId: string | null;
-        companyId?: string;
-        societyIds?: string[];
+        adminRoleId: string;
+        companyId: string;
       }
     >({
-      query: ({ id, adminRoleId, companyId, societyIds }) => ({
+      query: ({ id, adminRoleId, companyId }) => ({
         url: `/settings/admin-users/${id}/role`,
         method: "PATCH",
         body: {
           adminRoleId,
-          ...(companyId ? { companyId } : {}),
-          ...(societyIds ? { societyIds } : {}),
+          companyId,
         },
       }),
       invalidatesTags: ["AdminUsers", "AdminAccess", "PlatformOverview", "AuditLogs"],
@@ -590,6 +607,7 @@ export const {
   useUpdateAdminRoleMutation,
   useDeleteAdminRoleMutation,
   useGetAdminAccountsQuery,
+  useUpdateAdminAccountMutation,
   useUpdateAdminStatusMutation,
   useRequestAdminPasswordResetMutation,
   useGetAdminAuditLogsQuery,

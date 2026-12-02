@@ -47,7 +47,7 @@ export default function WorkerLeavePayroll() {
   };
 
   return (
-    <main className="space-y-7 px-4 py-5 sm:px-6 lg:px-8">
+    <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
       <header>
         <h1 className="text-2xl font-bold text-slate-900">Leave & Payslips</h1>
         <p className="mt-1 text-sm text-slate-600">Request single- or multi-day leave and track your monthly payroll.</p>

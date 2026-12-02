@@ -21,7 +21,7 @@ const AuditHistoryPage = () => {
   const pageCount = audit?.pages ?? 1;
 
   return (
-    <main className="space-y-6 p-4 md:p-8">
+    <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
       <SuperAdminPageHeader
         title="Super Admin audit history"
         description="Review administrative changes, company management actions and platform access events."
@@ -37,7 +37,7 @@ const AuditHistoryPage = () => {
       <section className="overflow-hidden rounded-xl border bg-white shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b px-4 py-4">
           <div className="flex items-center gap-3">
-            <ScrollText className="h-5 w-5 text-violet-700" />
+            <ScrollText className="h-5 w-5 text-sky-700" />
             <div>
               <h2 className="font-semibold text-slate-900">Audit events</h2>
               <p className="text-sm text-slate-500">

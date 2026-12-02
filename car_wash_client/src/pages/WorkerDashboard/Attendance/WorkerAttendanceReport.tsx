@@ -28,7 +28,7 @@ const WorkerAttendanceReport = () => {
   } = useGetMyAttendanceHistoryQuery({ page: 1, limit: historyLimit });
 
   return (
-    <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-8">
+    <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
       <header className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">

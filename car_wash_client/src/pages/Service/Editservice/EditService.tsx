@@ -57,7 +57,7 @@ const EditService: React.FC<ServiceFormProps> = ({
   };
 
   return (
-    <Card className="w-[80%] mx-auto mt-4 p-6">
+    <Card className="mx-auto w-[80%] p-6">
       <CarForm
         onSubmit={handleFormSubmit}
         defaultValues={defaultValues}

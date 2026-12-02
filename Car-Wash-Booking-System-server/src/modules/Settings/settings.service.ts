@@ -192,9 +192,7 @@ const getMyAdminAccess = async (userId: string) => {
   const user = await User.findOne({
     _id: userId,
     role: { $in: ["admin", "superadmin"] },
-  }).select(
-    "role adminRoleId companyId societyIds",
-  );
+  }).select("role adminRoleId companyId");
   if (!user) throw new AppError(404, "Administrator account not found.");
   if (user.role === "superadmin") {
     return {
@@ -218,7 +216,7 @@ const getMyAdminAccess = async (userId: string) => {
     throw new AppError(403, "Your administrator role is inactive.");
   }
   const societies = await Society.find({
-    _id: { $in: user.societyIds ?? [] },
+    companyId: company._id,
     isDeleted: false,
   })
     .select("name status latitude longitude")
@@ -360,17 +358,20 @@ const deleteRole = async (id: string) => {
 
 const listAdminUsers = async () =>
   User.find({ role: "admin", isDeleted: { $ne: true } })
-    .select("name email userStatus adminRoleId companyId societyIds")
+    .select("name email phone userStatus adminRoleId companyId societyIds")
     .populate("adminRoleId", "name")
     .populate("companyId", "name")
     .sort({ name: 1 })
     .lean();
 
-const assignAdminRole = async (
+const updateAdminAccount = async (
   userId: string,
-  adminRoleId: string | null,
-  companyId?: string,
-  societyIds: string[] = [],
+  payload: {
+    name?: string;
+    phone?: string;
+    adminRoleId?: string;
+    companyId?: string;
+  },
 ) => {
   const user = await User.findOne({
     _id: userId,
@@ -379,57 +380,79 @@ const assignAdminRole = async (
   });
   if (!user) throw new AppError(404, "Administrator account not found.");
 
-  if (adminRoleId) {
-    if (!Types.ObjectId.isValid(adminRoleId)) {
+  const companyChanged =
+    payload.companyId !== undefined &&
+    String(user.companyId ?? "") !== payload.companyId;
+  const roleChanged =
+    payload.adminRoleId !== undefined &&
+    String(user.adminRoleId ?? "") !== payload.adminRoleId;
+
+  if (companyChanged || roleChanged) {
+    if (!payload.companyId || !payload.adminRoleId) {
+      throw new AppError(400, "Select both a company and permission role.");
+    }
+    if (!Types.ObjectId.isValid(payload.companyId)) {
+      throw new AppError(400, "Invalid company.");
+    }
+    if (!Types.ObjectId.isValid(payload.adminRoleId)) {
       throw new AppError(400, "Invalid administrator role.");
     }
-    const role = await AdminRole.findOne({ _id: adminRoleId, isActive: true });
-    if (!role) throw new AppError(404, "Active administrator role not found.");
-    const assignedCompanyId = companyId ?? String(user.companyId ?? "");
-    if (!Types.ObjectId.isValid(assignedCompanyId)) {
-      throw new AppError(
-        400,
-        "Select an active company before assigning an administrator role.",
-      );
-    }
-    const company = await Company.findOne({
-      _id: assignedCompanyId,
-      status: "ACTIVE",
-    }).select("_id");
+    const [company, role] = await Promise.all([
+      Company.findOne({ _id: payload.companyId, status: "ACTIVE" }).select("_id"),
+      AdminRole.findOne({ _id: payload.adminRoleId, isActive: true }).select("_id"),
+    ]);
     if (!company) throw new AppError(404, "Active company not found.");
-    if (
-      societyIds.length === 0 ||
-      societyIds.some((id) => !Types.ObjectId.isValid(id)) ||
-      new Set(societyIds).size !== societyIds.length
-    ) {
-      throw new AppError(
-        400,
-        "Assign at least one valid, unique society to the administrator.",
-      );
-    }
-    const assignedSocietyCount = await Society.countDocuments({
-      _id: { $in: societyIds },
-      companyId: company._id,
-      isDeleted: false,
-    });
-    if (assignedSocietyCount !== societyIds.length) {
-      throw new AppError(
-        400,
-        "Every assigned society must belong to the selected company.",
-      );
-    }
+    if (!role) throw new AppError(404, "Active administrator role not found.");
+
     user.companyId = company._id;
-    user.societyIds = societyIds.map((id) => new Types.ObjectId(id));
-  } else {
-    user.companyId = undefined;
-    user.societyIds = [];
+    user.adminRoleId = role._id;
+    if (companyChanged) user.societyIds = [];
+    user.sessionVersion = (user.sessionVersion ?? 0) + 1;
   }
 
-  if (!adminRoleId) {
-    user.companyId = undefined;
-    user.societyIds = [];
+  if (payload.name !== undefined) user.name = payload.name;
+  if (payload.phone !== undefined) user.phone = payload.phone;
+  await user.save();
+
+  return User.findById(user._id)
+    .select("name email phone userStatus adminRoleId companyId societyIds")
+    .populate("adminRoleId", "name")
+    .populate("companyId", "name")
+    .lean();
+};
+
+const assignAdminRole = async (
+  userId: string,
+  adminRoleId: string,
+  companyId: string,
+) => {
+  const user = await User.findOne({
+    _id: userId,
+    role: "admin",
+    isDeleted: { $ne: true },
+  });
+  if (!user) throw new AppError(404, "Administrator account not found.");
+
+  if (!Types.ObjectId.isValid(adminRoleId)) {
+    throw new AppError(400, "Invalid administrator role.");
   }
-  user.adminRoleId = adminRoleId ? new Types.ObjectId(adminRoleId) : null;
+  const role = await AdminRole.findOne({ _id: adminRoleId, isActive: true });
+  if (!role) throw new AppError(404, "Active administrator role not found.");
+  if (!Types.ObjectId.isValid(companyId)) {
+    throw new AppError(
+      400,
+      "Select an active company before assigning an administrator role.",
+    );
+  }
+  const company = await Company.findOne({
+    _id: companyId,
+    status: "ACTIVE",
+  }).select("_id");
+  if (!company) throw new AppError(404, "Active company not found.");
+
+  user.companyId = company._id;
+  user.societyIds = [];
+  user.adminRoleId = new Types.ObjectId(adminRoleId);
   user.sessionVersion = (user.sessionVersion ?? 0) + 1;
   await user.save();
   return User.findById(user._id)
@@ -497,6 +520,7 @@ export const SettingsService = {
   updateRole,
   deleteRole,
   listAdminUsers,
+  updateAdminAccount,
   assignAdminRole,
   updateAdminStatus,
   requestAdminPasswordReset,

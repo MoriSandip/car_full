@@ -106,7 +106,7 @@ const CustomerSupport = () => {
   };
 
   return (
-    <div className="space-y-6 p-4 md:p-8">
+    <div className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Complaints & Support</h1>

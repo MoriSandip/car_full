@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
-import { Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { Pencil, Plus, Search, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,14 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
   permissionModules,
   type AdminAccount,
   type AdminPermissions,
@@ -42,7 +50,6 @@ import {
   useResetSocietyConfigurationMutation,
   useUpdateAdminRoleMutation,
   useUpdateAppConfigurationMutation,
-  type SettingsSociety,
 } from "@/redux/features/settings/settingsApi";
 
 type RoleDraft = {
@@ -96,61 +103,6 @@ const roleIdOf = (user: AdminAccount) =>
     ? user.adminRoleId
     : user.adminRoleId?._id ?? "";
 
-const AdminSocietySelector = ({
-  companyId,
-  selectedIds,
-  onChange,
-}: {
-  companyId: string;
-  selectedIds: string[];
-  onChange: (societyIds: string[]) => void;
-}) => {
-  const query = useGetSettingsSocietiesQuery(companyId, { skip: !companyId });
-  const societies = query.data?.data ?? [];
-  return (
-    <div className="w-full space-y-2 sm:max-w-64">
-      <Label>Assigned societies</Label>
-      <select
-        multiple
-        size={Math.min(Math.max(societies.length, 2), 5)}
-        value={selectedIds}
-        onChange={(event) =>
-          onChange(
-            Array.from(
-              event.currentTarget.selectedOptions,
-              (option) => option.value,
-            ),
-          )
-        }
-        disabled={!companyId || query.isLoading || query.isError}
-        className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-        aria-label="Assigned societies"
-      >
-        {societies.map((society: SettingsSociety) => (
-          <option key={society._id} value={society._id}>
-            {society.name}
-          </option>
-        ))}
-      </select>
-      {query.isLoading ? (
-        <p className="text-xs text-slate-500">Loading societies...</p>
-      ) : query.isError ? (
-        <p role="alert" className="text-xs text-red-600">
-          Societies could not be loaded.
-        </p>
-      ) : societies.length === 0 ? (
-        <p className="text-xs text-amber-700">
-          No societies are available for this company.
-        </p>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          Use Ctrl or Command to select multiple.
-        </p>
-      )}
-    </div>
-  );
-};
-
 const SettingsPermissions = () => {
   const accessQuery = useGetMyAdminAccessQuery();
   const access = accessQuery.data?.data;
@@ -178,24 +130,28 @@ const SettingsPermissions = () => {
   const [configForm, setConfigForm] = useState<AppSettings | null>(null);
   const [roleDialogOpen, setRoleDialogOpen] = useState(false);
   const [roleDraft, setRoleDraft] = useState<RoleDraft | null>(null);
+  const [roleSearch, setRoleSearch] = useState("");
+  const [pendingDeleteRole, setPendingDeleteRole] = useState<AdminRole | null>(null);
   const [adminCompanySelections, setAdminCompanySelections] = useState<
     Record<string, string>
   >({});
   const [adminRoleSelections, setAdminRoleSelections] = useState<
     Record<string, string>
   >({});
-  const [adminSocietySelections, setAdminSocietySelections] = useState<
-    Record<string, string[]>
-  >({});
   const [createRole, createRoleState] = useCreateAdminRoleMutation();
   const [updateRole, updateRoleState] = useUpdateAdminRoleMutation();
-  const [deleteRole] = useDeleteAdminRoleMutation();
+  const [deleteRole, deleteRoleState] = useDeleteAdminRoleMutation();
   const [assignRole] = useAssignAdminRoleMutation();
   const [saveConfiguration, saveConfigurationState] =
     useUpdateAppConfigurationMutation();
   const [resetConfiguration, resetConfigurationState] =
     useResetSocietyConfigurationMutation();
   const roles = rolesQuery.data?.data ?? [];
+  const filteredRoles = roles.filter((role) =>
+    `${role.name} ${role.description ?? ""}`
+      .toLowerCase()
+      .includes(roleSearch.trim().toLowerCase()),
+  );
   const adminUsers = usersQuery.data?.data ?? [];
   const companies = companiesQuery.data?.data ?? [];
   const configuration = configQuery.data?.data;
@@ -249,38 +205,37 @@ const SettingsPermissions = () => {
     }
   };
 
-  const removeRole = async (role: AdminRole) => {
-    if (!window.confirm(`Delete the "${role.name}" role?`)) return;
+  const removeRole = async () => {
+    if (!pendingDeleteRole) return;
     try {
-      await deleteRole(role._id).unwrap();
+      await deleteRole(pendingDeleteRole._id).unwrap();
       toast.success("Administrator role deleted.");
+      setPendingDeleteRole(null);
     } catch (error) {
       toast.error(errorMessage(error));
     }
   };
 
   const saveAdminAccess = async (user: AdminAccount) => {
-    const roleId =
-      adminRoleSelections[user._id] ??
-      (roleIdOf(user) || "__super_admin__");
-    const companyId = adminCompanySelections[user._id] ??
+    const roleId = adminRoleSelections[user._id] ?? roleIdOf(user);
+    const companyId =
+      adminCompanySelections[user._id] ??
       (typeof user.companyId === "string"
         ? user.companyId
         : user.companyId?._id ?? "");
-    const societyIds = adminSocietySelections[user._id] ?? user.societyIds ?? [];
-    if (roleId !== "__super_admin__" && !companyId) {
-      toast.error("Choose a company before assigning an administrator role.");
+    if (!roleId) {
+      toast.error("Choose an active permission role.");
       return;
     }
-    if (roleId !== "__super_admin__" && societyIds.length === 0) {
-      toast.error("Assign at least one society before saving company admin access.");
+    if (!companyId) {
+      toast.error("Choose a company before assigning an administrator role.");
       return;
     }
     try {
       await assignRole({
         id: user._id,
-        adminRoleId: roleId === "__super_admin__" ? null : roleId,
-        ...(roleId === "__super_admin__" ? {} : { companyId, societyIds }),
+        adminRoleId: roleId,
+        companyId,
       }).unwrap();
       toast.success(`Access updated for ${user.name || user.email}.`);
     } catch (error) {
@@ -561,25 +516,29 @@ const SettingsPermissions = () => {
   );
 
   if (accessQuery.isLoading) {
-    return <div className="p-8 text-sm text-slate-500">Loading permissions...</div>;
+    return (
+      <div className="space-y-6 px-4 py-4 text-sm text-slate-500 sm:px-6 lg:px-14">
+        Loading permissions...
+      </div>
+    );
   }
   if (accessQuery.isError || !access) {
     return (
-      <div className="p-8 text-sm text-red-600">
+      <div className="space-y-6 px-4 py-4 text-sm text-red-600 sm:px-6 lg:px-14">
         Administrator permissions could not be loaded.
       </div>
     );
   }
   if (!isSuperAdmin && !canViewSettings) {
     return (
-      <div className="p-8 text-sm text-red-600">
+      <div className="space-y-6 px-4 py-4 text-sm text-red-600 sm:px-6 lg:px-14">
         Your administrator role does not grant application settings access.
       </div>
     );
   }
 
   return (
-    <div className="space-y-6 p-4 md:p-8">
+    <div className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">
           Settings & Permissions
@@ -590,7 +549,7 @@ const SettingsPermissions = () => {
         {access.role ? (
           <Badge className="mt-2">{access.role.name}</Badge>
         ) : (
-          <Badge className="mt-2 bg-violet-700">
+          <Badge className="mt-2 bg-sky-700">
             <ShieldCheck className="mr-1 h-3.5 w-3.5" />
             Super Admin
           </Badge>
@@ -617,7 +576,7 @@ const SettingsPermissions = () => {
                   <div>
                     <CardTitle>Administrator roles</CardTitle>
                     <CardDescription className="mt-1">
-                      Custom roles use explicit permissions and require assigned societies.
+                      Custom roles control access across the administrator's company.
                     </CardDescription>
                   </div>
                   <Button onClick={openNewRole}>
@@ -625,54 +584,72 @@ const SettingsPermissions = () => {
                     Create role
                   </Button>
                 </CardHeader>
-                <CardContent className="space-y-3">
+                <CardContent className="space-y-4">
+                  <div className="relative max-w-md">
+                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      value={roleSearch}
+                      onChange={(event) => setRoleSearch(event.target.value)}
+                      placeholder="Search roles"
+                      className="pl-9"
+                    />
+                  </div>
                   {rolesQuery.isLoading ? (
                     <p className="text-sm text-slate-500">Loading roles...</p>
                   ) : rolesQuery.isError ? (
                     <p className="text-sm text-red-600">Could not load roles.</p>
-                  ) : roles.length === 0 ? (
+                  ) : filteredRoles.length === 0 ? (
                     <p className="text-sm text-slate-500">
-                      No custom roles yet.
+                      {roleSearch ? "No roles match your search." : "No custom roles yet."}
                     </p>
                   ) : (
-                    roles.map((role) => (
-                      <div
-                        key={role._id}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4"
-                      >
-                        <div>
-                          <p className="font-semibold text-slate-900">
-                            {role.name}
-                            {!role.isActive ? (
-                              <Badge variant="outline" className="ml-2">
-                                Inactive
-                              </Badge>
-                            ) : null}
-                          </p>
-                          <p className="mt-1 text-sm text-slate-500">
-                            {role.description || "No description"}
-                          </p>
-                        </div>
-                        <div className="flex gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => openRole(role)}
-                          >
-                            <Pencil className="mr-2 h-4 w-4" />
-                            Edit
-                          </Button>
-                          <Button
-                            variant="destructive"
-                            size="icon"
-                            aria-label={`Delete ${role.name}`}
-                            onClick={() => removeRole(role)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </div>
-                    ))
+                    <div className="overflow-x-auto rounded-md border">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Role</TableHead>
+                            <TableHead>Description</TableHead>
+                            <TableHead>Status</TableHead>
+                            <TableHead className="text-right">Actions</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {filteredRoles.map((role) => (
+                            <TableRow key={role._id}>
+                              <TableCell className="font-medium">{role.name}</TableCell>
+                              <TableCell className="max-w-[360px] truncate">
+                                {role.description || "—"}
+                              </TableCell>
+                              <TableCell>
+                                <Badge variant={role.isActive ? "default" : "outline"}>
+                                  {role.isActive ? "Active" : "Inactive"}
+                                </Badge>
+                              </TableCell>
+                              <TableCell>
+                                <div className="flex justify-end gap-2">
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => openRole(role)}
+                                  >
+                                    <Pencil className="mr-2 h-4 w-4" />
+                                    Edit
+                                  </Button>
+                                  <Button
+                                    variant="destructive"
+                                    size="icon"
+                                    aria-label={`Delete ${role.name}`}
+                                    onClick={() => setPendingDeleteRole(role)}
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
                   )}
                 </CardContent>
               </Card>
@@ -683,7 +660,8 @@ const SettingsPermissions = () => {
                 <CardHeader>
                   <CardTitle>Admin account access</CardTitle>
                   <CardDescription>
-                    Super Admin accounts are limited to platform and company administration.
+                    Assign each administrator a company and role. Their
+                    permissions apply across that company.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
@@ -700,116 +678,98 @@ const SettingsPermissions = () => {
                       No administrator accounts found.
                     </p>
                   ) : (
-                    adminUsers.map((user) => (
-                      <div
-                        key={user._id}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4"
-                      >
-                        <div>
-                          <p className="font-medium text-slate-900">
-                            {user.name || user.email}
-                          </p>
-                          <p className="text-sm text-slate-500">{user.email}</p>
-                        </div>
-                        <div className="flex w-full flex-wrap gap-3 sm:w-auto">
-                          <Select
-                            value={
-                              adminCompanySelections[user._id] ??
-                              (typeof user.companyId === "string"
-                                ? user.companyId
-                                : user.companyId?._id ?? "")
-                            }
-                            onValueChange={(companyId) => {
-                              setAdminCompanySelections((current) => ({
-                                ...current,
-                                [user._id]: companyId,
-                              }));
-                              setAdminSocietySelections((current) => ({
-                                ...current,
-                                [user._id]: [],
-                              }));
-                            }}
-                          >
-                            <SelectTrigger
-                              className="w-full sm:w-64"
-                              aria-label={`Company for ${user.email}`}
-                            >
-                              <SelectValue placeholder="Select company" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {companies
-                                .filter((company) => company.status === "ACTIVE")
-                                .map((company) => (
-                                  <SelectItem key={company._id} value={company._id}>
-                                    {company.name}
-                                  </SelectItem>
-                                ))}
-                            </SelectContent>
-                          </Select>
-                          <Select
-                            value={
-                              adminRoleSelections[user._id] ??
-                              (roleIdOf(user) || "__super_admin__")
-                            }
-                            onValueChange={(value) =>
-                              setAdminRoleSelections((current) => ({
-                                ...current,
-                                [user._id]: value,
-                              }))
-                            }
-                          >
-                            <SelectTrigger
-                              className="w-full sm:w-64"
-                              aria-label={`Role for ${user.email}`}
-                            >
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="__super_admin__">
-                                Super Admin
-                              </SelectItem>
-                              {roles
-                                .filter((role) => role.isActive)
-                                .map((role) => (
-                                  <SelectItem key={role._id} value={role._id}>
-                                    {role.name}
-                                  </SelectItem>
-                                ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        {(adminRoleSelections[user._id] ??
-                          (roleIdOf(user) || "__super_admin__")) !==
-                        "__super_admin__" ? (
-                          <AdminSocietySelector
-                            companyId={
-                              adminCompanySelections[user._id] ??
-                              (typeof user.companyId === "string"
-                                ? user.companyId
-                                : user.companyId?._id ?? "")
-                            }
-                            selectedIds={
-                              adminSocietySelections[user._id] ??
-                              user.societyIds ??
-                              []
-                            }
-                            onChange={(societyIds) =>
-                              setAdminSocietySelections((current) => ({
-                                ...current,
-                                [user._id]: societyIds,
-                              }))
-                            }
-                          />
-                        ) : null}
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() => saveAdminAccess(user)}
-                        >
-                          Save access
-                        </Button>
-                      </div>
-                    ))
+                    <div className="overflow-x-auto rounded-md border">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Administrator</TableHead>
+                            <TableHead>Company</TableHead>
+                            <TableHead>Permission role</TableHead>
+                            <TableHead className="text-right">Actions</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {adminUsers.map((user) => (
+                            <TableRow key={user._id}>
+                              <TableCell>
+                                <p className="font-medium text-slate-900">
+                                  {user.name || user.email}
+                                </p>
+                                <p className="text-xs text-slate-500">{user.email}</p>
+                              </TableCell>
+                              <TableCell>
+                                <Select
+                                  value={
+                                    adminCompanySelections[user._id] ??
+                                    (typeof user.companyId === "string"
+                                      ? user.companyId
+                                      : user.companyId?._id ?? "")
+                                  }
+                                  onValueChange={(companyId) => {
+                                    setAdminCompanySelections((current) => ({
+                                      ...current,
+                                      [user._id]: companyId,
+                                    }));
+                                  }}
+                                >
+                                  <SelectTrigger
+                                    className="min-w-48"
+                                    aria-label={`Company for ${user.email}`}
+                                  >
+                                    <SelectValue placeholder="Select company" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {companies
+                                      .filter((company) => company.status === "ACTIVE")
+                                      .map((company) => (
+                                        <SelectItem key={company._id} value={company._id}>
+                                          {company.name}
+                                        </SelectItem>
+                                      ))}
+                                  </SelectContent>
+                                </Select>
+                              </TableCell>
+                              <TableCell>
+                                <Select
+                                  value={adminRoleSelections[user._id] ?? roleIdOf(user)}
+                                  onValueChange={(value) =>
+                                    setAdminRoleSelections((current) => ({
+                                      ...current,
+                                      [user._id]: value,
+                                    }))
+                                  }
+                                >
+                                  <SelectTrigger
+                                    className="min-w-48"
+                                    aria-label={`Role for ${user.email}`}
+                                  >
+                                    <SelectValue placeholder="Select role" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {roles
+                                      .filter((role) => role.isActive)
+                                      .map((role) => (
+                                        <SelectItem key={role._id} value={role._id}>
+                                          {role.name}
+                                        </SelectItem>
+                                      ))}
+                                  </SelectContent>
+                                </Select>
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  onClick={() => saveAdminAccess(user)}
+                                >
+                                  Save access
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
                   )}
                 </CardContent>
               </Card>
@@ -923,6 +883,30 @@ const SettingsPermissions = () => {
           </DialogContent>
         </Dialog>
       ) : null}
+      <Dialog
+        open={Boolean(pendingDeleteRole)}
+        onOpenChange={(open) => {
+          if (!open) setPendingDeleteRole(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete administrator role?</DialogTitle>
+            <DialogDescription>
+              The role "{pendingDeleteRole?.name}" will be removed. This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setPendingDeleteRole(null)}>
+              Cancel
+            </Button>
+            <Button type="button" variant="destructive" onClick={() => void removeRole()}
+              disabled={deleteRoleState.isLoading}>
+              {deleteRoleState.isLoading ? "Deleting..." : "Delete role"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

@@ -80,16 +80,46 @@ const managementLinks = [
     Icon: UserRoundCog,
   },
   {
-    title: "Plans & subscriptions",
-    detail: "Manage plans, company limits and features.",
+    title: "Plan catalog",
+    detail: "Set platform plan pricing, quotas and included modules.",
+    href: "/dashboard/super-admin/plans",
+    Icon: CreditCard,
+  },
+  {
+    title: "Company subscriptions",
+    detail: "Assign plans and review each company's subscription status.",
     href: "/dashboard/super-admin/subscriptions",
     Icon: CreditCard,
   },
   {
-    title: "Reports & data",
-    detail: "Review company reports and import data.",
+    title: "Feature access",
+    detail: "Control which modules are enabled for each company.",
+    href: "/dashboard/super-admin/features",
+    Icon: Building2,
+  },
+  {
+    title: "Company branding",
+    detail: "Configure company names, logos and support details.",
+    href: "/dashboard/super-admin/branding",
+    Icon: Building2,
+  },
+  {
+    title: "Company support",
+    detail: "Start audited, read-only support sessions.",
+    href: "/dashboard/super-admin/support",
+    Icon: UserRoundCog,
+  },
+  {
+    title: "Platform reports",
+    detail: "Review company performance and export reports.",
     href: "/dashboard/super-admin/reports",
     Icon: ChartNoAxesCombined,
+  },
+  {
+    title: "Data imports",
+    detail: "Import validated records into a selected company.",
+    href: "/dashboard/super-admin/imports",
+    Icon: Activity,
   },
 ];
 
@@ -98,7 +128,7 @@ const SuperAdmin = () => {
   const overview = overviewQuery.data?.data;
 
   return (
-    <main className="space-y-6 p-4 md:p-8">
+    <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
       <SuperAdminPageHeader
         title="Platform overview"
         description="A clear view of platform health, company onboarding and administration."
@@ -121,7 +151,7 @@ const SuperAdmin = () => {
                     <p className="mt-2 text-2xl font-bold text-slate-900">{value}</p>
                     <p className="mt-1 text-xs text-slate-500">{detail}</p>
                   </div>
-                  <Icon className="h-5 w-5 shrink-0 text-violet-700" />
+                  <Icon className="h-5 w-5 shrink-0 text-sky-700" />
                 </CardContent>
               </Card>
             ))}
@@ -130,10 +160,10 @@ const SuperAdmin = () => {
           <section aria-label="Platform management pages" className="grid gap-4 sm:grid-cols-2">
             {managementLinks.map(({ title, detail, href, Icon }) => (
               <Link key={href} to={href} className="group">
-                <Card className="h-full transition-colors group-hover:border-violet-300">
+                <Card className="h-full transition-colors group-hover:border-sky-300">
                   <CardContent className="flex items-start justify-between gap-4 p-5">
                     <div className="flex gap-4">
-                      <span className="rounded-lg bg-violet-50 p-3 text-violet-700">
+                      <span className="rounded-lg bg-sky-50 p-3 text-sky-700">
                         <Icon className="h-5 w-5" />
                       </span>
                       <div>
@@ -141,7 +171,7 @@ const SuperAdmin = () => {
                         <p className="mt-1 text-sm text-slate-600">{detail}</p>
                       </div>
                     </div>
-                    <ArrowUpRight className="h-5 w-5 text-slate-400 group-hover:text-violet-700" />
+                    <ArrowUpRight className="h-5 w-5 text-slate-400 group-hover:text-sky-700" />
                   </CardContent>
                 </Card>
               </Link>
@@ -158,7 +188,7 @@ const SuperAdmin = () => {
               </div>
               <Link
                 to="/dashboard/super-admin/companies"
-                className="text-sm font-semibold text-violet-700 hover:underline"
+                className="text-sm font-semibold text-sky-700 hover:underline"
               >
                 View companies
               </Link>

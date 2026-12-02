@@ -145,7 +145,7 @@ export default function CustomerProfile() {
 
   if (isLoading) {
     return (
-      <div className="space-y-6 px-12 py-4">
+      <div className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
         <div className="h-8 w-48 animate-pulse rounded-lg bg-slate-200" />
         <div className="h-52 animate-pulse rounded-xl bg-slate-200" />
 
@@ -159,7 +159,7 @@ export default function CustomerProfile() {
 
   if (isError || !customer) {
     return (
-      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4 p-6 text-center">
+      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4 px-4 py-4 text-center sm:px-6 lg:px-14">
         <div className="rounded-full bg-red-50 p-4">
           <AlertCircle className="h-8 w-8 text-red-600" />
         </div>
@@ -185,7 +185,7 @@ export default function CustomerProfile() {
   }
 
   return (
-    <div className="min-h-screen space-y-6 bg-slate-50/70 p-4 md:p-6 lg:p-8">
+    <div className="min-h-screen space-y-6 bg-slate-50/70 px-4 py-4 sm:px-6 lg:px-14">
       {/* Page heading */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>

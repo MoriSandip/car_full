@@ -114,7 +114,7 @@ const AllService = () => {
 
   return (
     <div className="flex min-h-screen w-full flex-col space-y-6 bg-muted/40 px-4 py-4 sm:px-6 lg:px-14">
-      <main className="grid flex-1 items-start gap-4 p-4 sm:px-6 md:gap-8">
+      <main className="grid flex-1 items-start gap-4 md:gap-8">
         <Card>
           <CardHeader>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

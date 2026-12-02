@@ -188,15 +188,45 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
         superAdminOnly: true,
       },
       {
-        title: "Plans & Subscriptions",
+        title: "Plan Catalog",
+        href: "/dashboard/super-admin/plans",
+        icon: CreditCard,
+        superAdminOnly: true,
+      },
+      {
+        title: "Company Subscriptions",
         href: "/dashboard/super-admin/subscriptions",
         icon: CreditCard,
         superAdminOnly: true,
       },
       {
-        title: "Reports & Data",
+        title: "Feature Access",
+        href: "/dashboard/super-admin/features",
+        icon: Settings,
+        superAdminOnly: true,
+      },
+      {
+        title: "Company Branding",
+        href: "/dashboard/super-admin/branding",
+        icon: Building,
+        superAdminOnly: true,
+      },
+      {
+        title: "Company Support",
+        href: "/dashboard/super-admin/support",
+        icon: LifeBuoy,
+        superAdminOnly: true,
+      },
+      {
+        title: "Platform Reports",
         href: "/dashboard/super-admin/reports",
         icon: BarChart3,
+        superAdminOnly: true,
+      },
+      {
+        title: "Data Imports",
+        href: "/dashboard/super-admin/imports",
+        icon: ClipboardList,
         superAdminOnly: true,
       },
       {
@@ -332,6 +362,9 @@ const Sidebar: React.FC = () => {
 
     if (targetPath === "/dashboard") {
       return currentPath === "/dashboard";
+    }
+    if (targetPath === "/dashboard/super-admin") {
+      return currentPath === targetPath;
     }
 
     return (

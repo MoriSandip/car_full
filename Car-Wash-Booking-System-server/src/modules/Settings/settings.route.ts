@@ -14,6 +14,7 @@ import {
   roleIdSchema,
   settingsSocietyQuerySchema,
   updateConfigSchema,
+  updateAdminAccountSchema,
   updateRoleSchema,
 } from "./settings.validation";
 
@@ -64,6 +65,12 @@ router.get(
   "/admin-users",
   auth("admin"),
   SettingsController.listAdminUsers,
+);
+router.patch(
+  "/admin-users/:id",
+  auth("admin"),
+  validateRequest(updateAdminAccountSchema),
+  SettingsController.updateAdminAccount,
 );
 router.patch(
   "/admin-users/:id/role",

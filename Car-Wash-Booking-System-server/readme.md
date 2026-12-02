@@ -49,31 +49,10 @@ This project is a Car Wash Booking System that allows users to book car wash ser
 
 ## Environment Variables
 
-To run this project, you will need to add the following environment variables to your `.env` file in the root directory of your project:
-
-```plaintext
-PORT=3000
-NODE_ENV=development
-DATABASE_URL=your MongoDB connection string
-BCRYPT_SALT_ROUNDS=12
-JWT_ACCESS_SECRET=unique-random-secret-at-least-32-characters
-JWT_REFRESH_SECRET=a-different-unique-random-secret-at-least-32-characters
-JWT_ACCESS_EXPIRES_IN=15m
-JWT_REFRESH_EXPIRES_IN=1d
-SMTP_HOST=your SMTP hostname
-SMTP_PORT=587
-SMTP_USER=your SMTP username
-SMTP_PASSWORD=your SMTP password
-SMTP_FROM=CarWash <no-reply@example.com>
-CRON_SECRET=a-long-random-secret-for-vercel-cron
-STRIPE_SECRET_KEY=your Stripe secret key
-STRIPE_WEBHOOK_SECRET=your Stripe webhook signing secret
-APP_BASE_URL=https://your-customer-app.example.com
-API_PUBLIC_URL=https://your-api.example.com
-CORS_ALLOWED_ORIGINS=https://your-customer-app.example.com,https://your-admin-app.example.com
-IMGBB_API_KEY=your-server-side-ImgBB-key
-SUPER_ADMIN_SETUP_SECRET=use-a-private-random-secret-at-least-32-characters
-```
+Copy `Car-Wash-Booking-System-server/.env.example` to `.env` in the server
+directory, then replace the placeholder values for your local or deployed
+environment. Payment provider and email settings are optional until those
+integrations are enabled.
 
 Use distinct cryptographically random JWT secrets and keep all credentials in
 the server environment or a secrets manager; never commit them or expose them
@@ -153,13 +132,13 @@ requires selecting an active company. Older clients that do not send a
 `companyId` continue to register under the default company.
 
 Super Admin accounts are limited to platform/company administration and cannot
-use society-operational routes. Assign each company administrator one or more
-societies in `/dashboard/settings`; company admins with no society assignment
-may create their company's first society, which is then assigned to them.
-Assign every worker to at least one society in Worker Management. Admin and
-worker operational queries are restricted to their assigned societies.
-Existing staff without assignments must be assigned before they can use
-operational endpoints.
+use society-operational routes. Company administrators receive a company and
+an active permission role from the Super Admin; their allowed operations are
+scoped to that company and do not require individual society assignments.
+Company admins use their role permissions to manage company operations and
+assign workers to societies. Assign every worker to at least one society in
+Worker Management; worker operational queries remain restricted to their
+assigned societies.
 
 The Super Admin page also shows platform-wide company, booking, customer,
 active-worker, and paid-revenue totals, plus company-by-company comparisons and

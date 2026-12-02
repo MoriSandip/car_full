@@ -67,12 +67,18 @@ const ActivityLogs = () => {
   const total = logsQuery.data?.data.total ?? 0;
 
   if (accessQuery.isLoading) {
-    return <main className="p-8 text-sm text-slate-500">Checking Super Admin access…</main>;
+    return (
+      <main className="space-y-6 px-4 py-4 text-sm text-slate-500 sm:px-6 lg:px-14">
+        Checking Super Admin access…
+      </main>
+    );
   }
   if (accessQuery.isError || !access?.isSuperAdmin) {
     return (
-      <main className="p-8 text-sm text-red-600">
-        Activity logs are available to Super Admins only.
+      <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
+        <p className="text-sm text-red-600">
+          Activity logs are available to Super Admins only.
+        </p>
       </main>
     );
   }
@@ -89,13 +95,13 @@ const ActivityLogs = () => {
   };
 
   return (
-    <main className="space-y-6 p-4 md:p-8">
+    <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900">
-            <Activity className="h-6 w-6 text-violet-700" />
+            <Activity className="h-6 w-6 text-sky-700" />
             Platform Activity Logs
-            <ShieldCheck className="h-5 w-5 text-violet-700" aria-label="Super Admin only" />
+            <ShieldCheck className="h-5 w-5 text-sky-700" aria-label="Super Admin only" />
           </h1>
           <p className="mt-1 max-w-3xl text-sm text-slate-600">
             Review authenticated Admin, Customer, and Worker API activity from

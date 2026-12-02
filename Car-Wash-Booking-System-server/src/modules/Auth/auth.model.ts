@@ -63,7 +63,7 @@ const userSchema = new Schema<TUser>(
 applyTenantScope(userSchema);
 
 userSchema.pre('validate', function (next) {
-  if (this.role !== 'superadmin' && !this.imageUrl) {
+  if (this.role !== 'superadmin' && this.role !== 'admin' && !this.imageUrl) {
     this.invalidate('imageUrl', 'Path `imageUrl` is required.');
   }
   next();

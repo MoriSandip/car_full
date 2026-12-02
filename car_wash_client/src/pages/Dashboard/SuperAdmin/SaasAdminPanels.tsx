@@ -1,7 +1,7 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useDispatch } from "react-redux";
 import { useNavigate } from "react-router-dom";
-import { Download, FileUp, LifeBuoy, Save, ShieldCheck } from "lucide-react";
+import { Download, FileUp, LifeBuoy, Pencil, Plus, Save } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,22 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import {
   useCreatePlatformPlanMutation,
   useLazyDownloadCompanyReportQuery,
@@ -132,7 +148,9 @@ export const PlanCatalog = () => {
   const plansQuery = useGetPlatformPlansQuery();
   const [createPlan, createState] = useCreatePlatformPlanMutation();
   const [updatePlan, updateState] = useUpdatePlatformPlanMutation();
+  const [formOpen, setFormOpen] = useState(false);
   const [editingPlan, setEditingPlan] = useState<PlatformPlan | null>(null);
+  const [pendingPlan, setPendingPlan] = useState<PlatformPlan | null>(null);
   const [planForm, setPlanForm] = useState({
     name: "",
     description: "",
@@ -174,6 +192,12 @@ export const PlanCatalog = () => {
       maxSocieties: plan.limits.maxSocieties?.toString() ?? "",
       features: { ...defaultFeatures, ...plan.features },
     });
+    setFormOpen(true);
+  };
+
+  const createNewPlan = () => {
+    resetForm();
+    setFormOpen(true);
   };
 
   const submitPlan = async (event: FormEvent<HTMLFormElement>) => {
@@ -202,208 +226,244 @@ export const PlanCatalog = () => {
         toast.success("Subscription plan created.");
       }
       resetForm();
+      setFormOpen(false);
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  };
+
+  const togglePlanStatus = async () => {
+    if (!pendingPlan) return;
+    try {
+      await updatePlan({
+        id: pendingPlan._id,
+        body: { isActive: !pendingPlan.isActive },
+      }).unwrap();
+      toast.success(`Plan ${pendingPlan.isActive ? "deactivated" : "activated"}.`);
+      setPendingPlan(null);
     } catch (error) {
       toast.error(getErrorMessage(error));
     }
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Manual subscription plans</CardTitle>
-        <CardDescription>
-          Set pricing and limits here. Billing and renewal status are managed by
-          the Super Admin; no automatic SaaS charge is made.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-6 xl:grid-cols-[1fr_1.2fr]">
-        <form onSubmit={submitPlan} className="space-y-4 rounded-lg border p-4">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="font-semibold">
-              {editingPlan ? `Edit ${editingPlan.name}` : "Create plan"}
-            </h3>
-            {editingPlan ? (
-              <Button type="button" variant="ghost" size="sm" onClick={resetForm}>
-                Cancel
-              </Button>
-            ) : null}
+    <>
+      <Card>
+        <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle>Manual subscription plans</CardTitle>
+            <CardDescription>
+              Set pricing and limits here. Billing and renewal status are managed by
+              the Super Admin; no automatic SaaS charge is made.
+            </CardDescription>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1 sm:col-span-2">
-              <Label htmlFor="plan-name">Plan name</Label>
-              <Input
-                id="plan-name"
-                maxLength={80}
-                value={planForm.name}
-                onChange={(event) => setPlanForm({ ...planForm, name: event.target.value })}
-                required
-              />
+          <Button type="button" onClick={createNewPlan}>
+            <Plus className="mr-2 h-4 w-4" />
+            Create plan
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {plansQuery.isLoading ? (
+            <p className="py-8 text-center text-sm text-slate-500">Loading plans...</p>
+          ) : plansQuery.isError ? (
+            <div className="space-y-3 py-8 text-center">
+              <p role="alert" className="text-sm text-red-600">
+                Could not load subscription plans.
+              </p>
+              <Button type="button" variant="outline" onClick={() => void plansQuery.refetch()}>
+                Retry
+              </Button>
             </div>
-            <div className="space-y-1">
-              <Label htmlFor="plan-price">Price</Label>
-              <Input
-                id="plan-price"
-                type="number"
-                min="0"
-                step="0.01"
-                value={planForm.price}
-                onChange={(event) => setPlanForm({ ...planForm, price: event.target.value })}
-                required
-              />
+          ) : plans.length === 0 ? (
+            <p className="py-8 text-center text-sm text-slate-500">No plans created yet.</p>
+          ) : (
+            <div className="overflow-x-auto rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Plan</TableHead>
+                    <TableHead>Price</TableHead>
+                    <TableHead>Limits</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {plans.map((plan) => (
+                    <TableRow key={plan._id}>
+                      <TableCell>
+                        <p className="font-medium text-slate-900">{plan.name}</p>
+                        <p className="text-xs text-slate-500">{plan.description || "—"}</p>
+                      </TableCell>
+                      <TableCell>
+                        {new Intl.NumberFormat("en-IN", {
+                          style: "currency",
+                          currency: plan.currency || "INR",
+                          maximumFractionDigits: 2,
+                        }).format(plan.price)}{" "}
+                        / {plan.billingInterval.toLowerCase()}
+                      </TableCell>
+                      <TableCell className="text-xs text-slate-600">
+                        {plan.limits.maxBookingsPerMonth ?? "Unlimited"} bookings ·{" "}
+                        {plan.limits.maxWorkers ?? "Unlimited"} workers ·{" "}
+                        {plan.limits.maxSocieties ?? "Unlimited"} societies
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={plan.isActive ? "default" : "outline"}>
+                          {plan.isActive ? "ACTIVE" : "INACTIVE"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex justify-end gap-2">
+                          <Button type="button" variant="outline" size="sm" onClick={() => editPlan(plan)}>
+                            <Pencil className="mr-2 h-4 w-4" />
+                            Edit
+                          </Button>
+                          <Button type="button" variant="outline" size="sm"
+                            disabled={updateState.isLoading}
+                            onClick={() => setPendingPlan(plan)}>
+                            {plan.isActive ? "Deactivate" : "Activate"}
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
             </div>
-            <div className="space-y-1">
-              <Label htmlFor="plan-currency">Currency</Label>
-              <Input
-                id="plan-currency"
-                maxLength={3}
-                value={planForm.currency}
-                onChange={(event) => setPlanForm({ ...planForm, currency: event.target.value })}
-                required
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="plan-interval">Billing interval</Label>
-              <select
-                id="plan-interval"
-                value={planForm.billingInterval}
-                onChange={(event) =>
-                  setPlanForm({
+          )}
+        </CardContent>
+      </Card>
+
+      <Dialog
+        open={formOpen}
+        onOpenChange={(open) => {
+          setFormOpen(open);
+          if (!open) resetForm();
+        }}
+      >
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{editingPlan ? `Edit ${editingPlan.name}` : "Create plan"}</DialogTitle>
+            <DialogDescription>Configure the plan pricing, limits, and included modules.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={submitPlan} className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1 sm:col-span-2">
+                <Label htmlFor="plan-name">Plan name</Label>
+                <Input id="plan-name" maxLength={80} value={planForm.name}
+                  onChange={(event) => setPlanForm({ ...planForm, name: event.target.value })} required />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="plan-price">Price</Label>
+                <Input id="plan-price" type="number" min="0" step="0.01" value={planForm.price}
+                  onChange={(event) => setPlanForm({ ...planForm, price: event.target.value })} required />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="plan-currency">Currency</Label>
+                <Input id="plan-currency" maxLength={3} value={planForm.currency}
+                  onChange={(event) => setPlanForm({ ...planForm, currency: event.target.value })} required />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="plan-interval">Billing interval</Label>
+                <select id="plan-interval" value={planForm.billingInterval}
+                  onChange={(event) => setPlanForm({
                     ...planForm,
                     billingInterval: event.target.value as "MONTHLY" | "YEARLY",
-                  })
-                }
-                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-              >
-                <option value="MONTHLY">Monthly</option>
-                <option value="YEARLY">Yearly</option>
-              </select>
-            </div>
-            <div className="space-y-1 sm:col-span-2">
-              <Label htmlFor="plan-description">Description</Label>
-              <Input
-                id="plan-description"
-                maxLength={500}
-                value={planForm.description}
-                onChange={(event) =>
-                  setPlanForm({ ...planForm, description: event.target.value })
-                }
-              />
-            </div>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            {([
-              ["maxBookingsPerMonth", "Bookings / month"],
-              ["maxWorkers", "Active workers"],
-              ["maxSocieties", "Societies"],
-            ] as const).map(([field, label]) => (
-              <div key={field} className="space-y-1">
-                <Label htmlFor={`plan-${field}`}>{label}</Label>
-                <Input
-                  id={`plan-${field}`}
-                  type="number"
-                  min="0"
-                  placeholder="Unlimited"
-                  value={planForm[field]}
-                  onChange={(event) =>
-                    setPlanForm({ ...planForm, [field]: event.target.value })
-                  }
-                />
+                  })}
+                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+                  <option value="MONTHLY">Monthly</option>
+                  <option value="YEARLY">Yearly</option>
+                </select>
               </div>
-            ))}
-          </div>
-          <div className="space-y-2">
-            <p className="text-sm font-medium">Included modules</p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {featureLabels.map(([key, label]) => (
-                <label key={key} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={planForm.features[key]}
-                    onChange={(event) =>
-                      setPlanForm({
-                        ...planForm,
-                        features: { ...planForm.features, [key]: event.target.checked },
-                      })
-                    }
-                  />
-                  {label}
-                </label>
+              <div className="space-y-1 sm:col-span-2">
+                <Label htmlFor="plan-description">Description</Label>
+                <Input id="plan-description" maxLength={500} value={planForm.description}
+                  onChange={(event) => setPlanForm({ ...planForm, description: event.target.value })} />
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {([
+                ["maxBookingsPerMonth", "Bookings / month"],
+                ["maxWorkers", "Active workers"],
+                ["maxSocieties", "Societies"],
+              ] as const).map(([field, label]) => (
+                <div key={field} className="space-y-1">
+                  <Label htmlFor={`plan-${field}`}>{label}</Label>
+                  <Input id={`plan-${field}`} type="number" min="0" placeholder="Unlimited"
+                    value={planForm[field]}
+                    onChange={(event) => setPlanForm({ ...planForm, [field]: event.target.value })} />
+                </div>
               ))}
             </div>
-          </div>
-          <Button type="submit" disabled={createState.isLoading || updateState.isLoading}>
-            <Save className="mr-2 h-4 w-4" />
-            {editingPlan ? "Save plan" : "Create plan"}
-          </Button>
-        </form>
-
-        <div className="space-y-3">
-          {plansQuery.isLoading ? (
-            <p className="text-sm text-slate-500">Loading plans...</p>
-          ) : plansQuery.isError ? (
-            <p className="text-sm text-red-600">Could not load subscription plans.</p>
-          ) : plans.length === 0 ? (
-            <p className="text-sm text-slate-500">No plans created yet.</p>
-          ) : plans.map((plan) => (
-            <div key={plan._id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <p className="font-semibold">{plan.name}</p>
-                  <Badge variant={plan.isActive ? "default" : "outline"}>
-                    {plan.isActive ? "ACTIVE" : "INACTIVE"}
-                  </Badge>
-                </div>
-                <p className="text-sm text-slate-600">
-                  {new Intl.NumberFormat("en-IN", {
-                    style: "currency",
-                    currency: plan.currency || "INR",
-                    maximumFractionDigits: 2,
-                  }).format(plan.price)}{" "}
-                  / {plan.billingInterval.toLowerCase()}
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  {plan.limits.maxBookingsPerMonth ?? "Unlimited"} bookings/month ·{" "}
-                  {plan.limits.maxWorkers ?? "Unlimited"} workers ·{" "}
-                  {plan.limits.maxSocieties ?? "Unlimited"} societies
-                </p>
-              </div>
-              <div className="flex gap-2">
-                <Button type="button" variant="outline" size="sm" onClick={() => editPlan(plan)}>
-                  Edit
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={updateState.isLoading}
-                  onClick={async () => {
-                    try {
-                      await updatePlan({
-                        id: plan._id,
-                        body: { isActive: !plan.isActive },
-                      }).unwrap();
-                      toast.success(`Plan ${plan.isActive ? "deactivated" : "activated"}.`);
-                    } catch (error) {
-                      toast.error(getErrorMessage(error));
-                    }
-                  }}
-                >
-                  {plan.isActive ? "Deactivate" : "Activate"}
-                </Button>
+            <div className="space-y-2">
+              <p className="text-sm font-medium">Included modules</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {featureLabels.map(([key, label]) => (
+                  <label key={key} className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={planForm.features[key]}
+                      onChange={(event) => setPlanForm({
+                        ...planForm,
+                        features: { ...planForm.features, [key]: event.target.checked },
+                      })} />
+                    {label}
+                  </label>
+                ))}
               </div>
             </div>
-          ))}
-        </div>
-      </CardContent>
-    </Card>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setFormOpen(false)}
+                disabled={createState.isLoading || updateState.isLoading}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={createState.isLoading || updateState.isLoading}>
+                <Save className="mr-2 h-4 w-4" />
+                {createState.isLoading || updateState.isLoading
+                  ? "Saving..."
+                  : editingPlan ? "Save plan" : "Create plan"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={Boolean(pendingPlan)}
+        onOpenChange={(open) => {
+          if (!open) setPendingPlan(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{pendingPlan?.isActive ? "Deactivate plan?" : "Activate plan?"}</DialogTitle>
+            <DialogDescription>
+              {pendingPlan?.name} will be {pendingPlan?.isActive ? "unavailable for new subscriptions" : "available for assignment"}.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setPendingPlan(null)}
+              disabled={updateState.isLoading}>Cancel</Button>
+            <Button type="button" variant={pendingPlan?.isActive ? "destructive" : "default"}
+              onClick={() => void togglePlanStatus()} disabled={updateState.isLoading}>
+              {updateState.isLoading ? "Saving..." : pendingPlan?.isActive ? "Deactivate" : "Activate"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 };
-
-export const CompanyEntitlements = ({ company }: { company: Company }) => {
+export const CompanyEntitlements = ({
+  company,
+  section,
+}: {
+  company: Company;
+  section: "subscription" | "features" | "support";
+}) => {
   const plansQuery = useGetPlatformPlansQuery();
   const [updateSubscription, subscriptionState] = useUpdateCompanySubscriptionMutation();
   const [updateFeatures, featuresState] = useUpdateCompanyFeaturesMutation();
   const [startSupportSession, supportState] = useStartCompanySupportSessionMutation();
+  const [supportConfirmOpen, setSupportConfirmOpen] = useState(false);
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const allPlans = plansQuery.data?.data ?? [];
@@ -490,9 +550,6 @@ export const CompanyEntitlements = ({ company }: { company: Company }) => {
   };
 
   const startReadOnlySupport = async () => {
-    if (!window.confirm(`Start a 15-minute read-only support session for ${company.name}?`)) {
-      return;
-    }
     try {
       const response = await startSupportSession(company._id).unwrap();
       window.sessionStorage.setItem(
@@ -500,6 +557,7 @@ export const CompanyEntitlements = ({ company }: { company: Company }) => {
         response.data.token,
       );
       dispatch(baseApi.util.resetApiState());
+      setSupportConfirmOpen(false);
       toast.success("Read-only support session started.");
       navigate("/dashboard");
     } catch (error) {
@@ -512,29 +570,38 @@ export const CompanyEntitlements = ({ company }: { company: Company }) => {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="font-semibold">{company.name}</p>
-          <p className="text-xs text-slate-500">
-            Usage resets for bookings at the start of each UTC month.
-          </p>
+          {section === "subscription" ? (
+            <p className="text-xs text-slate-500">
+              Usage resets for bookings at the start of each UTC month.
+            </p>
+          ) : null}
         </div>
-        {!company.isDefault ? (
+        {section === "support" && !company.isDefault ? (
           <Button
             type="button"
             variant="outline"
             size="sm"
             disabled={supportState.isLoading}
-            onClick={() => void startReadOnlySupport()}
+            onClick={() => setSupportConfirmOpen(true)}
           >
             <LifeBuoy className="mr-2 h-4 w-4" />
             Support view (15 min)
           </Button>
         ) : null}
+        {section === "support" && company.isDefault ? (
+          <p className="text-sm text-slate-500">
+            The default workspace cannot be opened in support mode.
+          </p>
+        ) : null}
       </div>
-      <div className="grid gap-3 text-sm sm:grid-cols-3">
-        <p>Bookings this month: <strong>{usage.bookingsThisMonth}</strong> / {limits.maxBookingsPerMonth ?? "Unlimited"}</p>
-        <p>Active workers: <strong>{usage.activeWorkers}</strong> / {limits.maxWorkers ?? "Unlimited"}</p>
-        <p>Societies: <strong>{usage.societies}</strong> / {limits.maxSocieties ?? "Unlimited"}</p>
-      </div>
-      <form onSubmit={saveSubscription} className="grid gap-3 border-t pt-4 sm:grid-cols-3">
+      {section === "subscription" ? (
+        <>
+          <div className="grid gap-3 text-sm sm:grid-cols-3">
+            <p>Bookings this month: <strong>{usage.bookingsThisMonth}</strong> / {limits.maxBookingsPerMonth ?? "Unlimited"}</p>
+            <p>Active workers: <strong>{usage.activeWorkers}</strong> / {limits.maxWorkers ?? "Unlimited"}</p>
+            <p>Societies: <strong>{usage.societies}</strong> / {limits.maxSocieties ?? "Unlimited"}</p>
+          </div>
+          <form onSubmit={saveSubscription} className="grid gap-3 border-t pt-4 sm:grid-cols-3">
         <div className="space-y-1">
           <Label htmlFor={`plan-${company._id}`}>Plan</Label>
           <select
@@ -619,8 +686,11 @@ export const CompanyEntitlements = ({ company }: { company: Company }) => {
             Save subscription
           </Button>
         </div>
-      </form>
-      <div className="border-t pt-4">
+          </form>
+        </>
+      ) : null}
+      {section === "features" ? (
+        <div className="border-t pt-4">
         <div className="mb-2 flex items-center justify-between">
           <p className="font-medium">Company feature controls</p>
           <Button
@@ -648,7 +718,28 @@ export const CompanyEntitlements = ({ company }: { company: Company }) => {
             </label>
           ))}
         </div>
-      </div>
+        </div>
+      ) : null}
+      <Dialog open={supportConfirmOpen} onOpenChange={setSupportConfirmOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Start a read-only support session?</DialogTitle>
+            <DialogDescription>
+              You will enter {company.name}'s workspace with read-only access for 15 minutes.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setSupportConfirmOpen(false)}
+              disabled={supportState.isLoading}>
+              Cancel
+            </Button>
+            <Button type="button" onClick={() => void startReadOnlySupport()}
+              disabled={supportState.isLoading}>
+              {supportState.isLoading ? "Starting..." : "Start support view"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
@@ -909,6 +1000,7 @@ export const ImportPanel = ({ companies }: { companies: Company[] }) => {
   const [fileName, setFileName] = useState("");
   const [parseError, setParseError] = useState("");
   const [result, setResult] = useState<CompanyDataImportResult | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [importData, importState] = useImportCompanyDataMutation();
   const columns = importColumns[type];
 
@@ -949,14 +1041,17 @@ export const ImportPanel = ({ companies }: { companies: Company[] }) => {
     URL.revokeObjectURL(url);
   };
 
-  const submit = async () => {
+  const submit = () => {
     if (!companyId || rows.length === 0) return;
-    if (!window.confirm(`Import ${rows.length} ${type} records into the selected company?`)) {
-      return;
-    }
+    setConfirmOpen(true);
+  };
+
+  const confirmImport = async () => {
+    if (!companyId || rows.length === 0) return;
     try {
       const response = await importData({ id: companyId, type, rows }).unwrap();
       setResult(response.data);
+      setConfirmOpen(false);
       toast.success(`${response.data.created} records imported.`);
     } catch (error) {
       toast.error(getErrorMessage(error));
@@ -964,6 +1059,7 @@ export const ImportPanel = ({ companies }: { companies: Company[] }) => {
   };
 
   return (
+    <>
     <Card>
       <CardHeader>
         <CardTitle>Company CSV data import</CardTitle>
@@ -1030,7 +1126,7 @@ export const ImportPanel = ({ companies }: { companies: Company[] }) => {
             <Button
               type="button"
               disabled={!companyId || importState.isLoading}
-              onClick={() => void submit()}
+              onClick={submit}
             >
               <FileUp className="mr-2 h-4 w-4" />
               Import data
@@ -1054,62 +1150,26 @@ export const ImportPanel = ({ companies }: { companies: Company[] }) => {
         ) : null}
       </CardContent>
     </Card>
+    <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Import {rows.length} {columns.label.toLowerCase()}?</DialogTitle>
+          <DialogDescription>
+            Add these records to {companies.find((company) => company._id === companyId)?.name ?? "the selected company"}.
+            Each row is handled independently; successful rows will remain imported if other rows fail.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => setConfirmOpen(false)}
+            disabled={importState.isLoading}>
+            Cancel
+          </Button>
+          <Button type="button" onClick={() => void confirmImport()} disabled={importState.isLoading}>
+            {importState.isLoading ? "Importing..." : "Confirm import"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 };
-
-const CompanyReportsAndImports = ({ companies }: { companies: Company[] }) => (
-  <>
-    <ReportsPanel companies={companies} />
-    <ImportPanel companies={companies} />
-  </>
-);
-
-const SaasAdminPanels = ({ companies }: { companies: Company[] }) => {
-  const customDomainCompanies = useMemo(
-    () => companies.filter((company) => !company.isDefault),
-    [companies],
-  );
-
-  return (
-    <div className="space-y-6">
-      <PlanCatalog />
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5" />
-            Company subscriptions and feature controls
-          </CardTitle>
-          <CardDescription>
-            Usage quotas are enforced by the API. Unassigned legacy companies
-            remain unlimited until a plan is assigned.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {companies.filter((company) => !company.isDefault).map((company) => (
-            <CompanyEntitlements key={company._id} company={company} />
-          ))}
-          {companies.filter((company) => !company.isDefault).length === 0 ? (
-            <p className="text-sm text-slate-500">Register a company before assigning a plan.</p>
-          ) : null}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Company-specific branding</CardTitle>
-          <CardDescription>
-            Custom domains are stored for deployment routing; DNS and host routing
-            still need to be configured by the operator.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {customDomainCompanies.map((company) => (
-            <CompanyBrandingForm key={company._id} company={company} />
-          ))}
-        </CardContent>
-      </Card>
-      <CompanyReportsAndImports companies={companies} />
-    </div>
-  );
-};
-
-export default SaasAdminPanels;

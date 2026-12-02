@@ -11,7 +11,7 @@ const createUser = catchAsync(async (req, res) => {
     await AdminAuditLogService.recordAdminAuditEvent({
       actorId: String(req.user?.userId ?? ''),
       actorEmail: req.user?.email,
-      actorRole: 'admin',
+      actorRole: req.activityActor?.role === 'SUPER_ADMIN' ? 'superadmin' : 'admin',
       action: 'ADMIN_CREATED',
       targetType: 'Admin',
       targetId: String(result._id),

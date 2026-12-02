@@ -2,7 +2,6 @@ import httpStatus from "http-status";
 import AppError from "../../app/errors/AppError";
 import { TSociety } from "./society.interface";
 import { Society } from "./society.model";
-import { User } from "../Auth/auth.model";
 
 const createSocietyIntoDB = async (
   payload: TSociety,
@@ -38,18 +37,6 @@ const createSocietyIntoDB = async (
     verificationNote: undefined,
     isDeleted: false,
   });
-  if (userRole === "admin") {
-    const assignment = await User.updateOne(
-      { _id: userId, role: "admin" },
-      { $addToSet: { societyIds: society._id } },
-    );
-    if (assignment.matchedCount !== 1) {
-      throw new AppError(
-        httpStatus.CONFLICT,
-        "Society was created but could not be assigned to its administrator.",
-      );
-    }
-  }
   return society;
 };
 

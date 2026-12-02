@@ -430,11 +430,6 @@ const auth = (...requiredRoles: string[]) => {
           );
         }
         if (!isSuperAdmin) {
-          const assignedSocietyIds = user.societyIds ?? [];
-          const canBootstrapSociety =
-            req.method === 'POST' &&
-            requestPath === '/societies' &&
-            assignedSocietyIds.length === 0;
           if (!user.companyId) {
             throw new AppError(
               httpStatus.FORBIDDEN,
@@ -453,29 +448,6 @@ const auth = (...requiredRoles: string[]) => {
           }
           assertCompanyAccess(company, req);
           tenantContext.companyId = company._id;
-          if (
-            !(req.method === 'GET' && requestPath === '/settings/me/access') &&
-            !canBootstrapSociety
-          ) {
-            if (assignedSocietyIds.length === 0) {
-              throw new AppError(
-                httpStatus.FORBIDDEN,
-                'Administrator account is not assigned to a society.',
-              );
-            }
-            const validSocietyIds = await Society.distinct('_id', {
-              _id: { $in: assignedSocietyIds },
-              companyId: company._id,
-              isDeleted: { $ne: true },
-            });
-            if (validSocietyIds.length === 0) {
-              throw new AppError(
-                httpStatus.FORBIDDEN,
-                'Administrator has no active society assignment. Contact a Super Admin.',
-              );
-            }
-            tenantContext.societyIds = validSocietyIds;
-          }
         }
         const isActivityPageView =
           req.method === 'POST' && requestPath === '/activity/page-view';

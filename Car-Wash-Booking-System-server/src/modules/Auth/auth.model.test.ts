@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { User } from './auth.model';
 
-const makeUser = (role: 'admin' | 'superadmin') =>
+const makeUser = (role: 'admin' | 'superadmin' | 'user' | 'worker') =>
   new User({
     name: 'Test User',
     email: `${role}@example.com`,
@@ -16,6 +16,11 @@ test('Super Admin can be created without a profile image', async () => {
   await assert.doesNotReject(makeUser('superadmin').validate());
 });
 
-test('other user roles still require a non-empty profile image URL', async () => {
-  await assert.rejects(makeUser('admin').validate(), /imageUrl/);
+test('company Admin can be created without a profile image', async () => {
+  await assert.doesNotReject(makeUser('admin').validate());
+});
+
+test('regular users and workers still require a non-empty profile image URL', async () => {
+  await assert.rejects(makeUser('user').validate(), /imageUrl/);
+  await assert.rejects(makeUser('worker').validate(), /imageUrl/);
 });

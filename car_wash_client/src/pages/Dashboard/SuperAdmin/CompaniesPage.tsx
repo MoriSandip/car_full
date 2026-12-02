@@ -5,6 +5,14 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -52,7 +60,10 @@ const companyStatus = (company: Company) =>
 const CompaniesPage = () => {
   const [form, setForm] = useState<CompanyInput>(initialForm);
   const [search, setSearch] = useState("");
-  const { data, isLoading, isError } = useGetCompaniesQuery();
+  const [createOpen, setCreateOpen] = useState(false);
+  const [pendingStatusCompany, setPendingStatusCompany] =
+    useState<Company | null>(null);
+  const { data, isLoading, isError, refetch } = useGetCompaniesQuery();
   const [createCompany, createState] = useCreateCompanyMutation();
   const [updateCompanyStatus, updateState] = useUpdateCompanyStatusMutation();
   const companies = data?.data ?? EMPTY_COMPANIES;
@@ -81,19 +92,20 @@ const CompaniesPage = () => {
         pincode: form.pincode?.trim(),
       }).unwrap();
       setForm(initialForm);
+      setCreateOpen(false);
       toast.success("Company registered.");
     } catch (error) {
       toast.error(getErrorMessage(error));
     }
   };
 
-  const changeStatus = async (company: Company) => {
+  const changeStatus = async () => {
+    if (!pendingStatusCompany) return;
+    const company = pendingStatusCompany;
     const nextStatus = company.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
-    if (!window.confirm(`${nextStatus === "ACTIVE" ? "Activate" : "Deactivate"} ${company.name}?`)) {
-      return;
-    }
     try {
       await updateCompanyStatus({ id: company._id, status: nextStatus }).unwrap();
+      setPendingStatusCompany(null);
       toast.success(`Company ${nextStatus === "ACTIVE" ? "activated" : "deactivated"}.`);
     } catch (error) {
       toast.error(getErrorMessage(error));
@@ -101,32 +113,119 @@ const CompaniesPage = () => {
   };
 
   return (
-    <main className="space-y-6 p-4 md:p-8">
+    <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
       <SuperAdminPageHeader
         title="Companies"
         description="Register and manage isolated company workspaces across the platform."
         actions={
-          <Button asChild variant="outline">
-            <Link to="/dashboard/super-admin/administrators">
+          <>
+            <Button type="button" onClick={() => setCreateOpen(true)}>
               <Plus className="mr-2 h-4 w-4" />
-              Administrators
-            </Link>
-          </Button>
+              Register company
+            </Button>
+            <Button asChild variant="outline">
+              <Link to="/dashboard/super-admin/administrators">
+                Administrators
+              </Link>
+            </Button>
+          </>
         }
       />
 
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Building2 className="h-5 w-5 text-violet-700" />
-            Register company
-          </CardTitle>
-          <CardDescription>
-            New companies receive a separate operational workspace.
-          </CardDescription>
+        <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <Building2 className="h-5 w-5 text-sky-700" />
+              Company directory
+            </CardTitle>
+            <CardDescription>
+              {companies.length} {companies.length === 1 ? "company" : "companies"} registered
+            </CardDescription>
+          </div>
+          <div className="relative w-full sm:max-w-xs">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Input value={search} onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search companies" className="pl-9" />
+          </div>
         </CardHeader>
         <CardContent>
-          <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {isLoading ? (
+            <p className="py-8 text-center text-sm text-slate-500">Loading companies...</p>
+          ) : isError ? (
+            <div className="space-y-3 py-8 text-center">
+              <p role="alert" className="text-sm text-red-600">
+                Could not load companies.
+              </p>
+              <Button type="button" variant="outline" onClick={() => void refetch()}>
+                Retry
+              </Button>
+            </div>
+          ) : filteredCompanies.length === 0 ? (
+            <p className="py-8 text-center text-sm text-slate-500">
+              {search ? "No companies match your search." : "No companies registered yet."}
+            </p>
+          ) : (
+            <div className="overflow-x-auto rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Company</TableHead>
+                    <TableHead>Location</TableHead>
+                    <TableHead>Workspace status</TableHead>
+                    <TableHead>Subscription</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredCompanies.map((company) => (
+                    <TableRow key={company._id}>
+                      <TableCell>
+                        <p className="font-medium text-slate-900">{company.name}</p>
+                        <p className="text-xs text-slate-500">{company.email}</p>
+                        {company.isDefault ? (
+                          <Badge variant="outline" className="mt-1">Default workspace</Badge>
+                        ) : null}
+                      </TableCell>
+                      <TableCell>{company.city}{company.state ? `, ${company.state}` : ""}</TableCell>
+                      <TableCell>
+                        <Badge variant={company.status === "ACTIVE" ? "default" : "destructive"}>
+                          {company.status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>{companyStatus(company)}</TableCell>
+                      <TableCell className="text-right">
+                        {!company.isDefault ? (
+                          <Button type="button" variant="outline" size="sm" disabled={updateState.isLoading}
+                            onClick={() => setPendingStatusCompany(company)}>
+                            {company.status === "ACTIVE" ? "Deactivate" : "Activate"}
+                          </Button>
+                        ) : <span className="text-xs text-slate-400">Protected</span>}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Dialog
+        open={createOpen}
+        onOpenChange={(open) => {
+          setCreateOpen(open);
+          if (!open) setForm(initialForm);
+        }}
+      >
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Register company</DialogTitle>
+            <DialogDescription>
+              New companies receive a separate operational workspace.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2 sm:col-span-2 lg:col-span-1">
               <Label htmlFor="company-name">Company name</Label>
               <Input id="company-name" value={form.name} maxLength={120} required
@@ -164,85 +263,47 @@ const CompaniesPage = () => {
                   onChange={(event) => setForm({ ...form, pincode: event.target.value })} />
               </div>
             </div>
-            <div className="flex items-end">
-              <Button type="submit" disabled={createState.isLoading}>
-                {createState.isLoading ? "Registering..." : "Register company"}
-              </Button>
+            <div className="flex items-end sm:col-span-2">
+              <DialogFooter className="w-full">
+                <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={createState.isLoading}>
+                  {createState.isLoading ? "Registering..." : "Register company"}
+                </Button>
+              </DialogFooter>
             </div>
           </form>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle>Company directory</CardTitle>
-            <CardDescription>
-              {companies.length} {companies.length === 1 ? "company" : "companies"} registered
-            </CardDescription>
-          </div>
-          <div className="relative w-full sm:max-w-xs">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <Input value={search} onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search companies" className="pl-9" />
-          </div>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <p className="py-8 text-center text-sm text-slate-500">Loading companies...</p>
-          ) : isError ? (
-            <p role="alert" className="py-8 text-center text-sm text-red-600">
-              Could not load companies.
-            </p>
-          ) : filteredCompanies.length === 0 ? (
-            <p className="py-8 text-center text-sm text-slate-500">
-              {search ? "No companies match your search." : "No companies registered yet."}
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Company</TableHead>
-                    <TableHead>Location</TableHead>
-                    <TableHead>Workspace status</TableHead>
-                    <TableHead>Subscription</TableHead>
-                    <TableHead className="text-right">Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredCompanies.map((company) => (
-                    <TableRow key={company._id}>
-                      <TableCell>
-                        <p className="font-medium text-slate-900">{company.name}</p>
-                        <p className="text-xs text-slate-500">{company.email}</p>
-                        {company.isDefault ? (
-                          <Badge variant="outline" className="mt-1">Default workspace</Badge>
-                        ) : null}
-                      </TableCell>
-                      <TableCell>{company.city}{company.state ? `, ${company.state}` : ""}</TableCell>
-                      <TableCell>
-                        <Badge variant={company.status === "ACTIVE" ? "default" : "destructive"}>
-                          {company.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>{companyStatus(company)}</TableCell>
-                      <TableCell className="text-right">
-                        {!company.isDefault ? (
-                          <Button variant="outline" size="sm" disabled={updateState.isLoading}
-                            onClick={() => void changeStatus(company)}>
-                            {company.status === "ACTIVE" ? "Deactivate" : "Activate"}
-                          </Button>
-                        ) : <span className="text-xs text-slate-400">Protected</span>}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={Boolean(pendingStatusCompany)}
+        onOpenChange={(open) => {
+          if (!open) setPendingStatusCompany(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {pendingStatusCompany?.status === "ACTIVE" ? "Deactivate company?" : "Activate company?"}
+            </DialogTitle>
+            <DialogDescription>
+              {pendingStatusCompany?.name} will be
+              {pendingStatusCompany?.status === "ACTIVE" ? " unavailable" : " available"} to its administrators.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setPendingStatusCompany(null)}
+              disabled={updateState.isLoading}>
+              Cancel
+            </Button>
+            <Button type="button" variant={pendingStatusCompany?.status === "ACTIVE" ? "destructive" : "default"}
+              onClick={() => void changeStatus()} disabled={updateState.isLoading}>
+              {updateState.isLoading ? "Saving..." : pendingStatusCompany?.status === "ACTIVE" ? "Deactivate" : "Activate"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </main>
   );
 };
