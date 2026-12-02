@@ -22,6 +22,7 @@ import { inventoryRoute } from '../../modules/Inventory/inventory.route';
 import { complaintRoute } from '../../modules/Complaint/complaint.route';
 import { settingsRoute } from '../../modules/Settings/settings.route';
 import { companyRoute } from '../../modules/Company/company.route';
+import { activityRoute } from '../../modules/Settings/activity.route';
 
 const router = Router();
 
@@ -120,6 +121,10 @@ const moduleRoutes = [
   {
     path: '/settings',
     route: settingsRoute,
+  },
+  {
+    path: '/activity',
+    route: activityRoute,
   },
   {
     path: '/companies',

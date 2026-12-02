@@ -211,6 +211,31 @@ export type AdminAuditLogPage = {
   pages: number;
 };
 
+export type UserActivityLog = {
+  _id: string;
+  actorId?: string;
+  actorName?: string;
+  actorEmail?: string;
+  actorRole: "ADMIN" | "SUPER_ADMIN" | "CUSTOMER" | "WORKER" | "USER";
+  companyId?: string | { _id: string; name: string };
+  method: string;
+  path: string;
+  statusCode: number;
+  source: "web" | "mobile" | "unknown";
+  ip?: string;
+  userAgent?: string;
+  durationMs: number;
+  createdAt: string;
+};
+
+export type UserActivityLogPage = {
+  items: UserActivityLog[];
+  total: number;
+  page: number;
+  limit: number;
+  pages: number;
+};
+
 export type AppSettings = {
   general: {
     appName: string;
@@ -461,6 +486,34 @@ export const settingsApi = baseApi.injectEndpoints({
       query: (params) => ({ url: "/settings/audit-logs", params: params ?? {} }),
       providesTags: ["AuditLogs"],
     }),
+    getUserActivityLogs: builder.query<
+      ApiResponse<UserActivityLogPage>,
+      {
+        page?: number;
+        limit?: number;
+        role?: UserActivityLog["actorRole"];
+        source?: UserActivityLog["source"];
+        method?: UserActivityLog["method"];
+        statusCode?: number;
+        from?: string;
+        to?: string;
+        search?: string;
+        companyId?: string;
+      } | void
+    >({
+      query: (params) => ({ url: "/settings/activity-logs", params: params ?? {} }),
+      providesTags: ["AuditLogs"],
+    }),
+    recordActivityPageView: builder.mutation<
+      ApiResponse<null>,
+      { path: string }
+    >({
+      query: (body) => ({
+        url: "/activity/page-view",
+        method: "POST",
+        body,
+      }),
+    }),
     assignAdminRole: builder.mutation<
       ApiResponse<AdminAccount>,
       {
@@ -540,6 +593,8 @@ export const {
   useUpdateAdminStatusMutation,
   useRequestAdminPasswordResetMutation,
   useGetAdminAuditLogsQuery,
+  useGetUserActivityLogsQuery,
+  useRecordActivityPageViewMutation,
   useAssignAdminRoleMutation,
   useGetAppConfigurationQuery,
   useUpdateAppConfigurationMutation,

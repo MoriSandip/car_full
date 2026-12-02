@@ -9,6 +9,7 @@ import auth from './app/middlewares/auth';
 import './app/tenancy/tenantContext';
 import router from './app/routes';
 import { StripePaymentController } from './modules/payment/stripe.controller';
+import { activityLogger } from './app/middlewares/activityLogger';
 
 const app: Application = express();
 const isProduction = process.env.NODE_ENV === 'production';
@@ -76,6 +77,7 @@ app.use('/api/v1', (req, res, next) => {
   return auth('admin')(req, res, next);
 });
 
+app.use('/api/v1', activityLogger);
 app.use('/api/v1', router);
 
 app.get('/', (req, res) => {

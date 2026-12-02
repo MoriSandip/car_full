@@ -2,6 +2,11 @@ import { z } from "zod";
 import { ADMIN_PERMISSION_MODULES } from "./settings.constants";
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, "Invalid ID.");
+const dateKey = z.string().refine((value) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}, "Date must be a valid YYYY-MM-DD date.");
 const modulePermission = z
   .object({ view: z.boolean(), manage: z.boolean() })
   .strict();
@@ -103,6 +108,34 @@ export const adminAuditLogQuerySchema = z.object({
     limit: z.coerce.number().int().min(1).max(100).default(50),
     companyId: objectId.optional(),
   }),
+});
+
+export const activityLogQuerySchema = z.object({
+  query: z.object({
+    page: z.coerce.number().int().min(1).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+    role: z.enum(["ADMIN", "SUPER_ADMIN", "CUSTOMER", "WORKER", "USER"]).optional(),
+    source: z.enum(["web", "mobile", "unknown"]).optional(),
+    method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE", "PAGE_VIEW"]).optional(),
+    statusCode: z.coerce.number().int().min(100).max(599).optional(),
+    from: dateKey.optional(),
+    to: dateKey.optional(),
+    search: z.string().trim().max(100).optional(),
+    companyId: objectId.optional(),
+  }).refine(
+    ({ from, to }) => !from || !to || from <= to,
+    { message: "Start date must not be after end date." },
+  ),
+});
+
+export const activityPageViewSchema = z.object({
+  body: z.object({
+    path: z.string()
+      .trim()
+      .min(1)
+      .max(300)
+      .regex(/^\/[a-zA-Z0-9/_:-]*$/, "Page path must be a relative application path."),
+  }).strict(),
 });
 
 export const configQuerySchema = z.object({

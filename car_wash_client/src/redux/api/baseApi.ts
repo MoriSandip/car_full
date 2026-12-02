@@ -27,6 +27,7 @@ const baseQuery = fetchBaseQuery({
     if (token) {
       headers.set("authorization", `Bearer ${token}`);
     }
+    headers.set("x-client-platform", "web");
     if (typeof window !== "undefined") {
       const supportSession = window.sessionStorage.getItem(
         SUPPORT_SESSION_STORAGE_KEY,
@@ -56,7 +57,8 @@ const baseQueryWithSessionExpiry: BaseQueryFn<
     }
   }
 
-  const finishRequest = beginApiRequest();
+  const isActivityPageView = args.url === "/activity/page-view";
+  const finishRequest = isActivityPageView ? () => {} : beginApiRequest();
   let result;
   try {
     result = await baseQuery(args, api, extraOptions);

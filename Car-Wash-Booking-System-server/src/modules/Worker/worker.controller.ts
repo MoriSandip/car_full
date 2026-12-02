@@ -79,10 +79,21 @@ const deleteWorker = catchAsync(async (req, res) => {
 });
 
 const workerLogin = catchAsync(async (req, res) => {
+  req.activityActor = {
+    email: String(req.body.email ?? ''),
+    role: 'WORKER',
+  };
   const worker = await WorkerServices.workerLoginFromDB(
     String(req.body.email ?? ''),
     String(req.body.password ?? ''),
   );
+  req.activityActor = {
+    id: String(worker._id),
+    name: worker.name,
+    email: worker.email,
+    role: 'WORKER',
+    companyId: String(worker.companyId ?? ''),
+  };
   const accessToken = jwt.sign(
     {
       sub: String(worker._id),

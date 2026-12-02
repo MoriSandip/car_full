@@ -6,6 +6,7 @@ import {
   adminUserRoleSchema,
   adminUserStatusSchema,
   adminAuditLogQuerySchema,
+  activityLogQuerySchema,
   configQuerySchema,
   createRoleSchema,
   publicSettingsQuerySchema,
@@ -87,6 +88,12 @@ router.get(
   auth("admin"),
   validateRequest(adminAuditLogQuerySchema),
   SettingsController.getAdminAuditLogs,
+);
+router.get(
+  "/activity-logs",
+  auth("admin"),
+  validateRequest(activityLogQuerySchema),
+  SettingsController.getActivityLogs,
 );
 
 router.get(

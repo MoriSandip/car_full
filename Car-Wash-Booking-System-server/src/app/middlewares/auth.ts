@@ -139,6 +139,13 @@ const auth = (...requiredRoles: string[]) => {
             'Worker account not found!',
           );
         }
+        req.activityActor = {
+          id: String(worker._id),
+          name: worker.name,
+          email: worker.email,
+          role: 'WORKER',
+          companyId: String(worker.companyId ?? ''),
+        };
 
         if (worker.status !== 'ACTIVE') {
           throw new AppError(
@@ -205,6 +212,13 @@ const auth = (...requiredRoles: string[]) => {
             'Customer account not found!',
           );
         }
+        req.activityActor = {
+          id: String(customer._id),
+          name: customer.name,
+          email: customer.email,
+          role: 'CUSTOMER',
+          companyId: String(customer.companyId ?? ''),
+        };
 
         if (customer.status !== 'ACTIVE') {
           throw new AppError(
@@ -253,6 +267,19 @@ const auth = (...requiredRoles: string[]) => {
           'This user is not found!',
         );
       }
+
+      req.activityActor = {
+        id: String(user._id),
+        name: user.name,
+        email: user.email,
+        role:
+          user.role === 'admin'
+            ? user.adminRoleId
+              ? 'ADMIN'
+              : 'SUPER_ADMIN'
+            : 'USER',
+        companyId: String(user.companyId ?? ''),
+      };
 
       if (user.isDeleted) {
         throw new AppError(
@@ -310,6 +337,10 @@ const auth = (...requiredRoles: string[]) => {
         req.user = decoded;
         supportRequest.supportMode = true;
         supportRequest.supportSessionId = String(supportSession._id);
+        req.activityActor = {
+          ...req.activityActor,
+          companyId: String(supportSession.companyId),
+        };
 
         if (isExitRequest) {
           return runWithTenantContext(
@@ -440,6 +471,8 @@ const auth = (...requiredRoles: string[]) => {
             tenantContext.societyIds = validSocietyIds;
           }
         }
+        const isActivityPageView =
+          req.method === 'POST' && requestPath === '/activity/page-view';
         if (isSuperAdminOnlyRequest(req.method, req.originalUrl, req.body)) {
           if (!isSuperAdmin) {
             throw new AppError(
@@ -448,8 +481,9 @@ const auth = (...requiredRoles: string[]) => {
             );
           }
         } else if (
-          req.method !== 'GET' ||
-          !req.originalUrl.split('?')[0].endsWith('/settings/me/access')
+          !isActivityPageView &&
+          (req.method !== 'GET' ||
+            !req.originalUrl.split('?')[0].endsWith('/settings/me/access'))
         ) {
           if (!isSuperAdmin) {
             const adminRole = await AdminRole.findOne({

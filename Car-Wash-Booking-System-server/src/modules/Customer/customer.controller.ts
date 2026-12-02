@@ -7,6 +7,13 @@
 
 const registerCustomer = catchAsync(async (req, res) => {
   const customer = await CustomerServices.registerCustomerIntoDB(req.body);
+  req.activityActor = {
+    id: String(customer._id),
+    name: customer.name,
+    email: customer.email,
+    role: 'CUSTOMER',
+    companyId: String(customer.companyId ?? ''),
+  };
 
   sendResponse(res, {
     success: true,
@@ -17,8 +24,19 @@ const registerCustomer = catchAsync(async (req, res) => {
 });
 
 const customerLogin = catchAsync(async (req, res) => {
+  req.activityActor = {
+    email: String(req.body.email ?? ''),
+    role: 'CUSTOMER',
+  };
   const { customer, customerData } =
     await CustomerServices.customerLoginFromDB(req.body.email, req.body.password);
+  req.activityActor = {
+    id: String(customer._id),
+    name: customer.name,
+    email: customer.email,
+    role: 'CUSTOMER',
+    companyId: String(customer.companyId ?? ''),
+  };
   const accessToken = jwt.sign(
     {
       sub: String(customer._id),

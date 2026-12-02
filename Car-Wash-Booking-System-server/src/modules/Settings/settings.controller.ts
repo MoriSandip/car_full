@@ -4,6 +4,7 @@ import catchAsync from "../../app/utils/catchAsync";
 import sendResponse from "../../app/utils/sendResponse";
 import { SettingsService } from "./settings.service";
 import { AdminAuditLogService } from "./auditLog.service";
+import { ActivityLogService } from "./activityLog.service";
 
 const getAuditActor = (req: Request) => ({
   actorId: String(req.user?.userId ?? ""),
@@ -215,6 +216,30 @@ const getAdminAuditLogs = catchAsync(async (req, res) => {
   });
 });
 
+const getActivityLogs = catchAsync(async (req, res) => {
+  const logs = await ActivityLogService.getActivityLogs({
+    page: Number(req.query.page ?? 1),
+    limit: Number(req.query.limit ?? 50),
+    role: typeof req.query.role === "string" ? req.query.role : undefined,
+    source: typeof req.query.source === "string" ? req.query.source : undefined,
+    method: typeof req.query.method === "string" ? req.query.method : undefined,
+    statusCode: req.query.statusCode
+      ? Number(req.query.statusCode)
+      : undefined,
+    from: typeof req.query.from === "string" ? req.query.from : undefined,
+    to: typeof req.query.to === "string" ? req.query.to : undefined,
+    search: typeof req.query.search === "string" ? req.query.search : undefined,
+    companyId:
+      typeof req.query.companyId === "string" ? req.query.companyId : undefined,
+  });
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Platform user activity retrieved.",
+    data: logs,
+  });
+});
+
 const getConfig = catchAsync(async (req, res) => {
   const config = await SettingsService.getConfig(
     typeof req.query.societyId === "string" ? req.query.societyId : undefined,
@@ -265,6 +290,7 @@ export const SettingsController = {
   updateAdminStatus,
   requestAdminPasswordReset,
   getAdminAuditLogs,
+  getActivityLogs,
   getConfig,
   updateConfig,
   resetSocietyConfig,

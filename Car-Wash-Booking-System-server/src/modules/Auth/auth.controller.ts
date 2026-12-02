@@ -42,6 +42,10 @@ const getAllUser = catchAsync(async (req, res) => {
   });
 });
 const loginUser = catchAsync(async (req, res) => {
+  req.activityActor = {
+    email: String(req.body.email ?? ""),
+    role: "ADMIN",
+  };
   let result: Awaited<ReturnType<typeof UserService.loginUserIntoDB>>;
   try {
     result = await UserService.loginUserIntoDB(req.body);
@@ -57,6 +61,13 @@ const loginUser = catchAsync(async (req, res) => {
     });
     throw error;
   }
+  req.activityActor = {
+    id: String(result.user._id),
+    name: result.user.name,
+    email: result.user.email,
+    role: result.user.adminRoleId ? "ADMIN" : "SUPER_ADMIN",
+    companyId: String(result.user.companyId ?? ""),
+  };
   await AdminAuditLogService.recordAdminAuditEvent({
     actorId: String(result.user._id),
     actorEmail: result.user.email,

@@ -492,6 +492,21 @@ Super Admin endpoints are under `/api/v1/settings/roles` and
 requires manage permission. `GET /api/v1/settings/me/access` returns the
 authenticated administrator's effective permissions.
 
+## Platform activity logs
+
+Authenticated API activity for Admins, Customers, and Workers is recorded with
+the account, company, HTTP action, normalized endpoint, response status, client
+platform (`web`, `mobile`, or `unknown`), timestamp, request duration, IP
+address, and user agent. Login attempts are also recorded when an account
+identifier is available. Web route visits and mobile screen visits are recorded
+separately, including visits where page data is served from cache. Request
+bodies, passwords, and authentication tokens are not stored. Activity records
+are platform-wide and can only be queried by a Super Admin through
+`GET /api/v1/settings/activity-logs`; the web page is available from Super
+Admin navigation as **Activity Logs**. The endpoint supports pagination and
+filtering by account role, source platform, HTTP method/page visit, status code,
+date range, company, and account/endpoint search.
+
 ## Complaints and support tickets
 
 Customers can create tickets from the web or mobile app, view only their own

@@ -2,7 +2,11 @@ import React, {useEffect} from 'react';
 import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Provider} from 'react-redux';
-import {NavigationContainer} from '@react-navigation/native';
+import {
+  createNavigationContainerRef,
+  NavigationContainer,
+} from '@react-navigation/native';
+import type {NavigationState, PartialState} from '@react-navigation/native';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {createStackNavigator} from '@react-navigation/stack';
 import Feather from 'react-native-vector-icons/Feather';
@@ -36,9 +40,12 @@ import ProfileScreen from '../screens/mobile/profile.screen';
 import ApiRequestUi from '../components/mobile/api-request-ui';
 import PaymentReturnHandler from '../components/mobile/payment-return-handler';
 import {MobileDrawerProvider} from '../components/mobile/ui';
+import {activityApi} from '../store/activity.api';
 
 const Stack = createStackNavigator<NavigatorParamList>();
 const Tab = createBottomTabNavigator<NavigatorParamList>();
+const navigationContainerRef =
+  createNavigationContainerRef<NavigatorParamList>();
 
 const HomeTabIcon = ({color, size}: {color: string; size: number}) => (
   <Feather name="home" color={color} size={size} />
@@ -55,6 +62,35 @@ const ScheduleTabIcon = ({color, size}: {color: string; size: number}) => (
 const ClockTabIcon = ({color, size}: {color: string; size: number}) => (
   <Feather name="clock" color={color} size={size} />
 );
+
+const activeRouteName = (
+  state: NavigationState | PartialState<NavigationState> | undefined,
+): string | undefined => {
+  if (!state?.routes.length) return undefined;
+  const route = state.routes[state.index ?? 0];
+  if (route.state) return activeRouteName(route.state);
+  return route.name;
+};
+
+let lastTrackedMobileRoute = '';
+
+const trackMobileRoute = (
+  state: NavigationState | PartialState<NavigationState> | undefined,
+) => {
+  const {token} = store.getState().auth;
+  if (!token) {
+    lastTrackedMobileRoute = '';
+    return;
+  }
+  const route = activeRouteName(state);
+  if (!route || route === 'AuthScreen') return;
+  const path = `/mobile/${route}`;
+  if (path === lastTrackedMobileRoute) return;
+  lastTrackedMobileRoute = path;
+  store.dispatch(
+    activityApi.endpoints.recordActivityPageView.initiate({path}),
+  );
+};
 
 const CustomerTabs = () => (
   <Tab.Navigator
@@ -258,7 +294,13 @@ const AppFlow = () => {
 
 export const AppNavigator = () => (
   <Provider store={store}>
-    <NavigationContainer>
+    <NavigationContainer
+      onReady={() => {
+        lastTrackedMobileRoute = '';
+        trackMobileRoute(navigationContainerRef.getRootState());
+      }}
+      ref={navigationContainerRef}
+      onStateChange={trackMobileRoute}>
       <MobileDrawerProvider>
         <AppFlow />
       </MobileDrawerProvider>

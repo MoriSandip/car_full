@@ -1,5 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Outlet, useLocation } from "react-router-dom";
+import { useSelector } from "react-redux";
+import { useRecordActivityPageViewMutation } from "@/redux/features/settings/settingsApi";
+import type { RootState } from "@/redux/store";
+import { SUPPORT_SESSION_STORAGE_KEY } from "@/redux/api/baseApi";
 
 const routeMetadata: Record<string, { title: string; description: string }> = {
   "/": {
@@ -25,6 +29,10 @@ const routeMetadata: Record<string, { title: string; description: string }> = {
   "/dashboard": {
     title: "Admin Dashboard | Ultimate Car Wash",
     description: "Review car wash operations and booking activity.",
+  },
+  "/dashboard/activity-logs": {
+    title: "Platform Activity Logs | Ultimate Car Wash",
+    description: "Review platform-wide activity for accounts and applications.",
   },
   "/dashboard/booking": {
     title: "Bookings | Ultimate Car Wash",
@@ -194,6 +202,9 @@ const setMetaContent = (
 
 const RouteMetadata = () => {
   const { pathname } = useLocation();
+  const token = useSelector((state: RootState) => state.auth.token);
+  const [recordPageView] = useRecordActivityPageViewMutation();
+  const lastTrackedPage = useRef("");
 
   useEffect(() => {
     const normalizedPath = pathname.replace(/\/+$/, "") || "/";
@@ -219,7 +230,16 @@ const RouteMetadata = () => {
       "twitter:image",
       `${window.location.origin}/ultimate-car-wash-logo-8-300x116.png`,
     );
-  }, [pathname]);
+    if (!token) {
+      lastTrackedPage.current = "";
+      return;
+    }
+    if (window.sessionStorage.getItem(SUPPORT_SESSION_STORAGE_KEY)) return;
+    if (lastTrackedPage.current !== normalizedPath) {
+      lastTrackedPage.current = normalizedPath;
+      recordPageView({ path: normalizedPath });
+    }
+  }, [pathname, recordPageView, token]);
 
   return <Outlet />;
 };

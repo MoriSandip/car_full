@@ -53,6 +53,7 @@ import ComplaintManagement from "@/pages/Dashboard/Complaints/ComplaintManagemen
 import CustomerSupport from "@/pages/CustomerDashboard/CustomerSupport";
 import SettingsPermissions from "@/pages/Dashboard/Settings/SettingsPermissions";
 import SuperAdmin from "@/pages/Dashboard/SuperAdmin/SuperAdmin";
+import ActivityLogs from "@/pages/Dashboard/SuperAdmin/ActivityLogs";
 
 const routes = createBrowserRouter([
   {
@@ -188,6 +189,10 @@ const routes = createBrowserRouter([
       {
         path: "dashboard/super-admin",
         element: <SuperAdmin />,
+      },
+      {
+        path: "dashboard/activity-logs",
+        element: <ActivityLogs />,
       },
       {
         path: "dashboard/leave-payroll",

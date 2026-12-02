@@ -90,7 +90,8 @@ export const requestApiConfirmation = (endpoint: string): Promise<boolean> =>
   });
 
 export const requiresApiConfirmation = (endpoint: string) =>
-  endpoint.startsWith('delete');
+  endpoint.startsWith('delete') &&
+  endpoint !== 'recordActivityPageView';
 
 export const resolveApiConfirmation = (confirmed: boolean) => {
   const pending = confirmationQueue.shift();

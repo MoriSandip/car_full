@@ -15,6 +15,7 @@ const rawBaseQuery = fetchBaseQuery({
     if (token) {
       headers.set('authorization', `Bearer ${token}`);
     }
+    headers.set('x-client-platform', 'mobile');
     return headers;
   },
 });
@@ -59,8 +60,12 @@ export const api = createApi({
       }
     }
 
+    const isActivityPageView =
+      apiContext.endpoint === 'recordActivityPageView';
     const finishRequest =
-      apiContext.type === 'mutation' ? beginApiRequest() : undefined;
+      apiContext.type === 'mutation' && !isActivityPageView
+        ? beginApiRequest()
+        : undefined;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
     try {
       const request = rawBaseQuery(args, apiContext, extraOptions);

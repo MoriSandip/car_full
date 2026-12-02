@@ -88,6 +88,7 @@ const endpointsWithoutConfirmation = new Set([
   "deleteBooking",
   "updateBooking",
   "recordOfflineBookingPayment",
+  "recordActivityPageView",
 ]);
 
 export const requiresApiConfirmation = (endpoint: string) =>
