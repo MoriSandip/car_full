@@ -54,6 +54,14 @@ import CustomerSupport from "@/pages/CustomerDashboard/CustomerSupport";
 import SettingsPermissions from "@/pages/Dashboard/Settings/SettingsPermissions";
 import SuperAdmin from "@/pages/Dashboard/SuperAdmin/SuperAdmin";
 import ActivityLogs from "@/pages/Dashboard/SuperAdmin/ActivityLogs";
+import AdministratorsPage from "@/pages/Dashboard/SuperAdmin/AdministratorsPage";
+import AuditHistoryPage from "@/pages/Dashboard/SuperAdmin/AuditHistoryPage";
+import CompaniesPage from "@/pages/Dashboard/SuperAdmin/CompaniesPage";
+import ReportsPage from "@/pages/Dashboard/SuperAdmin/ReportsPage";
+import SubscriptionsPage from "@/pages/Dashboard/SuperAdmin/SubscriptionsPage";
+import { SuperAdminRouteGuard } from "@/pages/Dashboard/SuperAdmin/SuperAdminRouteGuard";
+import SuperAdminLogin from "@/pages/Login/SuperAdminLogin";
+import SuperAdminRegister from "@/pages/Login/SuperAdminRegister";
 
 const routes = createBrowserRouter([
   {
@@ -76,6 +84,16 @@ const routes = createBrowserRouter([
     errorElement: <ErrorPage />,
   },
   {
+    path: "/super-admin/login",
+    element: <SuperAdminLogin />,
+    errorElement: <ErrorPage />,
+  },
+  {
+    path: "/super-admin/register",
+    element: <SuperAdminRegister />,
+    errorElement: <ErrorPage />,
+  },
+  {
     path: "/customer/login",
     element: <Login />,
     errorElement: <ErrorPage />,
@@ -93,7 +111,7 @@ const routes = createBrowserRouter([
   {
     path: "/",
     element: (
-      <ProtectedRoute role="admin">
+      <ProtectedRoute role={["admin", "superadmin"]}>
         <Dashboard />
       </ProtectedRoute>
     ),
@@ -188,7 +206,33 @@ const routes = createBrowserRouter([
       },
       {
         path: "dashboard/super-admin",
-        element: <SuperAdmin />,
+        element: <SuperAdminRouteGuard />,
+        children: [
+          {
+            index: true,
+            element: <SuperAdmin />,
+          },
+          {
+            path: "companies",
+            element: <CompaniesPage />,
+          },
+          {
+            path: "administrators",
+            element: <AdministratorsPage />,
+          },
+          {
+            path: "subscriptions",
+            element: <SubscriptionsPage />,
+          },
+          {
+            path: "reports",
+            element: <ReportsPage />,
+          },
+          {
+            path: "audit",
+            element: <AuditHistoryPage />,
+          },
+        ],
       },
       {
         path: "dashboard/activity-logs",

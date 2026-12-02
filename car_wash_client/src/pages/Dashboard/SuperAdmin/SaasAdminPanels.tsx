@@ -128,7 +128,7 @@ const dateForInput = (value?: string | null) =>
 const nullableLimit = (value: string) =>
   value.trim() === "" ? null : Number(value);
 
-const PlanCatalog = () => {
+export const PlanCatalog = () => {
   const plansQuery = useGetPlatformPlansQuery();
   const [createPlan, createState] = useCreatePlatformPlanMutation();
   const [updatePlan, updateState] = useUpdatePlatformPlanMutation();
@@ -399,7 +399,7 @@ const PlanCatalog = () => {
   );
 };
 
-const CompanyEntitlements = ({ company }: { company: Company }) => {
+export const CompanyEntitlements = ({ company }: { company: Company }) => {
   const plansQuery = useGetPlatformPlansQuery();
   const [updateSubscription, subscriptionState] = useUpdateCompanySubscriptionMutation();
   const [updateFeatures, featuresState] = useUpdateCompanyFeaturesMutation();
@@ -653,7 +653,7 @@ const CompanyEntitlements = ({ company }: { company: Company }) => {
   );
 };
 
-const CompanyBrandingForm = ({ company }: { company: Company }) => {
+export const CompanyBrandingForm = ({ company }: { company: Company }) => {
   const [updateBranding, updateState] = useUpdateCompanyBrandingMutation();
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [branding, setBranding] = useState<CompanyBranding>({
@@ -744,7 +744,7 @@ const CompanyBrandingForm = ({ company }: { company: Company }) => {
   );
 };
 
-const ReportsPanel = ({ companies }: { companies: Company[] }) => {
+export const ReportsPanel = ({ companies }: { companies: Company[] }) => {
   const now = new Date();
   const defaultTo = now.toISOString().slice(0, 10);
   const defaultFrom = new Date(now.getTime() - 29 * 24 * 60 * 60 * 1000)
@@ -902,7 +902,7 @@ const formatCurrency = (amount: number, currency: string) =>
     maximumFractionDigits: 0,
   }).format(amount);
 
-const ImportPanel = ({ companies }: { companies: Company[] }) => {
+export const ImportPanel = ({ companies }: { companies: Company[] }) => {
   const [companyId, setCompanyId] = useState("");
   const [type, setType] = useState<CompanyDataImportResult["type"]>("customers");
   const [rows, setRows] = useState<Array<Record<string, string>>>([]);

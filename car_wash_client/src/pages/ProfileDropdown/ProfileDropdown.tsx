@@ -51,7 +51,7 @@ const ProfileDropdown = ({
               Profile
             </Link>
           ) : null}
-          {role === "admin" ? (
+          {role === "admin" || role === "superadmin" ? (
             <Link
               to="/dashboard"
               onClick={() => setIsOpen(false)}

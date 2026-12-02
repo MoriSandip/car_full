@@ -1,6 +1,6 @@
 import { model, Schema } from 'mongoose';
 
-export type PasswordResetRole = 'ADMIN' | 'CUSTOMER' | 'WORKER';
+export type PasswordResetRole = 'ADMIN' | 'SUPER_ADMIN' | 'CUSTOMER' | 'WORKER';
 
 type TPasswordReset = {
   email: string;
@@ -16,7 +16,7 @@ const passwordResetSchema = new Schema<TPasswordReset>(
     role: {
       type: String,
       required: true,
-      enum: ['ADMIN', 'CUSTOMER', 'WORKER'],
+      enum: ['ADMIN', 'SUPER_ADMIN', 'CUSTOMER', 'WORKER'],
     },
     codeHash: { type: String, required: true },
     expiresAt: { type: Date, required: true },

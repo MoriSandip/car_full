@@ -24,6 +24,22 @@ route.post(
   validateRequest(UserValidation.loginValidationSchema),
   UserControllers.loginUser,
 );
+route.get(
+  '/super-admin/bootstrap-status',
+  UserControllers.getSuperAdminBootstrapStatus,
+);
+route.post(
+  '/super-admin/register',
+  loginRateLimiter,
+  validateRequest(UserValidation.superAdminRegistrationValidationSchema),
+  UserControllers.registerInitialSuperAdmin,
+);
+route.post(
+  '/super-admin/login',
+  loginRateLimiter,
+  validateRequest(UserValidation.superAdminLoginValidationSchema),
+  UserControllers.loginSuperAdmin,
+);
 route.post(
   '/otp/request',
   loginRateLimiter,

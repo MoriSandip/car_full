@@ -39,7 +39,7 @@ const authApi = baseApi.injectEndpoints({
 
     forgotPassword: builder.mutation<
       { success: boolean; message: string },
-      { email: string; role: "ADMIN" | "CUSTOMER" | "WORKER" }
+      { email: string; role: "ADMIN" | "SUPER_ADMIN" | "CUSTOMER" | "WORKER" }
     >({
       query: (body) => ({
         url: "/auth/password/forgot",
@@ -52,7 +52,7 @@ const authApi = baseApi.injectEndpoints({
       { success: boolean; message: string },
       {
         email: string;
-        role: "ADMIN" | "CUSTOMER" | "WORKER";
+        role: "ADMIN" | "SUPER_ADMIN" | "CUSTOMER" | "WORKER";
         code: string;
         newPassword: string;
       }
@@ -69,6 +69,52 @@ const authApi = baseApi.injectEndpoints({
         url: "/auth/login",
         method: "POST",
         body: userInfo,
+      }),
+    }),
+
+    superAdminLogin: builder.mutation<
+      { success: boolean; message: string; data: { accessToken: string; refreshToken: string } },
+      { email: string; password: string }
+    >({
+      query: (body) => ({
+        url: "/auth/super-admin/login",
+        method: "POST",
+        body,
+      }),
+    }),
+
+    superAdminBootstrapStatus: builder.query<
+      {
+        success: boolean;
+        message: string;
+        data: {
+          registrationOpen: boolean;
+          reason: "setup-secret-not-configured" | "already-registered" | "ready";
+        };
+      },
+      void
+    >({
+      query: () => ({ url: "/auth/super-admin/bootstrap-status" }),
+    }),
+
+    registerSuperAdmin: builder.mutation<
+      { success: boolean; message: string; data: { accessToken: string; refreshToken: string } },
+      {
+        name: string;
+        email: string;
+        phone: string;
+        password: string;
+        setupSecret: string;
+        profileImage?: {
+          image: string;
+          mimeType: "image/jpeg" | "image/png" | "image/webp";
+        };
+      }
+    >({
+      query: (body) => ({
+        url: "/auth/super-admin/register",
+        method: "POST",
+        body,
       }),
     }),
 
@@ -103,6 +149,9 @@ export const {
   useForgotPasswordMutation,
   useResetPasswordMutation,
   useLoginMutation,
+  useSuperAdminLoginMutation,
+  useSuperAdminBootstrapStatusQuery,
+  useRegisterSuperAdminMutation,
   useRequestLoginOtpMutation,
   useVerifyLoginOtpMutation,
   useWorkerLoginMutation,

@@ -32,7 +32,10 @@ const findAccount = async ({ role, channel, identifier }: TLoginOtpRequest) => {
       channel === 'email'
         ? { $regex: `^${escapeRegex(normalizedIdentifier)}$`, $options: 'i' }
         : normalizedIdentifier;
-    return User.findOne({ [field]: value, role: 'admin' });
+    return User.findOne({
+      [field]: value,
+      role: 'admin',
+    });
   }
   if (role === 'customer') {
     return Customer.findOne({ [field]: normalizedIdentifier });

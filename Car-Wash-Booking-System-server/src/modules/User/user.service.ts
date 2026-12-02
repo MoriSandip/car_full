@@ -25,7 +25,7 @@ const getSingleUserFromDB = async (id: string) => {
 const updateSingleUserDB = async (updateData: TUserUpdate, id: string) => {
   const existingUser = await User.findById(id).select('role');
   const update =
-    existingUser?.role === 'admin' &&
+    (existingUser?.role === 'admin' || existingUser?.role === 'superadmin') &&
     ('role' in updateData || 'userStatus' in updateData)
       ? {
           $set: updateData,

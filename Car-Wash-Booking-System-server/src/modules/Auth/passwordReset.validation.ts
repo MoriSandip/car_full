@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const passwordResetRole = z.enum(['ADMIN', 'CUSTOMER', 'WORKER']);
+const passwordResetRole = z.enum(['ADMIN', 'SUPER_ADMIN', 'CUSTOMER', 'WORKER']);
 
 const requestPasswordResetValidationSchema = z.object({
   body: z.object({

@@ -72,6 +72,7 @@ APP_BASE_URL=https://your-customer-app.example.com
 API_PUBLIC_URL=https://your-api.example.com
 CORS_ALLOWED_ORIGINS=https://your-customer-app.example.com,https://your-admin-app.example.com
 IMGBB_API_KEY=your-server-side-ImgBB-key
+SUPER_ADMIN_SETUP_SECRET=use-a-private-random-secret-at-least-32-characters
 ```
 
 Use distinct cryptographically random JWT secrets and keep all credentials in
@@ -79,6 +80,21 @@ the server environment or a secrets manager; never commit them or expose them
 through client build variables. The server refuses to start with missing,
 weak, or identical JWT secrets. Set `CORS_ALLOWED_ORIGINS` to the exact
 comma-separated web origins used by your deployment.
+
+The separate Super Admin pages are `/super-admin/login` and
+`/super-admin/register`; the corresponding API endpoints are
+`POST /api/v1/auth/super-admin/login`,
+`GET /api/v1/auth/super-admin/bootstrap-status`, and
+`POST /api/v1/auth/super-admin/register`. Super Admin accounts use the
+distinct `superadmin` user role; existing ordinary `admin` accounts do not
+close bootstrap registration. Set a unique
+`SUPER_ADMIN_SETUP_SECRET` of 32 to 256 characters in the server environment
+before opening the registration page. The API never returns the configured
+secret; the operator supplies it only in the registration request.
+Registration closes after the first Super Admin is created; the one-time claim
+and account creation use a MongoDB transaction, so the database must support
+transactions (for example, MongoDB Atlas or a replica set). Standard Admin
+password and OTP sign-in endpoints accept company Admins only.
 
 Admin, customer, and worker sign-in uses email and password and returns an
 access token directly. Login is rate-limited. Password recovery continues to
@@ -336,7 +352,9 @@ Password recovery is available for admin, customer, and worker sign-ins. Configu
 the SMTP variables above to email a single-use six-digit code. Codes expire in
 10 minutes and allow up to five verification attempts.
 
-All login endpoints (`/api/v1/auth/login`, `/api/v1/customers/login`,
+All login endpoints (`/api/v1/auth/login`,
+`/api/v1/auth/super-admin/login`, `/api/v1/auth/super-admin/register`,
+`/api/v1/customers/login`,
 `/api/v1/workers/login`, `/api/v1/auth/otp/request`, and
 `/api/v1/auth/otp/verify`) allow up to five requests per IP address in a
 rolling 15-minute window. Further requests receive HTTP 429 until the window

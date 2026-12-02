@@ -189,11 +189,14 @@ const normalizedPermissions = (
 };
 
 const getMyAdminAccess = async (userId: string) => {
-  const user = await User.findOne({ _id: userId, role: "admin" }).select(
-    "adminRoleId companyId societyIds",
+  const user = await User.findOne({
+    _id: userId,
+    role: { $in: ["admin", "superadmin"] },
+  }).select(
+    "role adminRoleId companyId societyIds",
   );
   if (!user) throw new AppError(404, "Administrator account not found.");
-  if (!user.adminRoleId) {
+  if (user.role === "superadmin") {
     return {
       isSuperAdmin: true,
       role: null,
@@ -415,37 +418,9 @@ const assignAdminRole = async (
         "Every assigned society must belong to the selected company.",
       );
     }
-    if (!user.adminRoleId) {
-      const otherSuperAdmins = await User.countDocuments({
-        _id: { $ne: user._id },
-        role: "admin",
-        isDeleted: { $ne: true },
-        userStatus: { $nin: ["blocked", "block"] },
-        adminRoleId: null,
-      });
-      if (otherSuperAdmins === 0) {
-        throw new AppError(
-          409,
-          "At least one active Super Admin must remain in the system.",
-        );
-      }
-    }
     user.companyId = company._id;
     user.societyIds = societyIds.map((id) => new Types.ObjectId(id));
-  } else if (user.adminRoleId) {
-    const otherSuperAdmins = await User.countDocuments({
-      _id: { $ne: user._id },
-      role: "admin",
-      isDeleted: { $ne: true },
-      userStatus: { $nin: ["blocked", "block"] },
-      adminRoleId: null,
-    });
-    if (otherSuperAdmins === 0) {
-      throw new AppError(
-        409,
-        "At least one active Super Admin must remain in the system.",
-      );
-    }
+  } else {
     user.companyId = undefined;
     user.societyIds = [];
   }

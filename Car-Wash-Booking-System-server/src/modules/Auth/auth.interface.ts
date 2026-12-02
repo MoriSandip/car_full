@@ -8,7 +8,7 @@ export type TUser = {
   password: string;
   phone: string;
   imageUrl: string;
-  role: 'admin' | 'user' | 'worker' | 'customer';
+  role: 'admin' | 'superadmin' | 'user' | 'worker' | 'customer';
   address: string;
   isDeleted: boolean;
   userStatus: 'in-progress' | 'active' | 'blocked' | 'block';

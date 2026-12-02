@@ -30,11 +30,11 @@ const updateSingleUser = catchAsync(async (req, res) => {
   const { id } = req.params;
   const previousUser = await UserServices.getSingleUserFromDB(id);
   const user = await UserServices.updateSingleUserDB(updateData, id);
-  if (previousUser?.role === 'admin') {
+  if (previousUser?.role === 'admin' || previousUser?.role === 'superadmin') {
     await AdminAuditLogService.recordAdminAuditEvent({
       actorId: String(req.user?.userId ?? ''),
       actorEmail: req.user?.email,
-      actorRole: 'admin',
+      actorRole: req.activityActor?.role ?? 'ADMIN',
       action: 'ADMIN_ACCOUNT_UPDATED',
       targetType: 'Admin',
       targetId: id,

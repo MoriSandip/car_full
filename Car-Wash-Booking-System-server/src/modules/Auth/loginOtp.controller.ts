@@ -57,7 +57,7 @@ const verifyLoginOtp = catchAsync(async (req, res) => {
       id: String(admin._id ?? ''),
       name: String(admin.name ?? ''),
       email: String(admin.email ?? ''),
-      role: admin.adminRoleId ? 'ADMIN' : 'SUPER_ADMIN',
+      role: admin.role === 'superadmin' ? 'SUPER_ADMIN' : 'ADMIN',
       companyId: String(admin.companyId ?? ''),
     };
     await AdminAuditLogService.recordAdminAuditEvent({

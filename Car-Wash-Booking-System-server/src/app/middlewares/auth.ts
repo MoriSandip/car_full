@@ -6,6 +6,7 @@ import config from '../config';
 import AppError from '../errors/AppError';
 import catchAsync from '../utils/catchAsync';
 import { User } from '../../modules/Auth/auth.model';
+import { USER_ROLE } from '../../modules/Auth/auth.constant';
 import { Worker } from '../../modules/Worker/worker.model';
 import { Customer } from '../../modules/Customer/customer.model';
 import { AdminRole } from '../../modules/Settings/adminRole.model';
@@ -111,7 +112,8 @@ const auth = (...requiredRoles: string[]) => {
       // Validate required roles for the route.
       if (
         requiredRoles.length > 0 &&
-        !requiredRoles.includes(role)
+        !requiredRoles.includes(role) &&
+        !(role === USER_ROLE.superadmin && requiredRoles.includes(USER_ROLE.admin))
       ) {
         throw new AppError(
           httpStatus.FORBIDDEN,
@@ -245,7 +247,11 @@ const auth = (...requiredRoles: string[]) => {
       }
 
       // Existing Admin/User authentication.
-      if (role !== 'admin' && role !== 'user') {
+      if (
+        role !== USER_ROLE.admin &&
+        role !== USER_ROLE.superadmin &&
+        role !== USER_ROLE.user
+      ) {
         throw new AppError(
           httpStatus.UNAUTHORIZED,
           'Invalid user role!',
@@ -273,11 +279,11 @@ const auth = (...requiredRoles: string[]) => {
         name: user.name,
         email: user.email,
         role:
-          user.role === 'admin'
-            ? user.adminRoleId
+          user.role === USER_ROLE.superadmin
+            ? 'SUPER_ADMIN'
+            : user.role === USER_ROLE.admin
               ? 'ADMIN'
-              : 'SUPER_ADMIN'
-            : 'USER',
+              : 'USER',
         companyId: String(user.companyId ?? ''),
       };
 
@@ -302,7 +308,7 @@ const auth = (...requiredRoles: string[]) => {
         );
       }
       if (
-        role === 'admin' &&
+        (role === USER_ROLE.admin || role === USER_ROLE.superadmin) &&
         Number(decoded.sessionVersion ?? 0) !== Number(user.sessionVersion ?? 0)
       ) {
         throw new AppError(
@@ -313,7 +319,7 @@ const auth = (...requiredRoles: string[]) => {
 
       const supportToken = req.get('x-support-session');
       if (supportToken) {
-        if (role !== 'admin' || user.adminRoleId) {
+        if (role !== USER_ROLE.superadmin) {
           throw new AppError(
             httpStatus.FORBIDDEN,
             'Only a Super Admin can use a support session.',
@@ -404,8 +410,8 @@ const auth = (...requiredRoles: string[]) => {
         societyIds?: import('mongoose').Types.ObjectId[];
         isSuperAdmin?: boolean;
       } = {};
-      if (role === 'admin') {
-        const isSuperAdmin = !user.adminRoleId;
+      if (role === USER_ROLE.admin || role === USER_ROLE.superadmin) {
+        const isSuperAdmin = role === USER_ROLE.superadmin;
         tenantContext = { isSuperAdmin };
         const requestPath = req.originalUrl
           .split('?')[0]
@@ -520,14 +526,14 @@ const auth = (...requiredRoles: string[]) => {
             requestPath.startsWith('/user/') &&
             req.method === 'PATCH' &&
             ((typeof updateBody?.role === 'string' &&
-              updateBody.role !== 'admin') ||
+              updateBody.role !== USER_ROLE.superadmin) ||
               ['blocked', 'block'].includes(String(updateBody?.userStatus)));
           if (changesSuperAdminState) {
             const targetUserId = requestPath.split('/').pop();
             const target = targetUserId
               ? await User.findById(targetUserId).select('role adminRoleId')
               : null;
-            if (target?.role === 'admin' && !target.adminRoleId) {
+            if (target?.role === USER_ROLE.superadmin) {
               if (!isSuperAdmin) {
                 throw new AppError(
                   httpStatus.FORBIDDEN,
@@ -536,10 +542,9 @@ const auth = (...requiredRoles: string[]) => {
               }
               const otherActiveSuperAdmins = await User.countDocuments({
                 _id: { $ne: target._id },
-                role: 'admin',
+                role: USER_ROLE.superadmin,
                 isDeleted: { $ne: true },
                 userStatus: { $nin: ['blocked', 'block'] },
-                adminRoleId: null,
               });
               if (otherActiveSuperAdmins === 0) {
                 throw new AppError(

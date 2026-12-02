@@ -6,7 +6,7 @@ import {
   useResetPasswordMutation,
 } from "@/redux/features/auth/authApi";
 
-type ResetRole = "ADMIN" | "CUSTOMER" | "WORKER";
+type ResetRole = "ADMIN" | "SUPER_ADMIN" | "CUSTOMER" | "WORKER";
 
 const errorMessage = (error: unknown) => {
   const response = error as {
@@ -21,7 +21,9 @@ const ForgotPassword = () => {
   const navigate = useNavigate();
   const initialRole = searchParams.get("role")?.toUpperCase();
   const [role, setRole] = useState<ResetRole>(
-    initialRole === "CUSTOMER" || initialRole === "WORKER"
+    initialRole === "CUSTOMER" ||
+    initialRole === "WORKER" ||
+    initialRole === "SUPER_ADMIN"
       ? initialRole
       : "ADMIN",
   );
@@ -57,7 +59,9 @@ const ForgotPassword = () => {
         newPassword,
       }).unwrap();
       toast.success(result.message);
-      navigate("/login", { replace: true });
+      navigate(role === "SUPER_ADMIN" ? "/super-admin/login" : "/login", {
+        replace: true,
+      });
     } catch (error) {
       toast.error(errorMessage(error));
     }
@@ -88,6 +92,7 @@ const ForgotPassword = () => {
               className="h-12 w-full rounded-xl border border-black/15 bg-white px-3"
             >
               <option value="ADMIN">Admin</option>
+              <option value="SUPER_ADMIN">Super Admin</option>
               <option value="CUSTOMER">Customer</option>
               <option value="WORKER">Worker</option>
             </select>

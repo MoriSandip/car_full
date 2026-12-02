@@ -25,10 +25,10 @@ const hashCode = (code: string) => {
 };
 
 const getAccount = (role: PasswordResetRole, email: string) => {
-  if (role === 'ADMIN') {
+  if (role === 'ADMIN' || role === 'SUPER_ADMIN') {
     return User.findOne({
       email,
-      role: 'admin',
+      role: role === 'SUPER_ADMIN' ? 'superadmin' : 'admin',
       isDeleted: false,
       userStatus: { $nin: ['blocked', 'block'] },
     });
@@ -142,7 +142,7 @@ const resetPassword = async (
 
   account.password = newPassword;
   await account.save();
-  if (role === 'ADMIN') {
+  if (role === 'ADMIN' || role === 'SUPER_ADMIN') {
     await User.updateOne(
       { _id: account._id },
       { $inc: { sessionVersion: 1 } },

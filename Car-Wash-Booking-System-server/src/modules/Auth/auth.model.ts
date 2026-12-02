@@ -25,11 +25,10 @@ const userSchema = new Schema<TUser>(
     },
     imageUrl: {
       type: String,
-      required: true,
     },
     role: {
       type: String,
-      enum: ['admin', 'user', 'worker'],
+      enum: ['admin', 'superadmin', 'user', 'worker'],
       default: 'user',
     },
     adminRoleId: {
@@ -62,6 +61,13 @@ const userSchema = new Schema<TUser>(
 );
 
 applyTenantScope(userSchema);
+
+userSchema.pre('validate', function (next) {
+  if (this.role !== 'superadmin' && !this.imageUrl) {
+    this.invalidate('imageUrl', 'Path `imageUrl` is required.');
+  }
+  next();
+});
 
 userSchema.pre('save', async function (next) {
   if (!this.isModified('password')) {
