@@ -764,6 +764,25 @@ export const CompanyBrandingForm = ({ company }: { company: Company }) => {
           }}
         />
         <p className="text-xs text-slate-500">JPEG, PNG, or WebP up to 5 MB.</p>
+        {branding.logoUrl ? (
+          <div className="flex items-center gap-3">
+            <img
+              src={branding.logoUrl}
+              alt={`${company.name} logo preview`}
+              className="h-12 max-w-36 rounded border object-contain p-1"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                setBranding((current) => ({ ...current, logoUrl: "" }))
+              }
+            >
+              Remove logo
+            </Button>
+          </div>
+        ) : null}
       </div>
       <div className="sm:col-span-2">
         <Button type="submit" disabled={updateState.isLoading || uploadingLogo}>

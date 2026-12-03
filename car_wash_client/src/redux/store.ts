@@ -1,5 +1,5 @@
 import { configureStore } from '@reduxjs/toolkit';
-import authReducer from './features/auth/authSlice';
+import authReducer, { AUTH_TOKEN_STORAGE_KEY } from './features/auth/authSlice';
 import { baseApi } from './api/baseApi';
 
 export const store = configureStore({
@@ -9,6 +9,23 @@ export const store = configureStore({
   },
   middleware: (getDefaultMiddlewares) =>
     getDefaultMiddlewares().concat(baseApi.middleware),
+});
+
+let previousToken = store.getState().auth.token;
+store.subscribe(() => {
+  const token = store.getState().auth.token;
+  if (token === previousToken) return;
+
+  previousToken = token;
+  try {
+    if (token) {
+      window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+    } else {
+      window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+    }
+  } catch (error) {
+    console.error("Unable to save the authentication session.", error);
+  }
 });
 
 // Infer the `RootState` and `AppDispatch` types from the store itself

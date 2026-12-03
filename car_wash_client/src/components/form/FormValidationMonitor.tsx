@@ -16,6 +16,8 @@ type TFormControl =
   | HTMLSelectElement
   | HTMLTextAreaElement;
 
+type TMessageSource = "validation" | "form";
+
 const isFormControl = (element: Element): element is TFormControl =>
   element instanceof HTMLInputElement ||
   element instanceof HTMLSelectElement ||
@@ -186,16 +188,22 @@ const clearResolvedFields = (form: HTMLFormElement) => {
 
 const FormValidationMonitor = () => {
   const [messages, setMessages] = useState<string[]>([]);
+  const [messageSource, setMessageSource] =
+    useState<TMessageSource>("validation");
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
     const pendingInvalidForms = new Set<HTMLFormElement>();
 
-    const showMessages = (nextMessages: string[]) => {
+    const showMessages = (
+      nextMessages: string[],
+      source: TMessageSource = "validation",
+    ) => {
       if (!nextMessages.length) return;
       setMessages((current) =>
         open ? Array.from(new Set([...current, ...nextMessages])) : nextMessages,
       );
+      if (!open) setMessageSource(source);
       setOpen(true);
     };
 
@@ -217,17 +225,10 @@ const FormValidationMonitor = () => {
         if (alert.dataset.validationHidden === "true") return;
 
         alert.dataset.validationHidden = "true";
-        const fieldContainer = alert.closest<HTMLElement>(".space-y-2");
-        const invalidField = fieldContainer?.querySelector<HTMLElement>(
-          "input, select, textarea, [role='combobox']",
-        );
-        if (invalidField) {
-          invalidField.setAttribute("aria-invalid", "true");
-        }
         nextMessages.push(message);
       });
 
-      showMessages(nextMessages);
+      showMessages(nextMessages, "form");
     };
 
     const handleInvalid = (event: Event) => {
@@ -326,17 +327,24 @@ const FormValidationMonitor = () => {
       open={open}
       onOpenChange={(nextOpen) => {
         setOpen(nextOpen);
-        if (!nextOpen) setMessages([]);
+        if (!nextOpen) {
+          setMessages([]);
+          setMessageSource("validation");
+        }
       }}
     >
       <DialogContent className="form-validation-alert">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-destructive">
             <AlertCircle className="h-5 w-5" />
-            Please review the form
+            {messageSource === "validation"
+              ? "Please review the form"
+              : "Could not complete the form"}
           </DialogTitle>
           <DialogDescription>
-            Fix the highlighted fields before submitting.
+            {messageSource === "validation"
+              ? "Fix the highlighted fields before submitting."
+              : "Review the message below and try again."}
           </DialogDescription>
         </DialogHeader>
 
@@ -348,7 +356,7 @@ const FormValidationMonitor = () => {
 
         <DialogFooter>
           <Button type="button" onClick={() => setOpen(false)}>
-            Review fields
+            {messageSource === "validation" ? "Review fields" : "Close"}
           </Button>
         </DialogFooter>
       </DialogContent>

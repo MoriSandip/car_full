@@ -8,7 +8,12 @@ import {
   type TPlanPayload,
   type TPlanStatus,
 } from "@/redux/features/plan/planApi";
+import {
+  useGetSocietiesQuery,
+  type TSociety,
+} from "@/redux/features/society/societyApi";
 import PlanForm from "./PlanForm";
+import { getApiList } from "@/utils/getApiList";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -52,6 +57,8 @@ const Plan: React.FC = () => {
   const [actionError, setActionError] = useState("");
 
   const { data: planResponse, isLoading, isFetching, isError, refetch } = useGetPlansQuery();
+  const { data: societyResponse, isError: societiesError } =
+    useGetSocietiesQuery();
   const [createPlan, { isLoading: isCreating }] = useCreatePlanMutation();
   const [updatePlan, { isLoading: isUpdating }] = useUpdatePlanMutation();
   const [deletePlan, { isLoading: isDeleting }] = useDeletePlanMutation();
@@ -124,12 +131,7 @@ const Plan: React.FC = () => {
   const statusClass = (status: TPlanStatus) =>
     status === "Active" ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-700";
 
-  const societies = Array.from(
-    new Map(
-      plans.filter((plan) => typeof plan.societyId === "object" && plan.societyId?._id)
-        .map((plan) => [(plan.societyId as { _id: string })._id, plan.societyId as { _id: string; name: string }])
-    ).values()
-  );
+  const societies = getApiList<TSociety>(societyResponse);
 
   return (
     <div className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
@@ -174,6 +176,11 @@ const Plan: React.FC = () => {
                 {societies.map((society) => <SelectItem key={society._id} value={society._id}>{society.name}</SelectItem>)}
               </SelectContent>
             </Select>
+            {societiesError ? (
+              <p role="alert" className="text-sm text-red-600 md:col-span-3">
+                Could not load society filter options.
+              </p>
+            ) : null}
             <Select value={statusFilter} onValueChange={setStatusFilter}>
               <SelectTrigger><SelectValue placeholder="Filter by Status" /></SelectTrigger>
               <SelectContent>

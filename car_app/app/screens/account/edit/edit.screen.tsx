@@ -14,7 +14,7 @@ import { useEdit } from './edit.hook';
 const EditScreen = () => {
   const styles = createStyles();
   const { person } = assets;
-  const { photo, selectImage } = useEdit();
+  const { photo, selectImage, clearImage } = useEdit();
   const source = photo?.uri ? { uri: photo?.uri } : person;
   return (
     <View style={styles.container}>
@@ -40,6 +40,16 @@ const EditScreen = () => {
           {renderMarginBottom(6)}
           <Text style={styles.title}>John Doe</Text>
         </Pressable>
+        {photo?.uri ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={clearImage}
+            style={styles.removePhotoButton}
+          >
+            <Feather name="x-circle" size={scale(16)} color={colors.red} />
+            <Text style={styles.removePhotoText}>Remove selected photo</Text>
+          </Pressable>
+        ) : null}
         <InputComponent placeholder="John" />
         <InputComponent placeholder="Doe" />
         <InputComponent placeholder="john@example.com" />

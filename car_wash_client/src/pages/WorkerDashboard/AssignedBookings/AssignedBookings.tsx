@@ -652,11 +652,24 @@ const AssignedBookings: React.FC = () => {
       workStatus === "NotStarted" ? (
         <div className="space-y-2">
           {booking.beforePhoto ? (
-            <img
-              src={booking.beforePhoto}
-              alt="Before cleaning"
-              className="h-20 w-28 rounded object-cover"
-            />
+            <div className="space-y-1">
+              <img
+                src={booking.beforePhoto}
+                alt="Before cleaning"
+                className="h-20 w-28 rounded object-cover"
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={busy || isSavingProgress}
+                onClick={() =>
+                  void handleProgressUpdate(booking, { beforePhoto: "" })
+                }
+              >
+                Remove photo
+              </Button>
+            </div>
           ) : null}
           {photoInput("beforePhoto", "Add before-cleaning photo")}
         </div>
@@ -683,11 +696,24 @@ const AssignedBookings: React.FC = () => {
             ))}
           </div>
           {booking.afterPhoto ? (
-            <img
-              src={booking.afterPhoto}
-              alt="After cleaning"
-              className="h-20 w-28 rounded object-cover"
-            />
+            <div className="space-y-1">
+              <img
+                src={booking.afterPhoto}
+                alt="After cleaning"
+                className="h-20 w-28 rounded object-cover"
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={busy || isSavingProgress}
+                onClick={() =>
+                  void handleProgressUpdate(booking, { afterPhoto: "" })
+                }
+              >
+                Remove photo
+              </Button>
+            </div>
           ) : null}
           {photoInput("afterPhoto", "Add after-cleaning photo")}
           <textarea

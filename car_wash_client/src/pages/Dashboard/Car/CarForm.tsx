@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   CarFront,
   Clock3,
@@ -203,6 +203,7 @@ const CarForm: React.FC<CarFormProps> = ({
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState("");
   const [imageUploading, setImageUploading] = useState(false);
+  const imageInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!imageFile) {
@@ -857,6 +858,7 @@ const CarForm: React.FC<CarFormProps> = ({
                 <Label htmlFor="carImage">Car Image (Optional)</Label>
                 <Input
                   id="carImage"
+                  ref={imageInputRef}
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
                   disabled={isView || loading || imageUploading}
@@ -872,11 +874,28 @@ const CarForm: React.FC<CarFormProps> = ({
                   }}
                 />
                 {imagePreview ? (
-                  <img
-                    src={imagePreview}
-                    alt="Car preview"
-                    className="h-40 w-full rounded-md border object-cover sm:max-w-sm"
-                  />
+                  <div className="space-y-2">
+                    <img
+                      src={imagePreview}
+                      alt="Car preview"
+                      className="h-40 w-full rounded-md border object-cover sm:max-w-sm"
+                    />
+                    {imageFile ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setImageFile(null);
+                          if (imageInputRef.current) {
+                            imageInputRef.current.value = "";
+                          }
+                        }}
+                      >
+                        Remove image
+                      </Button>
+                    ) : null}
+                  </div>
                 ) : (
                   <p className="text-xs text-muted-foreground">No car image uploaded.</p>
                 )}

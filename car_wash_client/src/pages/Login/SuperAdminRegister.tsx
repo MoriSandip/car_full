@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ImagePlus, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -46,6 +46,7 @@ const SuperAdminRegister = () => {
   const [setupSecret, setSetupSecret] = useState("");
   const [profileImage, setProfileImage] = useState<File | null>(null);
   const [profilePreview, setProfilePreview] = useState("");
+  const profileImageInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!profileImage || !isValidProfileImage(profileImage)) {
@@ -154,6 +155,7 @@ const SuperAdminRegister = () => {
                 <div className="flex items-center gap-3">
                   <Input
                     id="super-admin-profile-image"
+                    ref={profileImageInputRef}
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
                     onChange={(event) => {
@@ -171,11 +173,26 @@ const SuperAdminRegister = () => {
                 </div>
                 <p className="text-xs text-slate-500">JPEG, PNG or WebP, up to 5 MB.</p>
                 {profilePreview ? (
-                  <img
-                    src={profilePreview}
-                    alt="Selected profile preview"
-                    className="h-20 w-20 rounded-full object-cover"
-                  />
+                  <div className="flex items-center gap-3">
+                    <img
+                      src={profilePreview}
+                      alt="Selected profile preview"
+                      className="h-20 w-20 rounded-full object-cover"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setProfileImage(null);
+                        if (profileImageInputRef.current) {
+                          profileImageInputRef.current.value = "";
+                        }
+                      }}
+                    >
+                      Remove photo
+                    </Button>
+                  </div>
                 ) : null}
               </div>
               <label className="block space-y-2 text-sm font-medium">

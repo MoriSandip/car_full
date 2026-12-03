@@ -11,6 +11,12 @@ import {
   type TCarPayload,
   type TCarVerificationStatus,
 } from "@/redux/features/car/carApi";
+import {
+  useGetSocietiesQuery,
+  type TSociety,
+} from "@/redux/features/society/societyApi";
+import { useGetFlatsQuery, type TFlat } from "@/redux/features/flat/flatApi";
+import { getApiList } from "@/utils/getApiList";
 
 import CarForm from "./CarForm";
 import ListImage from "@/components/ListImage";
@@ -206,6 +212,14 @@ const Car: React.FC = () => {
     isError,
     refetch,
   } = useGetCarsQuery();
+  const {
+    data: societyResponse,
+    isError: societiesError,
+  } = useGetSocietiesQuery();
+  const {
+    data: flatResponse,
+    isError: flatsError,
+  } = useGetFlatsQuery();
 
   const [createCar, { isLoading: isCreating }] = useCreateCarMutation();
   const [updateCar, { isLoading: isUpdating }] = useUpdateCarMutation();
@@ -218,31 +232,25 @@ const Car: React.FC = () => {
     [carResponse],
   );
 
-  const societyOptions = useMemo(() => {
-    const unique = new Map<string, TRelatedItem>();
+  const societyOptions = useMemo(
+    () => getApiList<TSociety>(societyResponse),
+    [societyResponse],
+  );
+  const flatOptions = useMemo(
+    () => getApiList<TFlat>(flatResponse),
+    [flatResponse],
+  );
 
-    cars.forEach((car) => {
-      if (car.societyId && typeof car.societyId === "object") {
-        const society = car.societyId as TRelatedItem;
-        if (society._id) unique.set(society._id, society);
-      }
-    });
-
-    return Array.from(unique.values());
-  }, [cars]);
-
-  const flatOptions = useMemo(() => {
-    const unique = new Map<string, TRelatedItem>();
-
-    cars.forEach((car) => {
-      if (car.flatId && typeof car.flatId === "object") {
-        const flat = car.flatId as TRelatedItem;
-        if (flat._id) unique.set(flat._id, flat);
-      }
-    });
-
-    return Array.from(unique.values());
-  }, [cars]);
+  const statusOptions: TCar["status"][] = [
+    "Active",
+    "Inactive",
+    "Maintenance",
+  ];
+  const verificationOptions: TCarVerificationStatus[] = [
+    "PENDING",
+    "VERIFIED",
+    "REJECTED",
+  ];
 
   const filteredCars = useMemo(() => {
     const search = searchTerm.trim().toLowerCase();
@@ -576,8 +584,8 @@ const Car: React.FC = () => {
         </CardHeader>
 
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
-            <div className="relative">
+          <div className="space-y-3">
+            <div className="relative md:max-w-md">
               <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
               <Input
                 className="pl-9"
@@ -587,80 +595,84 @@ const Car: React.FC = () => {
               />
             </div>
 
-            <Select
-              value={societyFilter}
-              onValueChange={(value) => {
-                setSocietyFilter(value);
-                setFlatFilter("all");
-              }}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Filter by Society" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Societies</SelectItem>
-                {societyOptions.map((society) => (
-                  <SelectItem key={society._id} value={society._id}>
-                    {society.name || society.societyName || society._id}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Select value={flatFilter} onValueChange={setFlatFilter}>
-              <SelectTrigger>
-                <SelectValue placeholder="Filter by Flat" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Flats</SelectItem>
-                {flatOptions
-                  .filter((flat) => {
-                    if (societyFilter === "all") return true;
-
-                    const relatedCar = cars.find(
-                      (car) => getId(car.flatId) === flat._id,
-                    );
-
-                    return (
-                      relatedCar &&
-                      getId(relatedCar.societyId) === societyFilter
-                    );
-                  })
-                  .map((flat) => (
-                    <SelectItem key={flat._id} value={flat._id}>
-                      {flat.flatNumber || flat._id}
-                      {flat.block ? ` (${flat.block})` : ""}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <Select
+                value={societyFilter}
+                onValueChange={(value) => {
+                  setSocietyFilter(value);
+                  setFlatFilter("all");
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Filter by Society" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Societies</SelectItem>
+                  {societyOptions.map((society) => (
+                    <SelectItem key={society._id} value={society._id}>
+                      {society.name || society._id}
                     </SelectItem>
                   ))}
-              </SelectContent>
-            </Select>
+                </SelectContent>
+              </Select>
 
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger>
-                <SelectValue placeholder="Filter by Car Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Car Statuses</SelectItem>
-                <SelectItem value="Active">Active</SelectItem>
-                <SelectItem value="Inactive">Inactive</SelectItem>
-                <SelectItem value="Maintenance">Maintenance</SelectItem>
-              </SelectContent>
-            </Select>
+              <Select value={flatFilter} onValueChange={setFlatFilter}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Filter by Flat" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Flats</SelectItem>
+                  {flatOptions
+                    .filter(
+                      (flat) =>
+                        societyFilter === "all" ||
+                        getId(flat.societyId) === societyFilter,
+                    )
+                    .map((flat) => (
+                      <SelectItem key={flat._id} value={flat._id}>
+                        {flat.flatNumber || flat._id}
+                        {flat.block ? ` (${flat.block})` : ""}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
 
-            <Select
-              value={verificationFilter}
-              onValueChange={setVerificationFilter}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Verification Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Verification Statuses</SelectItem>
-                <SelectItem value="PENDING">Pending</SelectItem>
-                <SelectItem value="VERIFIED">Verified</SelectItem>
-                <SelectItem value="REJECTED">Rejected</SelectItem>
-              </SelectContent>
-            </Select>
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Filter by Car Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Car Statuses</SelectItem>
+                  {statusOptions.map((status) => (
+                    <SelectItem key={status} value={status}>
+                      {status}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Select
+                value={verificationFilter}
+                onValueChange={setVerificationFilter}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Verification Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Verification Statuses</SelectItem>
+                  {verificationOptions.map((status) => (
+                    <SelectItem key={status} value={status}>
+                      {verificationLabel(status)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {societiesError || flatsError ? (
+              <p role="alert" className="text-sm text-red-600 md:col-span-4">
+                Could not load society or flat filter options.
+              </p>
+            ) : null}
           </div>
 
           {isLoading ? (

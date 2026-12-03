@@ -1102,6 +1102,23 @@ const CustomerAssetsScreen = ({ route }: Props) => {
                   carUpdateMutation.isLoading
                 }
               />
+              {pickedCarImage ? (
+                <ActionButton
+                  title="Remove selected image"
+                  variant="secondary"
+                  onPress={() => {
+                    setPickedCarImage(null);
+                    setCarImagePreview(
+                      editingCar ? selectedCar?.imageUrl ?? '' : '',
+                    );
+                  }}
+                  disabled={
+                    imageUploading ||
+                    carMutation.isLoading ||
+                    carUpdateMutation.isLoading
+                  }
+                />
+              ) : null}
             </Card>
             <Card style={styles.formSection}>
               <FormSectionHeader

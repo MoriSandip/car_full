@@ -8,6 +8,11 @@ import {
   type TMembership,
   type TMembershipPayload,
 } from "@/redux/features/membership/membershipApi";
+import {
+  useGetSocietiesQuery,
+  type TSociety,
+} from "@/redux/features/society/societyApi";
+import { getApiList } from "@/utils/getApiList";
 
 import MembershipForm from "./MembershipForm";
 import { useRecordOfflineMembershipPaymentMutation } from "@/redux/features/payment/transactionsApi";
@@ -213,6 +218,10 @@ const Membership: React.FC = () => {
     isError,
     refetch,
   } = useGetMembershipsQuery({});
+  const {
+    data: societyResponse,
+    isError: societiesError,
+  } = useGetSocietiesQuery();
 
   const [createMembership, { isLoading: isCreating }] =
     useCreateMembershipMutation();
@@ -252,21 +261,10 @@ const Membership: React.FC = () => {
     [membershipResponse]
   );
 
-  const societyOptions = useMemo(() => {
-    const unique = new Map<string, any>();
-
-    memberships.forEach((membership) => {
-      const society = membership.societyId;
-
-      if (society && typeof society === "object") {
-        const id = getId(society);
-
-        if (id) unique.set(id, society);
-      }
-    });
-
-    return Array.from(unique.values());
-  }, [memberships]);
+  const societyOptions = useMemo(
+    () => getApiList<TSociety>(societyResponse),
+    [societyResponse],
+  );
 
   const filteredMemberships = useMemo(() => {
     const search = searchTerm.trim().toLowerCase();
@@ -571,6 +569,11 @@ const Membership: React.FC = () => {
                 })}
               </SelectContent>
             </Select>
+            {societiesError ? (
+              <p role="alert" className="text-sm text-red-600 md:col-span-2 xl:col-span-4">
+                Could not load society filter options.
+              </p>
+            ) : null}
 
             <Select value={statusFilter} onValueChange={setStatusFilter}>
               <SelectTrigger>

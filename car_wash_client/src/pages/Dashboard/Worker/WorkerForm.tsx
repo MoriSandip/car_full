@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import {
   type TWorker,
@@ -64,6 +64,7 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
   const [profileImage, setProfileImage] = useState<File | null>(null);
   const [profilePreview, setProfilePreview] = useState("");
   const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const profileImageInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!profileImage) {
@@ -321,6 +322,7 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
           <Label htmlFor="worker-profile-image">Profile photo</Label>
           <Input
             id="worker-profile-image"
+            ref={profileImageInputRef}
             type="file"
             accept="image/jpeg,image/png,image/webp"
             disabled={isView}
@@ -329,11 +331,28 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
             }
           />
           {profilePreview ? (
-            <img
-              src={profilePreview}
-              alt={`${form.name || "Worker"} profile`}
-              className="h-16 w-16 rounded-full object-cover"
-            />
+            <div className="flex items-center gap-3">
+              <img
+                src={profilePreview}
+                alt={`${form.name || "Worker"} profile`}
+                className="h-16 w-16 rounded-full object-cover"
+              />
+              {profileImage ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setProfileImage(null);
+                    if (profileImageInputRef.current) {
+                      profileImageInputRef.current.value = "";
+                    }
+                  }}
+                >
+                  Remove photo
+                </Button>
+              ) : null}
+            </div>
           ) : null}
         </div>
 

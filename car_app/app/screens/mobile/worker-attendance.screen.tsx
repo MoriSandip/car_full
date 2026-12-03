@@ -276,6 +276,17 @@ const WorkerAttendanceScreen = () => {
               onPress={captureSelfie}
               variant="secondary"
             />
+            {selfiePreview || selfie ? (
+              <ActionButton
+                title="Remove selfie"
+                onPress={() => {
+                  setSelfie('');
+                  setSelfiePreview('');
+                  setError('');
+                }}
+                variant="secondary"
+              />
+            ) : null}
           </Card>
 
           {error ? <InfoMessage text={error} variant="error" /> : null}

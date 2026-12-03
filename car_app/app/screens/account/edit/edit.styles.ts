@@ -46,4 +46,16 @@ export const createStyles = () =>
       borderWidth: 1,
       borderColor: colors.gray,
     },
+    removePhotoButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: scale(6),
+      paddingVertical: scale(8),
+    },
+    removePhotoText: {
+      color: colors.red,
+      fontSize: FontSize.FONT_14Px,
+      fontFamily: typography.semiBold,
+    },
   });

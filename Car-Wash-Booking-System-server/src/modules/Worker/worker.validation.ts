@@ -76,12 +76,14 @@ const cleaningProgressValidationSchema = z.object({
         .string()
         .max(2_800_000)
         .regex(/^data:image\/(jpeg|png|webp);base64,/, 'Before photo must be a supported image')
-        .optional(),
+        .optional()
+        .or(z.literal('')),
       afterPhoto: z
         .string()
         .max(2_800_000)
         .regex(/^data:image\/(jpeg|png|webp);base64,/, 'After photo must be a supported image')
-        .optional(),
+        .optional()
+        .or(z.literal('')),
       cleaningChecklist: z
         .object({
           exteriorWash: z.boolean(),

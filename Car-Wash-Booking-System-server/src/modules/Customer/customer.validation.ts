@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { CUSTOMER_STATUS } from './customer.constant';
 
+const MAX_PROFILE_IMAGE_BASE64_LENGTH = 4 * 1024 * 1024;
+
 const registerCustomerValidationSchema = z.object({
   body: z.object({
     name: z.string().trim().min(2, 'Name must be at least 2 characters'),
@@ -11,7 +13,11 @@ const registerCustomerValidationSchema = z.object({
     address: z.string().trim().optional(),
     profileImage: z
       .object({
-        image: z.string().min(4).max(7_000_000).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+        image: z
+          .string()
+          .min(4)
+          .max(MAX_PROFILE_IMAGE_BASE64_LENGTH)
+          .regex(/^[A-Za-z0-9+/]+={0,2}$/),
         mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
       })
       .optional(),

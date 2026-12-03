@@ -217,6 +217,17 @@ const WorkerAttendance = () => {
                   >
                     Retake selfie
                   </button>
+                  <button
+                    type="button"
+                    className="text-sm font-medium text-red-700 hover:text-red-800"
+                    onClick={() => {
+                      setSelfie("");
+                      setError("");
+                      if (fileInput.current) fileInput.current.value = "";
+                    }}
+                  >
+                    Remove selfie
+                  </button>
                 </div>
               ) : (
                 <button

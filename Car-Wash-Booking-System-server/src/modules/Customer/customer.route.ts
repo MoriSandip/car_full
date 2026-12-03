@@ -17,7 +17,6 @@ router.post(
 
 router.post(
   '/register',
-  loginRateLimiter,
   validateRequest(CustomerValidation.registerCustomerValidationSchema),
   CustomerControllers.registerCustomer,
 );

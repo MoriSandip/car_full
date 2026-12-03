@@ -62,6 +62,11 @@ import {
   type TFlatPayload,
   type TFlatVerificationStatus,
 } from "@/redux/features/flat/flatApi";
+import {
+  useGetSocietiesQuery,
+  type TSociety,
+} from "@/redux/features/society/societyApi";
+import { getApiList } from "@/utils/getApiList";
 
 interface TSocietyOption {
   _id: string;
@@ -157,6 +162,10 @@ const Flat: React.FC = () => {
     isFetching,
     refetch,
   } = useGetFlatsQuery();
+  const {
+    data: societyResponse,
+    isError: societiesError,
+  } = useGetSocietiesQuery();
 
   const [createFlat, { isLoading: isCreating }] = useCreateFlatMutation();
   const [updateFlat, { isLoading: isUpdating }] = useUpdateFlatMutation();
@@ -185,25 +194,10 @@ const Flat: React.FC = () => {
   const [actionError, setActionError] = useState("");
   const [actionMessage, setActionMessage] = useState("");
 
-  const societies = useMemo<TSocietyOption[]>(() => {
-    const map = new Map<string, TSocietyOption>();
-
-    flats.forEach((flat) => {
-      if (typeof flat.societyId === "object" && flat.societyId?._id) {
-        map.set(flat.societyId._id, {
-          _id: flat.societyId._id,
-          name: flat.societyId.name,
-        });
-      } else if (typeof flat.societyId === "string" && flat.societyId) {
-        map.set(flat.societyId, {
-          _id: flat.societyId,
-          name: "Society",
-        });
-      }
-    });
-
-    return Array.from(map.values());
-  }, [flats]);
+  const societies = useMemo<TSocietyOption[]>(
+    () => getApiList<TSociety>(societyResponse),
+    [societyResponse],
+  );
 
   const filteredFlats = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
@@ -584,6 +578,12 @@ const Flat: React.FC = () => {
                 ))}
               </SelectContent>
             </Select>
+
+            {societiesError ? (
+              <p role="alert" className="text-sm text-red-600 md:col-span-2 xl:col-span-4">
+                Could not load society filter options.
+              </p>
+            ) : null}
 
             <Select value={statusFilter} onValueChange={setStatusFilter}>
               <SelectTrigger>

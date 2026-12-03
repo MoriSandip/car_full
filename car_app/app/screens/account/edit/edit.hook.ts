@@ -49,6 +49,7 @@ export const useEdit = (): IEditProps => {
 
   return {
     selectImage,
+    clearImage: () => setPhoto(undefined),
     photo,
   };
 };

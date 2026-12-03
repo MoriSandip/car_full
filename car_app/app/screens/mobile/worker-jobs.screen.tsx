@@ -746,6 +746,11 @@ const JobCard = ({
   ] as const;
   const canComplete =
     Boolean(job.afterPhoto) && Object.values(checklist).every(Boolean);
+  const removePhoto = (kind: 'beforePhoto' | 'afterPhoto') => {
+    if (job[kind]) onProgress({ [kind]: '' });
+    setPhotoPreviews(current => ({ ...current, [kind]: undefined }));
+    setPhotoError('');
+  };
   const completeWork = () => {
     if (
       job.paymentType === 'Individual' &&
@@ -808,9 +813,6 @@ const JobCard = ({
         setPhotoError(describeImageAsset());
         return;
       }
-      if (asset.uri) {
-        setPhotoPreviews(current => ({ ...current, [kind]: asset.uri }));
-      }
       const photo = imageDataUrl(asset);
       if (
         (asset.fileSize !== undefined && asset.fileSize > 2 * 1024 * 1024) ||
@@ -818,6 +820,9 @@ const JobCard = ({
       ) {
         setPhotoError('Photo is too large. Please take another photo.');
         return;
+      }
+      if (asset.uri) {
+        setPhotoPreviews(current => ({ ...current, [kind]: asset.uri }));
       }
       onProgress({ [kind]: photo });
     } catch (error) {
@@ -1257,14 +1262,21 @@ const JobCard = ({
                 disabled={qrDisabled || !isBookingDateToday}
               />
             )}
-            {!job.beforePhoto ? (
+            {!job.beforePhoto && !photoPreviews.beforePhoto ? (
               <ActionButton
                 title="Take before-cleaning photo"
                 onPress={() => choosePhoto('beforePhoto')}
                 disabled={progressDisabled || !isBookingDateToday}
                 variant="secondary"
               />
-            ) : null}
+            ) : (
+              <ActionButton
+                title="Remove before-cleaning photo"
+                onPress={() => removePhoto('beforePhoto')}
+                disabled={progressDisabled || !isBookingDateToday}
+                variant="secondary"
+              />
+            )}
             <ActionButton
               title="Start work"
               onPress={() => onAction('start')}
@@ -1359,12 +1371,21 @@ const JobCard = ({
                 }
               />
             ) : null}
-            <ActionButton
-              title="Take after-cleaning photo"
-              variant="secondary"
-              onPress={() => choosePhoto('afterPhoto')}
-              disabled={progressDisabled || !isBookingDateToday}
-            />
+            {job.afterPhoto || photoPreviews.afterPhoto ? (
+              <ActionButton
+                title="Remove after-cleaning photo"
+                variant="secondary"
+                onPress={() => removePhoto('afterPhoto')}
+                disabled={progressDisabled || !isBookingDateToday}
+              />
+            ) : (
+              <ActionButton
+                title="Take after-cleaning photo"
+                variant="secondary"
+                onPress={() => choosePhoto('afterPhoto')}
+                disabled={progressDisabled || !isBookingDateToday}
+              />
+            )}
             <TextField
               accessibilityLabel="Cleaning notes"
               placeholder="Cleaning notes (optional)"

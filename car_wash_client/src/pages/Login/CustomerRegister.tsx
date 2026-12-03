@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Loader2, UserRound, Mail, Phone, MapPin, Lock, Building2 } from "lucide-react";
+import { Loader2, UserRound, Mail, Phone, MapPin, Lock, Building2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -18,12 +18,15 @@ import {
   useGetPublicCompanyBrandingQuery,
   useRegisterCustomerMutation,
 } from "@/redux/features/customer/customerApi";
- 
+
+const MAX_PROFILE_IMAGE_SIZE_BYTES = 3 * 1024 * 1024;
+
 const CustomerRegister: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [registerCustomer, { isLoading }] = useRegisterCustomerMutation();
   const companiesQuery = useGetPublicCompaniesQuery();
+  const profileImageInputRef = useRef<HTMLInputElement>(null);
 
   const [formData, setFormData] = useState({
     name: "",
@@ -62,6 +65,32 @@ const CustomerRegister: React.FC = () => {
     }));
   };
 
+  const handleProfileImageChange = (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.target.files?.[0] ?? null;
+    if (
+      file &&
+      (!["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
+        file.size === 0 ||
+        file.size > MAX_PROFILE_IMAGE_SIZE_BYTES)
+    ) {
+      toast.error("Choose a JPEG, PNG, or WebP profile photo up to 3 MB.");
+      event.currentTarget.value = "";
+      setProfileImage(null);
+      return;
+    }
+
+    setProfileImage(file);
+  };
+
+  const removeProfileImage = () => {
+    setProfileImage(null);
+    if (profileImageInputRef.current) {
+      profileImageInputRef.current.value = "";
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
@@ -77,9 +106,10 @@ const CustomerRegister: React.FC = () => {
     if (
       profileImage &&
       (!["image/jpeg", "image/png", "image/webp"].includes(profileImage.type) ||
-        profileImage.size > 5 * 1024 * 1024)
+        profileImage.size === 0 ||
+        profileImage.size > MAX_PROFILE_IMAGE_SIZE_BYTES)
     ) {
-      toast.error("Choose a JPEG, PNG, or WebP profile photo up to 5 MB.");
+      toast.error("Choose a JPEG, PNG, or WebP profile photo up to 3 MB.");
       return;
     }
 
@@ -283,17 +313,37 @@ const CustomerRegister: React.FC = () => {
                 id="profileImage"
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                onChange={(event) =>
-                  setProfileImage(event.target.files?.[0] ?? null)
-                }
+                ref={profileImageInputRef}
+                onChange={handleProfileImageChange}
               />
               {profilePreview ? (
-                <img
-                  src={profilePreview}
-                  alt="Selected profile preview"
-                  className="h-20 w-20 rounded-full object-cover"
-                />
+                <div className="flex items-center gap-3">
+                  <img
+                    src={profilePreview}
+                    alt="Selected profile preview"
+                    className="h-20 w-20 rounded-full object-cover"
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm text-slate-600">
+                      {profileImage?.name}
+                    </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={removeProfileImage}
+                      aria-label="Remove selected profile photo"
+                      className="mt-1"
+                    >
+                      <X className="mr-1 h-4 w-4" />
+                      Remove photo
+                    </Button>
+                  </div>
+                </div>
               ) : null}
+              <p className="text-xs text-slate-500">
+                JPEG, PNG, or WebP. Maximum file size: 3 MB.
+              </p>
             </div>
 
             <div className="space-y-2">
