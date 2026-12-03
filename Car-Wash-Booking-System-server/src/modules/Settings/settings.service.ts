@@ -238,13 +238,23 @@ const getMyAdminAccess = async (userId: string) => {
 };
 
 const getSupportModeAdminAccess = async () => {
-  const companyId = currentTenantContext()?.companyId;
+  const context = currentTenantContext();
+  const companyId = context?.companyId;
   if (!companyId) throw new AppError(403, "Support company context is unavailable.");
   const company = await Company.findById(companyId).select("_id");
   if (!company) throw new AppError(404, "Support company was not found.");
   const permissions = emptyAdminPermissions();
-  for (const module of ADMIN_PERMISSION_MODULES) {
-    permissions[module] = { view: true, manage: true };
+  if (
+    context.supportPage &&
+    ADMIN_PERMISSION_MODULES.includes(
+      context.supportPage as (typeof ADMIN_PERMISSION_MODULES)[number],
+    )
+  ) {
+    const module = context.supportPage as (typeof ADMIN_PERMISSION_MODULES)[number];
+    permissions[module] = {
+      view: true,
+      manage: context.supportEditAllowed ?? false,
+    };
   }
   return {
     isSuperAdmin: false,
@@ -252,6 +262,8 @@ const getSupportModeAdminAccess = async () => {
     permissions,
     features: defaultCompanyFeatures(),
     supportMode: true,
+    supportPage: context.supportPage,
+    supportEditAllowed: context.supportEditAllowed ?? false,
   };
 };
 

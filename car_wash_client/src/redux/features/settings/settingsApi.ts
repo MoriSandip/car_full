@@ -74,7 +74,32 @@ export type AdminAccess = {
   subscriptionStatus?: string;
   subscriptionRenewalAt?: string | null;
   supportMode?: boolean;
+  supportPage?: PermissionModule;
+  supportEditAllowed?: boolean;
   societies?: SettingsSociety[];
+};
+
+export type CompanySupportRequest = {
+  _id: string;
+  companyId:
+    | string
+    | { _id: string; name?: string; email?: string };
+  openedBy:
+    | string
+    | { _id: string; name?: string; email?: string };
+  requestedPage: Exclude<PermissionModule, "dashboard">;
+  accessLevel: "VIEW" | "EDIT";
+  description: string;
+  status: "OPEN" | "IN_PROGRESS" | "RESOLVED" | "CLOSED";
+  closedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CompanySupportRequestInput = {
+  requestedPage: Exclude<PermissionModule, "dashboard">;
+  accessLevel: "VIEW" | "EDIT";
+  description: string;
 };
 
 export type AdminAccount = {
@@ -392,20 +417,70 @@ export const settingsApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["Companies", "PlatformOverview", "AuditLogs"],
     }),
+    createCompanySupportRequest: builder.mutation<
+      ApiResponse<CompanySupportRequest>,
+      CompanySupportRequestInput
+    >({
+      query: (body) => ({
+        url: "/companies/support-requests",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["Companies"],
+    }),
+    getMyCompanySupportRequests: builder.query<
+      ApiResponse<CompanySupportRequest[]>,
+      void
+    >({
+      query: () => ({ url: "/companies/support-requests/mine" }),
+      providesTags: ["Companies"],
+    }),
+    closeMyCompanySupportRequest: builder.mutation<
+      ApiResponse<CompanySupportRequest>,
+      string
+    >({
+      query: (id) => ({
+        url: `/companies/support-requests/mine/${id}/close`,
+        method: "POST",
+      }),
+      invalidatesTags: ["Companies"],
+    }),
+    getCompanySupportRequests: builder.query<
+      ApiResponse<CompanySupportRequest[]>,
+      { status?: CompanySupportRequest["status"] } | void
+    >({
+      query: (params) => ({
+        url: "/companies/support-requests",
+        params: params || {},
+      }),
+      providesTags: ["Companies", "AuditLogs"],
+    }),
     startCompanySupportSession: builder.mutation<
       ApiResponse<{
         id: string;
         token: string;
         expiresAt: string;
+        requestedPage: Exclude<PermissionModule, "dashboard">;
+        accessLevel: "VIEW" | "EDIT";
         company: { _id: string; name: string };
       }>,
       string
     >({
-      query: (id) => ({
-        url: `/companies/${id}/support-sessions`,
+      query: (requestId) => ({
+        url: `/companies/support-requests/${requestId}/session`,
         method: "POST",
       }),
-      invalidatesTags: ["AuditLogs"],
+      invalidatesTags: ["Companies", "AuditLogs"],
+    }),
+    resolveCompanySupportRequest: builder.mutation<
+      ApiResponse<CompanySupportRequest>,
+      string
+    >({
+      query: (id) => ({
+        url: `/companies/support-requests/${id}/resolve`,
+        method: "PATCH",
+      }),
+      invalidatesTags: ["Companies", "AuditLogs"],
     }),
     endCompanySupportSession: builder.mutation<ApiResponse<null>, void>({
       query: () => ({
@@ -597,6 +672,11 @@ export const {
   useLazyDownloadCompanyReportQuery,
   useImportCompanyDataMutation,
   useStartCompanySupportSessionMutation,
+  useCreateCompanySupportRequestMutation,
+  useGetMyCompanySupportRequestsQuery,
+  useCloseMyCompanySupportRequestMutation,
+  useGetCompanySupportRequestsQuery,
+  useResolveCompanySupportRequestMutation,
   useEndCompanySupportSessionMutation,
   useGetPlatformOverviewQuery,
   useCreateCompanyMutation,

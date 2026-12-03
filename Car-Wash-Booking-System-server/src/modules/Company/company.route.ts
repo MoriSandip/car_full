@@ -6,6 +6,42 @@ import { CompanyValidation } from "./company.validation";
 
 const router = Router();
 
+router.post(
+  "/support-requests",
+  auth("admin"),
+  validateRequest(CompanyValidation.createSupportRequestSchema),
+  CompanyController.createSupportRequest,
+);
+router.get(
+  "/support-requests/mine",
+  auth("admin"),
+  CompanyController.listMySupportRequests,
+);
+router.post(
+  "/support-requests/mine/:id/close",
+  auth("admin"),
+  validateRequest(CompanyValidation.supportRequestIdSchema),
+  CompanyController.closeMySupportRequest,
+);
+router.get(
+  "/support-requests",
+  auth("superadmin"),
+  validateRequest(CompanyValidation.supportRequestListSchema),
+  CompanyController.listSupportRequests,
+);
+router.post(
+  "/support-requests/:id/session",
+  auth("superadmin"),
+  validateRequest(CompanyValidation.supportSessionParamsSchema),
+  CompanyController.startSupportSession,
+);
+router.patch(
+  "/support-requests/:id/resolve",
+  auth("superadmin"),
+  validateRequest(CompanyValidation.supportRequestIdSchema),
+  CompanyController.resolveSupportRequest,
+);
+
 router.get("/public", CompanyController.listActiveCompaniesForRegistration);
 router.get("/branding", CompanyController.getPublicBranding);
 router.get(
@@ -63,12 +99,6 @@ router.patch(
   auth("admin"),
   validateRequest(CompanyValidation.updateBrandingSchema),
   CompanyController.updateCompanyBranding,
-);
-router.post(
-  "/:id/support-sessions",
-  auth("admin"),
-  validateRequest(CompanyValidation.supportSessionParamsSchema),
-  CompanyController.startSupportSession,
 );
 router.post(
   "/:id/imports/:type",

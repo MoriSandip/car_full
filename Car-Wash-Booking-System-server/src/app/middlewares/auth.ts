@@ -20,6 +20,8 @@ import {
   companyFeatureForPath,
   isSuperAdminPlatformRequest,
   isSuperAdminOnlyRequest,
+  isCompanySupportRequestAdminEndpoint,
+  isSupportPageRequestAllowed,
 } from '../../modules/Settings/settings.constants';
 
 const assertCompanyAccess = (
@@ -65,6 +67,7 @@ const auth = (...requiredRoles: string[]) => {
       const supportRequest = req as Request & {
         supportMode?: boolean;
         supportSessionId?: string;
+        supportPage?: string;
       };
 
       const authorization = req.headers.authorization;
@@ -331,9 +334,10 @@ const auth = (...requiredRoles: string[]) => {
             'Support session is invalid, expired, or has ended.',
           );
         }
-        req.user = decoded;
+        req.user = { ...decoded, role: USER_ROLE.admin };
         supportRequest.supportMode = true;
         supportRequest.supportSessionId = String(supportSession._id);
+        supportRequest.supportPage = supportSession.requestedPage;
         req.activityActor = {
           ...req.activityActor,
           companyId: String(supportSession.companyId),
@@ -380,6 +384,21 @@ const auth = (...requiredRoles: string[]) => {
             'Company support sessions cannot access platform administration.',
           );
         }
+        if (
+          !isSupportPageRequestAllowed(
+            supportSession.requestedPage,
+            supportSession.accessLevel,
+            req.method,
+            requestPath,
+          )
+        ) {
+          throw new AppError(
+            httpStatus.FORBIDDEN,
+            supportSession.accessLevel === 'VIEW'
+              ? 'This support ticket grants view-only access.'
+              : 'This support ticket does not grant access to this company page.',
+          );
+        }
         if (!supportCompany) {
           throw new AppError(httpStatus.NOT_FOUND, 'Support company was not found.');
         }
@@ -389,6 +408,8 @@ const auth = (...requiredRoles: string[]) => {
             companyId: supportSession.companyId,
             supportMode: true,
             supportSessionId: supportSession._id,
+            supportPage: supportSession.requestedPage,
+            supportEditAllowed: supportSession.accessLevel === 'EDIT',
           },
           () => next(),
         );
@@ -405,6 +426,8 @@ const auth = (...requiredRoles: string[]) => {
         const requestPath = req.originalUrl
           .split('?')[0]
           .replace(/^\/api\/v\d+/, '');
+        const isSupportRequestEndpoint =
+          isCompanySupportRequestAdminEndpoint(req.method, requestPath);
         if (
           isSuperAdmin &&
           !isSuperAdminPlatformRequest(
@@ -435,7 +458,7 @@ const auth = (...requiredRoles: string[]) => {
               'Administrator company is inactive or unavailable.',
             );
           }
-          assertCompanyAccess(company, req);
+          if (!isSupportRequestEndpoint) assertCompanyAccess(company, req);
           tenantContext.companyId = company._id;
         }
         const isActivityPageView =
@@ -449,6 +472,7 @@ const auth = (...requiredRoles: string[]) => {
           }
         } else if (
           !isActivityPageView &&
+          !isSupportRequestEndpoint &&
           (req.method !== 'GET' ||
             !req.originalUrl.split('?')[0].endsWith('/settings/me/access'))
         ) {

@@ -105,7 +105,7 @@ const managementLinks = [
   },
   {
     title: "Company support",
-    detail: "Use a temporary, isolated copy of a company's data to provide support.",
+    detail: "Review Admin-created support tickets and their explicit page access grants.",
     href: "/dashboard/super-admin/support",
     Icon: UserRoundCog,
   },

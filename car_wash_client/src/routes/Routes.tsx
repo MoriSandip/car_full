@@ -50,6 +50,7 @@ import WorkerLeavePayroll from "@/pages/WorkerDashboard/LeavePayroll/WorkerLeave
 import ReportsAnalytics from "@/pages/Dashboard/Reports/ReportsAnalytics";
 import InventoryManagement from "@/pages/Dashboard/Inventory/InventoryManagement";
 import ComplaintManagement from "@/pages/Dashboard/Complaints/ComplaintManagement";
+import PlatformSupportRequests from "@/pages/Dashboard/PlatformSupportRequests";
 import CustomerSupport from "@/pages/CustomerDashboard/CustomerSupport";
 import SettingsPermissions from "@/pages/Dashboard/Settings/SettingsPermissions";
 import SuperAdmin from "@/pages/Dashboard/SuperAdmin/SuperAdmin";
@@ -204,6 +205,10 @@ const routes = createBrowserRouter([
       {
         path: "dashboard/support",
         element: <ComplaintManagement />,
+      },
+      {
+        path: "dashboard/platform-support",
+        element: <PlatformSupportRequests />,
       },
       {
         path: "dashboard/settings",

@@ -154,6 +154,11 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
         href: "/dashboard/support",
         icon: LifeBuoy,
       },
+      {
+        title: "Request Super Admin Support",
+        href: "/dashboard/platform-support",
+        icon: ShieldCheck,
+      },
     ],
   },
   {
@@ -341,6 +346,11 @@ const Sidebar: React.FC = () => {
           );
         }
         if (item.superAdminOnly) return false;
+        if (item.href === "/dashboard/platform-support") {
+          return (
+            access?.isSuperAdmin === false && access.supportMode !== true
+          );
+        }
         const feature = featureForPath(item.href);
         if (feature && access?.features?.[feature] === false) return false;
         const permission = access?.permissions[permissionForPath(item.href)];
@@ -574,8 +584,9 @@ const Sidebar: React.FC = () => {
           {supportModeActive ? (
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 md:px-8">
               <p>
-                <strong>Isolated support sandbox</strong> · Changes are temporary,
-                visible only during this support session, and never affect company data.
+                <strong>Company support · {access?.supportPage}</strong> ·{" "}
+                {access?.supportEditAllowed ? "Temporary edits use an isolated copy." : "View only."}{" "}
+                Changes never affect live company data.
               </p>
               <Button
                 type="button"

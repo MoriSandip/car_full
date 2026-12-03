@@ -2,7 +2,10 @@ import { createHash, randomBytes } from "node:crypto";
 import { Types } from "mongoose";
 import { z } from "zod";
 import AppError from "../../app/errors/AppError";
-import { runWithTenantContext } from "../../app/tenancy/tenantContext";
+import {
+  currentTenantContext,
+  runWithTenantContext,
+} from "../../app/tenancy/tenantContext";
 import { Customer } from "../Customer/customer.model";
 import { Car } from "../Car/car.model";
 import { Society } from "../Society/society.model";
@@ -14,6 +17,10 @@ import { PaymentTransaction } from "../payment/paymentTransaction.model";
 import { Company } from "./company.model";
 import { CompanySupportSession } from "./companySupportSession.model";
 import {
+  CompanySupportRequest,
+  type CompanySupportRequestStatus,
+} from "./companySupportRequest.model";
+import {
   createCompanySupportSandbox,
   dropCompanySupportSandbox,
   dropOrphanedCompanySupportSandboxes,
@@ -23,6 +30,11 @@ import {
   CompanyFeatures,
   defaultCompanyFeatures,
 } from "./saas.types";
+import { User } from "../Auth/auth.model";
+import { AdminRole } from "../Settings/adminRole.model";
+import {
+  SUPPORTABLE_ADMIN_PAGES,
+} from "../Settings/settings.constants";
 
 const numberText = (minimum: number) =>
   z.string().regex(/^\d+(\.\d+)?$/).refine((value) => Number(value) >= minimum);
@@ -619,14 +631,161 @@ const importRows = async (
   });
 };
 
-const startSupportSession = async (actorId: string, companyId: string) => {
-  const company = await Company.findById(companyId).select("_id name");
-  if (!company) throw new AppError(404, "Company not found.");
+const createSupportRequest = async (
+  actorId: string,
+  input: {
+    requestedPage: string;
+    accessLevel: "VIEW" | "EDIT";
+    description: string;
+  },
+) => {
+  const companyId = currentTenantContext()?.companyId;
+  if (!companyId) {
+    throw new AppError(403, "Administrator company context is unavailable.");
+  }
+  if (!(SUPPORTABLE_ADMIN_PAGES as readonly string[]).includes(input.requestedPage)) {
+    throw new AppError(400, "Select a valid company page for support.");
+  }
+  const requestedPage = input.requestedPage as
+    (typeof SUPPORTABLE_ADMIN_PAGES)[number];
+  const admin = await User.findById(actorId).select("adminRoleId companyId");
+  if (!admin || String(admin.companyId) !== String(companyId)) {
+    throw new AppError(403, "Only a company administrator can request support.");
+  }
+  const role = await AdminRole.findOne({
+    _id: admin.adminRoleId,
+    isActive: true,
+  }).select("permissions");
+  const pagePermission = role?.permissions?.[requestedPage];
+  if (
+    (!pagePermission?.view && !pagePermission?.manage) ||
+    (input.accessLevel === "EDIT" && !pagePermission.manage)
+  ) {
+    throw new AppError(
+      403,
+      "You cannot grant support access beyond your own page permissions.",
+    );
+  }
+  const openRequest = await CompanySupportRequest.exists({
+    companyId,
+    requestedPage,
+    status: { $in: ["OPEN", "IN_PROGRESS"] },
+  });
+  if (openRequest) {
+    throw new AppError(
+      409,
+      "An active support request already exists for this page.",
+    );
+  }
+  return CompanySupportRequest.create({
+    companyId,
+    openedBy: new Types.ObjectId(actorId),
+    requestedPage,
+    accessLevel: input.accessLevel,
+    description: input.description.trim(),
+  });
+};
+
+const listMySupportRequests = async () => {
+  const companyId = currentTenantContext()?.companyId;
+  if (!companyId) {
+    throw new AppError(403, "Administrator company context is unavailable.");
+  }
+  return CompanySupportRequest.find({ companyId })
+    .sort({ createdAt: -1 })
+    .limit(100)
+    .lean();
+};
+
+const revokeSupportRequestSessions = async (requestId: Types.ObjectId) => {
+  const activeSessions = await CompanySupportSession.find({
+    supportRequestId: requestId,
+    endedAt: null,
+  }).select("_id");
+  if (!activeSessions.length) return;
+  await CompanySupportSession.updateMany(
+    { _id: { $in: activeSessions.map(({ _id }) => _id) } },
+    { $set: { endedAt: new Date() } },
+  );
+  await Promise.all(
+    activeSessions.map(({ _id }) => dropCompanySupportSandbox(_id)),
+  );
+};
+
+const closeMySupportRequest = async (actorId: string, requestId: string) => {
+  const companyId = currentTenantContext()?.companyId;
+  if (!companyId) {
+    throw new AppError(403, "Administrator company context is unavailable.");
+  }
+  const request = await CompanySupportRequest.findOneAndUpdate(
+    {
+      _id: requestId,
+      companyId,
+      status: { $in: ["OPEN", "IN_PROGRESS"] },
+    },
+    {
+      $set: {
+        status: "CLOSED",
+        closedBy: new Types.ObjectId(actorId),
+        closedAt: new Date(),
+      },
+    },
+    { new: true },
+  );
+  if (!request) {
+    throw new AppError(404, "Active company support request not found.");
+  }
+  await revokeSupportRequestSessions(request._id);
+  return request;
+};
+
+const listSupportRequests = async (status?: CompanySupportRequestStatus) =>
+  CompanySupportRequest.find(status ? { status } : {})
+    .populate("companyId", "name email")
+    .populate("openedBy", "name email")
+    .sort({ createdAt: -1 })
+    .limit(200)
+    .lean();
+
+const resolveSupportRequest = async (requestId: string) => {
+  const request = await CompanySupportRequest.findOneAndUpdate(
+    { _id: requestId, status: { $in: ["OPEN", "IN_PROGRESS"] } },
+    { $set: { status: "RESOLVED" } },
+    { new: true },
+  );
+  if (!request) {
+    throw new AppError(404, "Active company support request not found.");
+  }
+  await revokeSupportRequestSessions(request._id);
+  return request;
+};
+
+const startSupportSession = async (actorId: string, requestId: string) => {
+  const supportRequest = await CompanySupportRequest.findOne({
+    _id: requestId,
+    status: { $in: ["OPEN", "IN_PROGRESS"] },
+  });
+  if (!supportRequest) {
+    throw new AppError(404, "No active Admin support ticket grants access.");
+  }
+  const activeSession = await CompanySupportSession.exists({
+    supportRequestId: supportRequest._id,
+    endedAt: null,
+    expiresAt: { $gt: new Date() },
+  });
+  if (activeSession) {
+    throw new AppError(409, "This support ticket already has an active session.");
+  }
+  const company = await Company.findById(supportRequest.companyId).select("_id name");
+  if (!company) throw new AppError(404, "Support company was not found.");
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
   const session = await CompanySupportSession.create({
     actorId: new Types.ObjectId(actorId),
     companyId: company._id,
+    supportRequestId: supportRequest._id,
+    requestedPage: supportRequest.requestedPage,
+    accessLevel: supportRequest.accessLevel,
     tokenHash: createHash("sha256").update(token).digest("hex"),
     expiresAt,
   });
@@ -635,6 +794,8 @@ const startSupportSession = async (actorId: string, companyId: string) => {
       company._id,
       session._id,
     );
+    supportRequest.status = "IN_PROGRESS";
+    await supportRequest.save();
   } catch (error) {
     await CompanySupportSession.updateOne(
       { _id: session._id },
@@ -647,6 +808,8 @@ const startSupportSession = async (actorId: string, companyId: string) => {
     id: String(session._id),
     token,
     expiresAt,
+    requestedPage: session.requestedPage,
+    accessLevel: session.accessLevel,
     company: { _id: company._id, name: company.name },
   };
 };
@@ -657,7 +820,15 @@ const findSupportSession = (token: string, actorId: string, includeExpired = fal
     actorId,
     endedAt: null,
     ...(includeExpired ? {} : { expiresAt: { $gt: new Date() } }),
-  }).select("+tokenHash");
+  }).select("+tokenHash").then(async (session) => {
+    if (!session) return null;
+    const request = await CompanySupportRequest.findOne({
+      _id: session.supportRequestId,
+      status: { $in: ["OPEN", "IN_PROGRESS"] },
+      companyId: session.companyId,
+    }).select("_id");
+    return request ? session : null;
+  });
 
 const endSupportSession = async (id: string, actorId: string) => {
   const session = await CompanySupportSession.findOneAndUpdate(
@@ -693,6 +864,11 @@ export const CompanySaasService = {
   reportsToCsv,
   importRows,
   startSupportSession,
+  createSupportRequest,
+  listMySupportRequests,
+  closeMySupportRequest,
+  listSupportRequests,
+  resolveSupportRequest,
   findSupportSession,
   endSupportSession,
   cleanupSupportSandboxes,

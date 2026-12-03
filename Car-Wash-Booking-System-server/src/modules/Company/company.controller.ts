@@ -321,15 +321,128 @@ const startSupportSession = catchAsync(async (req, res) => {
     ...getAuditActor(req),
     action: "SUPPORT_SESSION_STARTED",
     targetType: "Company",
-    targetId: req.params.id,
-    companyId: req.params.id,
-    details: { sessionId: session.id, expiresAt: session.expiresAt.toISOString() },
+    targetId: session.company._id,
+    companyId: session.company._id,
+    details: {
+      sessionId: session.id,
+      supportRequestId: req.params.id,
+      requestedPage: session.requestedPage,
+      accessLevel: session.accessLevel,
+      expiresAt: session.expiresAt.toISOString(),
+    },
   });
   sendResponse(res, {
     success: true,
     statusCode: httpStatus.CREATED,
     message: "Temporary isolated company support session started.",
     data: session,
+  });
+});
+
+const createSupportRequest = catchAsync(async (req, res) => {
+  if (req.user?.role !== "admin") {
+    throw new AppError(
+      httpStatus.FORBIDDEN,
+      "Only a company Admin can request Super Admin support.",
+    );
+  }
+  const supportRequest = await CompanySaasService.createSupportRequest(
+    String(req.user.userId ?? ""),
+    req.body,
+  );
+  await AdminAuditLogService.recordAdminAuditEvent({
+    ...getAuditActor(req),
+    action: "SUPPORT_REQUEST_CREATED",
+    targetType: "Company",
+    targetId: supportRequest.companyId,
+    companyId: supportRequest.companyId,
+    details: {
+      requestId: String(supportRequest._id),
+      requestedPage: supportRequest.requestedPage,
+      accessLevel: supportRequest.accessLevel,
+    },
+  });
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.CREATED,
+    message: "Support request sent to the Super Admin.",
+    data: supportRequest,
+  });
+});
+
+const listMySupportRequests = catchAsync(async (_req, res) => {
+  const requests = await CompanySaasService.listMySupportRequests();
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Your company support requests retrieved.",
+    data: requests,
+  });
+});
+
+const closeMySupportRequest = catchAsync(async (req, res) => {
+  if (req.user?.role !== "admin") {
+    throw new AppError(
+      httpStatus.FORBIDDEN,
+      "Only a company Admin can revoke a support request.",
+    );
+  }
+  const supportRequest = await CompanySaasService.closeMySupportRequest(
+    String(req.user.userId ?? ""),
+    req.params.id,
+  );
+  await AdminAuditLogService.recordAdminAuditEvent({
+    ...getAuditActor(req),
+    action: "SUPPORT_REQUEST_CLOSED",
+    targetType: "Company",
+    targetId: supportRequest.companyId,
+    companyId: supportRequest.companyId,
+    details: { requestId: String(supportRequest._id), revokedByAdmin: true },
+  });
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Support access revoked by the company Admin.",
+    data: supportRequest,
+  });
+});
+
+const listSupportRequests = catchAsync(async (req, res) => {
+  const requests = await CompanySaasService.listSupportRequests(
+    typeof req.query.status === "string"
+      ? req.query.status as
+          | "OPEN"
+          | "IN_PROGRESS"
+          | "RESOLVED"
+          | "CLOSED"
+      : undefined,
+  );
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Company support requests retrieved.",
+    data: requests,
+  });
+});
+
+const resolveSupportRequest = catchAsync(async (req, res) => {
+  const supportRequest = await CompanySaasService.resolveSupportRequest(
+    req.params.id,
+  );
+  await AdminAuditLogService.recordAdminAuditEvent({
+    ...getAuditActor(req),
+    actorRole: "super-admin",
+    action: "SUPPORT_REQUEST_RESOLVED",
+    targetType: "Company",
+    targetId: supportRequest.companyId,
+    companyId: supportRequest.companyId,
+    details: { requestId: String(supportRequest._id) },
+  });
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Company support request resolved.",
+    data: supportRequest,
   });
 });
 
@@ -375,5 +488,10 @@ export const CompanyController = {
   exportCompanyReports,
   importCompanyData,
   startSupportSession,
+  createSupportRequest,
+  listMySupportRequests,
+  closeMySupportRequest,
+  listSupportRequests,
+  resolveSupportRequest,
   endSupportSession,
 };

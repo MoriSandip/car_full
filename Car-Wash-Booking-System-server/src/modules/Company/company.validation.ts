@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SUPPORTABLE_ADMIN_PAGES } from "../Settings/settings.constants";
 import { companyFeatureKeys } from "./saas.types";
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, "Invalid ID");
@@ -122,6 +123,24 @@ const supportSessionParamsSchema = z.object({
   params: z.object({ id: objectId }),
 });
 
+const createSupportRequestSchema = z.object({
+  body: z.object({
+    requestedPage: z.enum(SUPPORTABLE_ADMIN_PAGES),
+    accessLevel: z.enum(["VIEW", "EDIT"]),
+    description: z.string().trim().min(10).max(2000),
+  }).strict(),
+});
+
+const supportRequestIdSchema = z.object({
+  params: z.object({ id: objectId }),
+});
+
+const supportRequestListSchema = z.object({
+  query: z.object({
+    status: z.enum(["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"]).optional(),
+  }).strict(),
+});
+
 export const CompanyValidation = {
   createCompanySchema,
   updateCompanyStatusSchema,
@@ -133,4 +152,7 @@ export const CompanyValidation = {
   companyReportsSchema,
   companyImportSchema,
   supportSessionParamsSchema,
+  createSupportRequestSchema,
+  supportRequestIdSchema,
+  supportRequestListSchema,
 };

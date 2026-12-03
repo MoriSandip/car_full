@@ -1,7 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
-import { useDispatch } from "react-redux";
-import { useNavigate } from "react-router-dom";
-import { Download, FileUp, LifeBuoy, Pencil, Plus, Save } from "lucide-react";
+import { Download, FileUp, Pencil, Plus, Save } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -36,7 +34,6 @@ import {
   useGetCompanyReportsQuery,
   useGetPlatformPlansQuery,
   useImportCompanyDataMutation,
-  useStartCompanySupportSessionMutation,
   useUpdateCompanyBrandingMutation,
   useUpdateCompanyFeaturesMutation,
   useUpdateCompanySubscriptionMutation,
@@ -48,7 +45,6 @@ import {
   type CompanyLimits,
   type PlatformPlan,
 } from "@/redux/features/settings/settingsApi";
-import { baseApi, SUPPORT_SESSION_STORAGE_KEY } from "@/redux/api/baseApi";
 import { parseCsv } from "@/utils/parseCsv";
 import imageUpload from "@/utils/ImageUp";
 
@@ -457,15 +453,11 @@ export const CompanyEntitlements = ({
   section,
 }: {
   company: Company;
-  section: "subscription" | "features" | "support";
+  section: "subscription" | "features";
 }) => {
   const plansQuery = useGetPlatformPlansQuery();
   const [updateSubscription, subscriptionState] = useUpdateCompanySubscriptionMutation();
   const [updateFeatures, featuresState] = useUpdateCompanyFeaturesMutation();
-  const [startSupportSession, supportState] = useStartCompanySupportSessionMutation();
-  const [supportConfirmOpen, setSupportConfirmOpen] = useState(false);
-  const navigate = useNavigate();
-  const dispatch = useDispatch();
   const allPlans = plansQuery.data?.data ?? [];
   const activePlans = allPlans.filter((plan) => plan.isActive);
   const currentPlan = allPlans.find((plan) => plan._id === companyPlanId(company));
@@ -549,22 +541,6 @@ export const CompanyEntitlements = ({
     }
   };
 
-  const startIsolatedSupport = async () => {
-    try {
-      const response = await startSupportSession(company._id).unwrap();
-      window.sessionStorage.setItem(
-        SUPPORT_SESSION_STORAGE_KEY,
-        response.data.token,
-      );
-      dispatch(baseApi.util.resetApiState());
-      setSupportConfirmOpen(false);
-      toast.success("Isolated support sandbox started.");
-      navigate("/dashboard");
-    } catch (error) {
-      toast.error(getErrorMessage(error));
-    }
-  };
-
   return (
     <div className="space-y-4 rounded-lg border p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -576,23 +552,6 @@ export const CompanyEntitlements = ({
             </p>
           ) : null}
         </div>
-        {section === "support" && !company.isDefault ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={supportState.isLoading}
-            onClick={() => setSupportConfirmOpen(true)}
-          >
-            <LifeBuoy className="mr-2 h-4 w-4" />
-            Support sandbox (15 min)
-          </Button>
-        ) : null}
-        {section === "support" && company.isDefault ? (
-          <p className="text-sm text-slate-500">
-            The default workspace cannot be opened in support mode.
-          </p>
-        ) : null}
       </div>
       {section === "subscription" ? (
         <>
@@ -720,27 +679,6 @@ export const CompanyEntitlements = ({
         </div>
         </div>
       ) : null}
-      <Dialog open={supportConfirmOpen} onOpenChange={setSupportConfirmOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Start an isolated support sandbox?</DialogTitle>
-            <DialogDescription>
-              You can perform CRUD operations in a private copy of {company.name}'s data for 15 minutes.
-              Changes are visible only during this Super Admin session and are permanently discarded when it ends.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setSupportConfirmOpen(false)}
-              disabled={supportState.isLoading}>
-              Cancel
-            </Button>
-            <Button type="button" onClick={() => void startIsolatedSupport()}
-              disabled={supportState.isLoading}>
-              {supportState.isLoading ? "Preparing sandbox..." : "Start support sandbox"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 };

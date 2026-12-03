@@ -7,6 +7,8 @@ type TenantContext = {
   isSuperAdmin?: boolean;
   supportMode?: boolean;
   supportSessionId?: Types.ObjectId;
+  supportPage?: string;
+  supportEditAllowed?: boolean;
 };
 
 type TenantScopeOptions = {

@@ -23,6 +23,25 @@ export const ADMIN_PERMISSION_MODULES = [
 export type AdminPermissionModule =
   (typeof ADMIN_PERMISSION_MODULES)[number];
 
+export const SUPPORTABLE_ADMIN_PAGES = [
+  "societies",
+  "flats",
+  "cars",
+  "customers",
+  "bookings",
+  "workers",
+  "attendancePayroll",
+  "services",
+  "memberships",
+  "payments",
+  "offers",
+  "reports",
+  "inventory",
+  "support",
+  "users",
+  "settings",
+] as const satisfies readonly Exclude<AdminPermissionModule, "dashboard">[];
+
 export type ModulePermission = {
   view: boolean;
   manage: boolean;
@@ -115,6 +134,21 @@ export const adminPermissionForPath = (
   return match?.[1];
 };
 
+export const isSupportPageRequestAllowed = (
+  requestedPage: AdminPermissionModule,
+  accessLevel: "VIEW" | "EDIT",
+  method: string,
+  originalUrl: string,
+) => {
+  const path = originalUrl.split("?")[0].replace(/^\/api\/v\d+/, "");
+  if (method === "GET" && path === "/settings/me/access") return true;
+  if (adminPermissionForPath(path) !== requestedPage) return false;
+  return (
+    accessLevel === "EDIT" ||
+    ["GET", "HEAD", "OPTIONS"].includes(method)
+  );
+};
+
 const companyFeatureRoutes: Array<[string, CompanyFeature]> = [
   ["/bookings", "bookings"],
   ["/services/slots", "bookings"],
@@ -141,12 +175,24 @@ export const companyFeatureForPath = (
   return match?.[1];
 };
 
+export const isCompanySupportRequestAdminEndpoint = (
+  method: string,
+  path: string,
+) =>
+  (method === "POST" && path === "/companies/support-requests") ||
+  (method === "GET" && path === "/companies/support-requests/mine") ||
+  (method === "POST" &&
+    /^\/companies\/support-requests\/mine\/[^/]+\/close$/.test(path));
+
 export const isSuperAdminOnlyRequest = (
   method: string,
   originalUrl: string,
   body: unknown,
 ) => {
   const path = originalUrl.split("?")[0].replace(/^\/api\/v\d+/, "");
+  if (path.startsWith("/companies/support-requests")) {
+    return !isCompanySupportRequestAdminEndpoint(method, path);
+  }
   if (
     path === "/auth/signup" ||
     path === "/settings/roles" ||
