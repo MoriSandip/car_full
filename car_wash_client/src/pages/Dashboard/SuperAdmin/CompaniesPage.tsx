@@ -1,5 +1,5 @@
 import { FormEvent, useMemo, useState } from "react";
-import { Building2, Plus, Search } from "lucide-react";
+import { Building2, CircleCheck, CircleX, CreditCard, Plus, Search, TriangleAlert, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +31,7 @@ import {
   type CompanyInput,
 } from "@/redux/features/settings/settingsApi";
 import { SuperAdminPageHeader } from "./SuperAdminRouteGuard";
+import SuperAdminMetrics from "./SuperAdminMetrics";
 
 const EMPTY_COMPANIES: Company[] = [];
 
@@ -77,6 +78,17 @@ const CompaniesPage = () => {
         .includes(query),
     );
   }, [companies, search]);
+  const activeCompanies = companies.filter(({ status }) => status === "ACTIVE");
+  const unassignedSubscriptions = companies.filter(
+    ({ subscriptionStatus }) =>
+      !subscriptionStatus || subscriptionStatus === "UNASSIGNED",
+  );
+  const pastDueSubscriptions = companies.filter(
+    ({ subscriptionStatus }) => subscriptionStatus === "PAST_DUE",
+  );
+  const activeSubscriptions = companies.filter(
+    ({ subscriptionStatus }) => subscriptionStatus === "ACTIVE",
+  );
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -130,6 +142,17 @@ const CompaniesPage = () => {
             </Button>
           </>
         }
+      />
+
+      <SuperAdminMetrics
+        metrics={[
+          { label: "Companies", value: companies.length, detail: "All workspaces", Icon: Building2 },
+          { label: "Active", value: activeCompanies.length, detail: "Operational", Icon: CircleCheck },
+          { label: "Inactive", value: companies.length - activeCompanies.length, detail: "Not available", Icon: CircleX },
+          { label: "Active plans", value: activeSubscriptions.length, detail: "Current subscriptions", Icon: CreditCard },
+          { label: "Past due", value: pastDueSubscriptions.length, detail: "Require attention", Icon: TriangleAlert },
+          { label: "Unassigned", value: unassignedSubscriptions.length, detail: "No plan assigned", Icon: Users },
+        ]}
       />
 
       <Card>
@@ -218,7 +241,7 @@ const CompaniesPage = () => {
           if (!open) setForm(initialForm);
         }}
       >
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent className="form-dialog-panel max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Register company</DialogTitle>
             <DialogDescription>

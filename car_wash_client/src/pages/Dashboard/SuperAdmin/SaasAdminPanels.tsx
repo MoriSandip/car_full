@@ -1,5 +1,17 @@
 import { FormEvent, useEffect, useState } from "react";
-import { Download, FileUp, Pencil, Plus, Save } from "lucide-react";
+import {
+  Building2,
+  CalendarClock,
+  CheckCircle2,
+  CircleX,
+  Download,
+  FileUp,
+  Layers3,
+  Pencil,
+  Plus,
+  Save,
+  Users,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -47,6 +59,7 @@ import {
 } from "@/redux/features/settings/settingsApi";
 import { parseCsv } from "@/utils/parseCsv";
 import imageUpload from "@/utils/ImageUp";
+import SuperAdminMetrics from "./SuperAdminMetrics";
 
 const defaultFeatures: CompanyFeatures = {
   bookings: true,
@@ -159,6 +172,13 @@ export const PlanCatalog = () => {
     features: { ...defaultFeatures },
   });
   const plans = plansQuery.data?.data ?? [];
+  const activePlans = plans.filter(({ isActive }) => isActive);
+  const unlimitedPlans = plans.filter(
+    ({ limits }) =>
+      limits.maxBookingsPerMonth === null ||
+      limits.maxWorkers === null ||
+      limits.maxSocieties === null,
+  );
 
   const resetForm = () => {
     setEditingPlan(null);
@@ -244,6 +264,16 @@ export const PlanCatalog = () => {
 
   return (
     <>
+      <SuperAdminMetrics
+        metrics={[
+          { label: "Plans", value: plans.length, detail: "Catalog entries", Icon: Layers3 },
+          { label: "Active", value: activePlans.length, detail: "Available to assign", Icon: CheckCircle2 },
+          { label: "Inactive", value: plans.length - activePlans.length, detail: "Not available", Icon: CircleX },
+          { label: "Monthly", value: plans.filter(({ billingInterval }) => billingInterval === "MONTHLY").length, detail: "Billing interval", Icon: CalendarClock },
+          { label: "Yearly", value: plans.filter(({ billingInterval }) => billingInterval === "YEARLY").length, detail: "Billing interval", Icon: CalendarClock },
+          { label: "Unlimited", value: unlimitedPlans.length, detail: "At least one quota is unlimited", Icon: Users },
+        ]}
+      />
       <Card>
         <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -338,7 +368,7 @@ export const PlanCatalog = () => {
           if (!open) resetForm();
         }}
       >
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent className="form-dialog-panel max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{editingPlan ? `Edit ${editingPlan.name}` : "Create plan"}</DialogTitle>
             <DialogDescription>Configure the plan pricing, limits, and included modules.</DialogDescription>
@@ -813,6 +843,7 @@ export const ReportsPanel = ({ companies }: { companies: Company[] }) => {
   );
   const [downloadReport, downloadState] = useLazyDownloadCompanyReportQuery();
   const rows = reportQuery.data?.data.rows ?? [];
+  const reportValue = (value: number) => (submitted ? value : "—");
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -840,6 +871,17 @@ export const ReportsPanel = ({ companies }: { companies: Company[] }) => {
   };
 
   return (
+    <>
+    <SuperAdminMetrics
+      metrics={[
+        { label: "Companies", value: reportValue(rows.length), detail: "Included in report", Icon: Building2 },
+        { label: "Bookings", value: reportValue(rows.reduce((total, row) => total + row.bookings, 0)), detail: "In selected period", Icon: CalendarClock },
+        { label: "Customers", value: reportValue(rows.reduce((total, row) => total + row.customersCreated, 0)), detail: "Created in period", Icon: Users },
+        { label: "Active workers", value: reportValue(rows.reduce((total, row) => total + row.activeWorkers, 0)), detail: "Across included companies", Icon: CheckCircle2 },
+        { label: "Successful payments", value: reportValue(rows.reduce((total, row) => total + row.successfulPayments, 0)), detail: "In selected period", Icon: CheckCircle2 },
+        { label: "Failed payments", value: reportValue(rows.reduce((total, row) => total + row.failedPayments, 0)), detail: "In selected period", Icon: CircleX },
+      ]}
+    />
     <Card>
       <CardHeader>
         <CardTitle>Company reports and export</CardTitle>
@@ -894,26 +936,25 @@ export const ReportsPanel = ({ companies }: { companies: Company[] }) => {
         ) : submitted && rows.length === 0 ? (
           <p className="text-sm text-slate-500">No report data for this filter.</p>
         ) : rows.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
-              <thead className="border-b text-xs uppercase text-slate-500">
-                <tr>
-                  <th className="p-2">Company</th>
-                  <th className="p-2">Bookings</th>
-                  <th className="p-2">Customers added</th>
-                  <th className="p-2">Usage / limits</th>
-                  <th className="p-2">Payments</th>
-                  <th className="p-2">Paid revenue</th>
-                  <th className="p-2">Refunds</th>
-                </tr>
-              </thead>
-              <tbody>
+          <Table className="min-w-[760px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Company</TableHead>
+                  <TableHead>Bookings</TableHead>
+                  <TableHead>Customers added</TableHead>
+                  <TableHead>Usage / limits</TableHead>
+                  <TableHead>Payments</TableHead>
+                  <TableHead>Paid revenue</TableHead>
+                  <TableHead>Refunds</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {rows.map((row) => (
-                  <tr key={row.companyId} className="border-b last:border-0">
-                    <td className="p-2 font-medium">{row.companyName}</td>
-                    <td className="p-2">{row.bookings}</td>
-                    <td className="p-2">{row.customersCreated}</td>
-                    <td className="p-2">
+                  <TableRow key={row.companyId}>
+                    <TableCell className="font-medium">{row.companyName}</TableCell>
+                    <TableCell>{row.bookings}</TableCell>
+                    <TableCell>{row.customersCreated}</TableCell>
+                    <TableCell>
                       <p>
                         {row.bookingsThisMonth}/
                         {row.limits.maxBookingsPerMonth ?? "Unlimited"} bookings
@@ -922,25 +963,25 @@ export const ReportsPanel = ({ companies }: { companies: Company[] }) => {
                         {row.activeWorkers}/{row.limits.maxWorkers ?? "Unlimited"} workers /{" "}
                         {row.societies}/{row.limits.maxSocieties ?? "Unlimited"} societies
                       </p>
-                    </td>
-                    <td className="p-2">
+                    </TableCell>
+                    <TableCell>
                       <p>{row.successfulPayments}/{row.paymentAttempts} paid / attempts</p>
                       <p className="text-xs text-slate-500">
                         {row.failedPayments} failed / {row.refundedPayments} refunded
                       </p>
-                    </td>
-                    <td className="p-2">{formatCurrency(row.paidRevenue, row.currency)}</td>
-                    <td className="p-2">{formatCurrency(row.refundedAmount, row.currency)}</td>
-                  </tr>
+                    </TableCell>
+                    <TableCell>{formatCurrency(row.paidRevenue, row.currency)}</TableCell>
+                    <TableCell>{formatCurrency(row.refundedAmount, row.currency)}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </TableBody>
+            </Table>
         ) : (
           <p className="text-sm text-slate-500">Choose dates and run a report.</p>
         )}
       </CardContent>
     </Card>
+    </>
   );
 };
 
@@ -961,6 +1002,10 @@ export const ImportPanel = ({ companies }: { companies: Company[] }) => {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [importData, importState] = useImportCompanyDataMutation();
   const columns = importColumns[type];
+  const availableCompanies = companies.filter((company) => !company.isDefault);
+  const selectedCompanyName =
+    availableCompanies.find((company) => company._id === companyId)?.name ??
+    "Not selected";
 
   const chooseFile = async (file?: File) => {
     setRows([]);
@@ -1018,6 +1063,16 @@ export const ImportPanel = ({ companies }: { companies: Company[] }) => {
 
   return (
     <>
+    <SuperAdminMetrics
+      metrics={[
+        { label: "Companies", value: availableCompanies.length, detail: "Available for import", Icon: Building2 },
+        { label: "Selected company", value: selectedCompanyName, detail: "Import destination", Icon: Building2 },
+        { label: "Data type", value: columns.label, detail: "Selected dataset", Icon: Layers3 },
+        { label: "Rows ready", value: rows.length, detail: "Validated CSV rows", Icon: FileUp },
+        { label: "Created", value: result?.created ?? "—", detail: "Last import", Icon: CheckCircle2 },
+        { label: "Failed", value: result?.failed ?? "—", detail: "Last import", Icon: CircleX },
+      ]}
+    />
     <Card>
       <CardHeader>
         <CardTitle>Company CSV data import</CardTitle>
@@ -1038,7 +1093,7 @@ export const ImportPanel = ({ companies }: { companies: Company[] }) => {
               className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
             >
               <option value="">Select a company</option>
-              {companies.filter((company) => !company.isDefault).map((company) => (
+              {availableCompanies.map((company) => (
                 <option key={company._id} value={company._id}>{company.name}</option>
               ))}
             </select>

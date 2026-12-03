@@ -1,4 +1,4 @@
-import { LogOut, RefreshCw, ShieldCheck } from "lucide-react";
+import { Clock3, Fingerprint, Globe2, Laptop, LogOut, RefreshCw, ShieldCheck, Smartphone } from "lucide-react";
 import { useDispatch } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -17,6 +17,7 @@ import {
   useRevokeSuperAdminSessionMutation,
 } from "@/redux/features/auth/authApi";
 import { SuperAdminPageHeader } from "./SuperAdminRouteGuard";
+import SuperAdminMetrics from "./SuperAdminMetrics";
 
 const formatDate = (value: string) =>
   new Intl.DateTimeFormat(undefined, {
@@ -33,6 +34,14 @@ const SecuritySessionsPage = () => {
   const [revokeOtherSessions, revokeOtherSessionsState] =
     useRevokeOtherSuperAdminSessionsMutation();
   const sessions = sessionsQuery.data?.data ?? [];
+  const currentSessions = sessions.filter(({ isCurrent }) => isCurrent);
+  const uniqueIps = new Set(sessions.map(({ ip }) => ip).filter(Boolean));
+  const recentSessions = sessions.filter(
+    ({ lastSeenAt }) => Date.now() - new Date(lastSeenAt).getTime() <= 24 * 60 * 60 * 1000,
+  );
+  const uniqueDevices = new Set(
+    sessions.map(({ userAgent }) => userAgent.trim()).filter(Boolean),
+  );
 
   const handleRevokeSession = async (sessionId: string) => {
     try {
@@ -84,6 +93,17 @@ const SecuritySessionsPage = () => {
             </Button>
           </>
         }
+      />
+
+      <SuperAdminMetrics
+        metrics={[
+          { label: "Sessions", value: sessions.length, detail: "Signed-in devices", Icon: Fingerprint },
+          { label: "Current", value: currentSessions.length, detail: "This device", Icon: Laptop },
+          { label: "Other sessions", value: sessions.length - currentSessions.length, detail: "Can be revoked", Icon: Smartphone },
+          { label: "Recent activity", value: recentSessions.length, detail: "Seen in 24 hours", Icon: Clock3 },
+          { label: "IP addresses", value: uniqueIps.size, detail: "Distinct addresses", Icon: Globe2 },
+          { label: "Devices", value: uniqueDevices.size, detail: "Distinct device details", Icon: ShieldCheck },
+        ]}
       />
 
       <Card>

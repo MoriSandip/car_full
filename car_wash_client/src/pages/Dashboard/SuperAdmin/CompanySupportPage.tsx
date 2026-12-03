@@ -1,3 +1,4 @@
+import { CheckCircle2, Clock3, Pencil, ShieldCheck, TicketCheck } from "lucide-react";
 import { useDispatch } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -18,6 +19,7 @@ import {
 import { baseApi, SUPPORT_SESSION_STORAGE_KEY } from "@/redux/api/baseApi";
 import type { AppDispatch } from "@/redux/store";
 import { SuperAdminPageHeader } from "./SuperAdminRouteGuard";
+import SuperAdminMetrics from "./SuperAdminMetrics";
 
 const companyName = (request: CompanySupportRequest) =>
   typeof request.companyId === "string"
@@ -75,6 +77,12 @@ const CompanySupportPage = () => {
   const activeRequests = requests.filter(
     ({ status }) => status === "OPEN" || status === "IN_PROGRESS",
   );
+  const openRequests = requests.filter(({ status }) => status === "OPEN");
+  const inProgressRequests = requests.filter(
+    ({ status }) => status === "IN_PROGRESS",
+  );
+  const resolvedRequests = requests.filter(({ status }) => status === "RESOLVED");
+  const closedRequests = requests.filter(({ status }) => status === "CLOSED");
 
   const openSupportSession = async (request: CompanySupportRequest) => {
     try {
@@ -107,6 +115,16 @@ const CompanySupportPage = () => {
       <SuperAdminPageHeader
         title="Company support requests"
         description="A company Admin must open a ticket and grant page access before its data is available here."
+      />
+      <SuperAdminMetrics
+        metrics={[
+          { label: "Active requests", value: activeRequests.length, detail: "Open or in progress", Icon: TicketCheck },
+          { label: "Open", value: openRequests.length, detail: "Awaiting support", Icon: Clock3 },
+          { label: "In progress", value: inProgressRequests.length, detail: "Support started", Icon: ShieldCheck },
+          { label: "Resolved", value: resolvedRequests.length, detail: "Access revoked", Icon: CheckCircle2 },
+          { label: "Closed", value: closedRequests.length, detail: "Completed requests", Icon: CheckCircle2 },
+          { label: "Edit access", value: requests.filter(({ accessLevel }) => accessLevel === "EDIT").length, detail: "View and edit grants", Icon: Pencil },
+        ]}
       />
       <Card>
         <CardHeader>

@@ -33,15 +33,12 @@ export const SuperAdminPageHeader = ({
   description: string;
   actions?: ReactNode;
 }) => (
-  <header className="flex flex-wrap items-start justify-between gap-4">
+  <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
     <div>
-      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-sky-700">
-        Platform management
-      </p>
-      <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+      <h1 className="text-2xl font-bold tracking-tight text-slate-900">
         {title}
       </h1>
-      <p className="mt-2 max-w-3xl text-sm text-slate-600">{description}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{description}</p>
     </div>
     {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
   </header>

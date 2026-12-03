@@ -557,7 +557,7 @@ const SettingsPermissions = () => {
       </div>
 
       <Tabs defaultValue={isSuperAdmin ? "roles" : "configuration"}>
-        <TabsList className="flex h-auto flex-wrap">
+        <TabsList className=" h-auto flex-wrap">
           {isSuperAdmin ? (
             <>
               <TabsTrigger value="roles">Roles & permissions</TabsTrigger>

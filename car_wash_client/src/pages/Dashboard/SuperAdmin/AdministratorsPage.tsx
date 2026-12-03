@@ -1,5 +1,15 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { KeyRound, Pencil, Search, UserPlus } from "lucide-react";
+import {
+  Building2,
+  CircleCheck,
+  CircleX,
+  KeyRound,
+  Pencil,
+  Search,
+  ShieldCheck,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,6 +25,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
   useGetAdminAccountsQuery,
   useGetAdminRolesQuery,
   useGetCompaniesQuery,
@@ -25,6 +43,7 @@ import {
 } from "@/redux/features/settings/settingsApi";
 import { useCreateUserMutation } from "@/redux/features/auth/authApi";
 import { SuperAdminPageHeader } from "./SuperAdminRouteGuard";
+import SuperAdminMetrics from "./SuperAdminMetrics";
 
 const EMPTY_ACCOUNTS: AdminAccount[] = [];
 
@@ -133,6 +152,8 @@ const AdministratorsPage = () => {
         .includes(query),
     );
   }, [accounts, search]);
+  const activeAccounts = accounts.filter((admin) => !isDisabled(admin));
+  const assignedAccounts = accounts.filter((admin) => Boolean(idOf(admin.adminRoleId)));
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -229,6 +250,17 @@ const AdministratorsPage = () => {
         }
       />
 
+      <SuperAdminMetrics
+        metrics={[
+          { label: "Administrators", value: accounts.length, detail: "Company accounts", Icon: Users },
+          { label: "Active", value: activeAccounts.length, detail: "Can sign in", Icon: CircleCheck },
+          { label: "Disabled", value: accounts.length - activeAccounts.length, detail: "Sign-in blocked", Icon: CircleX },
+          { label: "Companies", value: allCompanies.filter((company) => !company.isDefault).length, detail: "Customer workspaces", Icon: Building2 },
+          { label: "Active roles", value: roles.length, detail: "Available access roles", Icon: ShieldCheck },
+          { label: "Role assigned", value: assignedAccounts.length, detail: "Administrators configured", Icon: KeyRound },
+        ]}
+      />
+
       <Dialog
         open={createOpen}
         onOpenChange={(open) => {
@@ -236,7 +268,7 @@ const AdministratorsPage = () => {
           if (!open) setForm(initialForm);
         }}
       >
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent className="form-dialog-panel max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Create an administrator</DialogTitle>
             <DialogDescription>
@@ -356,32 +388,31 @@ const AdministratorsPage = () => {
               {search ? "No administrators match your search." : "No company administrators found."}
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[850px] text-left text-sm">
-                <thead className="border-b bg-slate-50 text-xs uppercase text-slate-500">
-                  <tr>
-                    <th className="px-3 py-3">Administrator</th>
-                    <th className="px-3 py-3">Company</th>
-                    <th className="px-3 py-3">Access role</th>
-                    <th className="px-3 py-3">Status</th>
-                    <th className="px-3 py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
+            <Table className="min-w-[850px]">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Administrator</TableHead>
+                    <TableHead>Company</TableHead>
+                    <TableHead>Access role</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {filteredAccounts.map((admin) => (
-                    <tr key={admin._id}>
-                      <td className="px-3 py-3">
+                    <TableRow key={admin._id}>
+                      <TableCell>
                         <p className="font-medium text-slate-900">{admin.name}</p>
                         <p className="text-xs text-slate-500">{admin.email}</p>
-                      </td>
-                      <td className="px-3 py-3">{companyName(admin)}</td>
-                      <td className="px-3 py-3">{roleName(admin)}</td>
-                      <td className="px-3 py-3">
+                      </TableCell>
+                      <TableCell>{companyName(admin)}</TableCell>
+                      <TableCell>{roleName(admin)}</TableCell>
+                      <TableCell>
                         <Badge variant={isDisabled(admin) ? "destructive" : "default"}>
                           {admin.userStatus}
                         </Badge>
-                      </td>
-                      <td className="px-3 py-3 text-right">
+                      </TableCell>
+                      <TableCell className="text-right">
                         <div className="flex justify-end gap-1">
                           <Button type="button" variant="ghost" size="icon"
                             aria-label={`Edit ${admin.name}`} title="Edit administrator"
@@ -401,12 +432,11 @@ const AdministratorsPage = () => {
                             Reset email
                           </Button>
                         </div>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                </TableBody>
+              </Table>
           )}
         </CardContent>
       </Card>
@@ -416,7 +446,7 @@ const AdministratorsPage = () => {
           if (!open) closeEdit();
         }}
       >
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent className="form-dialog-panel max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Edit administrator</DialogTitle>
             <DialogDescription>

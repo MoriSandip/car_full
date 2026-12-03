@@ -5,6 +5,7 @@ import {
   Building2,
   ChartNoAxesCombined,
   CreditCard,
+  FileCheck2,
   ShieldCheck,
   Users,
   UserRoundCog,
@@ -23,6 +24,7 @@ import {
   type PlatformOverview,
 } from "@/redux/features/settings/settingsApi";
 import { SuperAdminPageHeader } from "./SuperAdminRouteGuard";
+import SuperAdminMetrics from "./SuperAdminMetrics";
 
 const formatCurrency = (amount: number, currency: string) =>
   new Intl.NumberFormat("en-IN", {
@@ -37,6 +39,12 @@ const metricCards = (overview: PlatformOverview) => [
     value: overview.metrics.totalCompanies,
     detail: `${overview.metrics.activeCompanies} active`,
     Icon: Building2,
+  },
+  {
+    label: "Active companies",
+    value: overview.metrics.activeCompanies,
+    detail: "Workspaces online",
+    Icon: FileCheck2,
   },
   {
     label: "Bookings",
@@ -149,20 +157,7 @@ const SuperAdmin = () => {
         </p>
       ) : (
         <>
-          <section aria-label="Platform metrics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-            {metricCards(overview).map(({ label, value, detail, Icon }) => (
-              <Card key={label}>
-                <CardContent className="flex items-start justify-between gap-3 p-5">
-                  <div>
-                    <p className="text-sm text-slate-500">{label}</p>
-                    <p className="mt-2 text-2xl font-bold text-slate-900">{value}</p>
-                    <p className="mt-1 text-xs text-slate-500">{detail}</p>
-                  </div>
-                  <Icon className="h-5 w-5 shrink-0 text-sky-700" />
-                </CardContent>
-              </Card>
-            ))}
-          </section>
+          <SuperAdminMetrics metrics={metricCards(overview)} />
 
           <section aria-label="Platform management pages" className="grid gap-4 sm:grid-cols-2">
             {managementLinks.map(({ title, detail, href, Icon }) => (

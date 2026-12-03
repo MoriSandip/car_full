@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Pencil, Search } from "lucide-react";
+import { Building2, CircleCheck, CircleX, CreditCard, Pencil, Search, TriangleAlert, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -29,6 +29,7 @@ import {
   type Company,
 } from "@/redux/features/settings/settingsApi";
 import { SuperAdminPageHeader } from "./SuperAdminRouteGuard";
+import SuperAdminMetrics from "./SuperAdminMetrics";
 
 export const CompanyDirectoryPage = ({
   title,
@@ -57,10 +58,33 @@ export const CompanyDirectoryPage = ({
         )
       : companies;
   }, [companies, search]);
+  const activeCompanies = companies.filter(({ status }) => status === "ACTIVE");
+  const activeSubscriptions = companies.filter(
+    ({ subscriptionStatus }) => subscriptionStatus === "ACTIVE",
+  );
+  const unassignedSubscriptions = companies.filter(
+    ({ subscriptionStatus }) =>
+      !subscriptionStatus || subscriptionStatus === "UNASSIGNED",
+  );
+  const attentionRequired = companies.filter(({ subscriptionStatus }) =>
+    ["PAST_DUE", "SUSPENDED", "CANCELLED"].includes(
+      String(subscriptionStatus ?? ""),
+    ),
+  );
 
   return (
     <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
       <SuperAdminPageHeader title={title} description={description} />
+      <SuperAdminMetrics
+        metrics={[
+          { label: "Companies", value: companies.length, detail: "Workspaces listed", Icon: Building2 },
+          { label: "Active", value: activeCompanies.length, detail: "Operational", Icon: CircleCheck },
+          { label: "Inactive", value: companies.length - activeCompanies.length, detail: "Not available", Icon: CircleX },
+          { label: "Subscribed", value: activeSubscriptions.length, detail: "Active plans", Icon: CreditCard },
+          { label: "Needs attention", value: attentionRequired.length, detail: "Subscription status", Icon: TriangleAlert },
+          { label: "No plan", value: unassignedSubscriptions.length, detail: "Not assigned a subscription", Icon: Users },
+        ]}
+      />
       <Card>
         <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -142,7 +166,7 @@ export const CompanyDirectoryPage = ({
           if (!open) setSelectedCompany(null);
         }}
       >
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+        <DialogContent className="form-dialog-panel max-h-[90vh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>{selectedCompany?.name}</DialogTitle>
             <DialogDescription>

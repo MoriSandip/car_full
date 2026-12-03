@@ -1,12 +1,29 @@
 import { useState, type FormEvent } from "react";
-import { Activity, ChevronLeft, ChevronRight, RefreshCw, ShieldCheck } from "lucide-react";
+import { Activity, Building2, CheckCircle2, ChevronLeft, ChevronRight, FileText, RefreshCw, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import {
   useGetMyAdminAccessQuery,
   useGetCompaniesQuery,
   useGetUserActivityLogsQuery,
   type UserActivityLog,
 } from "@/redux/features/settings/settingsApi";
+import { SuperAdminPageHeader } from "./SuperAdminRouteGuard";
+import SuperAdminMetrics from "./SuperAdminMetrics";
 
 type ActivityFilters = {
   role: UserActivityLog["actorRole"] | "";
@@ -96,28 +113,31 @@ const ActivityLogs = () => {
 
   return (
     <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900">
-            <Activity className="h-6 w-6 text-sky-700" />
-            Platform Activity Logs
-            <ShieldCheck className="h-5 w-5 text-sky-700" aria-label="Super Admin only" />
-          </h1>
-          <p className="mt-1 max-w-3xl text-sm text-slate-600">
-            Review authenticated Admin, Customer, and Worker API activity from
-            the web app and mobile app. Request bodies and passwords are never
-            stored.
-          </p>
-        </div>
-        <Button
-          variant="outline"
-          onClick={() => void logsQuery.refetch()}
-          disabled={logsQuery.isFetching}
-        >
-          <RefreshCw className={`mr-2 h-4 w-4 ${logsQuery.isFetching ? "animate-spin" : ""}`} />
-          Refresh
-        </Button>
-      </header>
+      <SuperAdminPageHeader
+        title="Platform activity logs"
+        description="Review authenticated Admin, Customer, and Worker API activity from the web app and mobile app. Request bodies and passwords are never stored."
+        actions={
+          <Button
+            variant="outline"
+            onClick={() => void logsQuery.refetch()}
+            disabled={logsQuery.isFetching}
+          >
+            <RefreshCw className={`mr-2 h-4 w-4 ${logsQuery.isFetching ? "animate-spin" : ""}`} />
+            Refresh
+          </Button>
+        }
+      />
+
+      <SuperAdminMetrics
+        metrics={[
+          { label: "Matching events", value: total, detail: "Current filters", Icon: Activity },
+          { label: "Rows displayed", value: logs.length, detail: "Current page", Icon: FileText },
+          { label: "Successful", value: logs.filter(({ statusCode }) => statusCode < 400).length, detail: "Current page", Icon: CheckCircle2 },
+          { label: "Errors", value: logs.filter(({ statusCode }) => statusCode >= 400).length, detail: "Current page", Icon: XCircle },
+          { label: "Companies", value: companiesQuery.data?.data.length ?? 0, detail: "Available to filter", Icon: Building2 },
+          { label: "Page", value: `${page} / ${pageCount}`, detail: "Activity history", Icon: FileText },
+        ]}
+      />
 
       <form
         onSubmit={applyFilters}
@@ -242,11 +262,11 @@ const ActivityLogs = () => {
         </div>
       </form>
 
-      <section className="overflow-hidden rounded-xl border bg-white shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
-          <div>
-            <h2 className="font-semibold text-slate-900">Activity history</h2>
-            <p className="text-sm text-slate-500">{total.toLocaleString()} matching events</p>
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1">
+            <CardTitle>Activity history</CardTitle>
+            <CardDescription>{total.toLocaleString()} matching events</CardDescription>
           </div>
           <div className="flex items-center gap-2">
             <Button
@@ -271,36 +291,36 @@ const ActivityLogs = () => {
               <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
-        </div>
+        </CardHeader>
         {logsQuery.isError ? (
-          <p role="alert" className="p-6 text-sm text-red-700">
+          <CardContent role="alert" className="text-sm text-red-700">
             Could not load activity history. Refresh or try again.
-          </p>
+          </CardContent>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[1050px] text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Time</th>
-                  <th className="px-4 py-3">Account</th>
-                  <th className="px-4 py-3">Role</th>
-                  <th className="px-4 py-3">Activity / page</th>
-                  <th className="px-4 py-3">Result</th>
-                  <th className="px-4 py-3">App</th>
-                  <th className="px-4 py-3">Company</th>
-                  <th className="px-4 py-3">IP</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
+          <CardContent>
+              <Table className="min-w-[1050px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Time</TableHead>
+                  <TableHead>Account</TableHead>
+                  <TableHead>Role</TableHead>
+                  <TableHead>Activity / page</TableHead>
+                  <TableHead>Result</TableHead>
+                  <TableHead>App</TableHead>
+                  <TableHead>Company</TableHead>
+                  <TableHead>IP</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {logsQuery.isLoading ? (
-                  <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-500">Loading activity…</td></tr>
+                  <TableRow><TableCell colSpan={8} className="py-10 text-center text-slate-500">Loading activity…</TableCell></TableRow>
                 ) : logs.length ? (
                   logs.map((activity) => (
-                    <tr key={activity._id} className="align-top">
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-600">
+                    <TableRow key={activity._id} className="align-top">
+                      <TableCell className="whitespace-nowrap text-slate-600">
                         {new Date(activity.createdAt).toLocaleString("en-IN")}
-                      </td>
-                      <td className="px-4 py-3">
+                      </TableCell>
+                      <TableCell>
                         <p className="font-medium text-slate-900">{actorLabel(activity)}</p>
                         {activity.actorEmail && activity.actorName ? (
                           <p className="text-xs text-slate-500">{activity.actorEmail}</p>
@@ -308,15 +328,15 @@ const ActivityLogs = () => {
                         {activity.actorId ? (
                           <p className="text-xs text-slate-400">ID {activity.actorId}</p>
                         ) : null}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3">{activity.actorRole.replace("_", " ")}</td>
-                      <td className="max-w-[360px] px-4 py-3">
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">{activity.actorRole.replace("_", " ")}</TableCell>
+                      <TableCell className="max-w-[360px]">
                         <p className="font-semibold text-slate-800">{activity.method} {activity.path}</p>
                         <p className="mt-1 truncate text-xs text-slate-500" title={activity.userAgent}>
                           {activity.userAgent || "Client details unavailable"} · {activity.durationMs}ms
                         </p>
-                      </td>
-                      <td className="px-4 py-3">
+                      </TableCell>
+                      <TableCell>
                         <span className={`rounded-full px-2 py-1 text-xs font-semibold ${
                           activity.statusCode < 400
                             ? "bg-emerald-100 text-emerald-700"
@@ -324,20 +344,20 @@ const ActivityLogs = () => {
                         }`}>
                           {activity.statusCode}
                         </span>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 capitalize">{activity.source}</td>
-                      <td className="px-4 py-3">{companyName(activity.companyId)}</td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-600">{activity.ip || "—"}</td>
-                    </tr>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap capitalize">{activity.source}</TableCell>
+                      <TableCell>{companyName(activity.companyId)}</TableCell>
+                      <TableCell className="whitespace-nowrap text-slate-600">{activity.ip || "—"}</TableCell>
+                    </TableRow>
                   ))
                 ) : (
-                  <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-500">No activity matches these filters.</td></tr>
+                  <TableRow><TableCell colSpan={8} className="py-10 text-center text-slate-500">No activity matches these filters.</TableCell></TableRow>
                 )}
-              </tbody>
-            </table>
-          </div>
+              </TableBody>
+            </Table>
+          </CardContent>
         )}
-      </section>
+      </Card>
     </main>
   );
 };
