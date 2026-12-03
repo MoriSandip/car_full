@@ -549,7 +549,7 @@ export const CompanyEntitlements = ({
     }
   };
 
-  const startReadOnlySupport = async () => {
+  const startIsolatedSupport = async () => {
     try {
       const response = await startSupportSession(company._id).unwrap();
       window.sessionStorage.setItem(
@@ -558,7 +558,7 @@ export const CompanyEntitlements = ({
       );
       dispatch(baseApi.util.resetApiState());
       setSupportConfirmOpen(false);
-      toast.success("Read-only support session started.");
+      toast.success("Isolated support sandbox started.");
       navigate("/dashboard");
     } catch (error) {
       toast.error(getErrorMessage(error));
@@ -585,7 +585,7 @@ export const CompanyEntitlements = ({
             onClick={() => setSupportConfirmOpen(true)}
           >
             <LifeBuoy className="mr-2 h-4 w-4" />
-            Support view (15 min)
+            Support sandbox (15 min)
           </Button>
         ) : null}
         {section === "support" && company.isDefault ? (
@@ -723,9 +723,10 @@ export const CompanyEntitlements = ({
       <Dialog open={supportConfirmOpen} onOpenChange={setSupportConfirmOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Start a read-only support session?</DialogTitle>
+            <DialogTitle>Start an isolated support sandbox?</DialogTitle>
             <DialogDescription>
-              You will enter {company.name}'s workspace with read-only access for 15 minutes.
+              You can perform CRUD operations in a private copy of {company.name}'s data for 15 minutes.
+              Changes are visible only during this Super Admin session and are permanently discarded when it ends.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -733,9 +734,9 @@ export const CompanyEntitlements = ({
               disabled={supportState.isLoading}>
               Cancel
             </Button>
-            <Button type="button" onClick={() => void startReadOnlySupport()}
+            <Button type="button" onClick={() => void startIsolatedSupport()}
               disabled={supportState.isLoading}>
-              {supportState.isLoading ? "Starting..." : "Start support view"}
+              {supportState.isLoading ? "Preparing sandbox..." : "Start support sandbox"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -328,7 +328,7 @@ const startSupportSession = catchAsync(async (req, res) => {
   sendResponse(res, {
     success: true,
     statusCode: httpStatus.CREATED,
-    message: "Read-only support session started.",
+    message: "Temporary isolated company support session started.",
     data: session,
   });
 });

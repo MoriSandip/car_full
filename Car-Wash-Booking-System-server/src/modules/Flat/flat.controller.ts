@@ -50,14 +50,18 @@ const getAuthenticatedUser = (req: Request) => {
   }
 
   const normalizedRole = role.toUpperCase();
+  const isAdmin = normalizedRole === "ADMIN" || normalizedRole === "SUPERADMIN";
 
-  if (normalizedRole !== "ADMIN" && normalizedRole !== "CUSTOMER") {
+  if (!isAdmin && normalizedRole !== "CUSTOMER") {
     throw new Error("Invalid user role");
   }
+  const resolvedRole: "ADMIN" | "CUSTOMER" = isAdmin
+    ? "ADMIN"
+    : "CUSTOMER";
 
   return {
     userId,
-    role: normalizedRole as "ADMIN" | "CUSTOMER",
+    role: resolvedRole,
   };
 };
 const createFlat = async (req: Request, res: Response) => {

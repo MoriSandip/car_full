@@ -23,7 +23,8 @@ export type AdminAuditAction =
   | "COMPANY_DATA_IMPORTED"
   | "SUPPORT_SESSION_STARTED"
   | "SUPPORT_SESSION_ENDED"
-  | "SUPPORT_SESSION_READ";
+  | "SUPPORT_SESSION_READ"
+  | "SUPPORT_SESSION_ACTION";
 
 export interface IAdminAuditLog {
   action: AdminAuditAction;

@@ -18,18 +18,22 @@ const getAuthenticatedUser = (req: Request) => {
       ? authReq.user?.sub ?? authReq.user?.userId ?? ""
       : authReq.user?.userId ?? authReq.user?.sub ?? "",
   );
+  const isAdmin = role === "ADMIN" || role === "SUPERADMIN";
 
   if (!userId) {
     throw new Error("Authenticated user ID is missing");
   }
 
-  if (role !== "ADMIN" && role !== "CUSTOMER") {
+  if (!isAdmin && role !== "CUSTOMER") {
     throw new Error("Invalid user role");
   }
+  const normalizedRole: "ADMIN" | "CUSTOMER" = isAdmin
+    ? "ADMIN"
+    : "CUSTOMER";
 
   return {
     userId,
-    role: role as "ADMIN" | "CUSTOMER",
+    role: normalizedRole,
   };
 };
 

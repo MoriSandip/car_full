@@ -6,6 +6,7 @@ import mongoose from 'mongoose';
 import app from './app';
 import config from './app/config';
 import { CompanyService } from './modules/Company/company.service';
+import { CompanySaasService } from './modules/Company/companySaas.service';
 
 async function main() {
   try {
@@ -51,6 +52,16 @@ async function main() {
 
     console.log('MongoDB connected successfully');
     await CompanyService.ensureDefaultCompanyAndMigrateLegacyData();
+    await CompanySaasService.cleanupSupportSandboxes();
+    const supportSandboxCleanup = setInterval(() => {
+      void CompanySaasService.cleanupSupportSandboxes().catch((error: unknown) => {
+        console.error(
+          'Expired support sandbox cleanup failed.',
+          error instanceof Error ? error.message : 'Unknown cleanup error.',
+        );
+      });
+    }, 60_000);
+    supportSandboxCleanup.unref();
 
     // Step 4: Start server
     app.listen(config.port, () => {

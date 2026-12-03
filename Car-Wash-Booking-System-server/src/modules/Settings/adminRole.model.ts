@@ -1,5 +1,6 @@
 import { model, Schema } from "mongoose";
 import { AdminPermissionModule } from "./settings.constants";
+import { registerSupportSandboxSchema } from "../../app/tenancy/tenantContext";
 
 export type TAdminRole = {
   name: string;
@@ -21,5 +22,7 @@ const adminRoleSchema = new Schema<TAdminRole>(
   },
   { timestamps: true, versionKey: false },
 );
+
+registerSupportSandboxSchema(adminRoleSchema, { includeGlobal: true });
 
 export const AdminRole = model<TAdminRole>("AdminRole", adminRoleSchema);

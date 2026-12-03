@@ -105,7 +105,7 @@ const managementLinks = [
   },
   {
     title: "Company support",
-    detail: "Start audited, read-only support sessions.",
+    detail: "Use a temporary, isolated copy of a company's data to provide support.",
     href: "/dashboard/super-admin/support",
     Icon: UserRoundCog,
   },

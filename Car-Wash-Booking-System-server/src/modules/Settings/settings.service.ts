@@ -16,7 +16,10 @@ import {
   emptyAdminPermissions,
   superAdminPermissions,
 } from "./settings.constants";
-import type { CompanyFeatures } from "../Company/saas.types";
+import {
+  defaultCompanyFeatures,
+  type CompanyFeatures,
+} from "../Company/saas.types";
 
 const isSettingsEmpty = (settings: AppSettingsPatch) =>
   Object.keys(settings.general ?? {}).length === 0 &&
@@ -237,17 +240,17 @@ const getMyAdminAccess = async (userId: string) => {
 const getSupportModeAdminAccess = async () => {
   const companyId = currentTenantContext()?.companyId;
   if (!companyId) throw new AppError(403, "Support company context is unavailable.");
-  const company = await Company.findById(companyId).select("features");
+  const company = await Company.findById(companyId).select("_id");
   if (!company) throw new AppError(404, "Support company was not found.");
   const permissions = emptyAdminPermissions();
   for (const module of ADMIN_PERMISSION_MODULES) {
-    permissions[module] = { view: true, manage: false };
+    permissions[module] = { view: true, manage: true };
   }
   return {
     isSuperAdmin: false,
-    role: { _id: "support", name: "Read-only Support" },
+    role: { _id: "support", name: "Isolated Support Session" },
     permissions,
-    features: company.features as CompanyFeatures,
+    features: defaultCompanyFeatures(),
     supportMode: true,
   };
 };

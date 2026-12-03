@@ -34,7 +34,7 @@ const assertCompanyAccess = (
   supportMode = false,
 ) => {
   const feature = companyFeatureForPath(req.originalUrl);
-  if (feature && company.features?.[feature] === false) {
+  if (!supportMode && feature && company.features?.[feature] === false) {
     throw new AppError(
       httpStatus.FORBIDDEN,
       `The ${feature} module is disabled for this company.`,
@@ -66,15 +66,6 @@ const auth = (...requiredRoles: string[]) => {
         supportMode?: boolean;
         supportSessionId?: string;
       };
-      if (supportRequest.supportMode && supportRequest.supportSessionId) {
-        if (requiredRoles.length > 0 && !requiredRoles.includes("admin")) {
-          throw new AppError(
-            httpStatus.FORBIDDEN,
-            "Support sessions can only access administrator read views.",
-          );
-        }
-        return next();
-      }
 
       const authorization = req.headers.authorization;
 
@@ -350,31 +341,28 @@ const auth = (...requiredRoles: string[]) => {
 
         if (isExitRequest) {
           return runWithTenantContext(
-            { companyId: supportSession.companyId, supportMode: true },
+            {
+              companyId: supportSession.companyId,
+              supportMode: true,
+              supportSessionId: supportSession._id,
+            },
             () => next(),
           );
         }
 
         const platformAdministration =
-          isSuperAdminOnlyRequest(req.method, req.originalUrl, req.body);
+          isSuperAdminOnlyRequest(req.method, req.originalUrl, req.body) &&
+          !requestPath.startsWith('/settings/roles');
         const supportCompany =
-          req.method === 'GET' && !platformAdministration
+          !platformAdministration
             ? await Company.findById(supportSession.companyId).select('features')
             : null;
-        const feature = companyFeatureForPath(req.originalUrl);
-        const featureAllowed =
-          !feature || supportCompany?.features?.[feature] !== false;
-        const supportReadAllowed =
-          req.method === 'GET' &&
-          !platformAdministration &&
-          Boolean(supportCompany) &&
-          featureAllowed;
 
         await AdminAuditLogService.recordAdminAuditEvent({
           actorId: user._id,
           actorEmail: user.email,
-          actorRole: 'admin',
-          action: 'SUPPORT_SESSION_READ',
+          actorRole: 'super-admin',
+          action: 'SUPPORT_SESSION_ACTION',
           targetType: 'Company',
           targetId: supportSession.companyId,
           companyId: supportSession.companyId,
@@ -383,16 +371,13 @@ const auth = (...requiredRoles: string[]) => {
           details: {
             method: req.method,
             path: requestPath,
-            allowed: supportReadAllowed,
+            allowed: !platformAdministration && Boolean(supportCompany),
           },
         });
-        if (
-          req.method !== 'GET' ||
-          platformAdministration
-        ) {
+        if (platformAdministration) {
           throw new AppError(
             httpStatus.FORBIDDEN,
-            'Support sessions are read-only and cannot access platform administration.',
+            'Company support sessions cannot access platform administration.',
           );
         }
         if (!supportCompany) {
@@ -400,7 +385,11 @@ const auth = (...requiredRoles: string[]) => {
         }
         assertCompanyAccess(supportCompany, req, true);
         return runWithTenantContext(
-          { companyId: supportSession.companyId, supportMode: true },
+          {
+            companyId: supportSession.companyId,
+            supportMode: true,
+            supportSessionId: supportSession._id,
+          },
           () => next(),
         );
       }

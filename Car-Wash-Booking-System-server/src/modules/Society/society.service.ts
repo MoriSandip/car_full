@@ -8,7 +8,10 @@ const createSocietyIntoDB = async (
   userRole: string,
   userId: string,
 ) => {
-  const isAdmin = userRole === "admin" || userRole === "ADMIN";
+  const isAdmin =
+    userRole === "admin" ||
+    userRole === "ADMIN" ||
+    userRole === "superadmin";
   const isCustomer = userRole === "CUSTOMER";
 
   if (!isAdmin && !isCustomer) {

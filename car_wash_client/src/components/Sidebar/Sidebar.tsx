@@ -334,13 +334,13 @@ const Sidebar: React.FC = () => {
     .map((group) => ({
       ...group,
       items: group.items.filter((item) => {
-        if (access?.isSuperAdmin) {
+        if (access?.isSuperAdmin && !access.supportMode) {
           return (
             item.superAdminOnly === true ||
             item.href === "/dashboard/settings"
           );
         }
-        if ("superAdminOnly" in item && item.superAdminOnly) return false;
+        if (item.superAdminOnly) return false;
         const feature = featureForPath(item.href);
         if (feature && access?.features?.[feature] === false) return false;
         const permission = access?.permissions[permissionForPath(item.href)];
@@ -574,8 +574,8 @@ const Sidebar: React.FC = () => {
           {supportModeActive ? (
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 md:px-8">
               <p>
-                <strong>Read-only support mode</strong> · Company data access is
-                temporary and logged. Changes are blocked.
+                <strong>Isolated support sandbox</strong> · Changes are temporary,
+                visible only during this support session, and never affect company data.
               </p>
               <Button
                 type="button"

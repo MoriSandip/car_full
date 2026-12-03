@@ -13,6 +13,11 @@ import Booking from "../Booking/booking.model";
 import { PaymentTransaction } from "../payment/paymentTransaction.model";
 import { Company } from "./company.model";
 import { CompanySupportSession } from "./companySupportSession.model";
+import {
+  createCompanySupportSandbox,
+  dropCompanySupportSandbox,
+  dropOrphanedCompanySupportSandboxes,
+} from "./companySupportSandbox.service";
 import { PlatformPlan, type IPlatformPlan } from "./platformPlan.model";
 import {
   CompanyFeatures,
@@ -625,6 +630,19 @@ const startSupportSession = async (actorId: string, companyId: string) => {
     tokenHash: createHash("sha256").update(token).digest("hex"),
     expiresAt,
   });
+  try {
+    await createCompanySupportSandbox(
+      company._id,
+      session._id,
+    );
+  } catch (error) {
+    await CompanySupportSession.updateOne(
+      { _id: session._id },
+      { $set: { endedAt: new Date() } },
+    );
+    await dropCompanySupportSandbox(session._id);
+    throw error;
+  }
   return {
     id: String(session._id),
     token,
@@ -648,7 +666,18 @@ const endSupportSession = async (id: string, actorId: string) => {
     { new: true },
   );
   if (!session) throw new AppError(404, "Support session is no longer active.");
+  await dropCompanySupportSandbox(id);
   return session;
+};
+
+const cleanupSupportSandboxes = async () => {
+  const activeSessions = await CompanySupportSession.find({
+    endedAt: null,
+    expiresAt: { $gt: new Date() },
+  }).select("_id").lean();
+  return dropOrphanedCompanySupportSandboxes(
+    activeSessions.map((session) => String(session._id)),
+  );
 };
 
 export const CompanySaasService = {
@@ -666,4 +695,5 @@ export const CompanySaasService = {
   startSupportSession,
   findSupportSession,
   endSupportSession,
+  cleanupSupportSandboxes,
 };

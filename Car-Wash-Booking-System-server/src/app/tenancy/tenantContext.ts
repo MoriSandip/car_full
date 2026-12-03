@@ -6,6 +6,7 @@ type TenantContext = {
   societyIds?: Types.ObjectId[];
   isSuperAdmin?: boolean;
   supportMode?: boolean;
+  supportSessionId?: Types.ObjectId;
 };
 
 type TenantScopeOptions = {
@@ -16,6 +17,8 @@ type TenantScopeOptions = {
 };
 
 const tenantContext = new AsyncLocalStorage<TenantContext>();
+const supportSandboxSchemas = new WeakMap<Schema, { includeGlobal?: boolean }>();
+const supportSandboxCollectionNames = new Set<string>();
 
 export const runWithTenantContext = <T>(
   context: TenantContext,
@@ -23,6 +26,75 @@ export const runWithTenantContext = <T>(
 ) => tenantContext.run(context, callback);
 
 export const currentTenantContext = () => tenantContext.getStore();
+
+export const getSupportSandboxCollectionName = (
+  collectionName: string,
+  sessionId: Types.ObjectId | string,
+) => `support_${String(sessionId)}_${collectionName}`;
+
+export const registerSupportSandboxSchema = (
+  schema: Schema,
+  options: { includeGlobal?: boolean } = {},
+) => {
+  supportSandboxSchemas.set(schema, options);
+};
+
+export const getSupportSandboxSchemaOptions = (schema: Schema) =>
+  supportSandboxSchemas.get(schema);
+
+export const registerSupportSandboxCollection = (collectionName: string) => {
+  supportSandboxCollectionNames.add(collectionName);
+};
+
+export const rewriteSupportAggregationPipeline = (
+  pipeline: unknown[],
+  sessionId: Types.ObjectId,
+) => {
+  for (const stage of pipeline) {
+    if (!stage || typeof stage !== "object" || Array.isArray(stage)) continue;
+    for (const [operator, body] of Object.entries(stage)) {
+      if (operator === "$unionWith" && typeof body === "string") {
+        if (supportSandboxCollectionNames.has(body)) {
+          (stage as Record<string, unknown>)[operator] =
+            getSupportSandboxCollectionName(body, sessionId);
+        }
+        continue;
+      }
+
+      if (operator === "$facet" && body && typeof body === "object") {
+        for (const facetPipeline of Object.values(body)) {
+          if (Array.isArray(facetPipeline)) {
+            rewriteSupportAggregationPipeline(facetPipeline, sessionId);
+          }
+        }
+        continue;
+      }
+
+      if (
+        (operator === "$lookup" ||
+          operator === "$graphLookup" ||
+          operator === "$unionWith") &&
+        body &&
+        typeof body === "object" &&
+        !Array.isArray(body)
+      ) {
+        const lookup = body as Record<string, unknown>;
+        if (
+          typeof lookup.from === "string" &&
+          supportSandboxCollectionNames.has(lookup.from)
+        ) {
+          lookup.from = getSupportSandboxCollectionName(
+            lookup.from,
+            sessionId,
+          );
+        }
+        if (Array.isArray(lookup.pipeline)) {
+          rewriteSupportAggregationPipeline(lookup.pipeline, sessionId);
+        }
+      }
+    }
+  }
+};
 
 export const applyTenantScope = (
   schema: Schema<any, any, any, any, any, any, any>,
@@ -35,6 +107,7 @@ export const applyTenantScope = (
       index: true,
     },
   });
+  registerSupportSandboxSchema(schema);
 
   const societyField = options.disableSocietyScope
     ? undefined
@@ -110,6 +183,9 @@ export const applyTenantScope = (
       const scopeFilters: Record<string, unknown>[] = [];
       if (context.companyId) {
         scopeFilters.push({ companyId: context.companyId });
+      }
+      if (context.supportMode && !context.supportSessionId) {
+        throw new Error("Support session isolation context is missing.");
       }
       if (hasSocietyAccess(context)) {
         if (societyField) {
@@ -276,6 +352,12 @@ export const applyTenantScope = (
       }
     }
     if (Object.keys(match).length) this.pipeline().unshift({ $match: match });
+    if (context.supportMode) {
+      if (!context.supportSessionId) {
+        throw new Error("Support session isolation context is missing.");
+      }
+      rewriteSupportAggregationPipeline(this.pipeline(), context.supportSessionId);
+    }
   });
 
   schema.pre("save", function (this: Document) {
