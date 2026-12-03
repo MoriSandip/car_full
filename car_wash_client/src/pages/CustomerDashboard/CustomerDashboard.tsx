@@ -8,6 +8,7 @@ import {
   RefreshCw,
   CarFront,
   Droplets,
+  LifeBuoy,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
@@ -15,6 +16,7 @@ import {
   type BookingNew,
 } from "@/redux/features/bookingNew/bookingNewApi";
 import { useGetMyCarsQuery } from "@/redux/features/car/carApi";
+import { useGetCustomerComplaintsQuery } from "@/redux/features/complaint/complaintApi";
 import {
   Table,
   TableBody,
@@ -75,6 +77,7 @@ const CustomerDashboard = () => {
   const { data: bookingsResponse, isLoading: bookingsLoading, isError: bookingsError } =
     useGetBookingsQuery({ page: 1, limit: 100 });
   const { data: carsResponse, isLoading: carsLoading } = useGetMyCarsQuery();
+  const complaintsQuery = useGetCustomerComplaintsQuery({ page: 1, limit: 1 });
 
   const bookings = getArray<CustomerBookingSummary>(bookingsResponse);
   const cars = getArray<{ _id: string }>(carsResponse);
@@ -194,7 +197,7 @@ const CustomerDashboard = () => {
           Quick Actions
         </h2>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
           <Link
             to="/customer/book-service"
             className="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-blue-300 hover:shadow-md"
@@ -246,6 +249,32 @@ const CustomerDashboard = () => {
             </p>
             <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-blue-600">
               Manage Cars <ArrowRight className="h-4 w-4" />
+            </span>
+          </Link>
+          <Link
+            to="/customer/support"
+            className="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-blue-300 hover:shadow-md"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                <LifeBuoy className="h-5 w-5" />
+              </div>
+              {(complaintsQuery.data?.data.meta.adminUpdates ?? 0) > 0 ? (
+                <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">
+                  {complaintsQuery.data?.data.meta.adminUpdates} new
+                </span>
+              ) : null}
+            </div>
+            <h3 className="mt-4 font-semibold text-slate-900">
+              Support updates
+            </h3>
+            <p className="mt-1 text-sm text-slate-500">
+              {complaintsQuery.data?.data.meta.adminUpdates
+                ? "The support team has viewed or updated your complaint."
+                : "Check the latest status of your support tickets."}
+            </p>
+            <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-blue-600">
+              View Support <ArrowRight className="h-4 w-4" />
             </span>
           </Link>
         </div>

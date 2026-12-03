@@ -47,6 +47,19 @@ const getCustomerComplaint = catchAsync(async (req, res) => {
   });
 });
 
+const markCustomerComplaintViewed = catchAsync(async (req, res) => {
+  const ticket = await ComplaintService.markCustomerComplaintViewed(
+    String(req.user?.sub ?? ""),
+    req.params.id,
+  );
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Support ticket marked as viewed.",
+    data: ticket,
+  });
+});
+
 const replyAsCustomer = catchAsync(async (req, res) => {
   const ticket = await ComplaintService.replyAsCustomer(
     String(req.user?.sub ?? ""),
@@ -94,6 +107,16 @@ const getAdminComplaint = catchAsync(async (req, res) => {
   });
 });
 
+const markAdminComplaintViewed = catchAsync(async (req, res) => {
+  const ticket = await ComplaintService.markAdminComplaintViewed(req.params.id);
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Support ticket marked as viewed.",
+    data: ticket,
+  });
+});
+
 const replyAsAdmin = catchAsync(async (req, res) => {
   const ticket = await ComplaintService.replyAsAdmin(
     String(req.user?.sub ?? ""),
@@ -125,9 +148,11 @@ export const ComplaintController = {
   createCustomerComplaint,
   getCustomerComplaints,
   getCustomerComplaint,
+  markCustomerComplaintViewed,
   replyAsCustomer,
   getAdminComplaints,
   getAdminComplaint,
+  markAdminComplaintViewed,
   replyAsAdmin,
   updateAdminComplaint,
 };

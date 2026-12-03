@@ -9,10 +9,12 @@ import {
   CreditCard,
   Droplets,
   House,
+  LifeBuoy,
   RefreshCw,
   Users,
   UserRound,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import {
   Bar,
   BarChart,
@@ -41,6 +43,7 @@ import {
 } from "@/redux/features/bookingNew/bookingNewApi";
 import { useGetCarStatsQuery } from "@/redux/features/car/carApi";
 import { useGetCustomersQuery } from "@/redux/features/customer/customerApi";
+import { useGetAdminComplaintsQuery } from "@/redux/features/complaint/complaintApi";
 import { useGetFlatsQuery } from "@/redux/features/flat/flatApi";
 import { useGetMembershipStatsQuery } from "@/redux/features/membership/membershipApi";
 import { useGetPlansQuery } from "@/redux/features/plan/planApi";
@@ -179,6 +182,7 @@ export function DashboardHome() {
   const societyQuery = useGetSocietiesQuery();
   const serviceQuery = useGetWashServiceStatsQuery();
   const workerQuery = useGetWorkerStatsQuery();
+  const complaintsQuery = useGetAdminComplaintsQuery({ page: 1, limit: 1 });
 
   const bookingList = (bookingsQuery.data?.data?.data ?? []) as Booking[];
   const stats = (value: unknown): Stats => {
@@ -240,6 +244,7 @@ export function DashboardHome() {
     { name: "Societies", query: societyQuery },
     { name: "Wash services", query: serviceQuery },
     { name: "Workers", query: workerQuery },
+    { name: "Complaints", query: complaintsQuery },
   ];
   const errors = queries.filter(({ query }) => query.isError);
   const loading = queries.some(({ query }) => query.isLoading);
@@ -265,6 +270,16 @@ export function DashboardHome() {
         aria-label="Business summary"
         className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
       >
+        <Link to="/dashboard/support" className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600">
+          <MetricCard
+            title="New complaints"
+            value={complaintsQuery.data?.data.meta.unread ?? 0}
+            caption="Customer complaints awaiting review"
+            icon={LifeBuoy}
+            color="bg-red-500/10 text-red-600"
+            loading={complaintsQuery.isLoading}
+          />
+        </Link>
         <MetricCard
           title="Total bookings"
           value={bookingCounts.total ?? 0}

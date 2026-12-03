@@ -9,6 +9,7 @@ import {
   COMPLAINT_STATUSES,
   Complaint,
 } from "./complaint.model";
+import { isComplaintUnreadByAdmin } from "./complaint.utils";
 
 type TCreateComplaint = {
   category: string;
@@ -42,6 +43,9 @@ const appendMessage = (
     createdAt: new Date(),
   });
   ticket.lastMessageAt = new Date();
+  if (senderRole === "CUSTOMER") {
+    ticket.lastCustomerMessageAt = ticket.lastMessageAt;
+  }
 };
 
 const setTicketState = (
@@ -134,6 +138,7 @@ const createCustomerComplaint = async (
       },
     ],
     lastMessageAt: new Date(),
+    lastCustomerMessageAt: new Date(),
   });
 };
 
@@ -149,7 +154,7 @@ const getCustomerComplaints = async (
   };
   const [data, total] = await Promise.all([
     Complaint.find(query)
-      .select("ticketNo category subject status priority bookingId lastMessageAt resolvedAt closedAt createdAt updatedAt")
+      .select("ticketNo category subject status priority bookingId lastMessageAt lastCustomerMessageAt adminLastViewedAt customerLastViewedAt lastAdminActivityAt resolvedAt closedAt createdAt updatedAt")
       .populate("bookingId", "bookingDate bookingTime serviceNameSnapshot")
       .sort({ lastMessageAt: -1, _id: -1 })
       .skip((page - 1) * limit)
@@ -157,13 +162,51 @@ const getCustomerComplaints = async (
       .lean(),
     Complaint.countDocuments(query),
   ]);
-  return { data, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+  const adminUpdates = await Complaint.countDocuments({
+    customerId,
+    $expr: {
+      $or: [
+        {
+          $gt: [
+            { $ifNull: ["$adminLastViewedAt", new Date(0)] },
+            { $ifNull: ["$customerLastViewedAt", new Date(0)] },
+          ],
+        },
+        {
+          $gt: [
+            { $ifNull: ["$lastAdminActivityAt", new Date(0)] },
+            { $ifNull: ["$customerLastViewedAt", new Date(0)] },
+          ],
+        },
+      ],
+    },
+  });
+  return {
+    data,
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+      adminUpdates,
+    },
+  };
 };
 
 const getCustomerComplaint = async (customerId: string, id: string) => {
   const ticket = await Complaint.findOne({ _id: id, customerId })
     .populate("bookingId", "bookingDate bookingTime serviceNameSnapshot")
     .lean();
+  if (!ticket) throw new AppError(404, "Support ticket not found.");
+  return ticket;
+};
+
+const markCustomerComplaintViewed = async (customerId: string, id: string) => {
+  const ticket = await Complaint.findOneAndUpdate(
+    { _id: id, customerId },
+    { $set: { customerLastViewedAt: new Date() } },
+    { new: true },
+  );
   if (!ticket) throw new AppError(404, "Support ticket not found.");
   return ticket;
 };
@@ -220,7 +263,21 @@ const getAdminComplaints = async (filters: {
     });
   }
   if (clauses.length) query.$and = clauses;
-  const [data, total] = await Promise.all([
+  const unreadQuery = {
+    ...query,
+    $and: [
+      ...(Array.isArray(query.$and) ? query.$and : []),
+      {
+        $expr: {
+          $gt: [
+            { $ifNull: ["$lastCustomerMessageAt", "$lastMessageAt"] },
+            { $ifNull: ["$adminLastViewedAt", new Date(0)] },
+          ],
+        },
+      },
+    ],
+  };
+  const [data, total, unread] = await Promise.all([
     Complaint.find(query)
       .populate("customerId", "name email phone")
       .populate("bookingId", "bookingDate bookingTime serviceNameSnapshot")
@@ -229,8 +286,24 @@ const getAdminComplaints = async (filters: {
       .limit(limit)
       .lean(),
     Complaint.countDocuments(query),
+    Complaint.countDocuments(unreadQuery),
   ]);
-  return { data, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+  return {
+    data: data.map((ticket) => ({
+      ...ticket,
+      isNewForAdmin: isComplaintUnreadByAdmin(
+        ticket.lastCustomerMessageAt ?? ticket.lastMessageAt,
+        ticket.adminLastViewedAt,
+      ),
+    })),
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+      unread,
+    },
+  };
 };
 
 const getAdminComplaint = async (id: string) => {
@@ -242,6 +315,15 @@ const getAdminComplaint = async (id: string) => {
   return ticket.toObject();
 };
 
+const markAdminComplaintViewed = async (id: string) => {
+  const ticket = await Complaint.findById(id);
+  if (!ticket) throw new AppError(404, "Support ticket not found.");
+  await assertAdminComplaintAccess(ticket);
+  ticket.adminLastViewedAt = new Date();
+  await ticket.save();
+  return ticket;
+};
+
 const replyAsAdmin = async (adminId: string, id: string, payload: TReply) => {
   if (!Types.ObjectId.isValid(adminId)) {
     throw new AppError(401, "Administrator authentication is required.");
@@ -251,6 +333,8 @@ const replyAsAdmin = async (adminId: string, id: string, payload: TReply) => {
   await assertAdminComplaintAccess(ticket);
   appendMessage(ticket, "ADMIN", adminId, payload.message);
   setTicketState(ticket, payload.status ?? "InProgress", payload.priority);
+  ticket.adminLastViewedAt = new Date();
+  ticket.lastAdminActivityAt = ticket.adminLastViewedAt;
   await ticket.save();
   return ticket;
 };
@@ -263,6 +347,8 @@ const updateAdminComplaint = async (
   if (!ticket) throw new AppError(404, "Support ticket not found.");
   await assertAdminComplaintAccess(ticket);
   setTicketState(ticket, payload.status, payload.priority);
+  ticket.adminLastViewedAt = new Date();
+  ticket.lastAdminActivityAt = ticket.adminLastViewedAt;
   await ticket.save();
   return ticket;
 };
@@ -271,9 +357,11 @@ export const ComplaintService = {
   createCustomerComplaint,
   getCustomerComplaints,
   getCustomerComplaint,
+  markCustomerComplaintViewed,
   replyAsCustomer,
   getAdminComplaints,
   getAdminComplaint,
+  markAdminComplaintViewed,
   replyAsAdmin,
   updateAdminComplaint,
 };

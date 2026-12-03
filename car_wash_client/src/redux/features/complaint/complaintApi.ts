@@ -50,6 +50,11 @@ export type ComplaintTicket = {
   priority: ComplaintPriority;
   messages: ComplaintMessage[];
   lastMessageAt: string;
+  lastCustomerMessageAt?: string;
+  adminLastViewedAt?: string | null;
+  customerLastViewedAt?: string | null;
+  lastAdminActivityAt?: string | null;
+  isNewForAdmin?: boolean;
   resolvedAt?: string | null;
   closedAt?: string | null;
   createdAt: string;
@@ -64,7 +69,14 @@ type ApiResponse<T> = {
 
 type Paginated<T> = {
   data: T[];
-  meta: { page: number; limit: number; total: number; totalPages: number };
+  meta: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+    unread?: number;
+    adminUpdates?: number;
+  };
 };
 
 export type CreateComplaintPayload = {
@@ -99,6 +111,19 @@ export const complaintApi = baseApi.injectEndpoints({
       query: ({ id }) => ({ url: `/complaints/mine/${id}` }),
       providesTags: (_result, _error, { id }) => [
         { type: "Complaints", id },
+      ],
+    }),
+    markCustomerComplaintViewed: builder.mutation<
+      ApiResponse<ComplaintTicket>,
+      { id: string }
+    >({
+      query: ({ id }) => ({
+        url: `/complaints/mine/${id}/viewed`,
+        method: "POST",
+      }),
+      invalidatesTags: (_result, _error, { id }) => [
+        { type: "Complaints", id },
+        { type: "Complaints", id: "CUSTOMER_LIST" },
       ],
     }),
     createCustomerComplaint: builder.mutation<
@@ -153,6 +178,19 @@ export const complaintApi = baseApi.injectEndpoints({
         { type: "Complaints", id },
       ],
     }),
+    markAdminComplaintViewed: builder.mutation<
+      ApiResponse<ComplaintTicket>,
+      { id: string }
+    >({
+      query: ({ id }) => ({
+        url: `/complaints/${id}/viewed`,
+        method: "POST",
+      }),
+      invalidatesTags: (_result, _error, { id }) => [
+        { type: "Complaints", id },
+        { type: "Complaints", id: "ADMIN_LIST" },
+      ],
+    }),
     replyToAdminComplaint: builder.mutation<
       ApiResponse<ComplaintTicket>,
       {
@@ -195,10 +233,12 @@ export const complaintApi = baseApi.injectEndpoints({
 export const {
   useGetCustomerComplaintsQuery,
   useGetCustomerComplaintQuery,
+  useMarkCustomerComplaintViewedMutation,
   useCreateCustomerComplaintMutation,
   useReplyToCustomerComplaintMutation,
   useGetAdminComplaintsQuery,
   useGetAdminComplaintQuery,
+  useMarkAdminComplaintViewedMutation,
   useReplyToAdminComplaintMutation,
   useUpdateAdminComplaintMutation,
 } = complaintApi;

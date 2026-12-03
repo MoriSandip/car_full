@@ -29,6 +29,7 @@ import {
   useCreateCustomerComplaintMutation,
   useGetCustomerComplaintQuery,
   useGetCustomerComplaintsQuery,
+  useMarkCustomerComplaintViewedMutation,
   useReplyToCustomerComplaintMutation,
 } from "@/redux/features/complaint/complaintApi";
 import { useGetPublicAppSettingsQuery } from "@/redux/features/settings/settingsApi";
@@ -70,10 +71,17 @@ const CustomerSupport = () => {
     { skip: !selectedId },
   );
   const [createTicket, createState] = useCreateCustomerComplaintMutation();
+  const [markViewed] = useMarkCustomerComplaintViewedMutation();
   const [replyToTicket, replyState] = useReplyToCustomerComplaintMutation();
   const tickets = ticketsQuery.data?.data.data ?? [];
   const ticket = ticketQuery.data?.data;
   const supportContact = publicSettingsQuery.data?.data.general;
+  const selectTicket = (id: string) => {
+    setSelectedId(id);
+    void markViewed({ id })
+      .unwrap()
+      .catch((error: unknown) => toast.error(errorMessage(error)));
+  };
 
   const submitTicket = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -291,7 +299,14 @@ const CustomerSupport = () => {
       ) : (
         <Card>
           <CardHeader>
-            <CardTitle>Your tickets</CardTitle>
+            <CardTitle className="flex flex-wrap items-center gap-2">
+              Your tickets
+              {(ticketsQuery.data?.data.meta.adminUpdates ?? 0) > 0 ? (
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                  {ticketsQuery.data?.data.meta.adminUpdates} new support updates
+                </span>
+              ) : null}
+            </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             {ticketsQuery.isLoading ? (
@@ -309,7 +324,7 @@ const CustomerSupport = () => {
                 <button
                   key={item._id}
                   type="button"
-                  onClick={() => setSelectedId(item._id)}
+                  onClick={() => selectTicket(item._id)}
                   className="flex w-full flex-wrap items-center justify-between gap-3 rounded-lg border p-4 text-left transition hover:bg-slate-50"
                 >
                   <span>
@@ -321,6 +336,18 @@ const CustomerSupport = () => {
                   <span className={`rounded-full px-3 py-1 text-xs font-semibold ${statusClass[item.status]}`}>
                     {item.status === "InProgress" ? "In progress" : item.status}
                   </span>
+                  {item.adminLastViewedAt ? (
+                    <span className="rounded-full bg-sky-100 px-3 py-1 text-xs font-semibold text-sky-800">
+                      Admin viewed
+                    </span>
+                  ) : null}
+                  {item.lastAdminActivityAt &&
+                  new Date(item.lastAdminActivityAt).getTime() >
+                    new Date(item.customerLastViewedAt ?? 0).getTime() ? (
+                    <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
+                      New support update
+                    </span>
+                  ) : null}
                 </button>
               ))
             )}

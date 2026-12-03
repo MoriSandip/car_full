@@ -22,6 +22,7 @@ import {
   type ComplaintTicket,
   useGetAdminComplaintQuery,
   useGetAdminComplaintsQuery,
+  useMarkAdminComplaintViewedMutation,
   useReplyToAdminComplaintMutation,
   useUpdateAdminComplaintMutation,
 } from "@/redux/features/complaint/complaintApi";
@@ -77,6 +78,7 @@ const ComplaintManagement = () => {
     { skip: !selectedId },
   );
   const [replyToTicket, replyState] = useReplyToAdminComplaintMutation();
+  const [markViewed] = useMarkAdminComplaintViewedMutation();
   const [updateTicket, updateState] = useUpdateAdminComplaintMutation();
   const tickets = ticketsQuery.data?.data.data ?? [];
   const ticket = ticketQuery.data?.data;
@@ -86,6 +88,9 @@ const ComplaintManagement = () => {
     setTicketStatus(item.status);
     setPriority(item.priority);
     setReply("");
+    void markViewed({ id: item._id })
+      .unwrap()
+      .catch((error: unknown) => toast.error(errorMessage(error)));
   };
 
   const submitSearch = (event: FormEvent<HTMLFormElement>) => {
@@ -192,7 +197,14 @@ const ComplaintManagement = () => {
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(320px,0.8fr)_minmax(0,1.4fr)]">
         <Card>
           <CardHeader>
-            <CardTitle>Tickets ({ticketsQuery.data?.data.meta.total ?? 0})</CardTitle>
+            <CardTitle className="flex flex-wrap items-center gap-2">
+              Tickets ({ticketsQuery.data?.data.meta.total ?? 0})
+              {(ticketsQuery.data?.data.meta.unread ?? 0) > 0 ? (
+                <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">
+                  {ticketsQuery.data?.data.meta.unread} new
+                </span>
+              ) : null}
+            </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
             {ticketsQuery.isLoading ? (
@@ -219,7 +231,14 @@ const ComplaintManagement = () => {
                     }`}
                   >
                     <span className="flex items-start justify-between gap-2">
-                      <span className="font-semibold text-slate-900">{item.subject}</span>
+                      <span className="font-semibold text-slate-900">
+                        {item.subject}
+                        {item.isNewForAdmin ? (
+                          <span className="ml-2 inline-flex rounded-full bg-red-100 px-2 py-0.5 align-middle text-[11px] font-semibold text-red-700">
+                            New complaint
+                          </span>
+                        ) : null}
+                      </span>
                       <span className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-700">
                         {statusLabel(item.status)}
                       </span>
