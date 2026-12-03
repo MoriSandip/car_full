@@ -13,6 +13,19 @@ import { activityLogger } from './app/middlewares/activityLogger';
 
 const app: Application = express();
 const isProduction = process.env.NODE_ENV === 'production';
+const supportAuthExemptPaths = new Set([
+  '/auth/login',
+  '/auth/super-admin/bootstrap-status',
+  '/auth/super-admin/login',
+  '/auth/super-admin/register',
+  '/auth/super-admin/logout',
+  '/auth/otp/request',
+  '/auth/otp/verify',
+  '/auth/password/forgot',
+  '/auth/password/reset',
+  '/workers/login',
+  '/customers/login',
+]);
 
 app.use(
   helmet({
@@ -70,7 +83,13 @@ app.post(
 app.use(express.json({ limit: '8mb' }));
 
 app.use('/api/v1', (req, res, next) => {
-  if (!req.get('x-support-session')) {
+  const requestPath = req.originalUrl
+    .split('?')[0]
+    .replace(/^\/api\/v\d+/, '');
+  if (
+    !req.get('x-support-session') ||
+    supportAuthExemptPaths.has(requestPath)
+  ) {
     next();
     return;
   }

@@ -28,6 +28,18 @@ const SUPPORT_ROUTED_COLLECTION_METHODS = [
 
 const routedCollections = new WeakSet<object>();
 
+export const normalizeSupportSandboxIndexOptions = <
+  T extends { unique?: unknown },
+>(
+  options: T,
+) => {
+  const { unique, ...indexOptions } = options;
+  const normalizedUnique = Array.isArray(unique) ? unique[0] : unique;
+  return typeof normalizedUnique === "boolean"
+    ? { ...indexOptions, unique: normalizedUnique }
+    : indexOptions;
+};
+
 const supportScopedModels = (): Model<unknown>[] =>
   mongoose
     .modelNames()
@@ -86,13 +98,9 @@ const createSupportCollectionSnapshot = async (
   await model.db.createCollection(collectionName);
   const destination = model.db.collection(collectionName);
   for (const [keys, options] of model.schema.indexes()) {
-    const { unique, ...indexOptions } = options;
     await destination.createIndex(
       keys as Parameters<typeof destination.createIndex>[0],
-      {
-        ...indexOptions,
-        unique: Array.isArray(unique) ? unique[0] : unique,
-      },
+      normalizeSupportSandboxIndexOptions(options),
     );
   }
 

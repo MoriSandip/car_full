@@ -774,7 +774,45 @@ const startSupportSession = async (actorId: string, requestId: string) => {
     expiresAt: { $gt: new Date() },
   });
   if (activeSession) {
-    throw new AppError(409, "This support ticket already has an active session.");
+    const existingSession = await CompanySupportSession.findOne({
+      _id: activeSession._id,
+      endedAt: null,
+      expiresAt: { $gt: new Date() },
+    });
+    if (!existingSession || String(existingSession.actorId) !== actorId) {
+      throw new AppError(409, "This support ticket already has an active session.");
+    }
+
+    const token = randomBytes(32).toString("base64url");
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+    const session = await CompanySupportSession.findOneAndUpdate(
+      {
+        _id: existingSession._id,
+        actorId,
+        endedAt: null,
+        expiresAt: { $gt: new Date() },
+      },
+      {
+        $set: {
+          tokenHash: createHash("sha256").update(token).digest("hex"),
+          expiresAt,
+        },
+      },
+      { new: true },
+    );
+    if (!session) {
+      throw new AppError(409, "This support ticket already has an active session.");
+    }
+    const company = await Company.findById(session.companyId).select("_id name");
+    if (!company) throw new AppError(404, "Support company was not found.");
+    return {
+      id: String(session._id),
+      token,
+      expiresAt,
+      requestedPage: session.requestedPage,
+      accessLevel: session.accessLevel,
+      company: { _id: company._id, name: company.name },
+    };
   }
   const company = await Company.findById(supportRequest.companyId).select("_id name");
   if (!company) throw new AppError(404, "Support company was not found.");
@@ -814,11 +852,16 @@ const startSupportSession = async (actorId: string, requestId: string) => {
   };
 };
 
-const findSupportSession = (token: string, actorId: string, includeExpired = false) =>
+const findSupportSession = (
+  token: string,
+  actorId: string,
+  includeExpired = false,
+  includeEnded = false,
+) =>
   CompanySupportSession.findOne({
     tokenHash: createHash("sha256").update(token).digest("hex"),
     actorId,
-    endedAt: null,
+    ...(includeEnded ? {} : { endedAt: null }),
     ...(includeExpired ? {} : { expiresAt: { $gt: new Date() } }),
   }).select("+tokenHash").then(async (session) => {
     if (!session) return null;
@@ -836,9 +879,14 @@ const endSupportSession = async (id: string, actorId: string) => {
     { $set: { endedAt: new Date() } },
     { new: true },
   );
-  if (!session) throw new AppError(404, "Support session is no longer active.");
+  const endedSession =
+    session ??
+    (await CompanySupportSession.findOne({ _id: id, actorId }));
+  if (!endedSession) {
+    throw new AppError(404, "Support session was not found.");
+  }
   await dropCompanySupportSandbox(id);
-  return session;
+  return endedSession;
 };
 
 const cleanupSupportSandboxes = async () => {

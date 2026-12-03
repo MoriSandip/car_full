@@ -1,6 +1,9 @@
 import { configureStore } from '@reduxjs/toolkit';
 import authReducer, { AUTH_TOKEN_STORAGE_KEY } from './features/auth/authSlice';
-import { baseApi } from './api/baseApi';
+import {
+  baseApi,
+  SUPPORT_SESSION_STORAGE_KEY,
+} from './api/baseApi';
 
 export const store = configureStore({
   reducer: {
@@ -22,6 +25,7 @@ store.subscribe(() => {
       window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
     } else {
       window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+      window.sessionStorage.removeItem(SUPPORT_SESSION_STORAGE_KEY);
     }
   } catch (error) {
     console.error("Unable to save the authentication session.", error);

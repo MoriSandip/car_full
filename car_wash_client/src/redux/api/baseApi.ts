@@ -19,16 +19,38 @@ import {
 export const API_BASE_URL = "/api/v1";
 export const SUPPORT_SESSION_STORAGE_KEY = "carwash-support-session";
 
+const supportAuthExemptPaths = new Set([
+  "/auth/login",
+  "/auth/super-admin/bootstrap-status",
+  "/auth/super-admin/login",
+  "/auth/super-admin/register",
+  "/auth/super-admin/logout",
+  "/auth/otp/request",
+  "/auth/otp/verify",
+  "/auth/password/forgot",
+  "/auth/password/reset",
+  "/workers/login",
+  "/customers/login",
+]);
+
 const baseQuery = fetchBaseQuery({
   baseUrl: API_BASE_URL,
-  prepareHeaders: (headers, { getState }) => {
-    const token = (getState() as RootState).auth.token;
+  prepareHeaders: (headers, { getState, arg }) => {
+    const auth = (getState() as RootState).auth;
+    const token = auth.token;
+    const requestUrl = typeof arg === "string" ? arg : arg.url;
+    const path = requestUrl.split("?")[0].replace(/^\/api\/v\d+/, "");
+    const supportAuthExempt = supportAuthExemptPaths.has(path);
 
     if (token) {
       headers.set("authorization", `Bearer ${token}`);
     }
     headers.set("x-client-platform", "web");
-    if (typeof window !== "undefined") {
+    if (
+      auth.user?.role === "superadmin" &&
+      !supportAuthExempt &&
+      typeof window !== "undefined"
+    ) {
       const supportSession = window.sessionStorage.getItem(
         SUPPORT_SESSION_STORAGE_KEY,
       );
@@ -72,6 +94,9 @@ const baseQueryWithSessionExpiry: BaseQueryFn<
       toast.error(errorMessage);
     }
     if (result?.error?.status === 401) {
+      if (typeof window !== "undefined") {
+        window.sessionStorage.removeItem(SUPPORT_SESSION_STORAGE_KEY);
+      }
       api.dispatch(logout());
     }
     return result;

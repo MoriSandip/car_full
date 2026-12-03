@@ -93,6 +93,21 @@ export const emptyAdminPermissions = (): AdminPermissions =>
     ]),
   ) as AdminPermissions;
 
+export const supportModeAdminPermissions = (
+  requestedPage: (typeof SUPPORTABLE_ADMIN_PAGES)[number],
+  editAllowed: boolean,
+): AdminPermissions => {
+  const permissions = emptyAdminPermissions();
+  permissions.dashboard.view = true;
+  for (const page of SUPPORTABLE_ADMIN_PAGES) {
+    permissions[page] = {
+      view: true,
+      manage: page === requestedPage && editAllowed,
+    };
+  }
+  return permissions;
+};
+
 export const superAdminPermissions = (): AdminPermissions =>
   emptyAdminPermissions();
 
@@ -142,11 +157,13 @@ export const isSupportPageRequestAllowed = (
 ) => {
   const path = originalUrl.split("?")[0].replace(/^\/api\/v\d+/, "");
   if (method === "GET" && path === "/settings/me/access") return true;
-  if (adminPermissionForPath(path) !== requestedPage) return false;
-  return (
-    accessLevel === "EDIT" ||
-    ["GET", "HEAD", "OPTIONS"].includes(method)
-  );
+  if (method === "POST" && path === "/uploads/images") {
+    return accessLevel === "EDIT";
+  }
+  const module = adminPermissionForPath(path);
+  if (!module) return false;
+  if (["GET", "HEAD", "OPTIONS"].includes(method)) return true;
+  return accessLevel === "EDIT" && module === requestedPage;
 };
 
 const companyFeatureRoutes: Array<[string, CompanyFeature]> = [

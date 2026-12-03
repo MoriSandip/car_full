@@ -15,6 +15,8 @@ import {
   DEFAULT_APP_SETTINGS,
   emptyAdminPermissions,
   superAdminPermissions,
+  SUPPORTABLE_ADMIN_PAGES,
+  supportModeAdminPermissions,
 } from "./settings.constants";
 import {
   defaultCompanyFeatures,
@@ -243,19 +245,16 @@ const getSupportModeAdminAccess = async () => {
   if (!companyId) throw new AppError(403, "Support company context is unavailable.");
   const company = await Company.findById(companyId).select("_id");
   if (!company) throw new AppError(404, "Support company was not found.");
-  const permissions = emptyAdminPermissions();
-  if (
-    context.supportPage &&
-    ADMIN_PERMISSION_MODULES.includes(
-      context.supportPage as (typeof ADMIN_PERMISSION_MODULES)[number],
-    )
-  ) {
-    const module = context.supportPage as (typeof ADMIN_PERMISSION_MODULES)[number];
-    permissions[module] = {
-      view: true,
-      manage: context.supportEditAllowed ?? false,
-    };
+  const supportPage = SUPPORTABLE_ADMIN_PAGES.find(
+    (page) => page === context.supportPage,
+  );
+  if (!supportPage) {
+    throw new AppError(403, "Support page context is unavailable.");
   }
+  const permissions = supportModeAdminPermissions(
+    supportPage,
+    context.supportEditAllowed ?? false,
+  );
   return {
     isSuperAdmin: false,
     role: { _id: "support", name: "Isolated Support Session" },

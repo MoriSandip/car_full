@@ -4,6 +4,7 @@ import {
   isCompanySupportRequestAdminEndpoint,
   isSuperAdminOnlyRequest,
   isSupportPageRequestAllowed,
+  supportModeAdminPermissions,
 } from "./settings.constants";
 
 test("company support ticket endpoints are available to company Admins only", () => {
@@ -59,7 +60,7 @@ test("company support ticket endpoints are available to company Admins only", ()
   );
 });
 
-test("support session API access is restricted to the granted page and access level", () => {
+test("support session allows reads across Admin pages and writes only on the granted page", () => {
   assert.equal(
     isSupportPageRequestAllowed("bookings", "VIEW", "GET", "/api/v1/bookings"),
     true,
@@ -84,6 +85,51 @@ test("support session API access is restricted to the granted page and access le
       "GET",
       "/api/v1/inventory/items",
     ),
+    true,
+  );
+  assert.equal(
+    isSupportPageRequestAllowed(
+      "bookings",
+      "EDIT",
+      "POST",
+      "/api/v1/inventory/items",
+    ),
+    false,
+  );
+  assert.equal(
+    isSupportPageRequestAllowed(
+      "bookings",
+      "EDIT",
+      "POST",
+      "/api/v1/bookings",
+    ),
+    true,
+  );
+  assert.equal(
+    isSupportPageRequestAllowed(
+      "bookings",
+      "VIEW",
+      "POST",
+      "/api/v1/bookings",
+    ),
+    false,
+  );
+  assert.equal(
+    isSupportPageRequestAllowed(
+      "bookings",
+      "EDIT",
+      "POST",
+      "/api/v1/uploads/images",
+    ),
+    true,
+  );
+  assert.equal(
+    isSupportPageRequestAllowed(
+      "bookings",
+      "VIEW",
+      "POST",
+      "/api/v1/uploads/images",
+    ),
     false,
   );
   assert.equal(
@@ -95,4 +141,14 @@ test("support session API access is restricted to the granted page and access le
     ),
     true,
   );
+});
+
+test("support-mode permissions give all Admin pages view access and CRUD only to the granted page", () => {
+  const permissions = supportModeAdminPermissions("bookings", true);
+  assert.equal(permissions.dashboard.view, true);
+  assert.equal(permissions.dashboard.manage, false);
+  assert.equal(permissions.bookings.view, true);
+  assert.equal(permissions.bookings.manage, true);
+  assert.equal(permissions.inventory.view, true);
+  assert.equal(permissions.inventory.manage, false);
 });
