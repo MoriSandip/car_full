@@ -110,6 +110,7 @@ export const baseApi = createApi({
     "Companies",
     "PlatformOverview",
     "AuditLogs",
+    "SuperAdminSessions",
     "CompanyPlans",
     "CompanyReports",
   ],

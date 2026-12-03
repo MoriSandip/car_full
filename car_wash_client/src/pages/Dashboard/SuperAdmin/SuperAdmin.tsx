@@ -5,6 +5,7 @@ import {
   Building2,
   ChartNoAxesCombined,
   CreditCard,
+  ShieldCheck,
   Users,
   UserRoundCog,
 } from "lucide-react";
@@ -120,6 +121,12 @@ const managementLinks = [
     detail: "Import validated records into a selected company.",
     href: "/dashboard/super-admin/imports",
     Icon: Activity,
+  },
+  {
+    title: "Security & sessions",
+    detail: "Review signed-in devices and revoke sessions.",
+    href: "/dashboard/super-admin/security",
+    Icon: ShieldCheck,
   },
 ];
 

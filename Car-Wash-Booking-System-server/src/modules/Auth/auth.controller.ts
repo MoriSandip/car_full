@@ -4,6 +4,7 @@ import catchAsync from '../../app/utils/catchAsync';
 import { UserService } from './auth.service';
 import checkDataFound from '../../app/utils/checkDataFound';
 import { AdminAuditLogService } from '../Settings/auditLog.service';
+import { SuperAdminSessionService } from './superAdminSession.service';
 
 const createUser = catchAsync(async (req, res) => {
   const result = await UserService.createUserIntoDB(req.body);
@@ -106,6 +107,9 @@ const registerInitialSuperAdmin = catchAsync(async (req, res) => {
   const result = await UserService.loginSuperAdminIntoDB({
     email: user.email,
     password: req.body.password,
+  }, {
+    ip: req.ip,
+    userAgent: req.get('user-agent'),
   });
   req.activityActor = {
     id: String(user._id),
@@ -142,7 +146,10 @@ const loginSuperAdmin = catchAsync(async (req, res) => {
   };
   let result: Awaited<ReturnType<typeof UserService.loginSuperAdminIntoDB>>;
   try {
-    result = await UserService.loginSuperAdminIntoDB(req.body);
+    result = await UserService.loginSuperAdminIntoDB(req.body, {
+      ip: req.ip,
+      userAgent: req.get('user-agent'),
+    });
   } catch (error) {
     await AdminAuditLogService.recordAdminAuditEvent({
       actorEmail: req.body.email,
@@ -183,6 +190,109 @@ const loginSuperAdmin = catchAsync(async (req, res) => {
   });
 });
 
+const getSuperAdminSessions = catchAsync(async (req, res) => {
+  const result = await SuperAdminSessionService.getActiveSessions(
+    String(req.user.userId),
+    Number(req.user.sessionVersion ?? 0),
+    String(req.user.sessionId ?? ''),
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Active sessions retrieved.',
+    data: result,
+  });
+});
+
+const revokeSuperAdminSession = catchAsync(async (req, res) => {
+  const sessionId = String(req.params.sessionId);
+  const userId = String(req.user.userId);
+  const result = await SuperAdminSessionService.revokeSession(
+    userId,
+    Number(req.user.sessionVersion ?? 0),
+    sessionId,
+    String(req.user.sessionId ?? ''),
+  );
+  await AdminAuditLogService.recordAdminAuditEvent({
+    actorId: userId,
+    actorEmail: req.user.email,
+    actorRole: 'super-admin',
+    action: 'SUPER_ADMIN_SESSION_REVOKED',
+    targetType: 'Admin',
+    targetId: userId,
+    ip: req.ip,
+    userAgent: req.get('user-agent'),
+    details: {
+      revokedSessionId: sessionId,
+      currentSessionRevoked: result.currentSessionRevoked,
+    },
+  });
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Session revoked.',
+    data: result,
+  });
+});
+
+const revokeOtherSuperAdminSessions = catchAsync(async (req, res) => {
+  const userId = String(req.user.userId);
+  const result = await SuperAdminSessionService.revokeOtherSessions(
+    userId,
+    Number(req.user.sessionVersion ?? 0),
+    String(req.user.sessionId ?? ''),
+  );
+  await AdminAuditLogService.recordAdminAuditEvent({
+    actorId: userId,
+    actorEmail: req.user.email,
+    actorRole: 'super-admin',
+    action: 'SUPER_ADMIN_SESSIONS_REVOKED',
+    targetType: 'Admin',
+    targetId: userId,
+    ip: req.ip,
+    userAgent: req.get('user-agent'),
+    details: { revokedCount: result.revokedCount },
+  });
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Other sessions revoked.',
+    data: result,
+  });
+});
+
+const logoutSuperAdminSession = catchAsync(async (req, res) => {
+  const userId = String(req.user.userId);
+  const sessionId = String(req.user.sessionId ?? '');
+  const result = await SuperAdminSessionService.revokeSession(
+    userId,
+    Number(req.user.sessionVersion ?? 0),
+    sessionId,
+    sessionId,
+  );
+  await AdminAuditLogService.recordAdminAuditEvent({
+    actorId: userId,
+    actorEmail: req.user.email,
+    actorRole: 'super-admin',
+    action: 'SUPER_ADMIN_SESSION_REVOKED',
+    targetType: 'Admin',
+    targetId: userId,
+    ip: req.ip,
+    userAgent: req.get('user-agent'),
+    details: {
+      revokedSessionId: sessionId,
+      currentSessionRevoked: result.currentSessionRevoked,
+      reason: 'logout',
+    },
+  });
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Super Admin session signed out.',
+    data: result,
+  });
+});
+
 export const UserControllers = {
   createUser,
   loginUser,
@@ -190,4 +300,8 @@ export const UserControllers = {
   registerInitialSuperAdmin,
   loginSuperAdmin,
   getAllUser,
+  getSuperAdminSessions,
+  revokeSuperAdminSession,
+  revokeOtherSuperAdminSessions,
+  logoutSuperAdminSession,
 };

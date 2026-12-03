@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
 import {
   Card,
@@ -470,10 +471,12 @@ const Flat: React.FC = () => {
             Export CSV
           </Button>
 
-          <Button onClick={openAddForm}>
-            <Plus className="mr-2 h-4 w-4" />
-            Add Flat
-          </Button>
+          <SupportWriteAction>
+            <Button onClick={openAddForm}>
+              <Plus className="mr-2 h-4 w-4" />
+              Add Flat
+            </Button>
+          </SupportWriteAction>
         </div>
       </div>
 
@@ -696,26 +699,28 @@ const Flat: React.FC = () => {
                               <Eye className="h-4 w-4" />
                             </Button>
 
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="Edit flat"
-                              onClick={() => openEditForm(flat)}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="Delete flat"
-                              className="text-red-600 hover:text-red-700"
-                              onClick={() => openDeleteDialog(flat)}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
+                            <SupportWriteAction>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                title="Edit flat"
+                                onClick={() => openEditForm(flat)}
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                title="Delete flat"
+                                className="text-red-600 hover:text-red-700"
+                                onClick={() => openDeleteDialog(flat)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </SupportWriteAction>
 
                             {verification === "PENDING" && (
+                              <SupportWriteAction>
                               <>
                                 <Button
                                   variant="ghost"
@@ -738,6 +743,7 @@ const Flat: React.FC = () => {
                                   <XCircle className="h-4 w-4" />
                                 </Button>
                               </>
+                              </SupportWriteAction>
                             )}
                           </div>
                         </TableCell>

@@ -12,6 +12,7 @@ import PlanForm from "./PlanForm";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -145,7 +146,9 @@ const Plan: React.FC = () => {
             </Link>
           </Button>
           <Button variant="outline" onClick={exportCSV}><Download className="mr-2 h-4 w-4" />Export CSV</Button>
-          <Button onClick={() => openForm("add")}><Plus className="mr-2 h-4 w-4" />Add Plan</Button>
+          <SupportWriteAction>
+            <Button onClick={() => openForm("add")}><Plus className="mr-2 h-4 w-4" />Add Plan</Button>
+          </SupportWriteAction>
         </div>
       </div>
 
@@ -203,8 +206,10 @@ const Plan: React.FC = () => {
                   <TableCell><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${statusClass(plan.status)}`}>{plan.status}</span></TableCell>
                   <TableCell><div className="flex justify-end gap-1">
                     <Button variant="ghost" size="icon" title="View Plan" onClick={() => openForm("view", plan)}><Eye className="h-4 w-4" /></Button>
-                    <Button variant="ghost" size="icon" title="Edit Plan" onClick={() => openForm("edit", plan)}><Pencil className="h-4 w-4" /></Button>
-                    <Button variant="ghost" size="icon" title="Delete Plan" className="text-red-600 hover:text-red-700" onClick={() => { setSelectedPlan(plan); setActionError(""); setDeleteOpen(true); }}><Trash2 className="h-4 w-4" /></Button>
+                    <SupportWriteAction>
+                      <Button variant="ghost" size="icon" title="Edit Plan" onClick={() => openForm("edit", plan)}><Pencil className="h-4 w-4" /></Button>
+                      <Button variant="ghost" size="icon" title="Delete Plan" className="text-red-600 hover:text-red-700" onClick={() => { setSelectedPlan(plan); setActionError(""); setDeleteOpen(true); }}><Trash2 className="h-4 w-4" /></Button>
+                    </SupportWriteAction>
                   </div></TableCell>
                 </TableRow>)}
               </TableBody>

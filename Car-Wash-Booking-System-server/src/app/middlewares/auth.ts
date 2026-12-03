@@ -15,6 +15,8 @@ import { CompanySaasService } from '../../modules/Company/companySaas.service';
 import { runWithTenantContext } from '../tenancy/tenantContext';
 import { AdminAuditLogService } from '../../modules/Settings/auditLog.service';
 import { Society } from '../../modules/Society/society.model';
+import { SuperAdminSession } from '../../modules/Auth/superAdminSession.model';
+import { isSuperAdminSessionActive } from '../../modules/Auth/superAdminSession.utils';
 import {
   adminPermissionForPath,
   companyFeatureForPath,
@@ -309,6 +311,40 @@ const auth = (...requiredRoles: string[]) => {
           httpStatus.UNAUTHORIZED,
           'Your session has been revoked. Please sign in again.',
         );
+      }
+
+      if (role === USER_ROLE.superadmin) {
+        const sessionId =
+          typeof decoded.sessionId === 'string' ? decoded.sessionId : '';
+        if (!sessionId) {
+          throw new AppError(
+            httpStatus.UNAUTHORIZED,
+            'Please sign in again to activate session management.',
+          );
+        }
+        const now = new Date();
+        const session = await SuperAdminSession.findOne({
+          _id: sessionId,
+          userId: user._id,
+          sessionVersion: user.sessionVersion ?? 0,
+        }).select('expiresAt revokedAt lastSeenAt');
+        if (!session || !isSuperAdminSessionActive(session, now)) {
+          throw new AppError(
+            httpStatus.UNAUTHORIZED,
+            'This session has ended. Please sign in again.',
+          );
+        }
+        if (session.lastSeenAt.getTime() < now.getTime() - 5 * 60 * 1000) {
+          await SuperAdminSession.updateOne(
+            {
+              _id: sessionId,
+              userId: user._id,
+              revokedAt: null,
+              lastSeenAt: { $lt: new Date(now.getTime() - 5 * 60 * 1000) },
+            },
+            { $set: { lastSeenAt: now } },
+          );
+        }
       }
 
       const supportToken = req.get('x-support-session');

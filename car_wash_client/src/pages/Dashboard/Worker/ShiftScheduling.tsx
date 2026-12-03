@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CalendarClock, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -168,6 +169,7 @@ const ShiftScheduling = () => {
       ) : null}
 
       <section className="grid gap-6 xl:grid-cols-[minmax(300px,420px)_1fr]">
+        <SupportWriteAction>
         <form onSubmit={(event) => void save(event)} className="space-y-4 rounded-xl border bg-white p-5 shadow-sm">
           <h2 className="font-semibold text-slate-900">
             {editing ? "Edit shift" : "Schedule a shift"}
@@ -259,6 +261,7 @@ const ShiftScheduling = () => {
             ) : null}
           </div>
         </form>
+        </SupportWriteAction>
 
         <section className="space-y-4 rounded-xl border bg-white p-5 shadow-sm">
           <div className="flex flex-wrap items-end justify-between gap-3">
@@ -315,6 +318,7 @@ const ShiftScheduling = () => {
                       </td>
                       <td className="px-3 py-3">{shift.startTime}–{shift.endTime}</td>
                       <td className="px-3 py-3 text-right">
+                        <SupportWriteAction>
                         <div className="inline-flex gap-2">
                           <Button type="button" size="sm" variant="outline" onClick={() => edit(shift)}>
                             <Pencil className="mr-1 h-3.5 w-3.5" /> Edit
@@ -329,6 +333,7 @@ const ShiftScheduling = () => {
                             <Trash2 className="mr-1 h-3.5 w-3.5" /> Delete
                           </Button>
                         </div>
+                        </SupportWriteAction>
                       </td>
                     </tr>
                   ))}

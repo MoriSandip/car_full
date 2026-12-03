@@ -20,6 +20,7 @@ import {
 import { useCreateWashServiceSlotsMutation } from "@/redux/features/slots/slots";
 
 import { Button } from "@/components/ui/button";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -417,10 +418,12 @@ const WashServicePage: React.FC = () => {
             Export CSV
           </Button>
 
-          <Button onClick={openAddForm}>
-            <Plus className="mr-2 h-4 w-4" />
-            Add Service
-          </Button>
+          <SupportWriteAction>
+            <Button onClick={openAddForm}>
+              <Plus className="mr-2 h-4 w-4" />
+              Add Service
+            </Button>
+          </SupportWriteAction>
         </div>
       </div>
 
@@ -589,16 +592,18 @@ const WashServicePage: React.FC = () => {
 
                         <TableCell>
                           <div className="flex justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="Create day slots"
-                              aria-label={`Create time slots for ${service.name}`}
-                              disabled={service.status !== "Active"}
-                              onClick={() => openSlotForm(service)}
-                            >
-                              <CalendarDays className="h-4 w-4" />
-                            </Button>
+                            <SupportWriteAction>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                title="Create day slots"
+                                aria-label={`Create time slots for ${service.name}`}
+                                disabled={service.status !== "Active"}
+                                onClick={() => openSlotForm(service)}
+                              >
+                                <CalendarDays className="h-4 w-4" />
+                              </Button>
+                            </SupportWriteAction>
 
                             <Button
                               variant="ghost"
@@ -609,28 +614,29 @@ const WashServicePage: React.FC = () => {
                               <Eye className="h-4 w-4" />
                             </Button>
 
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="Edit Service"
-                              onClick={() => openEditForm(service)}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="Delete Service"
-                              className="text-red-600 hover:text-red-700"
-                              onClick={() => {
-                                setSelectedService(service);
-                                setActionError("");
-                                setDeleteOpen(true);
-                              }}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
+                            <SupportWriteAction>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                title="Edit Service"
+                                onClick={() => openEditForm(service)}
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                title="Delete Service"
+                                className="text-red-600 hover:text-red-700"
+                                onClick={() => {
+                                  setSelectedService(service);
+                                  setActionError("");
+                                  setDeleteOpen(true);
+                                }}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </SupportWriteAction>
                           </div>
                         </TableCell>
                       </TableRow>

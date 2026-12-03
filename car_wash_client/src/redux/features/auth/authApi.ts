@@ -1,7 +1,65 @@
 import { baseApi } from "../../api/baseApi";
 
+export type SuperAdminSession = {
+  sessionId: string;
+  ip: string;
+  userAgent: string;
+  createdAt: string;
+  lastSeenAt: string;
+  expiresAt: string;
+  isCurrent: boolean;
+};
+
 const authApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
+    getSuperAdminSessions: builder.query<
+      { success: boolean; message: string; data: SuperAdminSession[] },
+      void
+    >({
+      query: () => ({ url: "/auth/super-admin/sessions" }),
+      providesTags: ["SuperAdminSessions"],
+    }),
+
+    logoutSuperAdminSession: builder.mutation<
+      { success: boolean; message: string },
+      void
+    >({
+      query: () => ({
+        url: "/auth/super-admin/logout",
+        method: "POST",
+      }),
+    }),
+
+    revokeSuperAdminSession: builder.mutation<
+      {
+        success: boolean;
+        message: string;
+        data: { sessionId: string; currentSessionRevoked: boolean };
+      },
+      string
+    >({
+      query: (sessionId) => ({
+        url: `/auth/super-admin/sessions/${encodeURIComponent(sessionId)}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["SuperAdminSessions"],
+    }),
+
+    revokeOtherSuperAdminSessions: builder.mutation<
+      {
+        success: boolean;
+        message: string;
+        data: { revokedCount: number };
+      },
+      void
+    >({
+      query: () => ({
+        url: "/auth/super-admin/sessions/others",
+        method: "DELETE",
+      }),
+      invalidatesTags: ["SuperAdminSessions"],
+    }),
+
     requestLoginOtp: builder.mutation<
       {
         success: boolean;
@@ -146,6 +204,10 @@ const authApi = baseApi.injectEndpoints({
 });
 
 export const {
+  useGetSuperAdminSessionsQuery,
+  useLogoutSuperAdminSessionMutation,
+  useRevokeSuperAdminSessionMutation,
+  useRevokeOtherSuperAdminSessionsMutation,
   useForgotPasswordMutation,
   useResetPasswordMutation,
   useLoginMutation,

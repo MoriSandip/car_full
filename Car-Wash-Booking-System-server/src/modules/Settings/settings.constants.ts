@@ -194,6 +194,9 @@ export const isSuperAdminOnlyRequest = (
     return !isCompanySupportRequestAdminEndpoint(method, path);
   }
   if (
+    path === "/auth/super-admin/logout" ||
+    path === "/auth/super-admin/sessions" ||
+    path.startsWith("/auth/super-admin/sessions/") ||
     path === "/auth/signup" ||
     path === "/settings/roles" ||
     path.startsWith("/settings/roles/") ||

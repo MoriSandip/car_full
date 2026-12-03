@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import ListImage from "@/components/ListImage";
 import ListPagination from "@/components/ListPagination";
 import { Input } from "@/components/ui/input";
@@ -915,10 +916,12 @@ const BookingPage: React.FC = () => {
             Refresh
           </Button>
 
-          <Button onClick={openAddForm}>
-            <Plus className="mr-2 h-4 w-4" />
-            Add Booking
-          </Button>
+          <SupportWriteAction>
+            <Button onClick={openAddForm}>
+              <Plus className="mr-2 h-4 w-4" />
+              Add Booking
+            </Button>
+          </SupportWriteAction>
         </div>
       </div>
 
@@ -1147,19 +1150,21 @@ const BookingPage: React.FC = () => {
                                 !["Cancelled", "Completed"].includes(
                                   booking.status,
                                 ) && (
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={offlinePaymentState.isLoading}
-                                    onClick={() => {
-                                      setSelectedBooking(booking);
-                                      setOfflinePaymentMethod("Cash");
-                                      setOfflinePaymentReference("");
-                                      setOfflinePaymentOpen(true);
-                                    }}
-                                  >
-                                    Record Cash / UPI
-                                  </Button>
+                                  <SupportWriteAction>
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      disabled={offlinePaymentState.isLoading}
+                                      onClick={() => {
+                                        setSelectedBooking(booking);
+                                        setOfflinePaymentMethod("Cash");
+                                        setOfflinePaymentReference("");
+                                        setOfflinePaymentOpen(true);
+                                      }}
+                                    >
+                                      Record Cash / UPI
+                                    </Button>
+                                  </SupportWriteAction>
                                 )}
                               <Button
                                 variant="ghost"
@@ -1170,69 +1175,71 @@ const BookingPage: React.FC = () => {
                                 <Eye className="h-4 w-4" />
                               </Button>
 
-                              {!["Completed", "Cancelled", "InProgress"].includes(
-                                booking.status,
-                              ) && (
+                              <SupportWriteAction>
+                                {!["Completed", "Cancelled", "InProgress"].includes(
+                                  booking.status,
+                                ) && (
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => {
+                                      setSelectedBooking(booking);
+                                      setRescheduleDate(
+                                        new Date(booking.bookingDate)
+                                          .toISOString()
+                                          .slice(0, 10),
+                                      );
+                                      setRescheduleSlotId("");
+                                      setRescheduleOpen(true);
+                                    }}
+                                  >
+                                    Reschedule
+                                  </Button>
+                                )}
+
+                                <Select
+                                  value={booking.status || "Pending"}
+                                  onValueChange={(value: BookingStatus) =>
+                                    handleStatusChange(bookingId, value)
+                                  }
+                                  disabled={
+                                    !bookingId ||
+                                    changeStatusState.isLoading ||
+                                    ["Completed", "Cancelled"].includes(
+                                      booking.status,
+                                    )
+                                  }
+                                >
+                                  <SelectTrigger className="h-8 w-36">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {bookingStatuses.map((status) => (
+                                      <SelectItem
+                                        key={status}
+                                        value={status}
+                                      >
+                                        {status}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+
                                 <Button
-                                  variant="outline"
-                                  size="sm"
+                                  variant="ghost"
+                                  size="icon"
+                                  title="Delete Booking"
+                                  className="text-red-600 hover:text-red-700"
+                                  disabled={!bookingId || deleteState.isLoading}
                                   onClick={() => {
                                     setSelectedBooking(booking);
-                                    setRescheduleDate(
-                                      new Date(booking.bookingDate)
-                                        .toISOString()
-                                        .slice(0, 10),
-                                    );
-                                    setRescheduleSlotId("");
-                                    setRescheduleOpen(true);
+                                    setActionError("");
+                                    setDeleteOpen(true);
                                   }}
                                 >
-                                  Reschedule
+                                  <Trash2 className="h-4 w-4" />
                                 </Button>
-                              )}
-
-                              <Select
-                                value={booking.status || "Pending"}
-                                onValueChange={(value: BookingStatus) =>
-                                  handleStatusChange(bookingId, value)
-                                }
-                                disabled={
-                                  !bookingId ||
-                                  changeStatusState.isLoading ||
-                                  ["Completed", "Cancelled"].includes(
-                                    booking.status,
-                                  )
-                                }
-                              >
-                                <SelectTrigger className="h-8 w-36">
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {bookingStatuses.map((status) => (
-                                    <SelectItem
-                                      key={status}
-                                      value={status}
-                                    >
-                                      {status}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="Delete Booking"
-                                className="text-red-600 hover:text-red-700"
-                                disabled={!bookingId || deleteState.isLoading}
-                                onClick={() => {
-                                  setSelectedBooking(booking);
-                                  setActionError("");
-                                  setDeleteOpen(true);
-                                }}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
+                              </SupportWriteAction>
                             </div>
                           </TableCell>
                         </TableRow>

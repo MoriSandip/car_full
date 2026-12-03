@@ -16,7 +16,7 @@ import { SettingsService } from '../Settings/settings.service';
 import { WorkerShift } from '../Worker/workerShift.model';
 import { LeaveRequest } from '../Worker/leaveRequest.model';
 import {
-  bookingTimesOverlap,
+  isWorkerAvailableForBooking,
   isValidDateKey,
   shiftCoversBooking,
 } from '../Worker/workerShift.utils';
@@ -202,18 +202,14 @@ const chooseLeastLoadedWorker = async (booking: IBooking) => {
     startDate: { $lte: shiftDate },
     endDate: { $gte: shiftDate },
   });
-  const eligibleWorkers = workers.filter(
-    (worker) =>
-      !onLeave.some((workerId) => String(workerId) === String(worker._id)),
-  );
-  if (eligibleWorkers.length === 0) return null;
+  const workersOnApprovedLeave = new Set(onLeave.map(String));
 
   const dayStart = new Date(`${shiftDate}T00:00:00.000Z`);
   const dayEnd = new Date(dayStart);
   dayEnd.setUTCDate(dayEnd.getUTCDate() + 1);
   const existingBookings = await Booking.find({
     societyId: booking.societyId,
-    workerId: { $in: eligibleWorkers.map((worker) => worker._id) },
+    workerId: { $in: workers.map((worker) => worker._id) },
     bookingDate: { $gte: dayStart, $lt: dayEnd },
     status: { $in: ['Pending', 'Confirmed', 'InProgress'] },
     isDeleted: false,
@@ -229,27 +225,35 @@ const chooseLeastLoadedWorker = async (booking: IBooking) => {
   const durationByService = new Map(
     services.map((service) => [String(service._id), service.durationMinutes]),
   );
-  const blockedWorkers = new Set(
-    existingBookings
-      .filter((existing) => {
-        const existingDuration =
-          existing.serviceDurationSnapshot ??
-          durationByService.get(String(existing.serviceId));
-        return (
-          !existingDuration ||
-          bookingTimesOverlap(
-            booking.bookingTime,
-            serviceDuration,
-            existing.bookingTime,
-            existingDuration,
-          )
-        );
-      })
-      .map((existing) => String(existing.workerId)),
+  const bookingsByWorker = new Map<
+    string,
+    Array<{ bookingTime: string; durationMinutes?: number }>
+  >();
+  for (const existing of existingBookings) {
+    const workerId = String(existing.workerId);
+    const workerBookings = bookingsByWorker.get(workerId) ?? [];
+    workerBookings.push({
+      bookingTime: existing.bookingTime,
+      durationMinutes:
+        existing.serviceDurationSnapshot ??
+        durationByService.get(String(existing.serviceId)),
+    });
+    bookingsByWorker.set(workerId, workerBookings);
+  }
+  const shiftByWorker = new Map(
+    shifts.map((shift) => [String(shift.workerId), shift]),
   );
-  const availableWorkers = eligibleWorkers.filter(
-    (worker) => !blockedWorkers.has(String(worker._id)),
-  );
+  const availableWorkers = workers.filter((worker) => {
+    const workerId = String(worker._id);
+    const shift = shiftByWorker.get(workerId);
+    if (!shift) return false;
+    return isWorkerAvailableForBooking(
+      shift,
+      { bookingTime: booking.bookingTime, durationMinutes: serviceDuration },
+      workersOnApprovedLeave.has(workerId),
+      bookingsByWorker.get(workerId) ?? [],
+    );
+  });
   if (availableWorkers.length === 0) return null;
   const loads = await Booking.aggregate([
     {

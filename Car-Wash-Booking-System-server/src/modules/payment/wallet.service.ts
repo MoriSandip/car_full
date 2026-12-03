@@ -17,6 +17,7 @@ type WalletMutation = {
   pointsChange: number;
   description: string;
   idempotencyKey: string;
+  allowNegativeBalance?: boolean;
   bookingId?: Types.ObjectId;
   paymentTransactionId?: Types.ObjectId;
 };
@@ -50,6 +51,7 @@ const mutateWallet = async (
   mutation: WalletMutation,
   session: ClientSession,
 ): Promise<IWalletTransaction> => {
+  const { allowNegativeBalance, ...ledgerMutation } = mutation;
   const existing = await WalletTransaction.findOne({
     idempotencyKey: mutation.idempotencyKey,
   }).session(session);
@@ -57,7 +59,7 @@ const mutateWallet = async (
 
   await ensureWallet(customerId, session);
   const filter: Record<string, unknown> = { customerId };
-  if (mutation.balanceChange < 0) {
+  if (mutation.balanceChange < 0 && !allowNegativeBalance) {
     filter.balance = { $gte: -mutation.balanceChange };
   }
   if (mutation.pointsChange < 0) {
@@ -80,7 +82,7 @@ const mutateWallet = async (
     [
       {
         customerId,
-        ...mutation,
+        ...ledgerMutation,
         balanceAfter: wallet.balance,
         pointsAfter: wallet.loyaltyPoints,
       },
@@ -335,6 +337,43 @@ const applyWalletRechargePayment = async (
     }
   });
 
+const applyWalletRechargeRefund = async (
+  paymentTransactionId: Types.ObjectId,
+  refundReference: string,
+) =>
+  withTransaction(async (session) => {
+    const payment = await PaymentTransaction.findOne({
+      _id: paymentTransactionId,
+      purpose: 'WalletRecharge',
+      provider: 'Stripe',
+      status: { $in: ['Paid', 'Refunded'] },
+    }).session(session);
+    if (!payment?.customerId) {
+      throw new AppError(409, 'Wallet recharge refund cannot be applied.');
+    }
+    if (payment.status === 'Refunded') return null;
+
+    await mutateWallet(
+      payment.customerId,
+      {
+        type: 'Refund',
+        balanceChange: -payment.amount,
+        pointsChange: 0,
+        description: 'Wallet top-up refund via Stripe.',
+        idempotencyKey: `wallet-recharge-refund:${payment._id}`,
+        allowNegativeBalance: true,
+        paymentTransactionId: payment._id,
+      },
+      session,
+    );
+    payment.status = 'Refunded';
+    payment.refundedAt = new Date();
+    payment.refundReference = refundReference;
+    payment.refundReason = 'Refund recorded through Stripe';
+    await payment.save({ session });
+    return { customerId: payment.customerId, amount: payment.amount };
+  });
+
 const refundWalletPayment = async (paymentTransactionId: Types.ObjectId) =>
   withTransaction(async (session) => {
     const payment = await PaymentTransaction.findById(paymentTransactionId).session(session);
@@ -367,6 +406,7 @@ export const WalletService = {
   payBookingWithWallet,
   creditWalletRecharge,
   applyWalletRechargePayment,
+  applyWalletRechargeRefund,
   refundWalletPayment,
   applyPaymentRewards,
 };

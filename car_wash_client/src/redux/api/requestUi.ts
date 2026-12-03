@@ -76,6 +76,7 @@ export const requestApiConfirmation = (
 
 const endpointsWithoutConfirmation = new Set([
   "login",
+  "logoutSuperAdminSession",
   "registerCustomer",
   "customerLogin",
   "workerLogin",

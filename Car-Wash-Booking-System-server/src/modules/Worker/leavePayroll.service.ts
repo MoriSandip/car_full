@@ -6,6 +6,12 @@ import { Worker } from "./worker.model";
 import { LeaveRequest } from "./leaveRequest.model";
 import { Payroll } from "./payroll.model";
 import { currentTenantContext } from "../../app/tenancy/tenantContext";
+import {
+  buildPayrollListFilter,
+  calculatePayrollAdjustmentTotals,
+  calculatePayrollAmounts,
+  roundPayrollMoney,
+} from "./leavePayroll.utils";
 
 type TReassignment = { bookingId: string; workerId: string };
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -21,12 +27,6 @@ const addDays = (date: Date, count: number) => {
   next.setUTCDate(next.getUTCDate() + count);
   return next;
 };
-const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
-const weekday = (dateKey: string) => {
-  const day = parseDate(dateKey).getUTCDay();
-  return day !== 0 && day !== 6;
-};
-
 const getAssignedWorkerIds = async () => {
   const societyIds = currentTenantContext()?.societyIds;
   return Worker.distinct(
@@ -224,7 +224,6 @@ const calculatePayroll = async (
   const end = parseDate(periodEnd);
   const dayCount = (end.getTime() - start.getTime()) / 86_400_000;
   if (dayCount < 0 || dayCount > 61) throw new AppError(400, "Payroll period must be between 1 and 62 days.");
-  const endExclusive = addDays(end, 1);
   const employmentStart = worker.createdAt
     ? worker.createdAt.toISOString().slice(0, 10)
     : periodStart;
@@ -252,60 +251,23 @@ const calculatePayroll = async (
     }
   }
 
-  let basePay = 0;
-  let absentDays = 0;
-  let paidLeaveDays = 0;
-  let unpaidLeaveDays = 0;
-  let overtimeHours = 0;
-  let absenceDeductions = 0;
-  let leaveDeductions = 0;
-  let overtimePay = 0;
-
-  for (let date = start; date < endExclusive; date = addDays(date, 1)) {
-    const key = date.toISOString().slice(0, 10);
-    if (key < employmentStart) continue;
-    const monthDays = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
-    const dailyRate = Number(worker.monthlySalary || 0) / monthDays;
-    basePay += dailyRate;
-    const leave = leaveByDay.get(key);
-    if (leave) {
-      if (leave.type === "Paid") paidLeaveDays += leave.fraction;
-      else {
-        unpaidLeaveDays += leave.fraction;
-        leaveDeductions += dailyRate * leave.fraction;
-      }
-    } else if (weekday(key) && !attendanceByDay.has(key)) {
-      absentDays += 1;
-      absenceDeductions += dailyRate;
-    }
-    const record = attendanceByDay.get(key);
-    if (record?.punchInAt && record.punchOutAt) {
-      const hours = Math.max(0, (record.punchOutAt.getTime() - record.punchInAt.getTime()) / 3_600_000);
-      const dailyOvertime = Math.max(0, hours - 8);
-      overtimeHours += dailyOvertime;
-      overtimePay += dailyOvertime * (dailyRate / 8) * 1.5;
-    }
-  }
-
-  const deductions = leaveDeductions + absenceDeductions;
-  const netPay = Math.max(0, basePay - deductions + overtimePay);
+  const monthlySalary = Number(worker.monthlySalary || 0);
   return {
     periodStart,
     periodEnd,
-    monthlySalary: Number(worker.monthlySalary || 0),
-    basePay: roundMoney(basePay),
-    absentDays,
-    paidLeaveDays,
-    unpaidLeaveDays,
-    overtimeHours: roundMoney(overtimeHours),
-    overtimePay: roundMoney(overtimePay),
-    deductions: roundMoney(deductions),
+    monthlySalary,
+    ...calculatePayrollAmounts({
+      monthlySalary,
+      periodStart,
+      periodEnd,
+      employmentStart,
+      attendanceByDay,
+      leaveByDay,
+    }),
     incentiveAmount: 0,
     incentiveNote: "",
     additionalDeductionAmount: 0,
     deductionNote: "",
-    grossPay: roundMoney(basePay + overtimePay),
-    netPay: roundMoney(netPay),
     currency: "INR",
   };
 };
@@ -364,7 +326,7 @@ const listPayroll = async (workerId?: string) => {
   const workerIds = workerId
     ? [new Types.ObjectId(workerId)]
     : await getAssignedWorkerIds();
-  return Payroll.find({ workerId: { $in: workerIds } })
+  return Payroll.find(buildPayrollListFilter(workerIds, Boolean(workerId)))
     .populate("workerId", "name email phone monthlySalary")
     .sort({ periodStart: -1, createdAt: -1 })
     .lean();
@@ -407,28 +369,28 @@ const updatePayroll = async (
       throw new AppError(400, "Provide at least one payroll adjustment.");
     }
     if (payload.incentiveAmount !== undefined) {
-      payroll.incentiveAmount = roundMoney(payload.incentiveAmount);
+      payroll.incentiveAmount = roundPayrollMoney(payload.incentiveAmount);
     }
     if (payload.incentiveNote !== undefined) {
       payroll.incentiveNote = payload.incentiveNote;
     }
     if (payload.additionalDeductionAmount !== undefined) {
-      payroll.additionalDeductionAmount = roundMoney(
+      payroll.additionalDeductionAmount = roundPayrollMoney(
         payload.additionalDeductionAmount,
       );
     }
     if (payload.deductionNote !== undefined) {
       payroll.deductionNote = payload.deductionNote;
     }
-    payroll.grossPay = roundMoney(
-      payroll.basePay + payroll.overtimePay + payroll.incentiveAmount,
-    );
-    payroll.netPay = Math.max(
-      0,
-      roundMoney(
-        payroll.grossPay - payroll.deductions - payroll.additionalDeductionAmount,
-      ),
-    );
+    const totals = calculatePayrollAdjustmentTotals({
+      basePay: payroll.basePay,
+      overtimePay: payroll.overtimePay,
+      deductions: payroll.deductions,
+      incentiveAmount: payroll.incentiveAmount,
+      additionalDeductionAmount: payroll.additionalDeductionAmount,
+    });
+    payroll.grossPay = totals.grossPay;
+    payroll.netPay = totals.netPay;
   } else if (payload.action === "approve") {
     if (payroll.status !== "Draft") throw new AppError(409, "Only draft payroll can be approved.");
     payroll.status = "Approved";

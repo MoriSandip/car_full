@@ -5,6 +5,7 @@ import CarForm from "@/components/form/CarForm";
 import CarInput from "@/components/form/CarInput";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 
 interface ServiceFormProps {
   onSubmit: (data: any) => void;
@@ -112,13 +113,15 @@ const EditService: React.FC<ServiceFormProps> = ({
           />
         </div>
 
-        <Button
-          type="submit"
-          className="w-full"
-          disabled={UpdateLoading}
-        >
-          {UpdateLoading ? "Loading..." : "Submit"}
-        </Button>
+        <SupportWriteAction>
+          <Button
+            type="submit"
+            className="w-full"
+            disabled={UpdateLoading}
+          >
+            {UpdateLoading ? "Loading..." : "Submit"}
+          </Button>
+        </SupportWriteAction>
       </CarForm>
     </Card>
   );

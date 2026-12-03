@@ -9,6 +9,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import {
   useCloseMyCompanySupportRequestMutation,
   useCreateCompanySupportRequestMutation,
@@ -188,9 +189,11 @@ const PlatformSupportRequests = () => {
                 className="resize-y rounded-md border border-input bg-background px-3 py-2 text-sm"
               />
             </div>
-            <Button type="submit" disabled={createState.isLoading}>
-              {createState.isLoading ? "Sending..." : "Create support ticket"}
-            </Button>
+            <SupportWriteAction>
+              <Button type="submit" disabled={createState.isLoading}>
+                {createState.isLoading ? "Sending..." : "Create support ticket"}
+              </Button>
+            </SupportWriteAction>
           </form>
         </CardContent>
       </Card>
@@ -238,14 +241,16 @@ const PlatformSupportRequests = () => {
                     </span>
                   </div>
                   {isActive ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={closeState.isLoading}
-                      onClick={() => void revoke(request._id)}
-                    >
-                      Revoke access
-                    </Button>
+                    <SupportWriteAction>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={closeState.isLoading}
+                        onClick={() => void revoke(request._id)}
+                      >
+                        Revoke access
+                      </Button>
+                    </SupportWriteAction>
                   ) : null}
                 </article>
               );

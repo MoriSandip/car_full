@@ -1260,6 +1260,27 @@ const handleStripeWebhookEvent = async (event: Stripe.Event) => {
       paymentIntentId &&
       charge.amount_refunded >= charge.amount
     ) {
+      const walletRecharge = await PaymentTransaction.findOne({
+        stripePaymentIntentId: paymentIntentId,
+        purpose: 'WalletRecharge',
+        provider: 'Stripe',
+        status: { $in: ['Paid', 'Refunded'] },
+      });
+      if (walletRecharge) {
+        const refund = await WalletService.applyWalletRechargeRefund(
+          walletRecharge._id,
+          charge.id,
+        );
+        if (refund) {
+          await NotificationService.sendCustomerNotification(
+            refund.customerId,
+            'CarWash wallet top-up refunded',
+            `Your INR ${refund.amount} wallet top-up was refunded. Reference: ${charge.id}.`,
+          );
+        }
+        return;
+      }
+
       const transaction = await PaymentTransaction.findOneAndUpdate(
         { stripePaymentIntentId: paymentIntentId, status: 'Paid' },
         {

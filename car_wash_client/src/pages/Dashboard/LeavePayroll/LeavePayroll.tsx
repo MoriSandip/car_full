@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import {
   useGeneratePayrollMutation,
   useGetAdminLeavesQuery,
@@ -191,8 +192,10 @@ export default function LeavePayroll() {
               </div>
             ) : <p className="border-t pt-3 text-sm text-emerald-700">No active bookings conflict with this leave.</p>}
             <div className="flex justify-end gap-2 border-t pt-3">
+              <SupportWriteAction>
               <button type="button" disabled={reviewState.isLoading} onClick={() => void decideLeave(leave, "Rejected")} className="rounded-md border px-4 py-2 text-sm font-medium disabled:opacity-50">Reject</button>
               <button type="button" disabled={reviewState.isLoading || workersQuery.isLoading} onClick={() => void decideLeave(leave, "Approved")} className="rounded-md bg-sky-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Approve & reassign</button>
+              </SupportWriteAction>
             </div>
           </article>
         ))}
@@ -219,7 +222,9 @@ export default function LeavePayroll() {
         <div className="flex flex-wrap items-end gap-3">
           <label className="grid gap-1 text-sm">Period start<input type="date" value={periodStart} onChange={(event) => setPeriodStart(event.target.value)} className="h-10 rounded-md border px-3" /></label>
           <label className="grid gap-1 text-sm">Period end<input type="date" value={periodEnd} onChange={(event) => setPeriodEnd(event.target.value)} className="h-10 rounded-md border px-3" /></label>
-          <button type="button" onClick={() => void createPayroll()} disabled={generateState.isLoading} className="h-10 rounded-md bg-sky-700 px-4 text-sm font-semibold text-white disabled:opacity-50">{generateState.isLoading ? "Generating…" : "Generate payroll"}</button>
+          <SupportWriteAction>
+            <button type="button" onClick={() => void createPayroll()} disabled={generateState.isLoading} className="h-10 rounded-md bg-sky-700 px-4 text-sm font-semibold text-white disabled:opacity-50">{generateState.isLoading ? "Generating…" : "Generate payroll"}</button>
+          </SupportWriteAction>
         </div>
         {payrollError ? <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{payrollError}</p> : null}
         {payrollQuery.isLoading ? <p>Loading payroll…</p> : null}
@@ -310,14 +315,18 @@ export default function LeavePayroll() {
                           }))}
                           className="h-8 w-full rounded border px-2 text-xs"
                         />
-                        <button type="button" disabled={updateState.isLoading} onClick={() => void changePayroll(record._id, "adjust")} className="rounded border px-3 py-1.5 text-xs font-semibold">Save adjustments</button>
-                        <button type="button" disabled={updateState.isLoading} onClick={() => void changePayroll(record._id, "approve")} className="rounded bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white">Approve</button>
+                        <SupportWriteAction>
+                          <button type="button" disabled={updateState.isLoading} onClick={() => void changePayroll(record._id, "adjust")} className="rounded border px-3 py-1.5 text-xs font-semibold">Save adjustments</button>
+                          <button type="button" disabled={updateState.isLoading} onClick={() => void changePayroll(record._id, "approve")} className="rounded bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white">Approve</button>
+                        </SupportWriteAction>
                       </div>
                     ) : null}
                     {record.status === "Approved" ? (
                       <div className="flex gap-1">
                         <input aria-label="Payment reference" value={paymentReference[record._id] ?? ""} onChange={(event) => setPaymentReference((old) => ({ ...old, [record._id]: event.target.value }))} placeholder="Payment ref" className="h-8 w-28 rounded border px-2 text-xs" />
-                        <button type="button" disabled={updateState.isLoading} onClick={() => void changePayroll(record._id, "pay")} className="rounded bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white">Mark paid</button>
+                        <SupportWriteAction>
+                          <button type="button" disabled={updateState.isLoading} onClick={() => void changePayroll(record._id, "pay")} className="rounded bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white">Mark paid</button>
+                        </SupportWriteAction>
                       </div>
                     ) : null}
                     {record.status === "Paid" ? <button type="button" onClick={() => window.print()} className="rounded border px-3 py-1.5 text-xs">Print payslips</button> : null}

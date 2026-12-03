@@ -20,6 +20,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
 
 import {
@@ -457,10 +458,12 @@ const Membership: React.FC = () => {
             Export CSV
           </Button>
 
-          <Button onClick={openAddForm}>
-            <Plus className="mr-2 h-4 w-4" />
-            Add Membership
-          </Button>
+          <SupportWriteAction>
+            <Button onClick={openAddForm}>
+              <Plus className="mr-2 h-4 w-4" />
+              Add Membership
+            </Button>
+          </SupportWriteAction>
         </div>
       </div>
 
@@ -707,6 +710,7 @@ const Membership: React.FC = () => {
 
                         <TableCell>
                           <div className="flex justify-end gap-1">
+                            <SupportWriteAction>
                             {membership.paymentStatus !== "Paid" &&
                               membership.status === "Pending" && (
                                 <Button
@@ -754,6 +758,7 @@ const Membership: React.FC = () => {
                             >
                               <Trash2 className="h-4 w-4" />
                             </Button>
+                            </SupportWriteAction>
                           </div>
                         </TableCell>
                       </TableRow>

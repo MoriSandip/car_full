@@ -18,11 +18,21 @@ import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import { DropdownMenuItem } from "@radix-ui/react-dropdown-menu";
 import { ChevronDown, LogOut, Search, UserRound } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
+import { useLogoutSuperAdminSessionMutation } from "@/redux/features/auth/authApi";
+import { toast } from "sonner";
 
 const DashboardHeader = () => {
   const user = useAppSelector(selectCurrentUser);
   const dispatch = useAppDispatch();
-  const handelLogout = () => {
+  const [logoutSuperAdminSession] = useLogoutSuperAdminSessionMutation();
+  const handelLogout = async () => {
+    if (user?.role === "superadmin") {
+      try {
+        await logoutSuperAdminSession().unwrap();
+      } catch {
+        toast.error("Could not revoke the server session; signing out locally.");
+      }
+    }
     dispatch(logout());
   };
   const location = useLocation();

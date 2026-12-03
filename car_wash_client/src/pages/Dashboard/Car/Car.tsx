@@ -22,6 +22,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -499,10 +500,12 @@ const Car: React.FC = () => {
             Export CSV
           </Button>
 
-          <Button onClick={openAddForm}>
-            <Plus className="mr-2 h-4 w-4" />
-            Add Car
-          </Button>
+          <SupportWriteAction>
+            <Button onClick={openAddForm}>
+              <Plus className="mr-2 h-4 w-4" />
+              Add Car
+            </Button>
+          </SupportWriteAction>
         </div>
       </div>
 
@@ -762,30 +765,32 @@ const Car: React.FC = () => {
                                 <Eye className="h-4 w-4" />
                               </Button>
 
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="Edit Car"
-                                onClick={() => openEditForm(car)}
-                              >
-                                <Pencil className="h-4 w-4" />
-                              </Button>
-
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="Delete Car"
-                                className="text-red-600 hover:text-red-700"
-                                onClick={() => {
-                                  setSelectedCar(car);
-                                  setActionError("");
-                                  setDeleteOpen(true);
-                                }}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
+                              <SupportWriteAction>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  title="Edit Car"
+                                  onClick={() => openEditForm(car)}
+                                >
+                                  <Pencil className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  title="Delete Car"
+                                  className="text-red-600 hover:text-red-700"
+                                  onClick={() => {
+                                    setSelectedCar(car);
+                                    setActionError("");
+                                    setDeleteOpen(true);
+                                  }}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </SupportWriteAction>
 
                               {verification === "PENDING" && (
+                                <SupportWriteAction>
                                 <>
                                   <Button
                                     variant="ghost"
@@ -808,6 +813,7 @@ const Car: React.FC = () => {
                                     <XCircle className="h-4 w-4" />
                                   </Button>
                                 </>
+                                </SupportWriteAction>
                               )}
                             </div>
                           </TableCell>

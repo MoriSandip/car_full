@@ -11,6 +11,7 @@ import {
   UserX,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
 import {
   Card,
@@ -212,10 +213,12 @@ const CustomerManagement: React.FC = () => {
             <Download className="mr-2 h-4 w-4" />
             Export CSV
           </Button>
-          <Button onClick={() => openForm("add")}>
-            <Plus className="mr-2 h-4 w-4" />
-            Add Customer
-          </Button>
+          <SupportWriteAction>
+            <Button onClick={() => openForm("add")}>
+              <Plus className="mr-2 h-4 w-4" />
+              Add Customer
+            </Button>
+          </SupportWriteAction>
         </div>
       </div>
 
@@ -349,27 +352,29 @@ const CustomerManagement: React.FC = () => {
                             >
                               <Eye className="h-4 w-4" />
                             </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="Edit Customer"
-                              onClick={() => openForm("edit", customer)}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="Delete Customer"
-                              className="text-red-600 hover:text-red-700"
-                              onClick={() => {
-                                setSelectedCustomer(customer);
-                                setActionError("");
-                                setDeleteOpen(true);
-                              }}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
+                            <SupportWriteAction>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                title="Edit Customer"
+                                onClick={() => openForm("edit", customer)}
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                title="Delete Customer"
+                                className="text-red-600 hover:text-red-700"
+                                onClick={() => {
+                                  setSelectedCustomer(customer);
+                                  setActionError("");
+                                  setDeleteOpen(true);
+                                }}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </SupportWriteAction>
                           </div>
                         </TableCell>
                       </TableRow>

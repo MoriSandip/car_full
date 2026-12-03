@@ -41,6 +41,22 @@ test("company support ticket endpoints are available to company Admins only", ()
     ),
     true,
   );
+  assert.equal(
+    isSuperAdminOnlyRequest(
+      "GET",
+      "/api/v1/auth/super-admin/sessions",
+      undefined,
+    ),
+    true,
+  );
+  assert.equal(
+    isSuperAdminOnlyRequest(
+      "POST",
+      "/api/v1/auth/super-admin/logout",
+      undefined,
+    ),
+    true,
+  );
 });
 
 test("support session API access is restricted to the granted page and access level", () => {

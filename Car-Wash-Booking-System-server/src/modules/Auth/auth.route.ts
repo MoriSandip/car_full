@@ -41,6 +41,27 @@ route.post(
   UserControllers.loginSuperAdmin,
 );
 route.post(
+  '/super-admin/logout',
+  auth(USER_ROLE.superadmin),
+  UserControllers.logoutSuperAdminSession,
+);
+route.get(
+  '/super-admin/sessions',
+  auth(USER_ROLE.superadmin),
+  UserControllers.getSuperAdminSessions,
+);
+route.delete(
+  '/super-admin/sessions/others',
+  auth(USER_ROLE.superadmin),
+  UserControllers.revokeOtherSuperAdminSessions,
+);
+route.delete(
+  '/super-admin/sessions/:sessionId',
+  auth(USER_ROLE.superadmin),
+  validateRequest(UserValidation.superAdminSessionIdValidationSchema),
+  UserControllers.revokeSuperAdminSession,
+);
+route.post(
   '/otp/request',
   loginRateLimiter,
   validateRequest(LoginOtpValidation.loginOtpRequestValidationSchema),

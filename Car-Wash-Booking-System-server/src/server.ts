@@ -7,6 +7,7 @@ import app from './app';
 import config from './app/config';
 import { CompanyService } from './modules/Company/company.service';
 import { CompanySaasService } from './modules/Company/companySaas.service';
+import { supportsMongoTransactions } from './app/utils/mongoTransactionSupport';
 
 async function main() {
   try {
@@ -51,6 +52,18 @@ async function main() {
     await mongoose.connect(config.database_url as string);
 
     console.log('MongoDB connected successfully');
+    const database = mongoose.connection.db;
+    if (!database) {
+      throw new Error('MongoDB connection did not expose a database handle.');
+    }
+    const mongoHello = await database.admin().command({ hello: 1 });
+    if (!supportsMongoTransactions(mongoHello)) {
+      console.error(
+        'MongoDB transaction support is required; configure DATABASE_URL for a replica set or sharded cluster.',
+      );
+      throw new Error('MongoDB transaction support is unavailable.');
+    }
+    console.log('MongoDB transaction support confirmed');
     await CompanyService.ensureDefaultCompanyAndMigrateLegacyData();
     await CompanySaasService.cleanupSupportSandboxes();
     const supportSandboxCleanup = setInterval(() => {

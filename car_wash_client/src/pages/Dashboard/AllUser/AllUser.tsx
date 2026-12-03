@@ -4,6 +4,7 @@ import { MoreHorizontal } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
 import { Button } from "@/components/ui/button";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import {
   Card,
   CardContent,
@@ -146,40 +147,42 @@ const AllUser = () => {
                             {user?.createdAt?.split("T")[0]}
                           </TableCell>
                           <TableCell>
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button
-                                  aria-haspopup="true"
-                                  size="icon"
-                                  variant="ghost"
-                                >
-                                  <MoreHorizontal className="h-4 w-4" />
-                                  <span className="sr-only">Toggle menu</span>
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                <DropdownMenuItem
-                                  onClick={() => handleAdmin(user?._id)}
-                                >
-                                  MakeAdmin
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  onClick={() => handleUser(user?._id)}
-                                >
-                                  MakeUser
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  onClick={() => handleBlock(user?._id)}
-                                >
-                                  Block
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  onClick={() => handleUnBlock(user?._id)}
-                                >
-                                  UnBlock
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
+                            <SupportWriteAction>
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button
+                                    aria-haspopup="true"
+                                    size="icon"
+                                    variant="ghost"
+                                  >
+                                    <MoreHorizontal className="h-4 w-4" />
+                                    <span className="sr-only">Toggle menu</span>
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <DropdownMenuItem
+                                    onClick={() => handleAdmin(user?._id)}
+                                  >
+                                    MakeAdmin
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    onClick={() => handleUser(user?._id)}
+                                  >
+                                    MakeUser
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    onClick={() => handleBlock(user?._id)}
+                                  >
+                                    Block
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    onClick={() => handleUnBlock(user?._id)}
+                                  >
+                                    UnBlock
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </SupportWriteAction>
                           </TableCell>
                         </TableRow>
                       ))}

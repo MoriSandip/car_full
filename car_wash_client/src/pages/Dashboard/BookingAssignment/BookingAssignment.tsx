@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/card";
 
 import { Button } from "@/components/ui/button";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -475,14 +476,16 @@ const BookingAssignment: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            onClick={() => void handleAutoAssign()}
-            disabled={isAutoAssigning || isFetching}
-          >
-            <Users className="mr-2 h-4 w-4" />
-            {isAutoAssigning ? "Assigning…" : "Auto-assign month"}
-          </Button>
+          <SupportWriteAction>
+            <Button
+              variant="outline"
+              onClick={() => void handleAutoAssign()}
+              disabled={isAutoAssigning || isFetching}
+            >
+              <Users className="mr-2 h-4 w-4" />
+              {isAutoAssigning ? "Assigning…" : "Auto-assign month"}
+            </Button>
+          </SupportWriteAction>
           <Button variant="outline" onClick={exportCSV}>
             <Download className="mr-2 h-4 w-4" />
             Export CSV
@@ -851,6 +854,7 @@ const BookingAssignment: React.FC = () => {
                           </TableCell>
 
                           <TableCell>
+                            <SupportWriteAction>
                             <div className="flex justify-end gap-2">
                               {booking.paymentType !== "Membership" ? (
                                 <Button
@@ -934,6 +938,7 @@ const BookingAssignment: React.FC = () => {
                                 </Button>
                               ) : null}
                             </div>
+                            </SupportWriteAction>
                           </TableCell>
                         </TableRow>
                       );

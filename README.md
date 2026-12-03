@@ -34,7 +34,7 @@ The Car Wash Booking System is a society-based car wash management platform cons
 | Complaint & Support | ✅ Implemented | Customer complaint and ticket management |
 | Settings & Permissions | ✅ Implemented | Role-based permissions and application configuration |
 | Company / SaaS Management | ⚠️ Partial / verify | Company plans, subscriptions, quotas and branding are present; subscription billing is manual |
-| Society-wise Data Isolation | ⚠️ Partial / verify | Tenant scoping is present; end-to-end isolation across all modules needs verification |
+| Society-wise Data Isolation | ⚠️ Partial / verify | Tenant scoping and cross-society/company regression tests are present; live MongoDB verification remains |
 
 # 2. Super Admin
 
@@ -46,7 +46,8 @@ The Car Wash Booking System is a society-based car wash management platform cons
 | Plans & entitlements | ✅ Implemented | Manage plans, limits, features, subscription state and manual renewal dates |
 | Company branding | ⚠️ Partial / verify | Branding settings exist; custom domains require DNS and host-routing configuration |
 | Reports & data import | ✅ Implemented | Company reports/CSV export and validated customer, vehicle, service and worker imports |
-| Support view | ✅ Implemented | Time-limited, read-only company support session with audit logging |
+| Company support | ⚠️ Partial / verify | Admin ticket-gated, page-scoped VIEW/EDIT support with isolated Super Admin data; full UI gating and live MongoDB verification remain |
+| Security & active sessions | ⚠️ Partial / verify | Per-device session list/revocation and logout are implemented; 2FA is deferred and the current login flow is unchanged |
 | Audit history | ⚠️ Partial / verify | Audit views exist; some Super Admin actions are recorded with the generic `admin` actor role |
 | SaaS billing | ⬜ Planned | Plan status and payment references are managed manually; automatic SaaS charges are not implemented |
 | Additional Super Admin accounts | ⚠️ Partial / verify | Initial bootstrap is present; a separate workflow to manage additional Super Admins was not confirmed |
@@ -77,7 +78,7 @@ The Car Wash Booking System is a society-based car wash management platform cons
 | Membership | ✅ Implemented | Membership purchase and details |
 | My Wallet | ✅ Implemented | Stripe recharge, eligible booking payments, transaction history and loyalty-point conversion |
 | Payments & Transactions | ✅ Implemented | Payment processing and transaction history |
-| Service History | ⚠️ Partial / verify | Booking history is available; a separate service-history report is not confirmed |
+| Service History | ⚠️ Partial / verify | Booking-linked wash history is available; full real-user regression and any separate service-history report remain to verify |
 | Offers & Rewards | ✅ Implemented | Coupon redemption, referral rewards and wallet loyalty points |
 | Complaints & Support | ✅ Implemented | Complaint creation and support ticket tracking |
 | Profile & Settings | ✅ Implemented | Customer profile and application settings |
@@ -110,25 +111,29 @@ The Car Wash Booking System is a society-based car wash management platform cons
 - QR code scanner and verification
 - Worker leave management
 - Role-based permissions
+- Super Admin active-session listing and revocation
 
 ### Partial / needs verification
 
-- Complete society-wise tenant isolation across all endpoints and reports
-- Dedicated customer service-history reports beyond booking history
+- Company Support sandbox UI coverage and live MongoDB integration verification
+- Society-wise tenant isolation against a dedicated live MongoDB test deployment
+- Dedicated customer service-history reports beyond booking-linked history
 - Production Aamarpay configuration; current checkout code uses the sandbox endpoint
-- Full end-to-end worker checklist and photo verification workflow
+- Full real-user end-to-end worker checklist and before/after photo verification
 - Full company SaaS readiness (company plans, subscriptions, quotas and branding are present)
 - Super Admin audit actor-role attribution for platform actions
 - Society-level analytics beyond the currently available report filters
+- Live scheduler, SMTP, Stripe and real-device GPS validation
 
 ### Planned / not confirmed
 
 - Automatically creating recurring bookings (monthly reminders to rebook are available)
-- Live worker location tracking
+- Live worker location tracking beyond attendance geofence validation
 - Smart booking recommendations
 - Automated membership renewal
 - WhatsApp notifications
 - Firebase Cloud Messaging push notifications
+- Super Admin 2FA (deferred; current login flow unchanged)
 
 ---
 
@@ -148,3 +153,40 @@ The Car Wash Booking System is a society-based car wash management platform cons
 ---
 
 **Project Goal:** Build a complete, scalable and multi-society Car Wash Management SaaS platform with centralized administration, efficient worker operations and a seamless customer booking experience.
+
+# 7. Current Roadmap and Progress
+
+**Last reviewed: 2026-12-03**
+
+| Workstream | Status | Completed | Remaining |
+|---|---|---|---|
+| Super Admin pages | ✅ Implemented | Overview, companies, administrators, plans/subscriptions, reports/imports, audit history, routes and sidebar navigation | Audit actor-role cleanup and full deployment regression |
+| Company Support sandbox | ⚠️ Partial / verify | Admin-created tickets, page-scoped VIEW/EDIT access, server-side restrictions and isolated support data | Ensure every VIEW-only page hides/disables CRUD; live MongoDB tests for denied access, sandbox writes, revoke/expiry cleanup and unchanged company data |
+| Shifts, GPS and auto-assignment | ⚠️ Core implemented / verify | Shift scheduling and batch auto-assignment; unit tests cover shift timing, overlap, approved leave and assignment eligibility | Attendance table/layout review, full end-to-end suite, web/mobile location permission and real-device checks |
+| Booking reminders | ⚠️ Implemented / deployment verification pending | Five-minute Vercel Cron is defined in `Car-Wash-Booking-System-server/vercel.json`; retry and monthly reminder logic have tests | Configure production `CRON_SECRET`/SMTP and verify delivery/retry against staging and an SMTP sandbox |
+| Wallet, payments and payroll | ⚠️ Core implemented / production verification pending | Wallet ledger/idempotency, Stripe webhook/refund logic and payroll calculations have regression tests; scoped reports exclude global wallet top-ups | Verify live/staging Stripe flows, MongoDB replica-set transactions, wallet history/refunds and payslips |
+| Society isolation and release checks | ⚠️ Regression tested / live verification pending | Backend regression tests cover Admin company boundaries, Worker society assignments, scoped reads/aggregations and rejected writes | Run against a dedicated MongoDB test deployment; separate existing build/type-check failures from feature regressions |
+| Super Admin security | ⚠️ Partial by scope | Active-session list, single/other-session revocation, server-side logout and existing mutation confirmation | 2FA is deferred as requested; current login flow remains unchanged |
+
+## Additional Requested Features
+
+| Feature | Status | Remaining work |
+|---|---|---|
+| Customer notifications | ⬜ Pending / partial foundations | Unified booking, reminder, payment and complaint notifications across email, push and SMS; configure and verify delivery providers |
+| Operations dashboard | ⬜ Pending | Today's bookings, missed shifts, unresolved complaints and low-stock alerts |
+| Service quality | ⚠️ Partial | Booking reviews and complaints exist; post-wash photo review and complaint follow-up workflow need completion/verification |
+| Inventory automation | ⚠️ Partial | Inventory management exists; low-stock alerts, reorder suggestions and supplier purchase tracking remain |
+| 2FA | ⏸️ Deferred | Not implemented because the current login flow was requested to remain unchanged |
+
+## Verification Snapshot
+
+- Backend test suite: **49 tests passing** in the latest run.
+- Targeted lint for changed session-management files passes. Existing unrelated lint/type errors remain elsewhere.
+- Backend and frontend production builds are not currently clean due to pre-existing errors in payment/service code and unused frontend imports/variables.
+- No live MongoDB support-sandbox, Stripe, production email or real-device GPS run has been performed.
+
+## Estimated Completion
+
+**Overall project: approximately 65% complete.** This is a manual estimate, not a code-line metric: core feature implementation is roughly **80%**, while production/integration verification is around **55–60%**. The estimate includes the newer requested features and the remaining live deployment checks; it is not a claim that every implemented module is production-verified.
+
+**Suggested next order:** finish Company Support UI and MongoDB sandbox verification; complete Shifts/Phase 3 end-to-end checks; verify reminders, Stripe, payroll and society isolation in staging; then implement notifications, operations dashboard, service-quality extensions and inventory automation.

@@ -44,6 +44,12 @@ const superAdminLoginValidationSchema = z.object({
   }).strict(),
 });
 
+const superAdminSessionIdValidationSchema = z.object({
+  params: z.object({
+    sessionId: z.string().uuid(),
+  }),
+});
+
 const superAdminRegistrationValidationSchema = z.object({
   body: z.object({
     name: z.string().trim().min(2).max(120),
@@ -64,5 +70,6 @@ export const UserValidation = {
   userValidationSchema,
   loginValidationSchema,
   superAdminLoginValidationSchema,
+  superAdminSessionIdValidationSchema,
   superAdminRegistrationValidationSchema,
 };

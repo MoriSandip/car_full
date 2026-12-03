@@ -2,6 +2,7 @@ import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import ListPagination from "@/components/ListPagination";
 import {
   Card,
@@ -221,6 +222,7 @@ const CashCollections = () => {
                               Payment: {booking.paymentStatus}
                             </div>
                             {canRecordAdminPayment && (
+                              <SupportWriteAction>
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -230,6 +232,7 @@ const CashCollections = () => {
                               >
                                 Record cash received
                               </Button>
+                              </SupportWriteAction>
                             )}
                           </TableCell>
                         </TableRow>

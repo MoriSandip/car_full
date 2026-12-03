@@ -17,6 +17,7 @@ import {
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -458,10 +459,12 @@ const Society = () => {
             Export CSV
           </Button>
 
-          <Button type="button" onClick={openAddDialog}>
-            <Plus className="mr-2 h-4 w-4" />
-            Add Society
-          </Button>
+          <SupportWriteAction>
+            <Button type="button" onClick={openAddDialog}>
+              <Plus className="mr-2 h-4 w-4" />
+              Add Society
+            </Button>
+          </SupportWriteAction>
         </div>
       </div>
 
@@ -671,21 +674,24 @@ const Society = () => {
                               </Button>
 
                               {/* Edit */}
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                title="Edit Society"
-                                aria-label={`Edit ${society.name}`}
-                                onClick={() =>
-                                  openEditDialog(society)
-                                }
-                              >
-                                <Pencil className="h-4 w-4" />
-                              </Button>
+                              <SupportWriteAction>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  title="Edit Society"
+                                  aria-label={`Edit ${society.name}`}
+                                  onClick={() =>
+                                    openEditDialog(society)
+                                  }
+                                >
+                                  <Pencil className="h-4 w-4" />
+                                </Button>
+                              </SupportWriteAction>
 
                               {/* Verify and Reject */}
                               {canReview && (
+                                <SupportWriteAction>
                                 <>
                                   <Button
                                     type="button"
@@ -721,22 +727,25 @@ const Society = () => {
                                     <ShieldX className="h-4 w-4" />
                                   </Button>
                                 </>
+                                </SupportWriteAction>
                               )}
 
                               {/* Delete */}
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                title="Delete Society"
-                                aria-label={`Delete ${society.name}`}
-                                className="text-red-600 hover:bg-red-50 hover:text-red-700"
-                                onClick={() =>
-                                  openDeleteDialog(society)
-                                }
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
+                              <SupportWriteAction>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  title="Delete Society"
+                                  aria-label={`Delete ${society.name}`}
+                                  className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                                  onClick={() =>
+                                    openDeleteDialog(society)
+                                  }
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </SupportWriteAction>
                             </div>
                           </TableCell>
                         </TableRow>

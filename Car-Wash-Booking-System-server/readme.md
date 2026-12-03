@@ -75,6 +75,15 @@ and account creation use a MongoDB transaction, so the database must support
 transactions (for example, MongoDB Atlas or a replica set). Standard Admin
 password and OTP sign-in endpoints accept company Admins only.
 
+Super Admin sign-ins are tracked as individual sessions. Review active sessions
+with `GET /api/v1/auth/super-admin/sessions`, revoke one with
+`DELETE /api/v1/auth/super-admin/sessions/:sessionId`, revoke other devices with
+`DELETE /api/v1/auth/super-admin/sessions/others`, and end the current session
+with `POST /api/v1/auth/super-admin/logout`. Revoked sessions cannot use their
+access token or refresh token. Tokens issued before session tracking was enabled
+must sign in once again. The existing login flow and mutation confirmation
+dialog remain unchanged; 2FA has not been enabled.
+
 Admin, customer, and worker sign-in uses email and password and returns an
 access token directly. Login is rate-limited. Password recovery continues to
 use a single-use email code, so configure SMTP for password reset and email
@@ -240,6 +249,10 @@ the authenticated return confirmation and webhook both apply top-ups
 idempotently. Wallet booking payment is available at
 `POST /api/v1/payment/wallet/pay-booking` and requires enough balance to cover
 the entire payable amount. Partial wallet/Stripe payments are not supported.
+Wallet top-ups cannot be refunded from the Admin screen. A full Stripe refund
+or chargeback reverses the top-up; if the funds were already spent, the wallet
+may become negative and future credits repay the deficit. Partial Stripe
+top-up refunds are not automatically reconciled.
 
 Customers earn one loyalty point per INR 100 actually paid for bookings or
 memberships (wallet top-ups do not earn points). One point can be converted to
@@ -278,14 +291,22 @@ rescheduled. Configure SMTP to email customers about payment, booking status,
 assignment, and reschedule events; active workers also receive assignment
 emails. Notification delivery errors are logged without undoing a completed
 booking or payment operation.
-Configure an external scheduler to call `GET
-/api/v1/cron/booking-reminders` every five minutes with
-`Authorization: Bearer <CRON_SECRET>`. Booked-wash emails are sent within five
-minutes of 24 hours before the appointment. Customers can also set monthly
-rebooking prompts from booking history; these prompt customers to book again
-and do not reserve a slot or charge them. Configure `CRON_SECRET` and the SMTP
-variables in the server deployment environment for scheduled emails to work.
-The endpoint rejects requests when the secret is missing or invalid.
+The server's `vercel.json` schedules `GET /api/v1/cron/booking-reminders` every
+five minutes. Vercel sends `Authorization: Bearer <CRON_SECRET>` automatically
+when `CRON_SECRET` is configured for the deployment. Set `CRON_SECRET` to a
+unique random value of at least 32 characters, plus `SMTP_HOST`, `SMTP_PORT`,
+`SMTP_USER`, `SMTP_PASSWORD`, and `SMTP_FROM`, in the Vercel Production
+environment, then redeploy. Do not commit these values or use the `.env.example`
+placeholders in production. The endpoint rejects requests when the secret is
+missing or invalid.
+
+Booked-wash emails are sent within five minutes of 24 hours before the
+appointment. If email delivery fails, the reminder claim is released so a later
+five-minute invocation can retry; Vercel itself does not retry failed cron
+invocations. Customers can also set monthly rebooking prompts from booking
+history; these prompt customers to book again and do not reserve a slot or
+charge them. Test email delivery and retries only against a staging database
+and an SMTP sandbox/mail sink before enabling production reminders.
 Do not use default or example admin credentials. Provision administrator
 accounts through a trusted, access-controlled deployment process and use a
 unique password.
@@ -426,6 +447,9 @@ payment provider totals, and society, service, and worker performance.
 Collected revenue is based on payment transactions recorded during the selected
 range; it includes both booking and membership transactions. Booking performance
 uses the scheduled booking date, while revenue uses the transaction date.
+Wallet top-ups are customer-level funds and are included only in unscoped
+platform reports; society/company-scoped reports exclude them. Wallet payments
+are attributed to the society of the booking where the funds are spent.
 
 `GET /api/v1/reports/bookings` returns paginated booking details for the same
 filters (`page`, default 1; `limit`, default 50 and maximum 500). Both report

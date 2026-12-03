@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   bookingTimesOverlap,
   isValidDateKey,
+  isWorkerAvailableForBooking,
   minutesFromClock,
   shiftCoversBooking,
 } from "./workerShift.utils";
@@ -24,4 +25,39 @@ test("assignment rejects overlapping bookings but allows adjacent appointments",
   assert.equal(bookingTimesOverlap("10:00", 60, "10:30", 60), true);
   assert.equal(bookingTimesOverlap("10:00", 60, "11:00", 45), false);
   assert.equal(bookingTimesOverlap("bad", 60, "11:00", 45), true);
+});
+
+test("auto-assignment respects shift coverage, approved leave, and booking overlap", () => {
+  const shift = { startTime: "09:00", endTime: "17:00" };
+  const booking = { bookingTime: "10:00", durationMinutes: 60 };
+
+  assert.equal(isWorkerAvailableForBooking(shift, booking, false, []), true);
+  assert.equal(
+    isWorkerAvailableForBooking(
+      shift,
+      { bookingTime: "16:30", durationMinutes: 60 },
+      false,
+      [],
+    ),
+    false,
+  );
+  assert.equal(isWorkerAvailableForBooking(shift, booking, true, []), false);
+  assert.equal(
+    isWorkerAvailableForBooking(shift, booking, false, [
+      { bookingTime: "10:30", durationMinutes: 60 },
+    ]),
+    false,
+  );
+  assert.equal(
+    isWorkerAvailableForBooking(shift, booking, false, [
+      { bookingTime: "09:00", durationMinutes: 60 },
+    ]),
+    true,
+  );
+  assert.equal(
+    isWorkerAvailableForBooking(shift, booking, false, [
+      { bookingTime: "12:00" },
+    ]),
+    false,
+  );
 });

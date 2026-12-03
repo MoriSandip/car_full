@@ -54,3 +54,42 @@ export const bookingTimesOverlap = (
     startMinutesB < startMinutesA + durationA
   );
 };
+
+export const isWorkerAvailableForBooking = (
+  shift: { startTime: string; endTime: string },
+  booking: { bookingTime: string; durationMinutes: number },
+  hasApprovedLeave: boolean,
+  existingBookings: Array<{
+    bookingTime: string;
+    durationMinutes?: number | null;
+  }>,
+) => {
+  if (
+    hasApprovedLeave ||
+    !shiftCoversBooking(
+      shift.startTime,
+      shift.endTime,
+      booking.bookingTime,
+      booking.durationMinutes,
+    )
+  ) {
+    return false;
+  }
+
+  return existingBookings.every(({ bookingTime, durationMinutes }) => {
+    if (
+      typeof durationMinutes !== "number" ||
+      !Number.isInteger(durationMinutes) ||
+      durationMinutes < 1
+    ) {
+      return false;
+    }
+
+    return !bookingTimesOverlap(
+      booking.bookingTime,
+      booking.durationMinutes,
+      bookingTime,
+      durationMinutes,
+    );
+  });
+};

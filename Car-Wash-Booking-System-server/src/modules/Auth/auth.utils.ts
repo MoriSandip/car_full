@@ -6,6 +6,7 @@ export const createToken = (
     userId: Types.ObjectId;
     role: string;
     sessionVersion?: number;
+    sessionId?: string;
   },
   secret: string,
   expiresIn: string,

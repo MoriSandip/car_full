@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Calendar } from "@/components/ui/calendar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import {
   Card,
   CardContent,
@@ -293,6 +294,7 @@ const SlotManagement = () => {
         </Card>
 
         <div className="space-y-6">
+          <SupportWriteAction>
           <Card>
             <CardHeader>
               <CardTitle>Add slots</CardTitle>
@@ -415,6 +417,7 @@ const SlotManagement = () => {
               </form>
             </CardContent>
           </Card>
+          </SupportWriteAction>
 
           <Card>
             <CardHeader>

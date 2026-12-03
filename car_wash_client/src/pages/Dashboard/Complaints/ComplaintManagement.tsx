@@ -2,6 +2,8 @@ import { FormEvent, useState } from "react";
 import { LifeBuoy, Search, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
+import { useSupportReadOnly } from "@/components/layout/SupportModeReadOnlyContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -55,6 +57,7 @@ const statusLabel = (status: ComplaintStatus) =>
   status === "InProgress" ? "In progress" : status;
 
 const ComplaintManagement = () => {
+  const supportReadOnly = useSupportReadOnly();
   const [selectedId, setSelectedId] = useState("");
   const [draftSearch, setDraftSearch] = useState("");
   const [search, setSearch] = useState("");
@@ -88,9 +91,11 @@ const ComplaintManagement = () => {
     setTicketStatus(item.status);
     setPriority(item.priority);
     setReply("");
-    void markViewed({ id: item._id })
-      .unwrap()
-      .catch((error: unknown) => toast.error(errorMessage(error)));
+    if (!supportReadOnly) {
+      void markViewed({ id: item._id })
+        .unwrap()
+        .catch((error: unknown) => toast.error(errorMessage(error)));
+    }
   };
 
   const submitSearch = (event: FormEvent<HTMLFormElement>) => {
@@ -343,70 +348,87 @@ const ComplaintManagement = () => {
                   ))}
                 </div>
 
-                <div className="grid gap-3 border-t pt-4 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="support-ticket-status">Status</Label>
-                    <Select
-                      value={ticketStatus}
-                      onValueChange={(value) => setTicketStatus(value as ComplaintStatus)}
-                    >
-                      <SelectTrigger id="support-ticket-status">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {complaintStatuses.map((status) => (
-                          <SelectItem key={status} value={status}>
-                            {statusLabel(status)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                {supportReadOnly ? (
+                  <div className="flex flex-wrap gap-4 border-t pt-4 text-sm">
+                    <p>
+                      <span className="font-medium">Status:</span>{" "}
+                      {statusLabel(ticket.status)}
+                    </p>
+                    <p>
+                      <span className="font-medium">Priority:</span>{" "}
+                      {ticket.priority}
+                    </p>
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="support-ticket-priority">Priority</Label>
-                    <Select
-                      value={priority}
-                      onValueChange={(value) => setPriority(value as ComplaintPriority)}
-                    >
-                      <SelectTrigger id="support-ticket-priority">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {complaintPriorities.map((item) => (
-                          <SelectItem key={item} value={item}>
-                            {item}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <Button
-                    className="sm:col-span-2"
-                    variant="outline"
-                    onClick={saveTicketDetails}
-                    disabled={updateState.isLoading}
-                  >
-                    {updateState.isLoading ? "Saving..." : "Save status & priority"}
-                  </Button>
-                </div>
+                ) : (
+                  <>
+                    <div className="grid gap-3 border-t pt-4 sm:grid-cols-2">
+                      <div className="space-y-2">
+                        <Label htmlFor="support-ticket-status">Status</Label>
+                        <Select
+                          value={ticketStatus}
+                          onValueChange={(value) => setTicketStatus(value as ComplaintStatus)}
+                        >
+                          <SelectTrigger id="support-ticket-status">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {complaintStatuses.map((status) => (
+                              <SelectItem key={status} value={status}>
+                                {statusLabel(status)}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="support-ticket-priority">Priority</Label>
+                        <Select
+                          value={priority}
+                          onValueChange={(value) => setPriority(value as ComplaintPriority)}
+                        >
+                          <SelectTrigger id="support-ticket-priority">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {complaintPriorities.map((item) => (
+                              <SelectItem key={item} value={item}>
+                                {item}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <SupportWriteAction>
+                        <Button
+                          className="sm:col-span-2"
+                          variant="outline"
+                          onClick={saveTicketDetails}
+                          disabled={updateState.isLoading}
+                        >
+                          {updateState.isLoading ? "Saving..." : "Save status & priority"}
+                        </Button>
+                      </SupportWriteAction>
+                    </div>
 
-                <form onSubmit={submitReply} className="space-y-3">
-                  <Label htmlFor="admin-ticket-reply">Reply to customer</Label>
-                  <Textarea
-                    id="admin-ticket-reply"
-                    value={reply}
-                    onChange={(event) => setReply(event.target.value)}
-                    maxLength={4000}
-                    required
-                  />
-                  <Button
-                    type="submit"
-                    disabled={replyState.isLoading || !reply.trim()}
-                  >
-                    <Send className="mr-2 h-4 w-4" />
-                    {replyState.isLoading ? "Sending..." : "Send reply"}
-                  </Button>
-                </form>
+                    <form onSubmit={submitReply} className="space-y-3">
+                      <Label htmlFor="admin-ticket-reply">Reply to customer</Label>
+                      <Textarea
+                        id="admin-ticket-reply"
+                        value={reply}
+                        onChange={(event) => setReply(event.target.value)}
+                        maxLength={4000}
+                        required
+                      />
+                      <Button
+                        type="submit"
+                        disabled={replyState.isLoading || !reply.trim()}
+                      >
+                        <Send className="mr-2 h-4 w-4" />
+                        {replyState.isLoading ? "Sending..." : "Send reply"}
+                      </Button>
+                    </form>
+                  </>
+                )}
               </CardContent>
             </>
           )}

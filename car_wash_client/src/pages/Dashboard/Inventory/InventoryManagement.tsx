@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Download, PackagePlus, Pencil, Plus, RefreshCw, Search, Truck } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
@@ -667,17 +668,19 @@ export default function InventoryManagement() {
                   <Download className="mr-2 h-4 w-4" aria-hidden="true" />
                   Export stock CSV
                 </Button>
-                <Button type="button" variant="outline" onClick={() => {
-                  setStockForm(emptyStockForm);
-                  setStockDialogOpen(true);
-                }} disabled={!societyId || !activeItems.length}>
-                  <PackagePlus className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Stock transaction
-                </Button>
-                <Button type="button" onClick={openNewItem}>
-                  <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Add item
-                </Button>
+                <SupportWriteAction>
+                  <Button type="button" variant="outline" onClick={() => {
+                    setStockForm(emptyStockForm);
+                    setStockDialogOpen(true);
+                  }} disabled={!societyId || !activeItems.length}>
+                    <PackagePlus className="mr-2 h-4 w-4" aria-hidden="true" />
+                    Stock transaction
+                  </Button>
+                  <Button type="button" onClick={openNewItem}>
+                    <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+                    Add item
+                  </Button>
+                </SupportWriteAction>
               </div>
             </CardHeader>
             <CardContent>
@@ -729,10 +732,12 @@ export default function InventoryManagement() {
                             </span>
                           </td>
                           <td className="px-3 py-3">
-                            <Button type="button" size="sm" variant="outline" onClick={() => openEditItem(item)}>
-                              <Pencil className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                              Edit
-                            </Button>
+                            <SupportWriteAction>
+                              <Button type="button" size="sm" variant="outline" onClick={() => openEditItem(item)}>
+                                <Pencil className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                                Edit
+                              </Button>
+                            </SupportWriteAction>
                           </td>
                         </tr>
                       ))
@@ -769,10 +774,12 @@ export default function InventoryManagement() {
                     <SelectItem value="Cancelled">Cancelled</SelectItem>
                   </SelectContent>
                 </Select>
-                <Button type="button" onClick={openOrderDialog} disabled={!societyId || !activeSuppliers.length || !activeItems.length}>
-                  <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Create purchase order
-                </Button>
+                <SupportWriteAction>
+                  <Button type="button" onClick={openOrderDialog} disabled={!societyId || !activeSuppliers.length || !activeItems.length}>
+                    <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+                    Create purchase order
+                  </Button>
+                </SupportWriteAction>
               </div>
             </CardHeader>
             <CardContent>
@@ -822,8 +829,9 @@ export default function InventoryManagement() {
                             </td>
                             <td className="px-3 py-3">
                               <div className="flex flex-wrap gap-1">
-                                {order.status === "Draft" ? (
-                                  <Button type="button" size="sm" variant="outline" onClick={async () => {
+                                <SupportWriteAction>
+                                  {order.status === "Draft" ? (
+                                    <Button type="button" size="sm" variant="outline" onClick={async () => {
                                     try {
                                       await placeOrder(order._id).unwrap();
                                       toast.success("Purchase order placed.");
@@ -834,14 +842,14 @@ export default function InventoryManagement() {
                                     <Truck className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
                                     Place
                                   </Button>
-                                ) : null}
-                                {order.status === "Ordered" || order.status === "PartiallyReceived" ? (
-                                  <Button type="button" size="sm" variant="outline" onClick={() => openReceiveDialog(order)}>
-                                    Receive
-                                  </Button>
-                                ) : null}
-                                {order.status === "Draft" || order.status === "Ordered" ? (
-                                  <Button type="button" size="sm" variant="ghost" onClick={async () => {
+                                  ) : null}
+                                  {order.status === "Ordered" || order.status === "PartiallyReceived" ? (
+                                    <Button type="button" size="sm" variant="outline" onClick={() => openReceiveDialog(order)}>
+                                      Receive
+                                    </Button>
+                                  ) : null}
+                                  {order.status === "Draft" || order.status === "Ordered" ? (
+                                    <Button type="button" size="sm" variant="ghost" onClick={async () => {
                                     try {
                                       await cancelOrder(order._id).unwrap();
                                       toast.success("Purchase order cancelled.");
@@ -851,7 +859,8 @@ export default function InventoryManagement() {
                                   }}>
                                     Cancel
                                   </Button>
-                                ) : null}
+                                  ) : null}
+                                </SupportWriteAction>
                               </div>
                             </td>
                           </tr>
@@ -880,10 +889,12 @@ export default function InventoryManagement() {
                 <CardTitle>Suppliers</CardTitle>
                 <CardDescription>Maintain supplier contacts for purchasing.</CardDescription>
               </div>
-              <Button type="button" onClick={openNewSupplier}>
-                <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
-                Add supplier
-              </Button>
+              <SupportWriteAction>
+                <Button type="button" onClick={openNewSupplier}>
+                  <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+                  Add supplier
+                </Button>
+              </SupportWriteAction>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
@@ -908,10 +919,12 @@ export default function InventoryManagement() {
                           <td className="max-w-56 truncate px-3 py-3">{supplier.address || "—"}</td>
                           <td className="px-3 py-3">{supplier.isActive ? "Active" : "Inactive"}</td>
                           <td className="px-3 py-3">
-                            <Button type="button" size="sm" variant="outline" onClick={() => openEditSupplier(supplier)}>
-                              <Pencil className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                              Edit
-                            </Button>
+                            <SupportWriteAction>
+                              <Button type="button" size="sm" variant="outline" onClick={() => openEditSupplier(supplier)}>
+                                <Pencil className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                                Edit
+                              </Button>
+                            </SupportWriteAction>
                           </td>
                         </tr>
                       ))

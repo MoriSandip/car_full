@@ -5,7 +5,6 @@ import Membership from "../Membership/membership.model";
 import { Society } from "../Society/society.model";
 import { PaymentTransaction } from "../payment/paymentTransaction.model";
 import { Worker } from "../Worker/worker.model";
-import { Car } from "../Car/car.model";
 import { currentTenantContext } from "../../app/tenancy/tenantContext";
 
 type TReportFilters = {
@@ -115,29 +114,19 @@ const getAnalytics = async (filters: TReportFilters) => {
     ...revenuePipeline,
     { $match: { purpose: { $ne: "WalletRecharge" } } },
   ];
-  const walletRechargePipeline = [
-    {
-      $match: {
-        createdAt: { $gte: start, $lt: endExclusive },
-        purpose: "WalletRecharge",
-        status: "Paid",
-      },
-    },
-    {
-      $lookup: {
-        from: Car.collection.name,
-        localField: "customerId",
-        foreignField: "createdBy",
-        as: "walletCars",
-      },
-    },
-    ...(societyObjectId
-      ? [{ $match: { "walletCars.societyId": societyObjectId } }]
-      : []),
-    ...(allowedSocietyIds
-      ? [{ $match: { "walletCars.societyId": { $in: allowedSocietyIds } } }]
-      : []),
-  ];
+  // Wallet funds are customer-level; only an unscoped report can count top-ups.
+  const walletRechargePipeline =
+    societyObjectId || allowedSocietyIds
+      ? [{ $match: { _id: { $exists: false } } }]
+      : [
+          {
+            $match: {
+              createdAt: { $gte: start, $lt: endExclusive },
+              purpose: "WalletRecharge",
+              status: "Paid",
+            },
+          },
+        ];
   const walletBookingPipeline = [
     ...revenuePipeline,
     { $match: { provider: "Wallet", purpose: "Booking", status: "Paid" } },

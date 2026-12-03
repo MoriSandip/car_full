@@ -5,6 +5,8 @@ import ListImage from "@/components/ListImage";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
+import { useSupportReadOnly } from "@/components/layout/SupportModeReadOnlyContext";
 import {
   Card,
   CardContent,
@@ -46,6 +48,7 @@ type ServiceItem = {
 };
 
 const AllService = () => {
+  const supportReadOnly = useSupportReadOnly();
   const navigate = useNavigate();
 
   const { data, isLoading, isError } = useGetServiceQuery(undefined);
@@ -136,14 +139,16 @@ const AllService = () => {
                   Export CSV
                 </Button>
 
-                <Button
-                  size="sm"
-                  className="h-9 gap-2"
-                  onClick={() => navigate("/dashboard/addService")}
-                >
-                  <PlusCircle className="h-4 w-4" />
-                  Add Service
-                </Button>
+                <SupportWriteAction>
+                  <Button
+                    size="sm"
+                    className="h-9 gap-2"
+                    onClick={() => navigate("/dashboard/addService")}
+                  >
+                    <PlusCircle className="h-4 w-4" />
+                    Add Service
+                  </Button>
+                </SupportWriteAction>
               </div>
             </div>
           </CardHeader>
@@ -236,6 +241,7 @@ const AllService = () => {
                               </DropdownMenuItem>
 
                               <DropdownMenuItem
+                                disabled={supportReadOnly}
                                 onClick={() =>
                                   navigate(
                                     `/dashboard/editService/${service._id}`
@@ -246,7 +252,9 @@ const AllService = () => {
                               </DropdownMenuItem>
 
                               <DropdownMenuItem
-                                disabled={isDeleting || service.isDeleted}
+                                disabled={
+                                  supportReadOnly || isDeleting || service.isDeleted
+                                }
                                 className="text-red-600 focus:text-red-600"
                                 onClick={() => handleDelete(service._id)}
                               >

@@ -49,6 +49,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import DashboardHeader from "@/pages/Dashboard/DashboardHeader/DashboardHeader";
+import { SupportModeProvider } from "@/components/layout/SupportModeContext";
 import {
   useGetMyAdminAccessQuery,
   useEndCompanySupportSessionMutation,
@@ -241,6 +242,12 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
         superAdminOnly: true,
       },
       {
+        title: "Security & Sessions",
+        href: "/dashboard/super-admin/security",
+        icon: ShieldCheck,
+        superAdminOnly: true,
+      },
+      {
         title: "Activity Logs",
         href: "/dashboard/activity-logs",
         icon: Activity,
@@ -321,6 +328,8 @@ const Sidebar: React.FC = () => {
       (typeof window !== "undefined" &&
         window.sessionStorage.getItem(SUPPORT_SESSION_STORAGE_KEY)),
   );
+  const supportReadOnly =
+    supportModeActive && access?.supportEditAllowed !== true;
   const [endSupportSession, endSupportState] =
     useEndCompanySupportSessionMutation();
   const leaveSupportMode = async () => {
@@ -601,7 +610,9 @@ const Sidebar: React.FC = () => {
           ) : null}
           <DashboardHeader />
           <main className="min-w-0">
-            <Outlet />
+            <SupportModeProvider readOnly={supportReadOnly}>
+              <Outlet />
+            </SupportModeProvider>
           </main>
         </div>
       </div>

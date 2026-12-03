@@ -14,6 +14,10 @@ import {
   isSuperAdminSetupSecretConfigured,
   isSuperAdminSetupSecretValid,
 } from './superAdminBootstrap.utils';
+import { randomUUID } from 'crypto';
+import { SuperAdminSession } from './superAdminSession.model';
+import { SuperAdminSessionService } from './superAdminSession.service';
+import { isSuperAdminSessionActive } from './superAdminSession.utils';
 
 const createUserIntoDB = async (payload: TUser) => {
   const userPayload: TUser = {
@@ -57,6 +61,7 @@ const getAllUserIntoDB = async () => {
 const loginUserIntoDB = async (
   payload: TLoginUser,
   accountType: 'company-admin' | 'super-admin' = 'company-admin',
+  context?: { ip?: string; userAgent?: string },
 ) => {
   const { password, email } = payload;
   const user = await User.findOne({
@@ -94,12 +99,14 @@ const loginUserIntoDB = async (
   if (!checkPassword) {
     throw new AppError(httpStatus.FORBIDDEN, 'Password do not matched');
   }
+  const sessionId = accountType === 'super-admin' ? randomUUID() : undefined;
   const jwtPayload = {
     userId: user._id,
     email: user.email,
     imageUrl: user.imageUrl,
     role: user.role,
     sessionVersion: user.sessionVersion ?? 0,
+    ...(sessionId ? { sessionId } : {}),
   };
 
   const accessToken = createToken(
@@ -113,6 +120,26 @@ const loginUserIntoDB = async (
     config.jwt_refresh_secret as string,
     config.jwt_refresh_expires_in as string,
   );
+  if (sessionId) {
+    const refreshPayload = verifyToken(
+      refreshToken,
+      config.jwt_refresh_secret as string,
+    );
+    if (!refreshPayload.exp) {
+      throw new AppError(
+        httpStatus.INTERNAL_SERVER_ERROR,
+        'Super Admin session expiry could not be determined.',
+      );
+    }
+    await SuperAdminSessionService.createSession({
+      sessionId,
+      userId: user._id,
+      sessionVersion: user.sessionVersion ?? 0,
+      ip: context?.ip,
+      userAgent: context?.userAgent,
+      expiresAt: new Date(refreshPayload.exp * 1000),
+    });
+  }
   return {
     accessToken,
     refreshToken,
@@ -251,8 +278,10 @@ const registerInitialSuperAdmin = async (payload: {
   return createdUser;
 };
 
-const loginSuperAdminIntoDB = (payload: TLoginUser) =>
-  loginUserIntoDB(payload, 'super-admin');
+const loginSuperAdminIntoDB = (
+  payload: TLoginUser,
+  context?: { ip?: string; userAgent?: string },
+) => loginUserIntoDB(payload, 'super-admin', context);
 const refreshToken = async (token: string) => {
   // checking if the given token is valid
   const decoded = verifyToken(token, config.jwt_refresh_secret as string);
@@ -278,12 +307,37 @@ const refreshToken = async (token: string) => {
     throw new AppError(httpStatus.FORBIDDEN, 'This user is blocked ! !');
   }
 
+  const sessionId =
+    user.role === 'superadmin' && typeof decoded.sessionId === 'string'
+      ? decoded.sessionId
+      : undefined;
+  if (user.role === 'superadmin') {
+    if (!sessionId) {
+      throw new AppError(
+        httpStatus.UNAUTHORIZED,
+        'Please sign in again to activate session management.',
+      );
+    }
+    const session = await SuperAdminSession.findOne({
+      _id: sessionId,
+      userId: user._id,
+      sessionVersion: user.sessionVersion ?? 0,
+    }).select('expiresAt revokedAt');
+    if (!isSuperAdminSessionActive(session)) {
+      throw new AppError(
+        httpStatus.UNAUTHORIZED,
+        'This session has ended. Please sign in again.',
+      );
+    }
+  }
+
   const jwtPayload = {
     userId: user._id,
     email: user.email,
     imageUrl: user.imageUrl,
     role: user.role,
     sessionVersion: user.sessionVersion ?? 0,
+    ...(sessionId ? { sessionId } : {}),
   };
 
   const accessToken = createToken(

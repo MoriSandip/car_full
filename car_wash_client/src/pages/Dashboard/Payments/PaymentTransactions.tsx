@@ -2,6 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { RotateCcw, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import ListPagination from "@/components/ListPagination";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -175,14 +176,16 @@ const PaymentTransactions = () => {
                       <TableCell>
                         {transaction.status === "Paid" &&
                         transaction.purpose !== "WalletRecharge" ? (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setSelected(transaction)}
-                          >
-                            <RotateCcw className="mr-1 h-4 w-4" />
-                            Refund
-                          </Button>
+                          <SupportWriteAction>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setSelected(transaction)}
+                            >
+                              <RotateCcw className="mr-1 h-4 w-4" />
+                              Refund
+                            </Button>
+                          </SupportWriteAction>
                         ) : null}
                       </TableCell>
                     </TableRow>

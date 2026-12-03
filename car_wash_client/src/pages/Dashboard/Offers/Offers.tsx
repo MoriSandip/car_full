@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -235,10 +236,12 @@ export default function Offers() {
             Create discounts for specific plans and manage their validity.
           </p>
         </div>
-        <Button onClick={() => openForm("add")}>
-          <Plus className="mr-2 h-4 w-4" />
-          Add Offer
-        </Button>
+        <SupportWriteAction>
+          <Button onClick={() => openForm("add")}>
+            <Plus className="mr-2 h-4 w-4" />
+            Add Offer
+          </Button>
+        </SupportWriteAction>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -298,8 +301,10 @@ export default function Offers() {
                       </TableCell>
                       <TableCell>
                         <div className="flex justify-end gap-1">
-                          <Button variant="ghost" size="icon" title="Edit offer" onClick={() => openForm("edit", offer)}><Pencil className="h-4 w-4" /></Button>
-                          <Button variant="ghost" size="icon" title="Delete offer" className="text-destructive" onClick={() => { setDeleteTarget(offer); setDeleteError(""); }}><Trash2 className="h-4 w-4" /></Button>
+                          <SupportWriteAction>
+                            <Button variant="ghost" size="icon" title="Edit offer" onClick={() => openForm("edit", offer)}><Pencil className="h-4 w-4" /></Button>
+                            <Button variant="ghost" size="icon" title="Delete offer" className="text-destructive" onClick={() => { setDeleteTarget(offer); setDeleteError(""); }}><Trash2 className="h-4 w-4" /></Button>
+                          </SupportWriteAction>
                         </div>
                       </TableCell>
                     </TableRow>

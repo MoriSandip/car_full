@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/card";
 
 import { Button } from "@/components/ui/button";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
 
 import {
@@ -293,10 +294,12 @@ const Worker: React.FC = () => {
             Export CSV
           </Button>
 
-          <Button onClick={openAddForm}>
-            <Plus className="mr-2 h-4 w-4" />
-            Register Worker
-          </Button>
+          <SupportWriteAction>
+            <Button onClick={openAddForm}>
+              <Plus className="mr-2 h-4 w-4" />
+              Register Worker
+            </Button>
+          </SupportWriteAction>
         </div>
       </div>
 
@@ -474,28 +477,29 @@ const Worker: React.FC = () => {
                               <Eye className="h-4 w-4" />
                             </Button>
 
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="Edit Worker"
-                              onClick={() => openEditForm(worker)}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="Delete Worker"
-                              className="text-red-600 hover:text-red-700"
-                              onClick={() => {
-                                setSelectedWorker(worker);
-                                setActionError("");
-                                setDeleteOpen(true);
-                              }}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
+                            <SupportWriteAction>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                title="Edit Worker"
+                                onClick={() => openEditForm(worker)}
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                title="Delete Worker"
+                                className="text-red-600 hover:text-red-700"
+                                onClick={() => {
+                                  setSelectedWorker(worker);
+                                  setActionError("");
+                                  setDeleteOpen(true);
+                                }}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </SupportWriteAction>
                           </div>
                         </TableCell>
                       </TableRow>
