@@ -10,6 +10,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
+  settingsApi,
   useGetCompanySupportRequestsQuery,
   useResolveCompanySupportRequestMutation,
   useStartCompanySupportSessionMutation,
@@ -84,8 +85,16 @@ const CompanySupportPage = () => {
         response.data.token,
       );
       dispatch(baseApi.util.resetApiState());
+      const accessResponse = await dispatch(
+        settingsApi.endpoints.getMyAdminAccess.initiate(undefined, {
+          forceRefetch: true,
+          subscribe: false,
+        }),
+      ).unwrap();
       toast.success(
-        `Opening ${request.requestedPage} in ${request.accessLevel.toLowerCase()} mode.`,
+        `Opening ${request.requestedPage} in ${
+          accessResponse.data.supportEditAllowed ? "CRUD" : "view-only"
+        } mode.`,
       );
       navigate(supportPagePath[request.requestedPage]);
     } catch (error) {
@@ -153,7 +162,9 @@ const CompanySupportPage = () => {
                       <p className="text-sm text-slate-700">
                         <strong>Page:</strong> {request.requestedPage} ·{" "}
                         <strong>Access:</strong>{" "}
-                        {request.accessLevel === "EDIT" ? "View & edit" : "View only"}
+                        {request.accessLevel === "EDIT"
+                          ? `View all pages; CRUD on ${request.requestedPage}`
+                          : "View-only across Admin pages"}
                       </p>
                       <p className="text-sm text-slate-700">
                         <strong>Requested by:</strong> {requesterName(request)}

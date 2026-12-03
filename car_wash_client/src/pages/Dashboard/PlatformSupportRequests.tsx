@@ -102,8 +102,9 @@ const PlatformSupportRequests = () => {
         </h1>
         <p className="mt-2 max-w-3xl text-sm text-slate-600">
           Super Admins cannot access your company pages until you create a
-          support ticket. Choose one page and explicitly grant view-only or
-          temporary edit access. Edit access only changes an isolated copy.
+          support ticket. This grants view-only access across the Admin
+          dashboard; temporary CRUD, if granted, is limited to the selected
+          page and changes only an isolated copy.
         </p>
       </header>
 
@@ -149,8 +150,8 @@ const PlatformSupportRequests = () => {
                 <span>
                   <span className="block text-sm font-medium">View only</span>
                   <span className="block text-xs text-slate-500">
-                    Super Admin can inspect this page but cannot create, edit,
-                    or delete records.
+                    Super Admin can view all Admin pages but cannot create,
+                    edit, or delete records.
                   </span>
                 </span>
               </label>
@@ -168,8 +169,8 @@ const PlatformSupportRequests = () => {
                     Allow temporary CRUD
                   </span>
                   <span className="block text-xs text-slate-500">
-                    Changes are confined to an isolated copy, never the live
-                    company records.
+                    CRUD is enabled only on the selected page. Other Admin
+                    pages remain view-only; changes use an isolated copy.
                   </span>
                 </span>
               </label>
@@ -228,8 +229,8 @@ const PlatformSupportRequests = () => {
                     <p className="font-semibold text-slate-900">{pageLabel}</p>
                     <p className="text-sm text-slate-600">
                       {request.accessLevel === "EDIT"
-                        ? "Temporary CRUD on isolated copy"
-                        : "View only"}
+                        ? `View all pages; temporary CRUD on ${pageLabel}`
+                        : "View-only access across Admin pages"}
                     </p>
                     <p className="whitespace-pre-wrap text-sm text-slate-700">
                       {request.description}

@@ -51,6 +51,7 @@ import {
 import DashboardHeader from "@/pages/Dashboard/DashboardHeader/DashboardHeader";
 import { SupportModeProvider } from "@/components/layout/SupportModeContext";
 import {
+  settingsApi,
   useGetMyAdminAccessQuery,
   useEndCompanySupportSessionMutation,
   type CompanyFeatures,
@@ -329,20 +330,38 @@ const Sidebar: React.FC = () => {
         window.sessionStorage.getItem(SUPPORT_SESSION_STORAGE_KEY)),
   );
   const supportReadOnly =
-    supportModeActive && access?.supportEditAllowed !== true;
+    supportModeActive &&
+    !(
+      access?.supportEditAllowed === true &&
+      access.supportPage === permissionForPath(location.pathname)
+    );
   const [endSupportSession, endSupportState] =
     useEndCompanySupportSessionMutation();
   const leaveSupportMode = async () => {
     try {
       await endSupportSession().unwrap();
-      toast.success("Support session ended.");
     } catch {
-      toast.error("Support session could not be closed on the server. It will expire automatically.");
-    } finally {
-      window.sessionStorage.removeItem(SUPPORT_SESSION_STORAGE_KEY);
-      dispatch(baseApi.util.resetApiState());
-      navigate("/dashboard/super-admin");
+      toast.error(
+        "Support session could not be closed. You are still in support mode; please retry.",
+      );
+      return;
     }
+    window.sessionStorage.removeItem(SUPPORT_SESSION_STORAGE_KEY);
+    dispatch(baseApi.util.resetApiState());
+    try {
+      await dispatch(
+        settingsApi.endpoints.getMyAdminAccess.initiate(undefined, {
+          forceRefetch: true,
+          subscribe: false,
+        }),
+      ).unwrap();
+    } catch {
+      toast.error(
+        "Support session ended, but Super Admin access could not be refreshed. Reload the page.",
+      );
+    }
+    toast.success("Support session ended.");
+    navigate("/dashboard/super-admin");
   };
   const visibleNavGroups = navGroups
     .map((group) => ({
@@ -594,7 +613,9 @@ const Sidebar: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 md:px-8">
               <p>
                 <strong>Company support · {access?.supportPage}</strong> ·{" "}
-                {access?.supportEditAllowed ? "Temporary edits use an isolated copy." : "View only."}{" "}
+                {access?.supportEditAllowed
+                  ? `CRUD on ${access.supportPage}; other pages are view only.`
+                  : "All pages are view only."}{" "}
                 Changes never affect live company data.
               </p>
               <Button

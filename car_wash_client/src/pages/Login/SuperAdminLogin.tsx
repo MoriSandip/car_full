@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useSuperAdminLoginMutation } from "@/redux/features/auth/authApi";
 import { setUser } from "@/redux/features/auth/authSlice";
 import { useAppDispatch } from "@/redux/hooks";
+import { SUPPORT_SESSION_STORAGE_KEY } from "@/redux/api/baseApi";
 import { verifyToken } from "@/utils/VeryfiedToken";
 import { TUser } from "@/redux/features/auth/authSlice";
 
@@ -19,6 +20,7 @@ const SuperAdminLogin = () => {
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     try {
+      window.sessionStorage.removeItem(SUPPORT_SESSION_STORAGE_KEY);
       const response = await login({ email: email.trim(), password }).unwrap();
       const user = verifyToken(response.data.accessToken) as TUser;
       if (user.role !== "superadmin") {

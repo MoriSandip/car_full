@@ -2,7 +2,10 @@ import {
   beginApiRequest,
   requestApiConfirmation,
 } from "@/redux/api/requestUi";
-import { API_BASE_URL } from "@/redux/api/baseApi";
+import {
+  API_BASE_URL,
+  SUPPORT_SESSION_STORAGE_KEY,
+} from "@/redux/api/baseApi";
 import { store } from "@/redux/store";
 
 type TImageUploadResult = {
@@ -37,11 +40,17 @@ const imageUpload = async (image: File): Promise<TImageUploadResult> => {
 
   const finishRequest = beginApiRequest();
   try {
+    const supportSession =
+      store.getState().auth.user?.role !== "superadmin" ||
+      typeof window === "undefined"
+        ? null
+        : window.sessionStorage.getItem(SUPPORT_SESSION_STORAGE_KEY);
     const response = await fetch(`${API_BASE_URL}/uploads/images`, {
       method: "POST",
       headers: {
         authorization: `Bearer ${token}`,
         "content-type": "application/json",
+        ...(supportSession ? { "x-support-session": supportSession } : {}),
       },
       body: JSON.stringify({
         image: btoa(binary),

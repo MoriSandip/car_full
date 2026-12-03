@@ -363,6 +363,7 @@ const auth = (...requiredRoles: string[]) => {
           supportToken,
           String(user._id),
           isExitRequest,
+          isExitRequest,
         );
         if (!supportSession) {
           throw new AppError(
