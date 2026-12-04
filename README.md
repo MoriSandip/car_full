@@ -190,3 +190,21 @@ The Car Wash Booking System is a society-based car wash management platform cons
 **Overall project: approximately 65% complete.** This is a manual estimate, not a code-line metric: core feature implementation is roughly **80%**, while production/integration verification is around **55–60%**. The estimate includes the newer requested features and the remaining live deployment checks; it is not a claim that every implemented module is production-verified.
 
 **Suggested next order:** finish Company Support UI and MongoDB sandbox verification; complete Shifts/Phase 3 end-to-end checks; verify reminders, Stripe, payroll and society isolation in staging; then implement notifications, operations dashboard, service-quality extensions and inventory automation.
+
+## External Services and Environment Configuration
+
+Configure these variables in the backend environment (`Car-Wash-Booking-System-server/.env` locally, or the deployment provider's environment settings). Use `Car-Wash-Booking-System-server/.env.example` as the template. Do not commit `.env` files or real secret values.
+
+| Module / service | Required configuration | Purpose |
+|---|---|---|
+| Core server and database | `DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | MongoDB connection and signed access/refresh tokens |
+| Stripe payments | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `APP_BASE_URL` | Booking and wallet checkout, webhook verification, and payment return URLs |
+| AamarPay | `AMRPAYID`, `AMRPAYKey`, `AMRPAYVERIFYURL`, `API_PUBLIC_URL` | Payment initiation and callback/transaction verification |
+| Email and booking reminders | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Email notifications and booking reminder delivery |
+| Scheduled booking reminders | `CRON_SECRET` | Protects the five-minute booking-reminder endpoint configured in `Car-Wash-Booking-System-server/vercel.json` |
+| Image uploads | `IMGBB_API_KEY` | Uploads customer and worker images to ImgBB |
+| Super Admin bootstrap | `SUPER_ADMIN_SETUP_SECRET` | Protects initial Super Admin setup |
+| Web/API connectivity | `APP_BASE_URL`, `API_PUBLIC_URL`, `CORS_ALLOWED_ORIGINS` | Payment redirects, public callbacks, and allowed browser origins |
+| General server settings | `PORT`, `NODE_ENV`, `BCRYPT_SALT_ROUNDS`, `JWT_ACCESS_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN` | Server port, runtime mode, password hashing cost, and token lifetimes |
+
+Payment-provider and email credentials are only needed when those integrations are enabled; reminder delivery requires both SMTP and `CRON_SECRET`. `IMGBB_API_KEY` is required for image uploads. The current AamarPay initiation code uses its sandbox URL; `AMRPAYURL` is listed in the backend config but is not currently used by that code path. The frontend `.env.example` contains no provider secrets.
