@@ -174,6 +174,12 @@ const updatePlan = async (id: string, payload: Partial<IPlatformPlan>) => {
       );
     }
   }
+  if (payload.limits) {
+    await Company.updateMany(
+      { planId: plan._id, isDefault: false },
+      { $set: { limits: { ...plan.limits } } },
+    );
+  }
   return plan;
 };
 

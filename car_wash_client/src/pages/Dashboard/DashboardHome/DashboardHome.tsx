@@ -182,10 +182,11 @@ export function DashboardHome() {
       page: 1,
       limit: 100,
     },
-    { skip: !canLoadBookings },
+    { skip: !canLoadBookings, pollingInterval: 30_000 },
   );
   const bookingStatsQuery = useGetBookingStatsQuery(undefined, {
     skip: !canLoadBookings,
+    pollingInterval: 30_000,
   });
   const carStatsQuery = useGetCarStatsQuery(undefined, {
     skip: !canLoadSocieties,
@@ -198,12 +199,14 @@ export function DashboardHome() {
   const planQuery = useGetPlansQuery(undefined, { skip: !canLoadMemberships });
   const societyQuery = useGetSocietiesQuery(undefined, {
     skip: !canLoadSocieties,
+    pollingInterval: 30_000,
   });
   const serviceQuery = useGetWashServiceStatsQuery(undefined, {
     skip: !canLoadBookings,
   });
   const workerQuery = useGetWorkerStatsQuery(undefined, {
     skip: !canLoadWorkers,
+    pollingInterval: 30_000,
   });
   const canViewComplaints = Boolean(
     access?.isSuperAdmin ||

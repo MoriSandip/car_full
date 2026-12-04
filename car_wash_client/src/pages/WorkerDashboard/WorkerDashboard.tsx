@@ -25,7 +25,7 @@ const WorkerDashboard = () => {
     isFetching,
     isError,
     refetch,
-  } = useGetWorkerDashboardQuery(undefined);
+  } = useGetWorkerDashboardQuery(undefined, { pollingInterval: 30_000 });
 
   const dashboard = response?.data;
 

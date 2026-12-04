@@ -334,7 +334,7 @@ const AssignedBookings: React.FC = () => {
     limit: 100,
     from: format(monthStart, "yyyy-MM-dd"),
     toExclusive: format(addMonths(monthStart, 1), "yyyy-MM-dd"),
-  });
+  }, { pollingInterval: 30_000 });
 
   const [updateWorkAction, { isLoading: isUpdating }] =
     useUpdateWorkerBookingWorkActionMutation();

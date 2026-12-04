@@ -77,11 +77,11 @@ const CustomerDashboard = () => {
   const { data: bookingsResponse, isLoading: bookingsLoading, isError: bookingsError } =
     useGetBookingsQuery(
       { page: 1, limit: 100 },
-      { skip: features?.bookings !== true },
+      { skip: features?.bookings !== true, pollingInterval: 30_000 },
     );
   const { data: carsResponse, isLoading: carsLoading } = useGetMyCarsQuery(
     undefined,
-    { skip: features?.societies !== true },
+    { skip: features?.societies !== true, pollingInterval: 30_000 },
   );
   const complaintsQuery = useGetCustomerComplaintsQuery(
     { page: 1, limit: 1 },
