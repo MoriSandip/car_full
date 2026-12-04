@@ -100,30 +100,10 @@ route.delete(
 
 // PATCH — Assign worker to booking (Admin only)
 route.patch(
-  "/memberships/:membershipId/assign-worker",
-  auth(USER_ROLE.admin),
-  validateRequest(assignWorkerValidationSchema),
-  BookingController.assignWorkerToMembershipBookings
-);
-
-route.patch(
-  "/memberships/:membershipId/unassign-worker",
-  auth(USER_ROLE.admin),
-  BookingController.unassignWorkerFromMembershipBookings
-);
-
-route.patch(
   "/:id/assign-worker",
   auth(USER_ROLE.admin),
   validateRequest(assignWorkerValidationSchema),
   BookingController.assignWorker
-);
-
-// PATCH — Unassign worker from booking (Admin only)
-route.patch(
-  "/:id/unassign-worker",
-  auth(USER_ROLE.admin),
-  BookingController.unassignWorker
 );
 
 export const bookingNewRoute = route;

@@ -64,7 +64,6 @@ import {
   useUpdateBookingMutation,
   useRecordOfflineBookingPaymentMutation,
 } from "@/redux/features/bookingNew/bookingNewApi";
-import { useGetWashServiceSlotsQuery } from "@/redux/features/slots/slots";
 
 // Dynamic API responses are normalized throughout this legacy page.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -80,6 +79,7 @@ type BookingForm = {
   membershipId: string;
   startDate: string;
   endDate: string;
+  bookingTime: string;
   paymentType: PaymentType;
   remarks: string;
 };
@@ -92,6 +92,7 @@ const initialForm: BookingForm = {
   membershipId: "",
   startDate: "",
   endDate: "",
+  bookingTime: "",
   paymentType: "Individual",
   remarks: "",
 };
@@ -272,8 +273,7 @@ const BookingPage: React.FC = () => {
   const [offlinePaymentReference, setOfflinePaymentReference] = useState("");
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
   const [rescheduleDate, setRescheduleDate] = useState("");
-  const [rescheduleSlotId, setRescheduleSlotId] = useState("");
-  const [selectedSlotIds, setSelectedSlotIds] = useState<Record<string, string>>({});
+  const [rescheduleTime, setRescheduleTime] = useState("");
   const [createdBookingDates, setCreatedBookingDates] = useState<string[]>([]);
   const [isCreatingDateRange, setIsCreatingDateRange] = useState(false);
   const [createSummary, setCreateSummary] = useState<{
@@ -337,46 +337,6 @@ const BookingPage: React.FC = () => {
     () => getDateRange(form.startDate, form.endDate),
     [form.startDate, form.endDate],
   );
-  const {
-    data: bookingSlotsResponse,
-    isFetching: bookingSlotsLoading,
-    isError: bookingSlotsError,
-  } = useGetWashServiceSlotsQuery(
-    {
-      serviceId: form.serviceId,
-      from: form.startDate,
-      to: form.endDate,
-    },
-    {
-      skip:
-        !form.serviceId ||
-        !form.startDate ||
-        !form.endDate ||
-        bookingDates.length === 0,
-    },
-  );
-  const availableSlotsByDate = useMemo(() => {
-    const slotsByDate: Record<string, AnyRecord[]> = {};
-    for (const slot of getArray(bookingSlotsResponse)) {
-      if (slot.isBooked !== "available" || !idOf(slot) || !slot.date) continue;
-      const date = String(slot.date).slice(0, 10);
-      slotsByDate[date] = [...(slotsByDate[date] ?? []), slot];
-    }
-    return slotsByDate;
-  }, [bookingSlotsResponse]);
-  const selectedBookingDates = useMemo(
-    () =>
-      bookingDates.filter((date) =>
-        (availableSlotsByDate[date] ?? []).some(
-          (slot) => idOf(slot) === selectedSlotIds[date],
-        ),
-      ),
-    [availableSlotsByDate, bookingDates, selectedSlotIds],
-  );
-  const availableBookingDates = bookingDates.filter(
-    (date) => (availableSlotsByDate[date] ?? []).length > 0,
-  );
-  const skippedBookingDates = bookingDates.length - availableBookingDates.length;
 
   const [changeStatus, changeStatusState] =
     useChangeBookingStatusMutation();
@@ -385,24 +345,6 @@ const BookingPage: React.FC = () => {
   const [updateBooking, updateBookingState] = useUpdateBookingMutation();
   const [recordOfflinePayment, offlinePaymentState] =
     useRecordOfflineBookingPaymentMutation();
-  const selectedServiceId = selectedBooking
-    ? idOf(selectedBooking.serviceId)
-    : "";
-  const {
-    data: rescheduleSlotsResponse,
-    isFetching: rescheduleSlotsLoading,
-    isError: rescheduleSlotsError,
-  } = useGetWashServiceSlotsQuery(
-    { serviceId: selectedServiceId, date: rescheduleDate },
-    { skip: !rescheduleOpen || !selectedServiceId || !rescheduleDate },
-  );
-  const rescheduleSlots = useMemo(
-    () =>
-      getArray(rescheduleSlotsResponse).filter(
-        (slot) => slot.isBooked === "available",
-      ),
-    [rescheduleSlotsResponse],
-  );
 
   const societies = useMemo(
     () => getArray(societyResponse),
@@ -471,7 +413,6 @@ const BookingPage: React.FC = () => {
   const openAddForm = () => {
     setSelectedBooking(null);
     setForm({ ...initialForm });
-    setSelectedSlotIds({});
     setCreatedBookingDates([]);
     setCreateSummary(null);
     setDialogMode("add");
@@ -489,7 +430,6 @@ const BookingPage: React.FC = () => {
   const closeForm = () => {
     setFormOpen(false);
     setSelectedBooking(null);
-    setSelectedSlotIds({});
     setCreatedBookingDates([]);
     setCreateSummary(null);
     setActionError("");
@@ -507,7 +447,8 @@ const BookingPage: React.FC = () => {
       !form.carId ||
       !form.serviceId ||
       !form.startDate ||
-      !form.endDate
+      !form.endDate ||
+      !form.bookingTime
     ) {
       setActionError("Complete all required fields.");
       return;
@@ -515,15 +456,6 @@ const BookingPage: React.FC = () => {
 
     if (bookingDates.length === 0) {
       setActionError("Choose a valid date range with the start date on or before the end date.");
-      return;
-    }
-
-    if (bookingSlotsLoading || bookingSlotsError) {
-      setActionError(
-        bookingSlotsLoading
-          ? "Wait for availability to finish loading."
-          : "Unable to load slot availability. Change the date range or try again.",
-      );
       return;
     }
 
@@ -535,24 +467,12 @@ const BookingPage: React.FC = () => {
       return;
     }
 
-    if (selectedBookingDates.length < availableBookingDates.length) {
-      setActionError(
-        "Choose an available time slot for every date that has availability. Dates with no slots will be skipped.",
-      );
+    if (bookingDates.length === 0) {
+      setActionError("Choose a valid date range.");
       return;
     }
 
-    if (selectedBookingDates.length === 0) {
-      setCreateSummary({
-        created: createdBookingDates.length,
-        skipped: skippedBookingDates,
-        failed: 0,
-      });
-      setActionError("No dates in this range have an available slot. No bookings were created.");
-      return;
-    }
-
-    const datesToBook = selectedBookingDates.filter(
+    const datesToBook = bookingDates.filter(
       (date) => !createdBookingDates.includes(date),
     );
     if (datesToBook.length === 0) {
@@ -586,25 +506,19 @@ const BookingPage: React.FC = () => {
 
     setIsCreatingDateRange(true);
     try {
-      for (const date of datesToBook) {
-        const selectedSlot = (availableSlotsByDate[date] ?? []).find(
-          (slot) => idOf(slot) === selectedSlotIds[date],
-        );
-        if (!selectedSlot) continue;
-
+        for (const date of datesToBook) {
         try {
           await createBooking({
             societyId: form.societyId,
             flatId: form.flatId,
             carId: form.carId,
             serviceId: form.serviceId,
-            slotId: idOf(selectedSlot),
             membershipId:
               form.paymentType === "Membership"
                 ? form.membershipId
                 : undefined,
             bookingDate: date,
-            bookingTime: String(selectedSlot.startTime),
+            bookingTime: form.bookingTime,
             paymentType: form.paymentType,
             remarks: form.remarks.trim(),
           }).unwrap();
@@ -621,7 +535,7 @@ const BookingPage: React.FC = () => {
       setCreatedBookingDates(Array.from(createdDates));
       const summary = {
         created: createdDates.size,
-        skipped: skippedBookingDates,
+        skipped: 0,
         failed: failedDates.length,
       };
       setCreateSummary(summary);
@@ -695,11 +609,8 @@ const BookingPage: React.FC = () => {
 
   const submitReschedule = async () => {
     const bookingId = selectedBooking ? idOf(selectedBooking) : "";
-    const selectedSlot = rescheduleSlots.find(
-      (slot) => idOf(slot) === rescheduleSlotId,
-    );
-    if (!bookingId || !selectedSlot || !rescheduleDate) {
-      toast.error("Choose an available date and time slot.");
+    if (!bookingId || !rescheduleDate || !rescheduleTime) {
+      toast.error("Choose a date and time.");
       return;
     }
     try {
@@ -707,13 +618,11 @@ const BookingPage: React.FC = () => {
         id: bookingId,
         body: {
           bookingDate: rescheduleDate,
-          bookingTime: String(selectedSlot.startTime),
-          slotId: rescheduleSlotId,
+          bookingTime: rescheduleTime,
         },
       }).unwrap();
       toast.success("Booking rescheduled.");
       setRescheduleOpen(false);
-      setRescheduleSlotId("");
       refetch();
     } catch (error) {
       toast.error(errorMessage(error, "Unable to reschedule booking."));
@@ -1189,7 +1098,7 @@ const BookingPage: React.FC = () => {
                                           .toISOString()
                                           .slice(0, 10),
                                       );
-                                      setRescheduleSlotId("");
+                                      setRescheduleTime(booking.bookingTime);
                                       setRescheduleOpen(true);
                                     }}
                                   >
@@ -1277,7 +1186,7 @@ const BookingPage: React.FC = () => {
             </DialogTitle>
             <DialogDescription>
               {dialogMode === "add"
-                ? "Choose an inclusive date range and an available slot for each booking date."
+                ? "Choose an inclusive date range and the preferred booking time."
                 : "Review the selected booking information."}
             </DialogDescription>
           </DialogHeader>
@@ -1426,7 +1335,6 @@ const BookingPage: React.FC = () => {
                     value={form.serviceId}
                     onValueChange={(value) => {
                       updateForm("serviceId", value);
-                      setSelectedSlotIds({});
                       setCreateSummary(null);
                       setActionError("");
                     }}
@@ -1467,7 +1375,6 @@ const BookingPage: React.FC = () => {
                     min={localDateInputValue(new Date())}
                     onChange={(event) => {
                       updateForm("startDate", event.target.value);
-                      setSelectedSlotIds({});
                       setCreateSummary(null);
                       setActionError("");
                     }}
@@ -1484,7 +1391,6 @@ const BookingPage: React.FC = () => {
                     min={form.startDate || localDateInputValue(new Date())}
                     onChange={(event) => {
                       updateForm("endDate", event.target.value);
-                      setSelectedSlotIds({});
                       setCreateSummary(null);
                       setActionError("");
                     }}
@@ -1492,14 +1398,24 @@ const BookingPage: React.FC = () => {
                   />
                 </div>
 
-                <div className="space-y-3 sm:col-span-2 xl:col-span-3">
+                <div className="space-y-3 sm:col-span-2">
                   <div>
-                    <Label>Time slot for each date</Label>
+                    <Label htmlFor="booking-time">Preferred time *</Label>
                     <p className="text-sm text-muted-foreground">
-                      Every date in the range is included. Dates without an available slot are skipped.
+                      Every date in the selected range will be booked at this time.
                     </p>
                   </div>
-
+                  <Input
+                    id="booking-time"
+                    type="time"
+                    value={form.bookingTime}
+                    onChange={(event) => {
+                      updateForm("bookingTime", event.target.value);
+                      setCreateSummary(null);
+                      setActionError("");
+                    }}
+                    required
+                  />
                   {form.startDate &&
                     form.endDate &&
                     bookingDates.length === 0 && (
@@ -1507,80 +1423,11 @@ const BookingPage: React.FC = () => {
                         Choose a valid range with the start date on or before the end date.
                       </p>
                     )}
-                  {bookingSlotsLoading && (
-                    <p className="text-sm text-muted-foreground">
-                      Loading available slots for these dates…
-                    </p>
-                  )}
-                  {bookingSlotsError && (
-                    <p role="alert" className="text-sm text-red-600">
-                      Could not load slots. Change the range or try again.
-                    </p>
-                  )}
-
-                  {bookingDates.map((date) => {
-                    const slots = availableSlotsByDate[date] ?? [];
-                    return (
-                      <div
-                        key={date}
-                        className="flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div>
-                          <p className="font-medium">
-                            {new Date(`${date}T12:00:00`).toLocaleDateString()}
-                          </p>
-                          {slots.length === 0 &&
-                            !bookingSlotsLoading &&
-                            !bookingSlotsError && (
-                              <p className="text-sm text-amber-700">
-                                Unavailable — this date will be skipped.
-                              </p>
-                            )}
-                        </div>
-                        {slots.length > 0 ? (
-                          <Select
-                            value={selectedSlotIds[date] ?? ""}
-                            onValueChange={(slotId) => {
-                              setSelectedSlotIds((current) => ({
-                                ...current,
-                                [date]: slotId,
-                              }));
-                              setCreateSummary(null);
-                              setActionError("");
-                            }}
-                            disabled={bookingSlotsLoading || bookingSlotsError}
-                          >
-                            <SelectTrigger className="sm:w-64">
-                              <SelectValue placeholder="Choose an available time" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {slots.map((slot) => (
-                                <SelectItem key={idOf(slot)} value={idOf(slot)}>
-                                  {slot.startTime} – {slot.endTime}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        ) : (
-                          <p className="text-sm text-muted-foreground">
-                            {bookingSlotsLoading
-                              ? "Checking availability…"
-                              : bookingSlotsError
-                                ? "Availability unavailable"
-                                : "No available slots"}
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })}
-
-                  {bookingDates.length > 0 && !bookingSlotsLoading && !bookingSlotsError && (
+                  {bookingDates.length > 0 && (
                     <p className="rounded-md bg-muted p-3 text-sm">
-                      Booking summary: {selectedBookingDates.length} of{" "}
-                      {availableBookingDates.length} available date
-                      {availableBookingDates.length === 1 ? "" : "s"} selected;{" "}
-                      {skippedBookingDates} date
-                      {skippedBookingDates === 1 ? "" : "s"} skipped.
+                      {bookingDates.length} booking
+                      {bookingDates.length === 1 ? "" : "s"} will be created at{" "}
+                      {form.bookingTime || "the selected time"}.
                     </p>
                   )}
                   {createSummary && (
@@ -1749,7 +1596,6 @@ const BookingPage: React.FC = () => {
                   disabled={
                     isCreatingDateRange ||
                     createState.isLoading ||
-                    bookingSlotsLoading ||
                     loadingOptions ||
                     (form.paymentType === "Membership" &&
                       membershipDropdownLoading)
@@ -2012,15 +1858,13 @@ const BookingPage: React.FC = () => {
         open={rescheduleOpen}
         onOpenChange={(open) => {
           setRescheduleOpen(open);
-          if (!open) setRescheduleSlotId("");
         }}
       >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Reschedule booking</DialogTitle>
             <DialogDescription>
-              Select an available slot. The current slot stays reserved unless
-              the new booking time is saved successfully.
+              Choose the date and time that works for you.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
@@ -2031,49 +1875,17 @@ const BookingPage: React.FC = () => {
                 type="date"
                 min={new Date().toLocaleDateString("en-CA")}
                 value={rescheduleDate}
-                onChange={(event) => {
-                  setRescheduleDate(event.target.value);
-                  setRescheduleSlotId("");
-                }}
+                onChange={(event) => setRescheduleDate(event.target.value)}
               />
             </div>
             <div className="space-y-2">
-              <Label>Available time</Label>
-              <Select
-                value={rescheduleSlotId}
-                onValueChange={setRescheduleSlotId}
-                disabled={
-                  rescheduleSlotsLoading ||
-                  rescheduleSlotsError ||
-                  rescheduleSlots.length === 0
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue
-                    placeholder={
-                      rescheduleSlotsLoading
-                        ? "Loading available slots..."
-                        : rescheduleSlotsError
-                          ? "Unable to load slots"
-                          : rescheduleSlots.length
-                            ? "Select an available time"
-                            : "No available slots"
-                    }
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  {rescheduleSlots.map((slot, index) => (
-                    <SelectItem key={idOf(slot) || index} value={idOf(slot)}>
-                      {slot.startTime} – {slot.endTime}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {rescheduleSlotsError ? (
-                <p className="text-sm text-red-600">
-                  Could not load slots. Change the date and retry.
-                </p>
-              ) : null}
+              <Label htmlFor="reschedule-time">New time</Label>
+              <Input
+                id="reschedule-time"
+                type="time"
+                value={rescheduleTime}
+                onChange={(event) => setRescheduleTime(event.target.value)}
+              />
             </div>
           </div>
           <DialogFooter>
@@ -2086,11 +1898,7 @@ const BookingPage: React.FC = () => {
             </Button>
             <Button
               onClick={submitReschedule}
-              disabled={
-                !rescheduleSlotId ||
-                updateBookingState.isLoading ||
-                rescheduleSlotsLoading
-              }
+              disabled={!rescheduleDate || !rescheduleTime || updateBookingState.isLoading}
             >
               {updateBookingState.isLoading ? "Saving..." : "Save new schedule"}
             </Button>

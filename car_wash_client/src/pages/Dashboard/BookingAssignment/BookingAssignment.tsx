@@ -40,7 +40,13 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { addMonths, endOfMonth, format, startOfMonth } from "date-fns";
-import { TAssignmentBooking, useAssignWorkerToBookingMutation, useAssignWorkerToMembershipBookingsMutation, useAutoAssignUnassignedBookingsMutation, useGetBookingsForAssignmentQuery, useGetWorkersForAssignmentQuery, useUnassignWorkerFromBookingMutation, useUnassignWorkerFromMembershipBookingsMutation } from "@/redux/features/bookingNew/bookingAssignmentApi";
+import {
+  TAssignmentBooking,
+  useAssignWorkerToBookingMutation,
+  useAutoAssignUnassignedBookingsMutation,
+  useGetBookingsForAssignmentQuery,
+  useGetWorkersForAssignmentQuery,
+} from "@/redux/features/bookingNew/bookingAssignmentApi";
 
 const getId = (value: any): string => {
   if (value == null) return "";
@@ -208,15 +214,6 @@ const BookingAssignment: React.FC = () => {
   const [assignWorker, { isLoading: isAssigning }] =
     useAssignWorkerToBookingMutation();
 
-  const [assignMembershipBookings, { isLoading: isBulkAssigning }] =
-    useAssignWorkerToMembershipBookingsMutation();
-
-  const [unassignMembershipBookings, { isLoading: isBulkUnassigning }] =
-    useUnassignWorkerFromMembershipBookingsMutation();
-
-  const [unassignWorker, { isLoading: isUnassigning }] =
-    useUnassignWorkerFromBookingMutation();
-
   const [autoAssignBookings, { isLoading: isAutoAssigning }] =
     useAutoAssignUnassignedBookingsMutation();
 
@@ -295,8 +292,16 @@ const BookingAssignment: React.FC = () => {
   const handleAssign = async (booking: TAssignmentBooking) => {
     const workerId = selectedWorkers[booking._id];
 
+    if (!getId(booking.workerId)) {
+      setActionError(
+        "Unassigned bookings are assigned automatically when an active worker belongs to the society.",
+      );
+      setActionSuccess("");
+      return;
+    }
+
     if (!workerId) {
-      setActionError("Please select a worker first.");
+      setActionError("Choose a worker to reassign this booking.");
       setActionSuccess("");
       return;
     }
@@ -317,68 +322,6 @@ const BookingAssignment: React.FC = () => {
       });
 
       setActionSuccess("Worker assigned successfully.");
-    } catch (error) {
-      setActionError(getErrorMessage(error));
-    }
-  };
-
-  const handleAssignMembershipBookings = async (
-    booking: TAssignmentBooking,
-  ) => {
-    const membershipId = getId(booking.membershipId);
-    const membershipWorkerId =
-      booking.membershipId && typeof booking.membershipId === "object"
-        ? getId(booking.membershipId.workerId)
-        : "";
-    const workerId = selectedWorkers[booking._id] || membershipWorkerId;
-    if (!membershipId || !workerId) {
-      setActionError("Select a worker for a membership booking first.");
-      setActionSuccess("");
-      return;
-    }
-
-    setActionError("");
-    setActionSuccess("");
-    try {
-      const result = await assignMembershipBookings({
-        membershipId,
-        workerId,
-      }).unwrap();
-      setActionSuccess(
-        result.data.assignedCount > 0
-          ? `${result.data.assignedCount} booked membership wash(es) assigned. Future washes booked on this membership will be assigned to this worker automatically.`
-          : "Worker assigned to this membership. Future washes booked on it will be assigned automatically.",
-      );
-    } catch (error) {
-      setActionError(getErrorMessage(error));
-    }
-  };
-
-  const handleUnassign = async (booking: TAssignmentBooking) => {
-    setActionError("");
-    setActionSuccess("");
-
-    try {
-      await unassignWorker(booking._id).unwrap();
-      setActionSuccess("Worker unassigned successfully.");
-    } catch (error: any) {
-      setActionError(getErrorMessage(error));
-    }
-  };
-
-  const handleUnassignMembershipBookings = async (
-    booking: TAssignmentBooking,
-  ) => {
-    const membershipId = getId(booking.membershipId);
-    if (!membershipId) return;
-
-    setActionError("");
-    setActionSuccess("");
-    try {
-      const result = await unassignMembershipBookings(membershipId).unwrap();
-      setActionSuccess(
-        `${result.data.unassignedCount} upcoming booked wash(es) unassigned. Future washes on this membership will no longer be assigned automatically.`,
-      );
     } catch (error) {
       setActionError(getErrorMessage(error));
     }
@@ -405,7 +348,7 @@ const BookingAssignment: React.FC = () => {
     try {
       const { data: result } = await autoAssignBookings({ from, to }).unwrap();
       setActionSuccess(
-        `Automatic assignment checked ${result.scanned} booking(s): ${result.assigned} assigned, ${result.unassigned} still unassigned because no eligible worker was available.`,
+        `Automatic assignment checked ${result.scanned} booking(s): ${result.assigned} assigned, ${result.unassigned} still unassigned because no active worker is assigned to their society.`,
       );
     } catch (error) {
       setActionError(getErrorMessage(error));
@@ -468,10 +411,11 @@ const BookingAssignment: React.FC = () => {
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">
-            Booking Assignment
+            Worker Assignments
           </h1>
           <p className="text-sm text-muted-foreground">
-            Assign customer car wash bookings to available workers.
+            Bookings are assigned automatically to an active worker in the
+            selected society. Reassign an existing booking only when needed.
           </p>
         </div>
 
@@ -730,7 +674,7 @@ const BookingAssignment: React.FC = () => {
                     <TableHead>Status</TableHead>
                     <TableHead>Worker</TableHead>
                     <TableHead className="min-w-[220px]">
-                      Assign Worker
+                      Worker / Reassignment
                     </TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
@@ -749,14 +693,10 @@ const BookingAssignment: React.FC = () => {
                   ) : (
                     selectedDayBookings.map((booking) => {
                       const assigned = Boolean(getId(booking.workerId));
-                      const membershipWorkerId =
-                        booking.membershipId &&
-                        typeof booking.membershipId === "object"
-                          ? getId(booking.membershipId.workerId)
-                          : "";
                       const selectedWorkerId =
-                        selectedWorkers[booking._id] || membershipWorkerId;
+                        selectedWorkers[booking._id] || getId(booking.workerId);
                       const finalStatus = [
+                        "InProgress",
                         "Completed",
                         "Cancelled",
                       ].includes(booking.status);
@@ -812,132 +752,64 @@ const BookingAssignment: React.FC = () => {
                           </TableCell>
 
                           <TableCell>
-                            <Select
-                              value={
-                                selectedWorkerId
-                              }
-                              onValueChange={(value) =>
-                                setSelectedWorkers((previous) => ({
-                                  ...previous,
-                                  [booking._id]: value,
-                                }))
-                              }
-                              disabled={
-                                (finalStatus &&
-                                  booking.paymentType !== "Membership") ||
-                                workersLoading
-                              }
-                            >
-                              <SelectTrigger>
-                                <SelectValue
-                                  placeholder={
-                                    workersLoading
-                                      ? "Loading workers..."
-                                      : "Select Worker"
-                                  }
-                                />
-                              </SelectTrigger>
-
-                              <SelectContent>
-                                {activeWorkers.map((worker) => (
-                                  <SelectItem
-                                    key={worker._id}
-                                    value={worker._id}
-                                  >
-                                    {worker.name ||
-                                      worker.email ||
-                                      worker._id}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
+                            {assigned ? (
+                              <Select
+                                value={selectedWorkerId}
+                                onValueChange={(value) =>
+                                  setSelectedWorkers((previous) => ({
+                                    ...previous,
+                                    [booking._id]: value,
+                                  }))
+                                }
+                                disabled={finalStatus || workersLoading}
+                              >
+                                <SelectTrigger>
+                                  <SelectValue
+                                    placeholder={
+                                      workersLoading
+                                        ? "Loading workers..."
+                                        : "Choose worker"
+                                    }
+                                  />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {activeWorkers.map((worker) => (
+                                    <SelectItem
+                                      key={worker._id}
+                                      value={worker._id}
+                                    >
+                                      {worker.name || worker.email || worker._id}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            ) : (
+                              <span className="text-sm text-muted-foreground">
+                                Awaiting society worker
+                              </span>
+                            )}
                           </TableCell>
 
                           <TableCell>
                             <SupportWriteAction>
-                            <div className="flex justify-end gap-2">
-                              {booking.paymentType !== "Membership" ? (
+                              <div className="flex justify-end gap-2">
+                              {assigned ? (
                                 <Button
                                 size="sm"
                                 disabled={
                                   !selectedWorkerId ||
+                                  selectedWorkerId === getId(booking.workerId) ||
                                   isAssigning ||
-                                  isBulkAssigning ||
-                                  isUnassigning ||
-                                  isBulkUnassigning ||
                                   finalStatus
                                 }
                                 onClick={() => handleAssign(booking)}
                               >
                                 {isAssigning
                                   ? "Saving..."
-                                  : assigned
-                                    ? "Reassign"
-                                    : "Assign"}
+                                  : "Reassign"}
                                 </Button>
                               ) : null}
-
-                              {booking.paymentType === "Membership" &&
-                              getId(booking.membershipId) ? (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={
-                                    !selectedWorkerId ||
-                                    isAssigning ||
-                                    isBulkAssigning ||
-                                    isUnassigning ||
-                                    isBulkUnassigning
-                                  }
-                                  onClick={() =>
-                                    handleAssignMembershipBookings(booking)
-                                  }
-                                >
-                                  {isBulkAssigning
-                                    ? "Assigning..."
-                                    : "Assign membership & all washes"}
-                                </Button>
-                              ) : null}
-
-                              {booking.paymentType === "Membership" &&
-                              getId(booking.membershipId) &&
-                              membershipWorkerId ? (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={
-                                    isAssigning ||
-                                    isBulkAssigning ||
-                                    isUnassigning ||
-                                    isBulkUnassigning
-                                  }
-                                  onClick={() =>
-                                    handleUnassignMembershipBookings(booking)
-                                  }
-                                >
-                                  {isBulkUnassigning
-                                    ? "Removing..."
-                                    : "Unassign membership"}
-                                </Button>
-                              ) : assigned ? (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={
-                                    isAssigning ||
-                                    isBulkAssigning ||
-                                    isUnassigning ||
-                                    isBulkUnassigning ||
-                                    finalStatus
-                                  }
-                                  onClick={() => handleUnassign(booking)}
-                                >
-                                  {booking.paymentType === "Membership"
-                                    ? "Unassign this wash"
-                                    : "Unassign"}
-                                </Button>
-                              ) : null}
-                            </div>
+                              </div>
                             </SupportWriteAction>
                           </TableCell>
                         </TableRow>

@@ -10,11 +10,14 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
-import ServiceDetailsPage from "../ServiceDetailsPage/ServiceDetailsPage";
+import { useAppSelector } from "@/redux/hooks";
+import { selectCurrentUser } from "@/redux/features/auth/authSlice";
+import { useNavigate } from "react-router-dom";
 
 const DynamicDetailsPage = () => {
   const { id } = useParams();
+  const user = useAppSelector(selectCurrentUser);
+  const navigate = useNavigate();
 
   const { data, isLoading, error } = useGetSingleServiceQuery(id);
 
@@ -90,14 +93,18 @@ const DynamicDetailsPage = () => {
 
             {/* Book Now Button */}
             <CardFooter className="flex justify-end">
-              <Dialog>
-                <DialogTrigger>
-                  <Button className="w-[80%]">Book Now</Button>
-                </DialogTrigger>
-                <DialogContent>
-                  <ServiceDetailsPage id={id} />
-                </DialogContent>
-              </Dialog>
+              <Button
+                className="w-[80%]"
+                onClick={() =>
+                  user?.userId
+                    ? navigate("/customer/bookings")
+                    : navigate("/login", {
+                        state: { from: `/service/${id}` },
+                      })
+                }
+              >
+                Book Now
+              </Button>
             </CardFooter>
           </Card>
         </div>

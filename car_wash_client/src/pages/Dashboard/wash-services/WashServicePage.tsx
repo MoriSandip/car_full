@@ -2,7 +2,6 @@ import React, { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   Download,
-  CalendarDays,
   Droplets,
   Eye,
   Pencil,
@@ -17,7 +16,6 @@ import {
   useGetWashServicesQuery,
   useUpdateWashServiceMutation,
 } from "@/redux/features/washService/washServiceApi";
-import { useCreateWashServiceSlotsMutation } from "@/redux/features/slots/slots";
 
 import { Button } from "@/components/ui/button";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
@@ -134,12 +132,6 @@ const WashServicePage: React.FC = () => {
 
   const [formOpen, setFormOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [slotOpen, setSlotOpen] = useState(false);
-  const [slotService, setSlotService] = useState<TWashService | null>(null);
-  const [slotDate, setSlotDate] = useState("");
-  const [slotStartTime, setSlotStartTime] = useState("09:00");
-  const [slotEndTime, setSlotEndTime] = useState("19:00");
-  const [slotError, setSlotError] = useState("");
   const [mode, setMode] = useState<TMode>("add");
 
   const [selectedService, setSelectedService] =
@@ -168,8 +160,6 @@ const WashServicePage: React.FC = () => {
 
   const [deleteService, { isLoading: isDeleting }] =
     useDeleteWashServiceMutation();
-  const [createSlots, { isLoading: slotsCreating }] =
-    useCreateWashServiceSlotsMutation();
 
   const services = useMemo(
     () => getServices(serviceResponse),
@@ -313,39 +303,6 @@ const WashServicePage: React.FC = () => {
       setSelectedService(null);
     } catch (error) {
       setActionError(getErrorMessage(error));
-    }
-  };
-
-  const openSlotForm = (service: TWashService) => {
-    setSlotService(service);
-    setSlotDate("");
-    setSlotStartTime("09:00");
-    setSlotEndTime("19:00");
-    setSlotError("");
-    setSlotOpen(true);
-  };
-
-  const handleSlotSubmit = async (
-    event: React.FormEvent<HTMLFormElement>,
-  ) => {
-    event.preventDefault();
-    if (!slotService) return;
-    setSlotError("");
-
-    try {
-      const result = await createSlots({
-        washServiceId: slotService._id,
-        date: slotDate,
-        startTime: slotStartTime,
-        endTime: slotEndTime,
-      }).unwrap();
-      toast.success(
-        `${result.data.length} time slot${result.data.length === 1 ? "" : "s"} created.`,
-      );
-      setSlotOpen(false);
-      setSlotService(null);
-    } catch (error) {
-      setSlotError(getErrorMessage(error));
     }
   };
 
@@ -592,19 +549,6 @@ const WashServicePage: React.FC = () => {
 
                         <TableCell>
                           <div className="flex justify-end gap-1">
-                            <SupportWriteAction>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="Create day slots"
-                                aria-label={`Create time slots for ${service.name}`}
-                                disabled={service.status !== "Active"}
-                                onClick={() => openSlotForm(service)}
-                              >
-                                <CalendarDays className="h-4 w-4" />
-                              </Button>
-                            </SupportWriteAction>
-
                             <Button
                               variant="ghost"
                               size="icon"
@@ -821,82 +765,6 @@ const WashServicePage: React.FC = () => {
                       : "Create Service"}
                 </Button>
               )}
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog
-        open={slotOpen}
-        onOpenChange={(open) => {
-          setSlotOpen(open);
-          if (!open) {
-            setSlotService(null);
-            setSlotError("");
-          }
-        }}
-      >
-        <DialogContent className="form-dialog-panel">
-          <DialogHeader>
-            <DialogTitle>Create daily time slots</DialogTitle>
-            <DialogDescription>
-              {slotService
-                ? `${slotService.name} — each slot is ${slotService.durationMinutes} minutes.`
-                : "Choose a date and service hours."}
-            </DialogDescription>
-          </DialogHeader>
-
-          <form onSubmit={handleSlotSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="slot-date">Date *</Label>
-              <Input
-                id="slot-date"
-                type="date"
-                min={new Date().toLocaleDateString("en-CA")}
-                value={slotDate}
-                onChange={(event) => setSlotDate(event.target.value)}
-                required
-              />
-            </div>
-            <div className="form-fields-grid grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="slot-start">Start time *</Label>
-                <Input
-                  id="slot-start"
-                  type="time"
-                  value={slotStartTime}
-                  onChange={(event) => setSlotStartTime(event.target.value)}
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="slot-end">End time *</Label>
-                <Input
-                  id="slot-end"
-                  type="time"
-                  value={slotEndTime}
-                  onChange={(event) => setSlotEndTime(event.target.value)}
-                  required
-                />
-              </div>
-            </div>
-            {slotError && (
-              <p role="alert" className="text-sm text-red-600">
-                {slotError}
-              </p>
-            )}
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setSlotOpen(false)}
-                disabled={slotsCreating}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={slotsCreating}>
-                {slotsCreating ? "Creating..." : "Create time slots"}
-              </Button>
             </DialogFooter>
           </form>
         </DialogContent>

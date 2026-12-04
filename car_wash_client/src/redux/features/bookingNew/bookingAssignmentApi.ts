@@ -41,19 +41,6 @@ type TListEnvelope = {
   meta?: TBookingListResponse["meta"];
 };
 
-type TMembershipAssignmentResult = {
-  membershipId: string;
-  workerId: string;
-  assignedCount: number;
-  futureBookingsAutoAssigned: boolean;
-};
-
-type TMembershipUnassignmentResult = {
-  membershipId: string;
-  unassignedCount: number;
-  futureBookingsAutoUnassigned: boolean;
-};
-
 type TAutoAssignmentResult = {
   scanned: number;
   assigned: number;
@@ -155,37 +142,6 @@ export const bookingAssignmentApi = baseApi.injectEndpoints({
       invalidatesTags: ["Booking"],
     }),
 
-    assignWorkerToMembershipBookings: builder.mutation<
-      { data: TMembershipAssignmentResult },
-      { membershipId: string; workerId: string }
-    >({
-      query: ({ membershipId, workerId }) => ({
-        url: `/bookings/memberships/${membershipId}/assign-worker`,
-        method: "PATCH",
-        body: { workerId },
-      }),
-      invalidatesTags: ["Booking"],
-    }),
-
-    unassignWorkerFromMembershipBookings: builder.mutation<
-      { data: TMembershipUnassignmentResult },
-      string
-    >({
-      query: (membershipId) => ({
-        url: `/bookings/memberships/${membershipId}/unassign-worker`,
-        method: "PATCH",
-      }),
-      invalidatesTags: ["Booking"],
-    }),
-
-    unassignWorkerFromBooking: builder.mutation<any, string>({
-      query: (bookingId) => ({
-        url: `/bookings/${bookingId}/unassign-worker`,
-        method: "PATCH",
-      }),
-      invalidatesTags: ["Booking"],
-    }),
-
     autoAssignUnassignedBookings: builder.mutation<
       { data: TAutoAssignmentResult },
       { from: string; to: string }
@@ -204,8 +160,5 @@ export const {
   useGetBookingsForAssignmentQuery,
   useGetWorkersForAssignmentQuery,
   useAssignWorkerToBookingMutation,
-  useAssignWorkerToMembershipBookingsMutation,
-  useUnassignWorkerFromMembershipBookingsMutation,
-  useUnassignWorkerFromBookingMutation,
   useAutoAssignUnassignedBookingsMutation,
 } = bookingAssignmentApi;

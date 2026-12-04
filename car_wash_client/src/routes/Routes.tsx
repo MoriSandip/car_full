@@ -33,7 +33,6 @@ import CustomerPaymentHistory from "@/pages/CustomerDashboard/CustomerPaymentHis
 import CustomerWallet from "@/pages/CustomerDashboard/CustomerWallet";
 import CustomerWorkStatus from "@/pages/CustomerDashboard/CustomerWorkStatus";
 import CustomerMemberships from "@/pages/CustomerDashboard/CustomerMemberships";
-import SlotManagement from "@/pages/Dashboard/Slots/SlotManagement";
 import ForgotPassword from "@/pages/Login/ForgotPassword";
 import CustomerManagement from "@/pages/Dashboard/Customer/Customer";
 import Offers from "@/pages/Dashboard/Offers/Offers";
@@ -174,10 +173,6 @@ const routes = createBrowserRouter([
       {
         path: "dashboard/wash-services",
         element: <WashServicePage />,
-      },
-      {
-        path: "dashboard/slots",
-        element: <SlotManagement />,
       },
       {
         path: "dashboard/bookingsNew",

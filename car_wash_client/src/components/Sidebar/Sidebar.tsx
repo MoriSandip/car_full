@@ -13,7 +13,6 @@ import {
   CalendarDays,
   Droplets,
   ClipboardList,
-  Clock3,
   BadgePercent,
   ClipboardCheck,
   ReceiptText,
@@ -111,7 +110,6 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
         icon: Droplets,
       },
     
-      { title: "Slot Management", href: "/dashboard/slots", icon: Clock3 },
       {
         title: "Membership Management",
         href: "/dashboard/memberships",
@@ -286,7 +284,7 @@ const permissionForPath = (path: string): PermissionModule => {
     return "attendancePayroll";
   }
   if (path.includes("/booking")) return "bookings";
-  if (path.includes("/wash-services") || path.includes("/slots")) {
+  if (path.includes("/wash-services")) {
     return "services";
   }
   if (path.includes("/membership") || path.includes("/plan")) {

@@ -82,10 +82,6 @@ const routeMetadata: Record<string, { title: string; description: string }> = {
     title: "Wash Services | Ultimate Car Wash",
     description: "Manage wash service options and details.",
   },
-  "/dashboard/slots": {
-    title: "Booking Slots | Ultimate Car Wash",
-    description: "Manage available appointment time slots.",
-  },
   "/dashboard/workers": {
     title: "Worker Management | Ultimate Car Wash",
     description: "Manage car wash workers and assignments.",

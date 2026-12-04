@@ -26,7 +26,7 @@ The Car Wash Booking System is a society-based car wash management platform cons
 | Worker Management | ✅ Implemented | Worker creation, profile, login and booking management |
 | Attendance Management | ✅ Implemented | Worker punch-in, punch-out and daily attendance reports |
 | Payment Management | ⚠️ Partial / verify | Stripe, cash and UPI flows are present; Aamarpay checkout currently targets its sandbox |
-| Slot Management | ✅ Implemented | Service slot and booking schedule management |
+| Booking schedule selection | ✅ Implemented | Customers choose their own booking date/time; an active worker assigned to that Society is auto-assigned |
 | Coupon & Referral | ✅ Implemented | Coupon redemption, referrals and wallet referral rewards |
 | Payroll Management | ✅ Implemented | Salary calculation, leave/attendance deductions and payslips |
 | Reports & Analytics | ✅ Implemented | Dashboard statistics, analytics and exports |

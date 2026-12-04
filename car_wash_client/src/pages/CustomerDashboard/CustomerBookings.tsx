@@ -55,10 +55,6 @@ import {
   useGetWashServicesQuery,
   type WashService,
 } from "@/redux/features/washService/washServiceApi";
-import {
-  useGetWashServiceSlotsQuery,
-  type TAvailableSlot,
-} from "@/redux/features/slots/slots";
 import { useGetCustomerMembershipsQuery } from "@/redux/features/membership/membershipApi";
 import {
   useCreateCashReceiptLinkMutation,
@@ -102,7 +98,7 @@ type BookingForm = {
   membershipId: string;
   startDate: string;
   endDate: string;
-  slotSelections: Record<string, string>;
+  bookingTime: string;
   remarks: string;
 };
 
@@ -114,7 +110,7 @@ const emptyForm: BookingForm = {
   membershipId: "",
   startDate: "",
   endDate: "",
-  slotSelections: {},
+  bookingTime: "",
   remarks: "",
 };
 
@@ -339,7 +335,7 @@ const CustomerBookings = ({
   const [rescheduleBooking, setRescheduleBooking] =
     useState<CustomerBooking | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState("");
-  const [rescheduleSlotId, setRescheduleSlotId] = useState("");
+  const [rescheduleTime, setRescheduleTime] = useState("");
   const [detailBooking, setDetailBooking] = useState<CustomerBooking | null>(
     null,
   );
@@ -383,21 +379,6 @@ const CustomerBookings = ({
     isError: servicesError,
     refetch: refetchServices,
   } = useGetWashServicesQuery({ status: "Active", page: 1, limit: 100 });
-  const {
-    data: slotsResponse,
-    isFetching: slotsFetching,
-    isError: slotsError,
-    refetch: refetchSlots,
-  } = useGetWashServiceSlotsQuery(
-    { serviceId: form.serviceId, from: form.startDate, to: form.endDate },
-    {
-      skip:
-        !form.serviceId ||
-        !form.startDate ||
-        !form.endDate ||
-        form.startDate > form.endDate,
-    },
-  );
   const [createBooking, createState] = useCreateBookingMutation();
   const [updateBooking, updateBookingState] = useUpdateBookingMutation();
   const {
@@ -411,28 +392,6 @@ const CustomerBookings = ({
   const monthlyReminders = useMemo(
     () => getArray<MonthlyBookingReminder>(monthlyRemindersResponse),
     [monthlyRemindersResponse],
-  );
-  const slots = useMemo(() => slotsResponse?.data ?? [], [slotsResponse]);
-  const {
-    data: rescheduleSlotsResponse,
-    isFetching: rescheduleSlotsFetching,
-    isError: rescheduleSlotsError,
-  } = useGetWashServiceSlotsQuery(
-    {
-      serviceId: idOf(rescheduleBooking?.serviceId),
-      from: rescheduleDate,
-      to: rescheduleDate,
-    },
-    {
-      skip: !rescheduleBooking || !rescheduleDate,
-    },
-  );
-  const rescheduleSlots = useMemo(
-    () =>
-      (rescheduleSlotsResponse?.data ?? []).filter(
-        (slot: TAvailableSlot) => slot.isBooked === "available",
-      ),
-    [rescheduleSlotsResponse],
   );
   const paymentSessionId = searchParams.get("session_id");
 
@@ -487,15 +446,8 @@ const CustomerBookings = ({
   };
 
   const saveReschedule = async () => {
-    if (!rescheduleBooking || !rescheduleDate || !rescheduleSlotId) {
-      toast.error("Choose an available date and time.");
-      return;
-    }
-    const slot = rescheduleSlots.find(
-      (candidate: TAvailableSlot) => candidate._id === rescheduleSlotId,
-    );
-    if (!slot) {
-      toast.error("That time slot is no longer available.");
+    if (!rescheduleBooking || !rescheduleDate || !rescheduleTime) {
+      toast.error("Choose a date and time.");
       return;
     }
     try {
@@ -503,13 +455,11 @@ const CustomerBookings = ({
         id: rescheduleBooking._id,
         body: {
           bookingDate: rescheduleDate,
-          bookingTime: slot.startTime,
-          slotId: slot._id,
+          bookingTime: rescheduleTime,
         },
       }).unwrap();
       toast.success("Booking rescheduled.");
       setRescheduleBooking(null);
-      setRescheduleSlotId("");
       refetchBookings();
     } catch (error) {
       const response = error as { data?: { message?: string } };
@@ -585,39 +535,8 @@ const CustomerBookings = ({
     () => getDateRange(form.startDate, form.endDate),
     [form.startDate, form.endDate],
   );
-  const availableSlotsByDate = useMemo(() => {
-    const slotsByDate = new Map<string, TAvailableSlot[]>();
-    for (const slot of slots) {
-      const date = slot.date.slice(0, 10);
-      const dateSlots = slotsByDate.get(date) ?? [];
-      dateSlots.push(slot);
-      slotsByDate.set(date, dateSlots);
-    }
-    return slotsByDate;
-  }, [slots]);
-  const selectedBookings = useMemo(
-    () =>
-      rangeDates.flatMap((date) => {
-        const slot = (availableSlotsByDate.get(date) ?? []).find(
-          (candidate) =>
-            candidate.isBooked === "available" &&
-            candidate._id === form.slotSelections[date],
-        );
-        return slot ? [{ date, slot }] : [];
-      }),
-    [availableSlotsByDate, form.slotSelections, rangeDates],
-  );
-  const datesWithAvailableSlots = useMemo(
-    () =>
-      rangeDates.filter((date) =>
-        (availableSlotsByDate.get(date) ?? []).some(
-          (slot) => slot.isBooked === "available",
-        ),
-      ),
-    [availableSlotsByDate, rangeDates],
-  );
   const eligibleMemberships = useMemo(() => {
-    if (!selectedCar || selectedBookings.length === 0) return [];
+    if (!selectedCar || rangeDates.length === 0) return [];
 
     return memberships.filter((membership) => {
       const startDate = new Date(membership.startDate).getTime();
@@ -641,7 +560,7 @@ const CustomerBookings = ({
         idOf(membership.flatId) === idOf(selectedCar.flatId) &&
         Number.isFinite(startDate) &&
         Number.isFinite(endDate) &&
-        selectedBookings.every(({ date }) => {
+        rangeDates.every((date) => {
           const bookingDate = new Date(date).getTime();
           return (
             Number.isFinite(bookingDate) &&
@@ -652,7 +571,7 @@ const CustomerBookings = ({
         includedWashes - usedWashes - reservedWashes > 0
       );
     });
-  }, [memberships, selectedBookings, selectedCar]);
+  }, [memberships, rangeDates, selectedCar]);
   const selectedMembership = eligibleMemberships.find(
     (membership) => membership._id === form.membershipId,
   );
@@ -691,28 +610,21 @@ const CustomerBookings = ({
       );
       return;
     }
-    if (!form.serviceId || !form.startDate || !form.endDate) {
-      setFormError("Select a service and a valid start and end date.");
+    if (
+      !form.serviceId ||
+      !form.startDate ||
+      !form.endDate ||
+      !form.bookingTime
+    ) {
+      setFormError("Select a service, date range, and time.");
       return;
     }
     if (form.startDate > form.endDate) {
       setFormError("The end date must be on or after the start date.");
       return;
     }
-    if (slotsFetching || slotsError) {
-      setFormError(
-        slotsFetching
-          ? "Wait for available time slots to finish loading."
-          : "Unable to load available time slots. Please retry.",
-      );
-      return;
-    }
-    if (datesWithAvailableSlots.some((date) => !form.slotSelections[date])) {
-      setFormError("Choose an available time slot for each available date.");
-      return;
-    }
-    if (selectedBookings.length === 0) {
-      setFormError("No dates in this range have an available time slot.");
+    if (rangeDates.length === 0) {
+      setFormError("Choose a valid date range.");
       return;
     }
     if (form.paymentType === "Membership" && !selectedMembership) {
@@ -727,9 +639,9 @@ const CustomerBookings = ({
         Number(selectedMembership.includedWashes ?? 0) -
         Number(selectedMembership.usedWashes ?? 0) -
         Number(selectedMembership.reservedWashes ?? 0);
-      if (remainingWashes < selectedBookings.length) {
+      if (remainingWashes < rangeDates.length) {
         setFormError(
-          `This membership has ${remainingWashes} washes remaining, but ${selectedBookings.length} dates are selected. No bookings were sent.`,
+          `This membership has ${remainingWashes} washes remaining, but ${rangeDates.length} dates are selected. No bookings were sent.`,
         );
         return;
       }
@@ -741,16 +653,15 @@ const CustomerBookings = ({
       message: string;
       kind: "booking" | "checkout";
     }[] = [];
-    for (const { date, slot } of selectedBookings) {
+    for (const date of rangeDates) {
       try {
         const created = await createBooking({
           societyId: idOf(selectedCar.societyId),
           flatId: idOf(selectedCar.flatId),
           carId: selectedCar._id,
           serviceId: form.serviceId,
-          slotId: slot._id,
           bookingDate: date,
-          bookingTime: slot.startTime,
+          bookingTime: form.bookingTime,
           paymentType: form.paymentType,
           ...(form.paymentType === "Individual"
             ? { paymentMethod: form.paymentMethod }
@@ -810,7 +721,6 @@ const CustomerBookings = ({
       return;
     }
 
-    const skippedCount = rangeDates.length - datesWithAvailableSlots.length;
     if (failures.length > 0) {
       const bookingFailureCount = failures.filter(
         (failure) => failure.kind === "booking",
@@ -822,11 +732,11 @@ const CustomerBookings = ({
         .map((failure) => `${formatDate(failure.date)}: ${failure.message}`)
         .join(" · ");
       toast.error(
-        `Created ${createdBookings.length}; ${bookingFailureCount} booking(s) failed; ${checkoutFailureCount} checkout(s) could not be opened; ${skippedCount} date(s) skipped with no available slot. ${failureDetails}`,
+        `Created ${createdBookings.length}; ${bookingFailureCount} booking(s) failed; ${checkoutFailureCount} checkout(s) could not be opened. ${failureDetails}`,
       );
     } else {
       toast.success(
-        `Created ${createdBookings.length} booking(s); skipped ${skippedCount} date(s) with no available slot.`,
+        `Created ${createdBookings.length} booking(s).`,
       );
     }
   };
@@ -837,7 +747,6 @@ const CustomerBookings = ({
     refetchCars();
     refetchMemberships();
     refetchServices();
-    if (form.serviceId && form.startDate && form.endDate) refetchSlots();
   };
 
   const loading = bookingsLoading || carsLoading || servicesLoading;
@@ -1235,7 +1144,7 @@ const CustomerBookings = ({
                               onClick={() => {
                                 setRescheduleBooking(booking);
                                 setRescheduleDate(today());
-                                setRescheduleSlotId("");
+                                setRescheduleTime(booking.bookingTime);
                               }}
                             >
                               Reschedule
@@ -1575,7 +1484,6 @@ const CustomerBookings = ({
         onOpenChange={(open) => {
           if (!open) {
             setRescheduleBooking(null);
-            setRescheduleSlotId("");
           }
         }}
       >
@@ -1583,8 +1491,7 @@ const CustomerBookings = ({
           <DialogHeader>
             <DialogTitle>Reschedule your wash</DialogTitle>
             <DialogDescription>
-              Pick a new available slot. Your current slot remains held until
-              the new schedule is saved.
+              Choose the date and time that works for you.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
@@ -1595,45 +1502,19 @@ const CustomerBookings = ({
                 type="date"
                 min={today()}
                 value={rescheduleDate}
-                onChange={(event) => {
-                  setRescheduleDate(event.target.value);
-                  setRescheduleSlotId("");
-                }}
+                onChange={(event) => setRescheduleDate(event.target.value)}
                 className="h-10 w-full rounded-md border bg-background px-3"
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="customer-reschedule-slot">Available time</Label>
-              <Select
-                value={rescheduleSlotId}
-                onValueChange={setRescheduleSlotId}
-                disabled={
-                  rescheduleSlotsFetching ||
-                  rescheduleSlotsError ||
-                  !rescheduleSlots.length
-                }
-              >
-                <SelectTrigger id="customer-reschedule-slot">
-                  <SelectValue
-                    placeholder={
-                      rescheduleSlotsFetching
-                        ? "Loading available times..."
-                        : rescheduleSlotsError
-                          ? "Unable to load times"
-                          : rescheduleSlots.length
-                            ? "Select a time"
-                            : "No available times"
-                    }
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  {rescheduleSlots.map((slot: TAvailableSlot) => (
-                    <SelectItem key={slot._id} value={slot._id}>
-                      {slot.startTime} – {slot.endTime}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Label htmlFor="customer-reschedule-time">Time</Label>
+              <input
+                id="customer-reschedule-time"
+                type="time"
+                value={rescheduleTime}
+                onChange={(event) => setRescheduleTime(event.target.value)}
+                className="h-10 w-full rounded-md border bg-background px-3"
+              />
             </div>
           </div>
           <DialogFooter>
@@ -1646,11 +1527,7 @@ const CustomerBookings = ({
             </Button>
             <Button
               onClick={saveReschedule}
-              disabled={
-                !rescheduleSlotId ||
-                updateBookingState.isLoading ||
-                rescheduleSlotsFetching
-              }
+              disabled={!rescheduleDate || !rescheduleTime || updateBookingState.isLoading}
             >
               {updateBookingState.isLoading ? "Saving..." : "Save schedule"}
             </Button>
@@ -1740,7 +1617,6 @@ const CustomerBookings = ({
                   setForm((current) => ({
                     ...current,
                     serviceId,
-                    slotSelections: {},
                     paymentType: "Individual",
                     membershipId: "",
                   }))
@@ -1838,8 +1714,8 @@ const CustomerBookings = ({
                     ? "Loading your purchased memberships…"
                     : membershipsError
                       ? "Could not load memberships. Try refreshing before booking."
-                      : selectedBookings.length === 0
-                        ? "Choose available time slots first to check membership eligibility."
+                      : rangeDates.length === 0
+                        ? "Choose dates first to check membership eligibility."
                         : "No active, paid membership with enough washes for the selected dates matches this car."}
                 </p>
               )}
@@ -1870,11 +1746,10 @@ const CustomerBookings = ({
 
             <section className="space-y-4">
               <div className="border-b pb-2">
-                <Label>Date range and time slots *</Label>
+                <Label>Date range and time *</Label>
                 <p className="mt-1 text-xs text-slate-500">
-                  Choose a start and end date, inclusive, then choose a slot for
-                  each date with availability. Dates without an available slot
-                  are skipped.
+                  Choose the dates and the time you prefer. Every date in the
+                  range will be booked at that time.
                 </p>
               </div>
               <div className="form-fields-grid grid gap-3 sm:grid-cols-2">
@@ -1894,7 +1769,6 @@ const CustomerBookings = ({
                           current.endDate < event.target.value
                             ? event.target.value
                             : current.endDate,
-                        slotSelections: {},
                         paymentType: "Individual",
                         membershipId: "",
                       }))
@@ -1913,7 +1787,6 @@ const CustomerBookings = ({
                       setForm((current) => ({
                         ...current,
                         endDate: event.target.value,
-                        slotSelections: {},
                         paymentType: "Individual",
                         membershipId: "",
                       }))
@@ -1921,97 +1794,23 @@ const CustomerBookings = ({
                     className="h-10 w-full rounded-md border bg-background px-3"
                   />
                 </div>
+                <div className="space-y-2">
+                  <Label htmlFor="booking-time">Preferred time *</Label>
+                  <input
+                    id="booking-time"
+                    type="time"
+                    value={form.bookingTime}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        bookingTime: event.target.value,
+                      }))
+                    }
+                    className="h-10 w-full rounded-md border bg-background px-3"
+                    required
+                  />
+                </div>
               </div>
-              <div className="space-y-3">
-              {!form.serviceId || !form.startDate || !form.endDate ? (
-                <p className="rounded-md bg-slate-50 p-3 text-sm text-slate-500">
-                  Select a service and date range to see available times.
-                </p>
-              ) : slotsFetching ? (
-                <p className="p-3 text-sm text-slate-500">
-                  Loading time slots…
-                </p>
-              ) : slotsError ? (
-                <div className="space-y-2 rounded-md border border-red-200 bg-red-50 p-3">
-                  <p className="text-sm text-red-700">
-                    Could not load slots for this date range.
-                  </p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => refetchSlots()}
-                  >
-                    Retry
-                  </Button>
-                </div>
-              ) : form.startDate > form.endDate ? (
-                <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-700">
-                  The end date must be on or after the start date.
-                </p>
-              ) : datesWithAvailableSlots.length === 0 ? (
-                <p className="rounded-md bg-slate-50 p-3 text-sm text-slate-500">
-                  No dates in this range have an available time slot; 0 bookings
-                  will be created and {rangeDates.length} date(s) will be
-                  skipped.
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {datesWithAvailableSlots.map((date) => {
-                    const dateSlots = availableSlotsByDate.get(date) ?? [];
-                    const selectedSlotId = form.slotSelections[date] ?? "";
-                    return (
-                      <div
-                        key={date}
-                        className="space-y-2 rounded-lg border border-slate-200 p-3"
-                      >
-                        <Label htmlFor={`booking-slot-${date}`}>
-                          {new Date(`${date}T12:00:00`).toLocaleDateString(
-                            undefined,
-                            {
-                              weekday: "long",
-                              month: "long",
-                              day: "numeric",
-                            },
-                          )}
-                        </Label>
-                        <Select
-                          value={selectedSlotId}
-                          onValueChange={(slotId) =>
-                            setForm((current) => ({
-                              ...current,
-                              slotSelections: {
-                                ...current.slotSelections,
-                                [date]: slotId,
-                              },
-                            }))
-                          }
-                        >
-                          <SelectTrigger id={`booking-slot-${date}`}>
-                            <SelectValue placeholder="Choose an available time" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {dateSlots
-                              .filter((slot) => slot.isBooked === "available")
-                              .map((slot) => (
-                                <SelectItem key={slot._id} value={slot._id}>
-                                  {slot.startTime} – {slot.endTime}
-                                </SelectItem>
-                              ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    );
-                  })}
-                  {rangeDates.length > datesWithAvailableSlots.length && (
-                    <p className="text-xs text-slate-500">
-                      {rangeDates.length - datesWithAvailableSlots.length}{" "}
-                      date(s) have no available slot and will be skipped.
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
             </section>
 
             <div className="space-y-2">
