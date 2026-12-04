@@ -17,6 +17,8 @@ import {
 } from 'react-native-image-picker';
 import {
   describeImageAsset,
+  MAX_IMAGE_UPLOAD_BASE64_LENGTH,
+  MAX_IMAGE_UPLOAD_SIZE_BYTES,
   normalizeImageAsset,
   photoPickerOptions,
 } from '../../utils/mobile-image';
@@ -289,8 +291,8 @@ const CustomerAssetsScreen = ({ route }: Props) => {
       let imageUrl = carForm.imageUrl || '';
       if (pickedCarImage) {
         const { base64, type } = normalizeImageAsset(pickedCarImage);
-        if (base64.length > 7_000_000) {
-          throw new Error('Car image must be 5 MB or smaller.');
+        if (base64.length > MAX_IMAGE_UPLOAD_BASE64_LENGTH) {
+          throw new Error('Car image must be 15 MB or smaller.');
         }
         setImageUploading(true);
         const uploadedImage = await uploadImage({
@@ -385,10 +387,10 @@ const CustomerAssetsScreen = ({ route }: Props) => {
       }
       if (
         (normalizedAsset.fileSize !== undefined &&
-          normalizedAsset.fileSize > 5 * 1024 * 1024) ||
-        normalizedAsset.base64.length > 7_000_000
+          normalizedAsset.fileSize > MAX_IMAGE_UPLOAD_SIZE_BYTES) ||
+        normalizedAsset.base64.length > MAX_IMAGE_UPLOAD_BASE64_LENGTH
       ) {
-        setError('Car image must be 5 MB or smaller.');
+        setError('Car image must be 15 MB or smaller.');
         return;
       }
       setPickedCarImage(normalizedAsset);
@@ -1070,7 +1072,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
               <FormSectionHeader
                 icon="image"
                 title="Car photo"
-                subtitle="Optional · JPEG or PNG up to 5 MB"
+                subtitle="Optional · JPEG or PNG up to 15 MB"
               />
               {carImagePreview ? (
                 <Image

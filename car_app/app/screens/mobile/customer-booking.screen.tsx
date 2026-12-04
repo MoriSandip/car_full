@@ -1,4 +1,4 @@
-import React, {useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -26,6 +26,7 @@ import {
   useGetWashServicesQuery,
   useStartStripeBookingCheckoutMutation,
 } from '../../store/customer.api';
+import {useGetMyCompanyFeaturesQuery} from '../../store/company.api';
 import {Car, Membership, Slot} from '../../store/types';
 import {BottomTabScreenProps} from '@react-navigation/bottom-tabs';
 import {NavigatorParamList} from '../../navigators/navigation-route';
@@ -56,6 +57,10 @@ const errorText = (error: unknown) => {
 };
 
 const CustomerBookingScreen = ({navigation}: Props) => {
+  const {data: featureResponse} = useGetMyCompanyFeaturesQuery();
+  const canLoadSocietyData = featureResponse?.data.features.societies === true;
+  const canLoadMembershipData =
+    featureResponse?.data.features.memberships === true;
   const [serviceId, setServiceId] = useState('');
   const [carId, setCarId] = useState('');
   const [paymentType, setPaymentType] = useState<
@@ -76,9 +81,20 @@ const CustomerBookingScreen = ({navigation}: Props) => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
+  useEffect(() => {
+    if (!canLoadMembershipData && paymentType === 'Membership') {
+      setPaymentType('Individual');
+      setMembershipId('');
+    }
+  }, [canLoadMembershipData, paymentType]);
+
   const servicesQuery = useGetWashServicesQuery();
-  const carsQuery = useGetMyCarsQuery();
-  const membershipsQuery = useGetMyMembershipsQuery();
+  const carsQuery = useGetMyCarsQuery(undefined, {
+    skip: !canLoadSocietyData,
+  });
+  const membershipsQuery = useGetMyMembershipsQuery(undefined, {
+    skip: !canLoadMembershipData,
+  });
   const [startCheckout] = useStartStripeBookingCheckoutMutation();
   const services = (servicesQuery.data?.data ?? []).filter(
     service => service.status === 'Active',
@@ -348,7 +364,7 @@ const CustomerBookingScreen = ({navigation}: Props) => {
             variant="secondary"
             onPress={() => {
               servicesQuery.refetch();
-              carsQuery.refetch();
+              if (canLoadSocietyData) carsQuery.refetch();
             }}
           />
         </>
@@ -358,12 +374,20 @@ const CustomerBookingScreen = ({navigation}: Props) => {
         <StepHeading step="01" title="Select your car" />
         {cars.length === 0 ? (
           <>
-            <InfoMessage text="No verified active car is available. Register your society, flat, and car first; admin verification is required before booking." />
-            <ActionButton
-              title="Open my setup"
-              variant="secondary"
-              onPress={() => navigation.navigate('CustomerSociety')}
+            <InfoMessage
+              text={
+                canLoadSocietyData
+                  ? 'No verified active car is available. Register your society, flat, and car first; admin verification is required before booking.'
+                  : 'No verified active car is available for booking.'
+              }
             />
+            {canLoadSocietyData && (
+              <ActionButton
+                title="Open my setup"
+                variant="secondary"
+                onPress={() => navigation.navigate('CustomerSociety')}
+              />
+            )}
           </>
         ) : (
           <SelectField
@@ -660,11 +684,11 @@ const CustomerBookingScreen = ({navigation}: Props) => {
               label: 'Pay for each wash',
               description: 'Book only the dates you selected.',
             },
-            {
+            ...(canLoadMembershipData ? [{
               value: 'Membership',
               label: 'Use a purchased membership',
               description: 'Reserve one wash for each selected date.',
-            },
+            }] : []),
           ]}
           onChange={value => {
             if (value === 'Individual') {

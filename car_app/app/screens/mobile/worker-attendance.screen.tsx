@@ -28,6 +28,7 @@ import {
 import {
   describeImageAsset,
   imageDataUrl,
+  MAX_IMAGE_UPLOAD_DATA_URL_LENGTH,
   photoPickerOptions,
 } from '../../utils/mobile-image';
 
@@ -133,8 +134,8 @@ const WorkerAttendanceScreen = () => {
         );
         return;
       }
-      if (imageData.length > 7_000_000) {
-        setError('Selfie is too large. Please take another photo.');
+      if (imageData.length > MAX_IMAGE_UPLOAD_DATA_URL_LENGTH) {
+        setError('Selfie must be 15 MB or smaller.');
         return;
       }
       setSelfie(imageData);

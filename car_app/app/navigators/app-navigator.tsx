@@ -1,5 +1,11 @@
 import React, {useEffect} from 'react';
-import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Provider} from 'react-redux';
 import {
@@ -37,10 +43,13 @@ import WorkerAttendanceReportScreen from '../screens/mobile/worker-attendance-re
 import WorkerCashTransactionsScreen from '../screens/mobile/worker-cash-transactions.screen';
 import WorkerLeavePayrollScreen from '../screens/mobile/worker-leave-payroll.screen';
 import ProfileScreen from '../screens/mobile/profile.screen';
+import CompanyDetailsScreen from '../screens/mobile/company-details.screen';
 import ApiRequestUi from '../components/mobile/api-request-ui';
 import PaymentReturnHandler from '../components/mobile/payment-return-handler';
 import {MobileDrawerProvider} from '../components/mobile/ui';
 import {activityApi} from '../store/activity.api';
+import {useGetMyCompanyFeaturesQuery} from '../store/company.api';
+import type {CompanyFeatures} from '../store/company.api';
 
 const Stack = createStackNavigator<NavigatorParamList>();
 const Tab = createBottomTabNavigator<NavigatorParamList>();
@@ -92,8 +101,11 @@ const trackMobileRoute = (
   );
 };
 
-const CustomerTabs = () => (
+const CustomerTabs = ({features}: {features: CompanyFeatures}) => (
   <Tab.Navigator
+    initialRouteName={
+      features.bookings ? 'CustomerDashboard' : 'CustomerProfile'
+    }
     screenOptions={{
       headerShown: false,
       tabBarActiveTintColor: colors.primary,
@@ -102,24 +114,28 @@ const CustomerTabs = () => (
       tabBarLabelStyle: styles.tabLabel,
       tabBarItemStyle: styles.tabItem,
     }}>
-    <Tab.Screen
-      name="CustomerDashboard"
-      component={CustomerHomeScreen}
-      options={{
-        title: 'Home',
-        tabBarLabel: 'Home',
-        tabBarIcon: HomeTabIcon,
-      }}
-    />
-    <Tab.Screen
-      name="CustomerBooking"
-      component={CustomerBookingScreen}
-      options={{
-        title: 'Book wash',
-        tabBarLabel: 'Booking',
-        tabBarIcon: BookingTabIcon,
-      }}
-    />
+    {features.bookings && (
+      <Tab.Screen
+        name="CustomerDashboard"
+        component={CustomerHomeScreen}
+        options={{
+          title: 'Home',
+          tabBarLabel: 'Home',
+          tabBarIcon: HomeTabIcon,
+        }}
+      />
+    )}
+    {features.bookings && (
+      <Tab.Screen
+        name="CustomerBooking"
+        component={CustomerBookingScreen}
+        options={{
+          title: 'Book wash',
+          tabBarLabel: 'Booking',
+          tabBarIcon: BookingTabIcon,
+        }}
+      />
+    )}
     <Tab.Screen
       name="CustomerProfile"
       component={ProfileScreen}
@@ -132,8 +148,15 @@ const CustomerTabs = () => (
   </Tab.Navigator>
 );
 
-const WorkerTabs = () => (
+const WorkerTabs = ({features}: {features: CompanyFeatures}) => (
   <Tab.Navigator
+    initialRouteName={
+      features.workers && features.bookings
+        ? 'WorkerDashboard'
+        : features.workers
+          ? 'WorkerAttendance'
+          : 'WorkerProfile'
+    }
     screenOptions={{
       headerShown: false,
       tabBarActiveTintColor: colors.primary,
@@ -142,78 +165,135 @@ const WorkerTabs = () => (
       tabBarLabelStyle: styles.tabLabel,
       tabBarItemStyle: styles.tabItem,
     }}>
+    {features.workers && features.bookings && (
+      <Tab.Screen
+        name="WorkerDashboard"
+        component={WorkerHomeScreen}
+        options={{
+          title: 'Overview',
+          tabBarLabel: 'Home',
+          tabBarIcon: HomeTabIcon,
+        }}
+      />
+    )}
+    {features.workers && features.bookings && (
+      <Tab.Screen
+        name="WorkerJobs"
+        component={WorkerJobsScreen}
+        options={{
+          title: 'My Schedule',
+          tabBarLabel: 'Schedule',
+          tabBarIcon: ScheduleTabIcon,
+        }}
+      />
+    )}
+    {features.workers && (
+      <Tab.Screen
+        name="WorkerAttendance"
+        component={WorkerAttendanceScreen}
+        options={{
+          title: 'Punch in/out',
+          tabBarLabel: 'Punch',
+          tabBarIcon: ClockTabIcon,
+        }}
+      />
+    )}
     <Tab.Screen
-      name="WorkerDashboard"
-      component={WorkerHomeScreen}
+      name="WorkerProfile"
+      component={ProfileScreen}
       options={{
-        title: 'Overview',
-        tabBarLabel: 'Home',
-        tabBarIcon: HomeTabIcon,
-      }}
-    />
-    <Tab.Screen
-      name="WorkerJobs"
-      component={WorkerJobsScreen}
-      options={{
-        title: 'My Schedule',
-        tabBarLabel: 'Schedule',
-        tabBarIcon: ScheduleTabIcon,
-      }}
-    />
-    <Tab.Screen
-      name="WorkerAttendance"
-      component={WorkerAttendanceScreen}
-      options={{
-        title: 'Punch in/out',
-        tabBarLabel: 'Punch',
-        tabBarIcon: ClockTabIcon,
+        title: 'Profile',
+        tabBarLabel: 'Profile',
+        tabBarIcon: ProfileTabIcon,
       }}
     />
   </Tab.Navigator>
 );
 
-const CustomerFlow = () => (
+const CustomerFlow = ({features}: {features: CompanyFeatures}) => (
   <Stack.Navigator screenOptions={{headerShown: false}}>
-    <Stack.Screen name="CustomerMain" component={CustomerTabs} />
     <Stack.Screen
-      name="CustomerTransactions"
-      component={CustomerPaymentHistoryScreen}
+      name="CustomerMain"
+      children={() => <CustomerTabs features={features} />}
     />
-    <Stack.Screen name="CustomerWallet" component={CustomerWalletScreen} />
-    <Stack.Screen name="CustomerBookings" component={CustomerBookingsScreen} />
-    <Stack.Screen name="CustomerStatus" component={CustomerStatusScreen} />
-    <Stack.Screen
-      name="CustomerMemberships"
-      component={CustomerMembershipsScreen}
-    />
-    <Stack.Screen name="CustomerSupport" component={CustomerSupportScreen} />
-    <Stack.Screen name="CustomerSociety" component={CustomerAssetsScreen} />
-    <Stack.Screen name="CustomerFlat" component={CustomerAssetsScreen} />
-    <Stack.Screen name="CustomerCar" component={CustomerAssetsScreen} />
+    {features.payments && (
+      <Stack.Screen
+        name="CustomerTransactions"
+        component={CustomerPaymentHistoryScreen}
+      />
+    )}
+    {features.payments && (
+      <Stack.Screen name="CustomerWallet" component={CustomerWalletScreen} />
+    )}
+    {features.bookings && (
+      <Stack.Screen
+        name="CustomerBookings"
+        component={CustomerBookingsScreen}
+      />
+    )}
+    {features.bookings && (
+      <Stack.Screen name="CustomerStatus" component={CustomerStatusScreen} />
+    )}
+    {features.memberships && (
+      <Stack.Screen
+        name="CustomerMemberships"
+        component={CustomerMembershipsScreen}
+      />
+    )}
+    {features.support && (
+      <Stack.Screen name="CustomerSupport" component={CustomerSupportScreen} />
+    )}
+    {features.societies && (
+      <Stack.Screen name="CustomerSociety" component={CustomerAssetsScreen} />
+    )}
+    {features.societies && (
+      <Stack.Screen name="CustomerFlat" component={CustomerAssetsScreen} />
+    )}
+    {features.societies && (
+      <Stack.Screen name="CustomerCar" component={CustomerAssetsScreen} />
+    )}
+    <Stack.Screen name="CustomerCompany" component={CompanyDetailsScreen} />
   </Stack.Navigator>
 );
 
-const WorkerFlow = () => (
+const WorkerFlow = ({features}: {features: CompanyFeatures}) => (
   <Stack.Navigator screenOptions={{headerShown: false}}>
-    <Stack.Screen name="WorkerMain" component={WorkerTabs} />
     <Stack.Screen
-      name="WorkerAttendanceReport"
-      component={WorkerAttendanceReportScreen}
+      name="WorkerMain"
+      children={() => <WorkerTabs features={features} />}
     />
-    <Stack.Screen
-      name="WorkerCashTransactions"
-      component={WorkerCashTransactionsScreen}
-    />
+    {features.workers && (
+      <Stack.Screen
+        name="WorkerAttendanceReport"
+        component={WorkerAttendanceReportScreen}
+      />
+    )}
+    {features.workers && (
+      <Stack.Screen
+        name="WorkerLeavePayroll"
+        component={WorkerLeavePayrollScreen}
+      />
+    )}
+    {features.workers && features.payments && (
+      <Stack.Screen
+        name="WorkerCashTransactions"
+        component={WorkerCashTransactionsScreen}
+      />
+    )}
     <Stack.Screen name="WorkerProfile" component={ProfileScreen} />
-    <Stack.Screen
-      name="WorkerLeavePayroll"
-      component={WorkerLeavePayrollScreen}
-    />
+    <Stack.Screen name="WorkerCompany" component={CompanyDetailsScreen} />
   </Stack.Navigator>
 );
 
 const AppFlow = () => {
   const {hydrated, token, user} = useAppSelector(state => state.auth);
+  const shouldLoadFeatures =
+    Boolean(token) &&
+    (user?.role === 'CUSTOMER' || user?.role === 'WORKER');
+  const featuresQuery = useGetMyCompanyFeaturesQuery(undefined, {
+    skip: !shouldLoadFeatures,
+    pollingInterval: shouldLoadFeatures ? 30_000 : 0,
+  });
 
   useEffect(() => {
     let mounted = true;
@@ -278,11 +358,33 @@ const AppFlow = () => {
     );
   }
 
+  if (shouldLoadFeatures && !featuresQuery.data?.data.features) {
+    if (featuresQuery.isError) {
+      return (
+        <View style={styles.loading}>
+          <Text style={styles.loadingText}>
+            Could not load company modules.
+          </Text>
+          <Pressable onPress={() => featuresQuery.refetch()}>
+            <Text style={styles.loadingText}>Tap to retry</Text>
+          </Pressable>
+        </View>
+      );
+    }
+    return (
+      <View style={styles.loading}>
+        <ActivityIndicator color={colors.primary} />
+        <Text style={styles.loadingText}>Loading company modules…</Text>
+      </View>
+    );
+  }
+
+  const features = featuresQuery.data?.data.features;
   if (token && user?.role === 'CUSTOMER') {
-    return <CustomerFlow />;
+    return features ? <CustomerFlow features={features} /> : null;
   }
   if (token && user?.role === 'WORKER') {
-    return <WorkerFlow />;
+    return features ? <WorkerFlow features={features} /> : null;
   }
 
   return (

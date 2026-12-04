@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_IMAGE_BASE64_LENGTH } from '../../app/utils/imageStorage';
 
 const userValidationSchema = z.object({
   body: z.object({
@@ -59,7 +60,11 @@ const superAdminRegistrationValidationSchema = z.object({
     setupSecret: z.string().min(32).max(256),
     profileImage: z
       .object({
-        image: z.string().min(4).max(7_000_000).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+        image: z
+          .string()
+          .min(4)
+          .max(MAX_IMAGE_BASE64_LENGTH)
+          .regex(/^[A-Za-z0-9+/]+={0,2}$/),
         mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
       })
       .optional(),

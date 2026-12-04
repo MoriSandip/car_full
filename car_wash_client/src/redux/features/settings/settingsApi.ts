@@ -79,6 +79,10 @@ export type AdminAccess = {
   societies?: SettingsSociety[];
 };
 
+export type CompanyFeatureAccess = {
+  features: CompanyFeatures;
+};
+
 export type CompanySupportRequest = {
   _id: string;
   companyId:
@@ -157,6 +161,20 @@ export type Company = {
   };
   createdAt?: string;
 };
+
+export type MyCompanyDetails = Pick<
+  Company,
+  | "_id"
+  | "name"
+  | "email"
+  | "phone"
+  | "address"
+  | "city"
+  | "state"
+  | "pincode"
+  | "status"
+  | "createdAt"
+>;
 
 export type CompanyInput = Pick<
   Company,
@@ -304,6 +322,15 @@ type ListResponse<T> = ApiResponse<T[]>;
 
 export const settingsApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
+    getMyCompany: builder.query<ApiResponse<MyCompanyDetails>, void>({
+      query: () => ({ url: "/companies/me" }),
+    }),
+    getMyCompanyFeatures: builder.query<
+      ApiResponse<CompanyFeatureAccess>,
+      void
+    >({
+      query: () => ({ url: "/companies/me/features" }),
+    }),
     getMyAdminAccess: builder.query<ApiResponse<AdminAccess>, void>({
       query: () => ({ url: "/settings/me/access" }),
       providesTags: ["AdminAccess"],
@@ -658,6 +685,8 @@ export const settingsApi = baseApi.injectEndpoints({
 });
 
 export const {
+  useGetMyCompanyQuery,
+  useGetMyCompanyFeaturesQuery,
   useGetMyAdminAccessQuery,
   useGetSettingsSocietiesQuery,
   useGetCompaniesQuery,

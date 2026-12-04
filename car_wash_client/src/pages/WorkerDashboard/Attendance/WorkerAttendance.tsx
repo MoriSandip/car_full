@@ -5,6 +5,7 @@ import {
   useGetMyShiftQuery,
   usePunchAttendanceMutation,
 } from "@/redux/features/worker/workerApi";
+import { MAX_IMAGE_UPLOAD_DATA_URL_LENGTH } from "@/utils/imageLimits";
 
 const compressSelfie = (file: File) =>
   new Promise<string>((resolve, reject) => {
@@ -83,7 +84,7 @@ const WorkerAttendance = () => {
     setError("");
     try {
       const compressed = await compressSelfie(file);
-      if (compressed.length > 7_000_000) {
+      if (compressed.length > MAX_IMAGE_UPLOAD_DATA_URL_LENGTH) {
         throw new Error("Selfie is too large. Please take another photo.");
       }
       setSelfie(compressed);

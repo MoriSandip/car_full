@@ -4,6 +4,7 @@ import { Types } from 'mongoose';
 import AppError from '../../app/errors/AppError';
 import catchAsync from '../../app/utils/catchAsync';
 import sendResponse from '../../app/utils/sendResponse';
+import { getPublicApiOrigin } from '../../app/utils/imageStorage';
 import { AttendanceServices } from './attendance.service';
 
 const getWorkerId = (req: Request) => {
@@ -46,6 +47,7 @@ const punchIn = catchAsync(async (req, res) => {
     req.body.selfie,
     req.body.latitude,
     req.body.longitude,
+    getPublicApiOrigin(req),
   );
   sendResponse(res, {
     success: true,
@@ -61,6 +63,7 @@ const punchOut = catchAsync(async (req, res) => {
     req.body.selfie,
     req.body.latitude,
     req.body.longitude,
+    getPublicApiOrigin(req),
   );
   sendResponse(res, {
     success: true,

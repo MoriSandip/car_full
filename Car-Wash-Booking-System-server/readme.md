@@ -87,15 +87,17 @@ dialog remain unchanged; 2FA has not been enabled.
 Admin, customer, and worker sign-in uses email and password and returns an
 access token directly. Login is rate-limited. Password recovery continues to
 use a single-use email code, so configure SMTP for password reset and email
-notifications. Rotate any previously exposed ImgBB key and configure its
-replacement only as `IMGBB_API_KEY` on the server.
-For deployed environments, add `IMGBB_API_KEY` to the server's environment
-variables/secrets and redeploy the API; adding it to a web or mobile client
-does not enable uploads.
-The mobile app currently targets a local API origin during development, so
-local image uploads also require `IMGBB_API_KEY` in
-`Car-Wash-Booking-System-server/.env`; a Vercel Production variable is not
-available to the local server process. Restart the local API after adding it.
+notifications.
+
+Image uploads are stored on the API server in
+`Car-Wash-Booking-System-server/uploads/images` and served from
+`/uploads/images/<filename>`. No ImgBB key is required. The server must have a
+persistent writable filesystem. Vercel serverless functions do not provide
+persistent local storage, so this upload mode requires running the API on a
+server or volume that retains files across requests and restarts.
+Development image URLs use the API request host so mobile devices can load
+uploads through the LAN address. Production deployments should set
+`API_PUBLIC_URL` to the externally reachable API origin.
 
 Web and mobile sign-in also offer an OTP flow for admin, customer, and worker
 accounts. Request a code with `POST /api/v1/auth/otp/request` using `role`,

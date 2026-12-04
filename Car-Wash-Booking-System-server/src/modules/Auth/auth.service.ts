@@ -174,7 +174,7 @@ const registerInitialSuperAdmin = async (payload: {
     image: string;
     mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
   };
-}) => {
+}, publicApiOrigin: string) => {
   if (
     !isSuperAdminSetupSecretValid(
       config.super_admin_setup_secret,
@@ -192,6 +192,7 @@ const registerInitialSuperAdmin = async (payload: {
         await ImageUploadService.uploadImage(
           payload.profileImage.image,
           payload.profileImage.mimeType,
+          publicApiOrigin,
         )
       ).url
     : '';

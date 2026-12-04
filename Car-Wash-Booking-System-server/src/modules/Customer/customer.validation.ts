@@ -1,7 +1,6 @@
 import { z } from 'zod';
+import { MAX_IMAGE_BASE64_LENGTH } from '../../app/utils/imageStorage';
 import { CUSTOMER_STATUS } from './customer.constant';
-
-const MAX_PROFILE_IMAGE_BASE64_LENGTH = 4 * 1024 * 1024;
 
 const registerCustomerValidationSchema = z.object({
   body: z.object({
@@ -16,7 +15,7 @@ const registerCustomerValidationSchema = z.object({
         image: z
           .string()
           .min(4)
-          .max(MAX_PROFILE_IMAGE_BASE64_LENGTH)
+          .max(MAX_IMAGE_BASE64_LENGTH)
           .regex(/^[A-Za-z0-9+/]+={0,2}$/),
         mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
       })

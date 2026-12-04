@@ -7,6 +7,7 @@ import {
   SUPPORT_SESSION_STORAGE_KEY,
 } from "@/redux/api/baseApi";
 import { store } from "@/redux/store";
+import { MAX_IMAGE_UPLOAD_SIZE_BYTES } from "@/utils/imageLimits";
 
 type TImageUploadResult = {
   data: {
@@ -23,9 +24,9 @@ const imageUpload = async (image: File): Promise<TImageUploadResult> => {
   if (
     !["image/jpeg", "image/png", "image/webp"].includes(image.type) ||
     image.size === 0 ||
-    image.size > 5 * 1024 * 1024
+    image.size > MAX_IMAGE_UPLOAD_SIZE_BYTES
   ) {
-    throw new Error("Choose a JPEG, PNG, or WebP image up to 5 MB.");
+    throw new Error("Choose a JPEG, PNG, or WebP image up to 15 MB.");
   }
   const token = store.getState().auth.token;
   if (!token) {

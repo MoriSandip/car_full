@@ -1,6 +1,11 @@
 import type { Asset, PhotoQuality } from 'react-native-image-picker';
 
 export type SupportedImageMimeType = 'image/jpeg' | 'image/png' | 'image/webp';
+export const MAX_IMAGE_UPLOAD_SIZE_BYTES = 15 * 1024 * 1024;
+export const MAX_IMAGE_UPLOAD_BASE64_LENGTH =
+  Math.ceil((MAX_IMAGE_UPLOAD_SIZE_BYTES * 4) / 3) + 4;
+export const MAX_IMAGE_UPLOAD_DATA_URL_LENGTH =
+  MAX_IMAGE_UPLOAD_BASE64_LENGTH + 32;
 
 export type NormalizedImageAsset = Asset & {
   base64: string;

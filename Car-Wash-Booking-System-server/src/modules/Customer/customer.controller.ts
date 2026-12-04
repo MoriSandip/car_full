@@ -4,9 +4,13 @@
  import sendResponse from '../../app/utils/sendResponse';
  import jwt from 'jsonwebtoken';
  import config from '../../app/config';
+ import { getPublicApiOrigin } from '../../app/utils/imageStorage';
 
 const registerCustomer = catchAsync(async (req, res) => {
-  const customer = await CustomerServices.registerCustomerIntoDB(req.body);
+   const customer = await CustomerServices.registerCustomerIntoDB(
+     req.body,
+     getPublicApiOrigin(req),
+   );
   req.activityActor = {
     id: String(customer._id),
     name: customer.name,
@@ -100,7 +104,10 @@ const updateMyProfile = catchAsync(async (req, res) => {
 });
 
 const createCustomer = catchAsync(async (req, res) => {
-  const customer = await CustomerServices.registerCustomerIntoDB(req.body);
+  const customer = await CustomerServices.registerCustomerIntoDB(
+    req.body,
+    getPublicApiOrigin(req),
+  );
   sendResponse(res, {
     success: true,
     statusCode: httpStatus.CREATED,

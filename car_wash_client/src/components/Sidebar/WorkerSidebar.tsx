@@ -11,9 +11,10 @@ import {
   ClipboardCheck,
   Banknote,
   Wallet,
+  Building2,
 } from "lucide-react";
 import { useState } from "react";
-import { Link, Outlet, useLocation } from "react-router-dom";
+import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -30,6 +31,11 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import DashboardHeader from "@/pages/Dashboard/DashboardHeader/DashboardHeader";
+import { useGetMyCompanyFeaturesQuery } from "@/redux/features/settings/settingsApi";
+import {
+  companyFeaturesForRoute,
+  hasDisabledCompanyFeature,
+} from "@/utils/companyFeatures";
 
  
 const navGroups = [
@@ -69,12 +75,45 @@ const navGroups = [
   },
   {
     title: "Account",
-    items: [{ title: "My Profile", href: "/profile", icon: UserRound }],
+    items: [
+      { title: "My Profile", href: "/profile", icon: UserRound },
+      { title: "Company", href: "/worker/company", icon: Building2 },
+    ],
   },
 ];
 
 const WorkerSidebar: React.FC = () => {
   const location = useLocation();
+  const {
+    data: featureResponse,
+    isLoading: featuresLoading,
+    isError: featuresError,
+  } = useGetMyCompanyFeaturesQuery(undefined, { pollingInterval: 30_000 });
+  const features = featureResponse?.data.features;
+  const visibleNavGroups = navGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => {
+        const requiredFeatures = companyFeaturesForRoute(item.href);
+        return (
+          requiredFeatures.length === 0 ||
+          Boolean(
+            features &&
+              !hasDisabledCompanyFeature(features, item.href),
+          )
+        );
+      }),
+    }))
+    .filter((group) => group.items.length > 0);
+  const currentRouteDisabled =
+    Boolean(features) &&
+    hasDisabledCompanyFeature(features, location.pathname);
+  const disabledRouteFallback =
+    features?.workers === false
+      ? "/profile"
+      : features?.bookings === false
+        ? "/worker/attendance"
+        : "/worker";
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     () => Object.fromEntries(navGroups.map(({ title }) => [title, false])),
   );
@@ -157,7 +196,7 @@ const WorkerSidebar: React.FC = () => {
               </div>
 
               <nav className="flex-1 space-y-5 overflow-y-auto p-3">
-                {navGroups.map((group) => (
+                {visibleNavGroups.map((group) => (
                   <section key={group.title}>
                     <h2 className="mb-2">
                       <button
@@ -235,7 +274,7 @@ const WorkerSidebar: React.FC = () => {
 
           {/* Navigation */}
           <nav className="flex-1 space-y-4 overflow-y-auto p-2">
-            {navGroups.map((group) => (
+            {visibleNavGroups.map((group) => (
               <section key={group.title}>
                 <h2 className="mb-1">
                   <Tooltip>
@@ -324,7 +363,19 @@ const WorkerSidebar: React.FC = () => {
           <DashboardHeader />
 
           <main className="min-w-0">
-            <Outlet />
+            {featuresLoading ? (
+              <p role="status" className="p-6 text-sm text-slate-500">
+                Loading company modules…
+              </p>
+            ) : featuresError || !features ? (
+              <p role="status" className="p-6 text-sm text-slate-600">
+                Could not load company modules. Refresh the page to try again.
+              </p>
+            ) : currentRouteDisabled ? (
+              <Navigate to={disabledRouteFallback} replace />
+            ) : (
+              <Outlet />
+            )}
           </main>
         </div>
       </div>

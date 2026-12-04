@@ -10,6 +10,7 @@ import './app/tenancy/tenantContext';
 import router from './app/routes';
 import { StripePaymentController } from './modules/payment/stripe.controller';
 import { activityLogger } from './app/middlewares/activityLogger';
+import { IMAGE_UPLOAD_DIRECTORY } from './app/utils/imageStorage';
 
 const app: Application = express();
 const isProduction = process.env.NODE_ENV === 'production';
@@ -80,7 +81,17 @@ app.post(
   StripePaymentController.stripeWebhook,
 );
 
-app.use(express.json({ limit: '8mb' }));
+app.use(express.json({ limit: '45mb' }));
+
+app.use(
+  '/uploads/images',
+  express.static(IMAGE_UPLOAD_DIRECTORY, {
+    dotfiles: 'deny',
+    index: false,
+    immutable: true,
+    maxAge: '1y',
+  }),
+);
 
 app.use('/api/v1', (req, res, next) => {
   const requestPath = req.originalUrl

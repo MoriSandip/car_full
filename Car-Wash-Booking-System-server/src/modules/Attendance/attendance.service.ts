@@ -10,6 +10,7 @@ import {
   distanceBetweenCoordinatesMeters,
   isWithinAttendanceGeofence,
 } from './attendance.utils';
+import { ImageUploadService } from '../Upload/imageUpload.service';
 
 const getGeofenceDistance = async (
   societyId: Types.ObjectId,
@@ -115,6 +116,7 @@ const punchIn = async (
   selfie: string,
   latitude: number,
   longitude: number,
+  publicApiOrigin: string,
 ) => {
   const dateKey = getIndiaDateKey();
   const shift = await WorkerShift.findOne({ workerId, shiftDate: dateKey });
@@ -129,13 +131,17 @@ const punchIn = async (
     latitude,
     longitude,
   );
+  const selfieUpload = await ImageUploadService.uploadDataUrl(
+    selfie,
+    publicApiOrigin,
+  );
   try {
     return await Attendance.create({
       workerId,
       societyId: shift.societyId,
       dateKey,
       punchInAt: new Date(),
-      punchInSelfie: selfie,
+      punchInSelfie: selfieUpload.url,
       punchInDistanceMeters: distance,
     });
   } catch (error) {
@@ -157,6 +163,7 @@ const punchOut = async (
   selfie: string,
   latitude: number,
   longitude: number,
+  publicApiOrigin: string,
 ) => {
   const dateKey = getIndiaDateKey();
   const currentAttendance = await Attendance.findOne({
@@ -181,6 +188,10 @@ const punchOut = async (
     );
   }
   const distance = await getGeofenceDistance(societyId, latitude, longitude);
+  const selfieUpload = await ImageUploadService.uploadDataUrl(
+    selfie,
+    publicApiOrigin,
+  );
   const attendance = await Attendance.findOneAndUpdate(
     {
       workerId,
@@ -190,7 +201,7 @@ const punchOut = async (
     {
       $set: {
         punchOutAt: new Date(),
-        punchOutSelfie: selfie,
+        punchOutSelfie: selfieUpload.url,
         punchOutDistanceMeters: distance,
       },
     },

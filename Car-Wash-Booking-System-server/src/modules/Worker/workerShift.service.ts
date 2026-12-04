@@ -103,7 +103,10 @@ const getMyShift = async (workerId: string, date: string) => {
 
 const createShift = async (payload: TShiftInput, adminId: string) => {
   if (!Types.ObjectId.isValid(adminId)) {
-    throw new AppError(httpStatus.UNAUTHORIZED, "Administrator is invalid.");
+    throw new AppError(
+      httpStatus.INTERNAL_SERVER_ERROR,
+      "Administrator context is invalid.",
+    );
   }
   const { worker, society } = await ensureShiftTarget(payload);
   try {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { MAX_IMAGE_BASE64_LENGTH } from '../../app/utils/imageStorage';
 import { CustomerValidation } from './customer.validation';
 
 const registrationBody = {
@@ -9,8 +10,8 @@ const registrationBody = {
   password: 'NotARealPassword123',
 };
 
-test('customer registration accepts profile images up to 3 MB', () => {
-  const image = 'A'.repeat(4 * 1024 * 1024);
+test('customer registration accepts profile images up to 15 MB', () => {
+  const image = 'A'.repeat(MAX_IMAGE_BASE64_LENGTH);
   assert.doesNotThrow(() =>
     CustomerValidation.registerCustomerValidationSchema.parse({
       body: {
@@ -21,8 +22,8 @@ test('customer registration accepts profile images up to 3 MB', () => {
   );
 });
 
-test('customer registration rejects profile images larger than 3 MB', () => {
-  const image = 'A'.repeat(4 * 1024 * 1024 + 1);
+test('customer registration rejects profile images larger than 15 MB', () => {
+  const image = 'A'.repeat(MAX_IMAGE_BASE64_LENGTH + 1);
   assert.throws(() =>
     CustomerValidation.registerCustomerValidationSchema.parse({
       body: {

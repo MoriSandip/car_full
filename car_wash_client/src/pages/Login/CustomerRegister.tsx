@@ -18,8 +18,7 @@ import {
   useGetPublicCompanyBrandingQuery,
   useRegisterCustomerMutation,
 } from "@/redux/features/customer/customerApi";
-
-const MAX_PROFILE_IMAGE_SIZE_BYTES = 3 * 1024 * 1024;
+import { MAX_IMAGE_UPLOAD_SIZE_BYTES } from "@/utils/imageLimits";
 
 const CustomerRegister: React.FC = () => {
   const navigate = useNavigate();
@@ -73,9 +72,9 @@ const CustomerRegister: React.FC = () => {
       file &&
       (!["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
         file.size === 0 ||
-        file.size > MAX_PROFILE_IMAGE_SIZE_BYTES)
+        file.size > MAX_IMAGE_UPLOAD_SIZE_BYTES)
     ) {
-      toast.error("Choose a JPEG, PNG, or WebP profile photo up to 3 MB.");
+      toast.error("Choose a JPEG, PNG, or WebP profile photo up to 15 MB.");
       event.currentTarget.value = "";
       setProfileImage(null);
       return;
@@ -107,9 +106,9 @@ const CustomerRegister: React.FC = () => {
       profileImage &&
       (!["image/jpeg", "image/png", "image/webp"].includes(profileImage.type) ||
         profileImage.size === 0 ||
-        profileImage.size > MAX_PROFILE_IMAGE_SIZE_BYTES)
+        profileImage.size > MAX_IMAGE_UPLOAD_SIZE_BYTES)
     ) {
-      toast.error("Choose a JPEG, PNG, or WebP profile photo up to 3 MB.");
+      toast.error("Choose a JPEG, PNG, or WebP profile photo up to 15 MB.");
       return;
     }
 
@@ -342,7 +341,7 @@ const CustomerRegister: React.FC = () => {
                 </div>
               ) : null}
               <p className="text-xs text-slate-500">
-                JPEG, PNG, or WebP. Maximum file size: 3 MB.
+                JPEG, PNG, or WebP. Maximum file size: 15 MB.
               </p>
             </div>
 

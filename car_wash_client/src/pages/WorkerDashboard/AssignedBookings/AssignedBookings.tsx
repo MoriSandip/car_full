@@ -59,6 +59,7 @@ import {
   useUpdateWorkerBookingWorkActionMutation,
   useVerifyWorkerBookingVehicleMutation,
 } from "@/redux/features/worker/workerApi";
+import { MAX_IMAGE_UPLOAD_SIZE_BYTES } from "@/utils/imageLimits";
 
 type TWorkStatus = "NotStarted" | "Working" | "Paused" | "Completed";
 type TCleaningChecklist = {
@@ -321,15 +322,6 @@ const AssignedBookings: React.FC = () => {
       ),
     [selectedMonth],
   );
-  const calendarDays = useMemo(() => {
-    const cells: Array<Date | null> = [
-      ...Array.from({ length: monthStart.getDay() }, () => null),
-      ...monthDays,
-    ];
-    while (cells.length % 7 !== 0) cells.push(null);
-    return cells;
-  }, [monthDays, monthStart]);
-
   const {
     data: response,
     isLoading,
@@ -564,8 +556,8 @@ const AssignedBookings: React.FC = () => {
       setActionError("Choose a JPEG, PNG, or WebP image.");
       return;
     }
-    if (file.size > 2_000_000) {
-      setActionError("Photo must be 2 MB or smaller.");
+    if (file.size > MAX_IMAGE_UPLOAD_SIZE_BYTES) {
+      setActionError("Photo must be 15 MB or smaller.");
       return;
     }
 
@@ -1049,80 +1041,52 @@ const AssignedBookings: React.FC = () => {
 
         <CardContent className="space-y-4">
           <div
-            className="overflow-hidden rounded-md border"
+            className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2"
             role="group"
-            aria-label={`${format(selectedMonth, "MMMM yyyy")} booking calendar`}
+            aria-label={`${format(selectedMonth, "MMMM yyyy")} booking dates`}
           >
-            <div className="grid grid-cols-7 bg-muted/40">
-              {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(
-                (weekday) => (
-                  <div
-                    key={weekday}
-                    className="border-b px-1 py-2 text-center text-xs font-medium text-muted-foreground"
-                  >
-                    {weekday}
-                  </div>
-                ),
-              )}
-            </div>
-            <div className="grid grid-cols-7">
-              {calendarDays.map((day, index) => {
-                if (!day) {
-                  return (
-                    <div
-                      key={`empty-${index}`}
-                      aria-hidden="true"
-                      className="min-h-16 border-b border-r bg-muted/10 sm:min-h-20"
-                    />
-                  );
-                }
+            {monthDays.map((day) => {
+              const dayKey = formatDateKey(day);
+              const dayCount = bookingsByDay.get(dayKey) || 0;
+              const selected = dayKey === formatDateKey(selectedDay);
+              const today = dayKey === getIndiaDateKey(new Date());
 
-                const dayKey = formatDateKey(day);
-                const dayCount = bookingsByDay.get(dayKey) || 0;
-                const selected = dayKey === formatDateKey(selectedDay);
-                const today = dayKey === formatDateKey(new Date());
-
-                return (
-                  <button
-                    key={dayKey}
-                    type="button"
-                    aria-pressed={selected}
-                    aria-label={`${today ? "Today, " : ""}${format(
-                      day,
-                      "MMMM d",
-                    )}, ${dayCount} ${dayCount === 1 ? "job" : "jobs"}`}
-                    onClick={() => setSelectedDay(day)}
-                    className={`flex min-h-16 flex-col items-center justify-between border-b border-r p-1.5 text-center transition-colors sm:min-h-20 sm:p-2 ${
+              return (
+                <button
+                  key={dayKey}
+                  type="button"
+                  aria-pressed={selected}
+                  aria-label={`${today ? "Today, " : ""}${format(
+                    day,
+                    "MMMM d",
+                  )}, ${dayCount} ${dayCount === 1 ? "job" : "jobs"}`}
+                  onClick={() => setSelectedDay(day)}
+                  className={`flex min-h-16 w-16 shrink-0 flex-col items-center justify-center rounded-md border p-1 text-center transition-colors ${
+                    selected
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : today
+                        ? "border-primary/40 bg-primary/5 text-primary hover:bg-accent"
+                        : "border-border hover:bg-accent"
+                  }`}
+                >
+                  <span className="text-[10px] font-medium uppercase text-muted-foreground">
+                    {format(day, "EEE")}
+                  </span>
+                  <span className="text-sm">{format(day, "d")}</span>
+                  <span
+                    className={`text-[10px] ${
                       selected
-                        ? "bg-primary text-primary-foreground"
-                        : today
-                          ? "bg-primary/5 text-primary hover:bg-accent"
-                          : "hover:bg-accent"
+                        ? "text-primary-foreground"
+                        : "text-muted-foreground"
                     }`}
                   >
-                    <span className="text-sm font-medium">{format(day, "d")}</span>
-                    <span
-                      className={`flex min-h-3 items-center gap-1 text-[10px] ${
-                        selected
-                          ? "text-primary-foreground"
-                          : "text-muted-foreground"
-                      }`}
-                    >
-                      {dayCount ? (
-                        <>
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              selected ? "bg-current" : "bg-primary"
-                            }`}
-                          />
-                          {dayCount}
-                        </>
-                      ) : null}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                    {dayCount
+                      ? `${dayCount} ${dayCount === 1 ? "job" : "jobs"}`
+                      : "—"}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_220px]">

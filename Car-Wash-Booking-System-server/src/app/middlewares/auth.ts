@@ -19,7 +19,8 @@ import { SuperAdminSession } from '../../modules/Auth/superAdminSession.model';
 import { isSuperAdminSessionActive } from '../../modules/Auth/superAdminSession.utils';
 import {
   adminPermissionForPath,
-  companyFeatureForPath,
+  companyFeaturesForPath,
+  isCompanySelfServiceEndpoint,
   isSuperAdminPlatformRequest,
   isSuperAdminOnlyRequest,
   isCompanySupportRequestAdminEndpoint,
@@ -37,12 +38,16 @@ const assertCompanyAccess = (
   req: Request,
   supportMode = false,
 ) => {
-  const feature = companyFeatureForPath(req.originalUrl);
-  if (!supportMode && feature && company.features?.[feature] === false) {
-    throw new AppError(
-      httpStatus.FORBIDDEN,
-      `The ${feature} module is disabled for this company.`,
+  if (!supportMode) {
+    const disabledFeature = companyFeaturesForPath(req.originalUrl).find(
+      (feature) => company.features?.[feature] === false,
     );
+    if (disabledFeature) {
+      throw new AppError(
+        httpStatus.FORBIDDEN,
+        `The ${disabledFeature} module is disabled for this company.`,
+      );
+    }
   }
   if (supportMode || req.method === 'GET' || !company.planId) return;
 
@@ -463,6 +468,10 @@ const auth = (...requiredRoles: string[]) => {
         const requestPath = req.originalUrl
           .split('?')[0]
           .replace(/^\/api\/v\d+/, '');
+        const isCompanySelfServiceRequest = isCompanySelfServiceEndpoint(
+          req.method,
+          requestPath,
+        );
         const isSupportRequestEndpoint =
           isCompanySupportRequestAdminEndpoint(req.method, requestPath);
         if (
@@ -508,6 +517,7 @@ const auth = (...requiredRoles: string[]) => {
             );
           }
         } else if (
+          !isCompanySelfServiceRequest &&
           !isActivityPageView &&
           !isSupportRequestEndpoint &&
           (req.method !== 'GET' ||

@@ -29,6 +29,11 @@ import {
 } from '../../navigators/navigation-route';
 import { useAppSelector } from '../../store/hooks';
 import { logout } from '../../store/store';
+import { useGetMyCompanyFeaturesQuery } from '../../store/company.api';
+import {
+  isCompanyRouteEnabled,
+  routeCompanyFeatures,
+} from '../../utils/company-features';
 
 const palette = {
   white: '#FFFFFF',
@@ -91,6 +96,7 @@ const customerDrawerItems: DrawerItem[] = [
     icon: 'credit-card',
   },
   { label: 'My wallet', route: 'CustomerWallet', icon: 'dollar-sign' },
+  {label: 'Company', route: 'CustomerCompany', icon: 'briefcase'},
   {
     label: 'Complaints & Support',
     route: 'CustomerSupport',
@@ -111,6 +117,7 @@ const workerDrawerItems: DrawerItem[] = [
     icon: 'dollar-sign',
   },
   { label: 'My profile', route: 'WorkerProfile', icon: 'user' },
+  {label: 'Company', route: 'WorkerCompany', icon: 'briefcase'},
   { label: 'Leave & payslips', route: 'WorkerLeavePayroll', icon: 'briefcase' },
 ];
 
@@ -136,6 +143,7 @@ const screenTitles: Record<string, string> = {
   CustomerDashboard: 'Home',
   CustomerBooking: 'Book a wash',
   CustomerProfile: 'Profile',
+  CustomerCompany: 'Company',
   CustomerBookings: 'My bookings',
   CustomerTransactions: 'Payment history',
   CustomerWallet: 'My wallet',
@@ -151,6 +159,7 @@ const screenTitles: Record<string, string> = {
   WorkerAttendanceReport: 'Attendance report',
   WorkerCashTransactions: 'Cash transactions',
   WorkerProfile: 'Profile',
+  WorkerCompany: 'Company',
   WorkerLeavePayroll: 'Leave & payslips',
 };
 
@@ -159,13 +168,33 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
   const [activeRoute, setActiveRoute] = React.useState('');
   const navigation = useNavigation<NavigationProp<NavigatorParamList>>();
   const user = useAppSelector(state => state.auth.user);
+  const {data: featureResponse} = useGetMyCompanyFeaturesQuery(undefined, {
+    skip: !user,
+  });
+  const features = featureResponse?.data.features;
+  const customerHomeTab = features?.bookings
+    ? 'CustomerDashboard'
+    : 'CustomerProfile';
+  const workerHomeTab =
+    features?.workers && features.bookings
+      ? 'WorkerDashboard'
+      : features?.workers
+        ? 'WorkerAttendance'
+        : 'WorkerProfile';
   const isWorker = user?.role === 'WORKER';
-  const drawerItems =
+  const allDrawerItems =
     user?.role === 'CUSTOMER'
       ? customerDrawerItems
       : isWorker
       ? workerDrawerItems
       : [];
+  const drawerItems = allDrawerItems.filter(item => {
+    const requiredFeatures = routeCompanyFeatures(item.route);
+    return (
+      requiredFeatures.length === 0 ||
+      Boolean(features && isCompanyRouteEnabled(features, item.route))
+    );
+  });
   const initials = user?.name
     ?.split(/\s+/)
     .filter(Boolean)
@@ -182,11 +211,12 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
       | 'CustomerCar'
       | 'CustomerTransactions'
       | 'CustomerWallet'
-      | 'CustomerSupport',
+      | 'CustomerSupport'
+      | 'CustomerCompany',
   ) => {
     const homeRoute = {
       name: 'CustomerMain' as const,
-      params: { screen: 'CustomerDashboard' as const },
+      params: {screen: customerHomeTab},
     };
     navigation.reset({
       index: 1,
@@ -198,11 +228,12 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
       | 'WorkerAttendanceReport'
       | 'WorkerCashTransactions'
       | 'WorkerProfile'
-      | 'WorkerLeavePayroll',
+      | 'WorkerLeavePayroll'
+      | 'WorkerCompany',
   ) => {
     const homeRoute = {
       name: 'WorkerMain' as const,
-      params: { screen: 'WorkerDashboard' as const },
+      params: {screen: workerHomeTab},
     };
     navigation.reset({
       index: 1,
@@ -220,7 +251,7 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
           routes: [
             {
               name: 'CustomerMain',
-              params: { screen: 'CustomerDashboard' },
+              params: {screen: customerHomeTab},
             },
           ],
         });
@@ -249,6 +280,9 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
       case 'CustomerSupport':
         resetCustomerStack('CustomerSupport');
         break;
+      case 'CustomerCompany':
+        resetCustomerStack('CustomerCompany');
+        break;
       case 'WorkerAttendanceReport':
         resetWorkerStack('WorkerAttendanceReport');
         break;
@@ -261,7 +295,7 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
           routes: [
             {
               name: 'WorkerMain',
-              params: { screen: 'WorkerDashboard' },
+              params: {screen: workerHomeTab},
             },
           ],
         });
@@ -271,6 +305,9 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
         break;
       case 'WorkerLeavePayroll':
         resetWorkerStack('WorkerLeavePayroll');
+        break;
+      case 'WorkerCompany':
+        resetWorkerStack('WorkerCompany');
         break;
     }
   };

@@ -26,6 +26,5 @@ export default {
   smtp_password: process.env.SMTP_PASSWORD,
   smtp_from: process.env.SMTP_FROM,
   cron_secret: process.env.CRON_SECRET,
-  imgbb_api_key: process.env.IMGBB_API_KEY,
   super_admin_setup_secret: process.env.SUPER_ADMIN_SETUP_SECRET,
 };

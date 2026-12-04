@@ -56,6 +56,7 @@ import {
   type WashService,
 } from "@/redux/features/washService/washServiceApi";
 import { useGetCustomerMembershipsQuery } from "@/redux/features/membership/membershipApi";
+import { useGetMyCompanyFeaturesQuery } from "@/redux/features/settings/settingsApi";
 import {
   useCreateCashReceiptLinkMutation,
   usePayBookingWithWalletMutation,
@@ -235,11 +236,30 @@ const statusClass = (status: string) => {
 };
 
 const today = () => {
-  const date = new Date();
-  const localDate = new Date(
-    date.getTime() - date.getTimezoneOffset() * 60_000,
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const part = (type: string) =>
+    parts.find((value) => value.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+};
+
+const getIndiaBookingTimestamp = (date: string, time: string) => {
+  const dateParts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  const timeParts = /^(\d{2}):(\d{2})$/.exec(time);
+  if (!dateParts || !timeParts) return Number.NaN;
+
+  const scheduledAtUtc = Date.UTC(
+    Number(dateParts[1]),
+    Number(dateParts[2]) - 1,
+    Number(dateParts[3]),
+    Number(timeParts[1]),
+    Number(timeParts[2]),
   );
-  return localDate.toISOString().slice(0, 10);
+  return scheduledAtUtc - (5 * 60 + 30) * 60_000;
 };
 
 const toLocalDateInput = (date: Date) =>
@@ -328,6 +348,10 @@ type CustomerBookingsProps = {
 const CustomerBookings = ({
   openBookingOnLoad = false,
 }: CustomerBookingsProps) => {
+  const { data: companyFeaturesResponse } = useGetMyCompanyFeaturesQuery();
+  const companyFeatures = companyFeaturesResponse?.data.features;
+  const canLoadSocieties = companyFeatures?.societies === true;
+  const canLoadMemberships = companyFeatures?.memberships === true;
   const [searchParams] = useSearchParams();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [form, setForm] = useState<BookingForm>({ ...emptyForm });
@@ -347,6 +371,15 @@ const CustomerBookings = ({
   useEffect(() => {
     if (openBookingOnLoad) setDialogOpen(true);
   }, [openBookingOnLoad]);
+  useEffect(() => {
+    if (!canLoadMemberships) {
+      setForm((current) =>
+        current.paymentType === "Membership"
+          ? { ...current, paymentType: "Individual", membershipId: "" }
+          : current,
+      );
+    }
+  }, [canLoadMemberships]);
 
   const {
     data: bookingsResponse,
@@ -366,13 +399,15 @@ const CustomerBookings = ({
     isLoading: carsLoading,
     isError: carsError,
     refetch: refetchCars,
-  } = useGetMyCarsQuery();
+  } = useGetMyCarsQuery(undefined, { skip: !canLoadSocieties });
   const {
     data: memberships = [],
     isLoading: membershipsLoading,
     isError: membershipsError,
     refetch: refetchMemberships,
-  } = useGetCustomerMembershipsQuery();
+  } = useGetCustomerMembershipsQuery(undefined, {
+    skip: !canLoadMemberships,
+  });
   const {
     data: servicesResponse,
     isLoading: servicesLoading,
@@ -535,6 +570,13 @@ const CustomerBookings = ({
     () => getDateRange(form.startDate, form.endDate),
     [form.startDate, form.endDate],
   );
+  const hasPastSelectedSchedule = Boolean(
+    form.bookingTime &&
+      rangeDates.some(
+        (date) =>
+          getIndiaBookingTimestamp(date, form.bookingTime) <= Date.now(),
+      ),
+  );
   const eligibleMemberships = useMemo(() => {
     if (!selectedCar || rangeDates.length === 0) return [];
 
@@ -627,6 +669,19 @@ const CustomerBookings = ({
       setFormError("Choose a valid date range.");
       return;
     }
+    const now = Date.now();
+    const pastDates = rangeDates.filter(
+      (date) => getIndiaBookingTimestamp(date, form.bookingTime) <= now,
+    );
+    const bookableDates = rangeDates.filter(
+      (date) => getIndiaBookingTimestamp(date, form.bookingTime) > now,
+    );
+    if (bookableDates.length === 0) {
+      setFormError(
+        "The selected time has already passed in India Standard Time. Choose a future time or date.",
+      );
+      return;
+    }
     if (form.paymentType === "Membership" && !selectedMembership) {
       setFormError(
         "Choose an eligible purchased membership for this car and date range.",
@@ -639,9 +694,9 @@ const CustomerBookings = ({
         Number(selectedMembership.includedWashes ?? 0) -
         Number(selectedMembership.usedWashes ?? 0) -
         Number(selectedMembership.reservedWashes ?? 0);
-      if (remainingWashes < rangeDates.length) {
+      if (remainingWashes < bookableDates.length) {
         setFormError(
-          `This membership has ${remainingWashes} washes remaining, but ${rangeDates.length} dates are selected. No bookings were sent.`,
+          `This membership has ${remainingWashes} washes remaining, but ${bookableDates.length} future dates are selected. No bookings were sent.`,
         );
         return;
       }
@@ -653,7 +708,11 @@ const CustomerBookings = ({
       message: string;
       kind: "booking" | "checkout";
     }[] = [];
-    for (const date of rangeDates) {
+    let planLimitMessage = "";
+    let planLimitDate = "";
+    let quotaSkippedCount = 0;
+    for (let index = 0; index < bookableDates.length; index += 1) {
+      const date = bookableDates[index];
       try {
         const created = await createBooking({
           societyId: idOf(selectedCar.societyId),
@@ -674,14 +733,25 @@ const CustomerBookings = ({
         createdBookings.push(created.data);
       } catch (error) {
         const response = error as {
+          status?: number;
           data?: { message?: string; error?: { message?: string } };
         };
+        const message =
+          response.data?.message ||
+          response.data?.error?.message ||
+          "Booking could not be created.";
+        if (
+          response.status === 409 &&
+          /monthly booking plan limit/i.test(message)
+        ) {
+          planLimitMessage = message;
+          planLimitDate = date;
+          quotaSkippedCount = bookableDates.length - index - 1;
+          break;
+        }
         failures.push({
           date,
-          message:
-            response.data?.message ||
-            response.data?.error?.message ||
-            "Booking could not be created.",
+          message,
           kind: "booking",
         });
       }
@@ -713,15 +783,18 @@ const CustomerBookings = ({
       setDialogOpen(false);
       setForm({ ...emptyForm });
     } else {
+      const failureMessage = failures[0]
+        ? `${formatDate(failures[0].date)}: ${failures[0].message}`
+        : "";
       setFormError(
-        (failures[0]
-          ? `${formatDate(failures[0].date)}: ${failures[0].message}`
-          : "") || "Unable to create your bookings. Please try again.",
+        failureMessage ||
+          planLimitMessage ||
+          "All selected booking times have passed. Choose a future time or date.",
       );
       return;
     }
 
-    if (failures.length > 0) {
+    if (failures.length > 0 || planLimitMessage || pastDates.length > 0) {
       const bookingFailureCount = failures.filter(
         (failure) => failure.kind === "booking",
       ).length;
@@ -731,9 +804,37 @@ const CustomerBookings = ({
       const failureDetails = failures
         .map((failure) => `${formatDate(failure.date)}: ${failure.message}`)
         .join(" · ");
-      toast.error(
-        `Created ${createdBookings.length}; ${bookingFailureCount} booking(s) failed; ${checkoutFailureCount} checkout(s) could not be opened. ${failureDetails}`,
-      );
+      const summaryParts = [`Created ${createdBookings.length} booking(s).`];
+      if (pastDates.length > 0) {
+        summaryParts.push(
+          `Skipped ${pastDates.length} date(s) because the selected time had passed in India Standard Time: ${pastDates
+            .map(formatDateOnly)
+            .join(", ")}.`,
+        );
+      }
+      if (planLimitMessage) {
+        summaryParts.push(
+          `${formatDateOnly(planLimitDate)}: ${planLimitMessage}${
+            quotaSkippedCount > 0
+              ? ` ${quotaSkippedCount} remaining selected date(s) were not attempted.`
+              : ""
+          }`,
+        );
+      }
+      if (bookingFailureCount > 0) {
+        summaryParts.push(`${bookingFailureCount} other booking(s) failed.`);
+      }
+      if (checkoutFailureCount > 0) {
+        summaryParts.push(
+          `${checkoutFailureCount} checkout(s) could not be opened.`,
+        );
+      }
+      if (failureDetails) summaryParts.push(failureDetails);
+      if (failures.length > 0 || planLimitMessage) {
+        toast.error(summaryParts.join(" "));
+      } else {
+        toast.warning(summaryParts.join(" "));
+      }
     } else {
       toast.success(
         `Created ${createdBookings.length} booking(s).`,
@@ -1809,6 +1910,13 @@ const CustomerBookings = ({
                     className="h-10 w-full rounded-md border bg-background px-3"
                     required
                   />
+                  {hasPastSelectedSchedule ? (
+                    <p className="text-xs text-amber-700" role="status">
+                      The selected time has passed for today in India Standard
+                      Time. Today will be skipped; future dates in the range can
+                      still be booked.
+                    </p>
+                  ) : null}
                 </div>
               </div>
             </section>

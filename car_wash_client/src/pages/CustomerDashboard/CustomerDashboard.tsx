@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   CalendarDays,
   ArrowRight,
-  RefreshCw,
   CarFront,
   Droplets,
   LifeBuoy,
@@ -17,6 +16,7 @@ import {
 } from "@/redux/features/bookingNew/bookingNewApi";
 import { useGetMyCarsQuery } from "@/redux/features/car/carApi";
 import { useGetCustomerComplaintsQuery } from "@/redux/features/complaint/complaintApi";
+import { useGetMyCompanyFeaturesQuery } from "@/redux/features/settings/settingsApi";
 import {
   Table,
   TableBody,
@@ -67,27 +67,29 @@ const getArray = <T,>(response: unknown): T[] => {
 };
 
 const CustomerDashboard = () => {
+  const { data: featureResponse } = useGetMyCompanyFeaturesQuery();
+  const features = featureResponse?.data.features;
   const {
-    data: profileResponse,
     isLoading,
-    isFetching,
     isError,
     refetch,
   } = useGetMyCustomerProfileQuery();
   const { data: bookingsResponse, isLoading: bookingsLoading, isError: bookingsError } =
-    useGetBookingsQuery({ page: 1, limit: 100 });
-  const { data: carsResponse, isLoading: carsLoading } = useGetMyCarsQuery();
-  const complaintsQuery = useGetCustomerComplaintsQuery({ page: 1, limit: 1 });
+    useGetBookingsQuery(
+      { page: 1, limit: 100 },
+      { skip: features?.bookings !== true },
+    );
+  const { data: carsResponse, isLoading: carsLoading } = useGetMyCarsQuery(
+    undefined,
+    { skip: features?.societies !== true },
+  );
+  const complaintsQuery = useGetCustomerComplaintsQuery(
+    { page: 1, limit: 1 },
+    { skip: features?.support !== true },
+  );
 
   const bookings = getArray<CustomerBookingSummary>(bookingsResponse);
   const cars = getArray<{ _id: string }>(carsResponse);
-
-  const payload = profileResponse?.data as
-    | {
-        name?: string;
-        email?: string;
-      }
-    | undefined;
 
   const stats = [
     {
@@ -124,7 +126,11 @@ const CustomerDashboard = () => {
       icon: CarFront,
       iconClass: "bg-purple-50 text-purple-600",
     },
-  ];
+  ].filter((item) =>
+    item.title === "My Cars"
+      ? features?.societies === true
+      : features?.bookings === true,
+  );
 
   return (
     <div className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
@@ -198,6 +204,8 @@ const CustomerDashboard = () => {
         </h2>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {features?.bookings && (
+            <>
           <Link
             to="/customer/book-service"
             className="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-blue-300 hover:shadow-md"
@@ -233,7 +241,10 @@ const CustomerDashboard = () => {
               View Bookings <ArrowRight className="h-4 w-4" />
             </span>
           </Link>
+            </>
+          )}
 
+          {features?.societies && (
           <Link
             to="/customer/car"
             className="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-blue-300 hover:shadow-md"
@@ -251,6 +262,8 @@ const CustomerDashboard = () => {
               Manage Cars <ArrowRight className="h-4 w-4" />
             </span>
           </Link>
+          )}
+          {features?.support && (
           <Link
             to="/customer/support"
             className="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-blue-300 hover:shadow-md"
@@ -277,9 +290,11 @@ const CustomerDashboard = () => {
               View Support <ArrowRight className="h-4 w-4" />
             </span>
           </Link>
+          )}
         </div>
       </div>
 
+      {features?.bookings && (
       <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -386,6 +401,7 @@ const CustomerDashboard = () => {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 };

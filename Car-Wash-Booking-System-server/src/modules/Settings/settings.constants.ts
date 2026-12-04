@@ -168,28 +168,40 @@ export const isSupportPageRequestAllowed = (
 
 const companyFeatureRoutes: Array<[string, CompanyFeature]> = [
   ["/bookings", "bookings"],
+  ["/workers/dashboard", "bookings"],
+  ["/workers/assigned-bookings", "bookings"],
+  ["/workers/shifts", "bookings"],
   ["/services/slots", "bookings"],
   ["/slots", "bookings"],
+  ["/services", "bookings"],
+  ["/wash-services", "bookings"],
   ["/societies", "societies"],
   ["/settings/societies", "societies"],
+  ["/flats", "societies"],
+  ["/cars", "societies"],
+  ["/workers/cash-transactions", "payments"],
+  ["/payment", "payments"],
+  ["/plans", "memberships"],
+  ["/memberships", "memberships"],
   ["/workers", "workers"],
   ["/inventory", "inventory"],
   ["/offers", "offers"],
   ["/reports", "reports"],
-  ["/memberships", "memberships"],
-  ["/plans", "memberships"],
-  ["/payment", "payments"],
+  ["/companies/reports", "reports"],
   ["/complaints", "support"],
 ];
 
-export const companyFeatureForPath = (
+export const companyFeaturesForPath = (
   originalUrl: string,
-): CompanyFeature | undefined => {
+): CompanyFeature[] => {
   const path = originalUrl.split("?")[0].replace(/^\/api\/v\d+/, "");
-  const match = companyFeatureRoutes.find(
-    ([prefix]) => path === prefix || path.startsWith(`${prefix}/`),
-  );
-  return match?.[1];
+  if (path === "/workers/me") return [];
+  return companyFeatureRoutes
+    .filter(
+      ([prefix]) => path === prefix || path.startsWith(`${prefix}/`),
+    )
+    .map(([, feature]) => feature)
+    .filter((feature, index, features) => features.indexOf(feature) === index);
 };
 
 export const isCompanySupportRequestAdminEndpoint = (
@@ -201,12 +213,24 @@ export const isCompanySupportRequestAdminEndpoint = (
   (method === "POST" &&
     /^\/companies\/support-requests\/mine\/[^/]+\/close$/.test(path));
 
+export const isCompanySelfServiceEndpoint = (
+  method: string,
+  originalUrl: string,
+) => {
+  const path = originalUrl.split("?")[0].replace(/^\/api\/v\d+/, "");
+  return (
+    method === "GET" &&
+    ["/companies/me", "/companies/me/features"].includes(path)
+  );
+};
+
 export const isSuperAdminOnlyRequest = (
   method: string,
   originalUrl: string,
   body: unknown,
 ) => {
   const path = originalUrl.split("?")[0].replace(/^\/api\/v\d+/, "");
+  if (isCompanySelfServiceEndpoint(method, path)) return false;
   if (path.startsWith("/companies/support-requests")) {
     return !isCompanySupportRequestAdminEndpoint(method, path);
   }

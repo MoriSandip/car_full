@@ -292,16 +292,8 @@ const BookingAssignment: React.FC = () => {
   const handleAssign = async (booking: TAssignmentBooking) => {
     const workerId = selectedWorkers[booking._id];
 
-    if (!getId(booking.workerId)) {
-      setActionError(
-        "Unassigned bookings are assigned automatically when an active worker belongs to the society.",
-      );
-      setActionSuccess("");
-      return;
-    }
-
     if (!workerId) {
-      setActionError("Choose a worker to reassign this booking.");
+      setActionError("Choose an active worker assigned to this booking's society.");
       setActionSuccess("");
       return;
     }
@@ -348,7 +340,7 @@ const BookingAssignment: React.FC = () => {
     try {
       const { data: result } = await autoAssignBookings({ from, to }).unwrap();
       setActionSuccess(
-        `Automatic assignment checked ${result.scanned} booking(s): ${result.assigned} assigned, ${result.unassigned} still unassigned because no active worker is assigned to their society.`,
+        `Automatic assignment checked ${result.scanned} booking(s): ${result.assigned} assigned, ${result.unassigned} still unassigned because no worker had a matching shift and free time.`,
       );
     } catch (error) {
       setActionError(getErrorMessage(error));
@@ -414,8 +406,8 @@ const BookingAssignment: React.FC = () => {
             Worker Assignments
           </h1>
           <p className="text-sm text-muted-foreground">
-            Bookings are assigned automatically to an active worker in the
-            selected society. Reassign an existing booking only when needed.
+            Bookings are assigned to an available active worker in the same
+            society. You can manually assign or reassign a worker when needed.
           </p>
         </div>
 
@@ -693,6 +685,12 @@ const BookingAssignment: React.FC = () => {
                   ) : (
                     selectedDayBookings.map((booking) => {
                       const assigned = Boolean(getId(booking.workerId));
+                      const bookingSocietyId = getId(booking.societyId);
+                      const societyWorkers = activeWorkers.filter((worker) =>
+                        worker.societyIds?.some(
+                          (societyId) => getId(societyId) === bookingSocietyId,
+                        ),
+                      );
                       const selectedWorkerId =
                         selectedWorkers[booking._id] || getId(booking.workerId);
                       const finalStatus = [
@@ -752,7 +750,7 @@ const BookingAssignment: React.FC = () => {
                           </TableCell>
 
                           <TableCell>
-                            {assigned ? (
+                            {societyWorkers.length ? (
                               <Select
                                 value={selectedWorkerId}
                                 onValueChange={(value) =>
@@ -773,7 +771,7 @@ const BookingAssignment: React.FC = () => {
                                   />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  {activeWorkers.map((worker) => (
+                                  {societyWorkers.map((worker) => (
                                     <SelectItem
                                       key={worker._id}
                                       value={worker._id}
@@ -785,7 +783,7 @@ const BookingAssignment: React.FC = () => {
                               </Select>
                             ) : (
                               <span className="text-sm text-muted-foreground">
-                                Awaiting society worker
+                                No active worker assigned to this society
                               </span>
                             )}
                           </TableCell>
@@ -793,7 +791,7 @@ const BookingAssignment: React.FC = () => {
                           <TableCell>
                             <SupportWriteAction>
                               <div className="flex justify-end gap-2">
-                              {assigned ? (
+                              {societyWorkers.length ? (
                                 <Button
                                 size="sm"
                                 disabled={
@@ -806,7 +804,7 @@ const BookingAssignment: React.FC = () => {
                               >
                                 {isAssigning
                                   ? "Saving..."
-                                  : "Reassign"}
+                                : assigned ? "Reassign" : "Assign"}
                                 </Button>
                               ) : null}
                               </div>

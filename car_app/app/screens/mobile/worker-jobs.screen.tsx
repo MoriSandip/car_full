@@ -42,6 +42,8 @@ import {
 import {
   describeImageAsset,
   imageDataUrl,
+  MAX_IMAGE_UPLOAD_DATA_URL_LENGTH,
+  MAX_IMAGE_UPLOAD_SIZE_BYTES,
   photoPickerOptions,
 } from '../../utils/mobile-image';
 import { Booking } from '../../store/types';
@@ -815,10 +817,11 @@ const JobCard = ({
       }
       const photo = imageDataUrl(asset);
       if (
-        (asset.fileSize !== undefined && asset.fileSize > 2 * 1024 * 1024) ||
-        photo.length > 2_800_000
+        (asset.fileSize !== undefined &&
+          asset.fileSize > MAX_IMAGE_UPLOAD_SIZE_BYTES) ||
+        photo.length > MAX_IMAGE_UPLOAD_DATA_URL_LENGTH
       ) {
-        setPhotoError('Photo is too large. Please take another photo.');
+        setPhotoError('Photo must be 15 MB or smaller.');
         return;
       }
       if (asset.uri) {

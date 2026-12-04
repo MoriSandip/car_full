@@ -1,5 +1,9 @@
 
 import { z } from 'zod';
+import {
+  MAX_IMAGE_DATA_URL_LENGTH,
+  MAX_IMAGE_SIZE_BYTES,
+} from '../../app/utils/imageStorage';
 import { WORKER_STATUS } from './worker.constant';
  
 const dateKey = z
@@ -15,6 +19,21 @@ const societyIds = z
   .min(1, 'Assign the worker to at least one society')
   .max(100)
   .refine((ids) => new Set(ids).size === ids.length, 'Society IDs must be unique');
+
+const cleaningPhoto = (label: string) =>
+  z
+    .string()
+    .max(MAX_IMAGE_DATA_URL_LENGTH, `${label} must be 15 MB or smaller`)
+    .regex(
+      /^data:image\/(jpeg|png|webp);base64,/,
+      `${label} must be a supported image`,
+    )
+    .refine(
+      (value) =>
+        Math.floor(((value.length - value.indexOf(',') - 1) * 3) / 4) <=
+        MAX_IMAGE_SIZE_BYTES,
+      `${label} must be 15 MB or smaller`,
+    );
 
 const createWorkerValidationSchema = z.object({
   body: z.object({
@@ -72,18 +91,8 @@ const workerLoginValidationSchema = z.object({
 const cleaningProgressValidationSchema = z.object({
   body: z
     .object({
-      beforePhoto: z
-        .string()
-        .max(2_800_000)
-        .regex(/^data:image\/(jpeg|png|webp);base64,/, 'Before photo must be a supported image')
-        .optional()
-        .or(z.literal('')),
-      afterPhoto: z
-        .string()
-        .max(2_800_000)
-        .regex(/^data:image\/(jpeg|png|webp);base64,/, 'After photo must be a supported image')
-        .optional()
-        .or(z.literal('')),
+      beforePhoto: cleaningPhoto('Before photo').optional().or(z.literal('')),
+      afterPhoto: cleaningPhoto('After photo').optional().or(z.literal('')),
       cleaningChecklist: z
         .object({
           exteriorWash: z.boolean(),

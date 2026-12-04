@@ -30,7 +30,10 @@ const getMyShift = catchAsync(async (req, res) => {
 });
 
 const createShift = catchAsync(async (req, res) => {
-  const data = await WorkerShiftService.createShift(req.body, String(req.user.sub));
+  const data = await WorkerShiftService.createShift(
+    req.body,
+    String(req.user.userId ?? req.user.sub ?? ''),
+  );
   sendResponse(res, {
     success: true,
     statusCode: httpStatus.CREATED,
@@ -43,7 +46,7 @@ const updateShift = catchAsync(async (req, res) => {
   const data = await WorkerShiftService.updateShift(
     req.params.id,
     req.body,
-    String(req.user.sub),
+    String(req.user.userId ?? req.user.sub ?? ''),
   );
   sendResponse(res, {
     success: true,

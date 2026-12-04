@@ -19,7 +19,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { useState } from "react";
-import { Link, Outlet, useLocation } from "react-router-dom";
+import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -37,6 +37,11 @@ import {
 } from "@/components/ui/tooltip";
 
 import DashboardHeader from "@/pages/Dashboard/DashboardHeader/DashboardHeader";
+import { useGetMyCompanyFeaturesQuery } from "@/redux/features/settings/settingsApi";
+import {
+  companyFeaturesForRoute,
+  hasDisabledCompanyFeature,
+} from "@/utils/companyFeatures";
 
 const navGroups = [
   {
@@ -96,12 +101,41 @@ const navGroups = [
   },
   {
     title: "Account",
-    items: [{ title: "My Profile", href: "/customer/profile", icon: UserRound }],
+    items: [
+      { title: "My Profile", href: "/customer/profile", icon: UserRound },
+      { title: "Company", href: "/customer/company", icon: Building2 },
+    ],
   },
 ];
 
 const CustomerSidebar: React.FC = () => {
   const location = useLocation();
+  const {
+    data: featureResponse,
+    isLoading: featuresLoading,
+    isError: featuresError,
+  } = useGetMyCompanyFeaturesQuery(undefined, { pollingInterval: 30_000 });
+  const features = featureResponse?.data.features;
+  const visibleNavGroups = navGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => {
+        const requiredFeatures = companyFeaturesForRoute(item.href);
+        return (
+          requiredFeatures.length === 0 ||
+          Boolean(
+            features &&
+              !hasDisabledCompanyFeature(features, item.href),
+          )
+        );
+      }),
+    }))
+    .filter((group) => group.items.length > 0);
+  const currentRouteDisabled =
+    Boolean(features) &&
+    hasDisabledCompanyFeature(features, location.pathname);
+  const disabledRouteFallback =
+    features?.bookings === false ? "/customer/profile" : "/customer";
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     () => Object.fromEntries(navGroups.map(({ title }) => [title, false])),
   );
@@ -181,7 +215,7 @@ const CustomerSidebar: React.FC = () => {
               </div>
 
               <nav className="flex-1 space-y-5 overflow-y-auto p-3">
-                {navGroups.map((group) => (
+                {visibleNavGroups.map((group) => (
                   <section key={group.title}>
                     <h2 className="mb-2">
                       <button
@@ -257,7 +291,7 @@ const CustomerSidebar: React.FC = () => {
           </div>
 
           <nav className="flex-1 space-y-4 overflow-y-auto p-2">
-            {navGroups.map((group) => (
+            {visibleNavGroups.map((group) => (
               <section key={group.title}>
                 <h2 className="mb-1">
                   <Tooltip>
@@ -345,7 +379,19 @@ const CustomerSidebar: React.FC = () => {
           <DashboardHeader />
 
          <main className="min-w-0">
-            <Outlet />
+           {featuresLoading ? (
+             <p role="status" className="p-6 text-sm text-slate-500">
+               Loading company modules…
+             </p>
+           ) : featuresError || !features ? (
+             <p role="status" className="p-6 text-sm text-slate-600">
+               Could not load company modules. Refresh the page to try again.
+             </p>
+           ) : currentRouteDisabled ? (
+             <Navigate to={disabledRouteFallback} replace />
+           ) : (
+             <Outlet />
+           )}
           </main>
         </div>
       </div>

@@ -48,6 +48,7 @@ export type NavigatorParamList = {
   ['CustomerFlat']: undefined;
   ['CustomerCar']: undefined;
   ['CustomerProfile']: undefined;
+  ['CustomerCompany']: undefined;
   ['WorkerDashboard']: undefined;
   ['WorkerMain']: NavigatorScreenParams<WorkerTabParamList> | undefined;
   ['WorkerJobs']: undefined;
@@ -55,6 +56,7 @@ export type NavigatorParamList = {
   ['WorkerAttendanceReport']: undefined;
   ['WorkerCashTransactions']: undefined;
   ['WorkerProfile']: undefined;
+  ['WorkerCompany']: undefined;
   ['WorkerLeavePayroll']: undefined;
 };
 

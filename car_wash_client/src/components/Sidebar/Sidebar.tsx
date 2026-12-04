@@ -30,7 +30,13 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { useDispatch } from "react-redux";
-import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
+import {
+  Link,
+  Navigate,
+  Outlet,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -53,11 +59,14 @@ import {
   settingsApi,
   useGetMyAdminAccessQuery,
   useEndCompanySupportSessionMutation,
-  type CompanyFeatures,
   type PermissionModule,
 } from "@/redux/features/settings/settingsApi";
 import { baseApi, SUPPORT_SESSION_STORAGE_KEY } from "@/redux/api/baseApi";
 import type { AppDispatch } from "@/redux/store";
+import {
+  companyFeaturesForRoute,
+  hasDisabledCompanyFeature,
+} from "@/utils/companyFeatures";
 
 type NavItem = {
   title: string;
@@ -70,6 +79,10 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
   {
     title: "Dashboard",
     items: [{ title: "Dashboard", href: "/dashboard", icon: Home }],
+  },
+  {
+    title: "Company",
+    items: [{ title: "Company", href: "/dashboard/company", icon: Building2 }],
   },
    {
     title: "Locations & Vehicles",
@@ -296,31 +309,22 @@ const permissionForPath = (path: string): PermissionModule => {
   }
   if (path.includes("/reports")) return "reports";
   if (path.includes("/inventory")) return "inventory";
-  if (path.includes("/support")) return "support";
+  if (path === "/dashboard/support" || path.startsWith("/dashboard/support/")) {
+    return "support";
+  }
   if (path.includes("/settings")) return "settings";
   return "users";
-};
-
-const featureForPath = (path: string): keyof CompanyFeatures | undefined => {
-  if (path.includes("/booking")) return "bookings";
-  if (path.includes("/society")) return "societies";
-  if (path.includes("/workers") || path.includes("/attendance") || path.includes("/leave-payroll")) {
-    return "workers";
-  }
-  if (path.includes("/inventory")) return "inventory";
-  if (path.includes("/offers")) return "offers";
-  if (path.includes("/reports")) return "reports";
-  if (path.includes("/membership") || path.includes("/plan")) return "memberships";
-  if (path.includes("/payment") || path.includes("/cash-collections")) return "payments";
-  if (path.includes("/support")) return "support";
-  return undefined;
 };
 
 const Sidebar: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const dispatch = useDispatch<AppDispatch>();
-  const { data: accessResponse } = useGetMyAdminAccessQuery();
+  const {
+    data: accessResponse,
+    isLoading: accessLoading,
+    isError: accessError,
+  } = useGetMyAdminAccessQuery(undefined, { pollingInterval: 30_000 });
   const access = accessResponse?.data;
   const supportModeActive = Boolean(
     access?.supportMode ||
@@ -377,8 +381,12 @@ const Sidebar: React.FC = () => {
             access?.isSuperAdmin === false && access.supportMode !== true
           );
         }
-        const feature = featureForPath(item.href);
-        if (feature && access?.features?.[feature] === false) return false;
+        if (item.href === "/dashboard/company") {
+          return access?.isSuperAdmin === false && !access.supportMode;
+        }
+        if (hasDisabledCompanyFeature(access?.features, item.href)) {
+          return false;
+        }
         const permission = access?.permissions[permissionForPath(item.href)];
         return permission?.view || permission?.manage;
       }),
@@ -387,6 +395,12 @@ const Sidebar: React.FC = () => {
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     () => Object.fromEntries(navGroups.map(({ title }) => [title, false])),
   );
+  const currentRouteFeatures = companyFeaturesForRoute(location.pathname);
+  const currentRouteDisabled =
+    access?.isSuperAdmin !== true &&
+    currentRouteFeatures.some(
+      (feature) => access?.features?.[feature] === false,
+    );
 
   const toggleGroup = (title: string) => {
     setExpandedGroups((current) => ({ ...current, [title]: !current[title] }));
@@ -629,9 +643,21 @@ const Sidebar: React.FC = () => {
           ) : null}
           <DashboardHeader />
           <main className="min-w-0">
-            <SupportModeProvider readOnly={supportReadOnly}>
-              <Outlet />
-            </SupportModeProvider>
+            {accessLoading ? (
+              <p role="status" className="p-6 text-sm text-slate-500">
+                Loading company modules…
+              </p>
+            ) : accessError || !access ? (
+              <p role="status" className="p-6 text-sm text-slate-600">
+                Could not load company modules. Refresh the page to try again.
+              </p>
+            ) : currentRouteDisabled ? (
+              <Navigate to="/dashboard" replace />
+            ) : (
+              <SupportModeProvider readOnly={supportReadOnly}>
+                <Outlet />
+              </SupportModeProvider>
+            )}
           </main>
         </div>
       </div>

@@ -7,6 +7,7 @@ import sendResponse from '../../app/utils/sendResponse';
 import { WorkerServices } from './worker.service';
 import jwt from 'jsonwebtoken';
 import config from '../../app/config';
+import { getPublicApiOrigin } from '../../app/utils/imageStorage';
 
 const createWorker = catchAsync(async (req, res) => {
   const worker = await WorkerServices.createWorkerIntoDB(req.body);
@@ -304,6 +305,7 @@ const updateAssignedBookingProgress = catchAsync(async (req, res) => {
     String(workerId || ''),
     req.params.id,
     req.body,
+    getPublicApiOrigin(req),
   );
 
   sendResponse(res, {

@@ -1,9 +1,14 @@
 import { Buffer } from 'node:buffer';
+import { randomUUID } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import httpStatus from 'http-status';
 import AppError from '../../app/errors/AppError';
-import config from '../../app/config';
-
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+import {
+  IMAGE_UPLOAD_DIRECTORY,
+  MAX_IMAGE_BASE64_LENGTH,
+  MAX_IMAGE_SIZE_BYTES,
+} from '../../app/utils/imageStorage';
 const MIME_SIGNATURES = {
   'image/jpeg': (image: Buffer) =>
     image.length >= 3 &&
@@ -20,14 +25,23 @@ const MIME_SIGNATURES = {
     image.toString('ascii', 0, 4) === 'RIFF' &&
     image.toString('ascii', 8, 12) === 'WEBP',
 };
+const IMAGE_EXTENSIONS = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+} as const;
 const isAllowedMimeType = (
   mimeType: string,
 ): mimeType is keyof typeof MIME_SIGNATURES => mimeType in MIME_SIGNATURES;
 
-const uploadImage = async (base64Image: string, mimeType: string) => {
+const uploadImage = async (
+  base64Image: string,
+  mimeType: string,
+  publicApiOrigin: string,
+) => {
   const isValidBase64 =
     base64Image.length > 0 &&
-    base64Image.length <= Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 4 &&
+    base64Image.length <= MAX_IMAGE_BASE64_LENGTH &&
     /^[A-Za-z0-9+/]+={0,2}$/.test(base64Image) &&
     base64Image.length % 4 === 0;
   if (!isValidBase64 || !isAllowedMimeType(mimeType)) {
@@ -37,7 +51,7 @@ const uploadImage = async (base64Image: string, mimeType: string) => {
   const image = Buffer.from(base64Image, 'base64');
   if (
     image.length === 0 ||
-    image.length > MAX_IMAGE_BYTES ||
+    image.length > MAX_IMAGE_SIZE_BYTES ||
     image.toString('base64') !== base64Image ||
     !MIME_SIGNATURES[mimeType](image)
   ) {
@@ -46,46 +60,35 @@ const uploadImage = async (base64Image: string, mimeType: string) => {
       'Image content does not match an allowed image type or size.',
     );
   }
-  if (!config.imgbb_api_key) {
+  if (process.env.VERCEL) {
     throw new AppError(
       httpStatus.SERVICE_UNAVAILABLE,
-      'Image upload configuration is missing: IMGBB_API_KEY.',
+      'Local image storage requires a persistent server filesystem; Vercel serverless storage is not persistent.',
     );
   }
 
-  const formData = new FormData();
-  formData.append('image', base64Image);
-  const response = await fetch(
-    `https://api.imgbb.com/1/upload?key=${encodeURIComponent(
-      config.imgbb_api_key,
-    )}`,
-    { method: 'POST', body: formData },
+  await mkdir(IMAGE_UPLOAD_DIRECTORY, { recursive: true });
+  const filename = `${randomUUID()}${IMAGE_EXTENSIONS[mimeType]}`;
+  await writeFile(
+    path.join(IMAGE_UPLOAD_DIRECTORY, filename),
+    image,
+    { flag: 'wx' },
   );
-  if (!response.ok) {
-    throw new AppError(
-      httpStatus.BAD_GATEWAY,
-      'The image provider could not process the upload.',
-    );
-  }
 
-  const result: unknown = await response.json();
-  if (
-    typeof result !== 'object' ||
-    result === null ||
-    !('success' in result) ||
-    result.success !== true ||
-    !('data' in result) ||
-    typeof result.data !== 'object' ||
-    result.data === null ||
-    !('url' in result.data) ||
-    typeof result.data.url !== 'string'
-  ) {
-    throw new AppError(
-      httpStatus.BAD_GATEWAY,
-      'The image provider returned an invalid response.',
-    );
-  }
-  return { url: result.data.url };
+  return {
+    url: new URL(`/uploads/images/${filename}`, publicApiOrigin).toString(),
+  };
 };
 
-export const ImageUploadService = { uploadImage };
+const uploadDataUrl = async (imageDataUrl: string, publicApiOrigin: string) => {
+  const match =
+    /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(
+      imageDataUrl,
+    );
+  if (!match) {
+    throw new AppError(httpStatus.BAD_REQUEST, 'Invalid image upload.');
+  }
+  return uploadImage(match[2], match[1], publicApiOrigin);
+};
+
+export const ImageUploadService = { uploadImage, uploadDataUrl };

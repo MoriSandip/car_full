@@ -68,6 +68,25 @@ import SecuritySessionsPage from "@/pages/Dashboard/SuperAdmin/SecuritySessionsP
 import { SuperAdminRouteGuard } from "@/pages/Dashboard/SuperAdmin/SuperAdminRouteGuard";
 import SuperAdminLogin from "@/pages/Login/SuperAdminLogin";
 import SuperAdminRegister from "@/pages/Login/SuperAdminRegister";
+import { useGetMyAdminAccessQuery } from "@/redux/features/settings/settingsApi";
+import CompanyDetails from "@/pages/Company/CompanyDetails";
+import MyCompanyDetailsRoute from "@/pages/Company/MyCompanyDetailsRoute";
+
+const ComplaintAccessRoute = () => {
+  const { data, isLoading } = useGetMyAdminAccessQuery();
+  const access = data?.data;
+  const canViewComplaints = Boolean(
+    access?.isSuperAdmin ||
+      (access?.features?.support === true &&
+        (access.permissions.support.view || access.permissions.support.manage)),
+  );
+
+  if (isLoading) {
+    return <p role="status" className="p-6 text-sm text-slate-500">Loading…</p>;
+  }
+  if (!canViewComplaints) return <Navigate to="/dashboard" replace />;
+  return <ComplaintManagement />;
+};
 
 const routes = createBrowserRouter([
   {
@@ -125,6 +144,10 @@ const routes = createBrowserRouter([
       {
         path: "dashboard",
         element: <DashboardHomeEntry />,
+      },
+      {
+        path: "dashboard/company",
+        element: <MyCompanyDetailsRoute />,
       },
       {
         path: "dashboard/booking",
@@ -200,7 +223,7 @@ const routes = createBrowserRouter([
       },
       {
         path: "dashboard/support",
-        element: <ComplaintManagement />,
+        element: <ComplaintAccessRoute />,
       },
       {
         path: "dashboard/platform-support",
@@ -312,6 +335,10 @@ const routes = createBrowserRouter([
         element: <Profile />,
       },
       {
+        path: "/worker/company",
+        element: <CompanyDetails />,
+      },
+      {
         path: "/worker/attendance",
         element: <WorkerAttendance />,
       },
@@ -344,6 +371,10 @@ const routes = createBrowserRouter([
       {
         path: "profile",
         element: <CustomerProfile />,
+      },
+      {
+        path: "company",
+        element: <CompanyDetails />,
       },
       {
         path: "society",

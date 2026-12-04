@@ -20,6 +20,29 @@ const todayInIndia = () =>
     new Date(),
   );
 
+const getInclusiveDateRange = (startDate: string, endDate: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || endDate < startDate) {
+    return [];
+  }
+  const current = new Date(`${startDate}T00:00:00.000Z`);
+  const end = new Date(`${endDate}T00:00:00.000Z`);
+  if (
+    Number.isNaN(current.getTime()) ||
+    Number.isNaN(end.getTime()) ||
+    current.toISOString().slice(0, 10) !== startDate ||
+    end.toISOString().slice(0, 10) !== endDate
+  ) {
+    return [];
+  }
+
+  const dates: string[] = [];
+  while (current <= end) {
+    dates.push(current.toISOString().slice(0, 10));
+    current.setUTCDate(current.getUTCDate() + 1);
+  }
+  return dates;
+};
+
 const idOf = (value: unknown) => {
   if (typeof value === "string") return value;
   if (value && typeof value === "object" && "_id" in value) {
@@ -39,9 +62,12 @@ const errorMessage = (error: unknown) => {
 
 const ShiftScheduling = () => {
   const [selectedDate, setSelectedDate] = useState(todayInIndia);
+  const [fromDate, setFromDate] = useState(todayInIndia);
+  const [toDate, setToDate] = useState(todayInIndia);
   const [editing, setEditing] = useState<WorkerShift | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
   const [form, setForm] = useState<WorkerShiftPayload>({
     workerId: "",
     societyId: "",
@@ -86,6 +112,8 @@ const ShiftScheduling = () => {
 
   const resetForm = (date = selectedDate) => {
     setEditing(null);
+    setFromDate(date);
+    setToDate(date);
     setForm({
       workerId: "",
       societyId: "",
@@ -99,19 +127,52 @@ const ShiftScheduling = () => {
     event.preventDefault();
     setError("");
     setSuccess("");
+    setIsSaving(true);
     try {
       if (editing) {
         await updateShift({ id: editing._id, data: form }).unwrap();
         setSuccess("Worker shift updated.");
+        setSelectedDate(form.shiftDate);
+        resetForm(form.shiftDate);
       } else {
-        await createShift(form).unwrap();
-        setSuccess("Worker shift scheduled.");
+        const dates = getInclusiveDateRange(fromDate, toDate);
+        if (!dates.length) {
+          setError("Enter a valid date range with the end date on or after the start date.");
+          return;
+        }
+
+        let createdCount = 0;
+        let firstCreatedDate: string | null = null;
+        const failures: string[] = [];
+        for (const shiftDate of dates) {
+          try {
+            await createShift({ ...form, shiftDate }).unwrap();
+            createdCount += 1;
+            firstCreatedDate ??= shiftDate;
+          } catch (cause) {
+            failures.push(`${shiftDate}: ${errorMessage(cause)}`);
+          }
+        }
+
+        if (createdCount) {
+          setSuccess(
+            `Scheduled ${createdCount} shift${createdCount === 1 ? "" : "s"} from ${fromDate} to ${toDate}.`,
+          );
+          if (firstCreatedDate) {
+            setSelectedDate(firstCreatedDate);
+            resetForm(firstCreatedDate);
+          }
+        }
+        if (failures.length) {
+          setError(
+            `${failures.length} date${failures.length === 1 ? "" : "s"} could not be scheduled: ${failures.join(" · ")}`,
+          );
+        }
       }
-      const savedDate = form.shiftDate;
-      setSelectedDate(savedDate);
-      resetForm(savedDate);
     } catch (cause) {
       setError(errorMessage(cause));
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -124,6 +185,8 @@ const ShiftScheduling = () => {
       startTime: shift.startTime,
       endTime: shift.endTime,
     });
+    setFromDate(shift.shiftDate);
+    setToDate(shift.shiftDate);
     setSelectedDate(shift.shiftDate);
     setError("");
     setSuccess("");
@@ -142,7 +205,7 @@ const ShiftScheduling = () => {
     }
   };
 
-  const loading = createState.isLoading || updateState.isLoading;
+  const loading = isSaving || createState.isLoading || updateState.isLoading;
 
   return (
     <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
@@ -152,8 +215,9 @@ const ShiftScheduling = () => {
           Worker Shift Scheduling
         </h1>
         <p className="mt-1 text-sm text-slate-500">
-          Schedule one dated shift per worker. Shifts use Asia/Kolkata time and
-          require a society worksite with GPS coordinates.
+          Schedule a daily shift for an inclusive date range. All calendar days
+          are included; shifts use Asia/Kolkata time and require a society
+          worksite with GPS coordinates.
         </p>
       </header>
 
@@ -214,17 +278,38 @@ const ShiftScheduling = () => {
               </p>
             ) : null}
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="shift-date">Shift date (Asia/Kolkata)</Label>
-            <Input
-              id="shift-date"
-              type="date"
-              required
-              value={form.shiftDate}
-              onChange={(event) =>
-                setForm((current) => ({ ...current, shiftDate: event.target.value }))
-              }
-            />
+          <div className={editing ? "space-y-2" : "grid grid-cols-2 gap-3"}>
+            <div className="space-y-2">
+              <Label htmlFor="shift-from-date">
+                {editing ? "Shift date (Asia/Kolkata)" : "From date (Asia/Kolkata)"}
+              </Label>
+              <Input
+                id="shift-from-date"
+                type="date"
+                required
+                value={fromDate}
+                onChange={(event) => {
+                  setFromDate(event.target.value);
+                  setForm((current) => ({
+                    ...current,
+                    shiftDate: event.target.value,
+                  }));
+                }}
+              />
+            </div>
+            {!editing ? (
+              <div className="space-y-2">
+                <Label htmlFor="shift-to-date">To date (inclusive)</Label>
+                <Input
+                  id="shift-to-date"
+                  type="date"
+                  required
+                  min={fromDate}
+                  value={toDate}
+                  onChange={(event) => setToDate(event.target.value)}
+                />
+              </div>
+            ) : null}
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">

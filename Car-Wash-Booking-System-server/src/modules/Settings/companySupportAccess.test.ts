@@ -2,12 +2,54 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   isCompanySupportRequestAdminEndpoint,
+  companyFeaturesForPath,
+  isCompanySelfServiceEndpoint,
   isSuperAdminOnlyRequest,
   isSupportPageRequestAllowed,
   supportModeAdminPermissions,
 } from "./settings.constants";
 
+test("company feature mapping covers shared customer, worker, and admin module routes", () => {
+  assert.deepEqual(companyFeaturesForPath("/api/v1/cars/my"), ["societies"]);
+  assert.deepEqual(companyFeaturesForPath("/api/v1/memberships/mine"), [
+    "memberships",
+  ]);
+  assert.deepEqual(companyFeaturesForPath("/api/v1/workers/dashboard"), [
+    "bookings",
+    "workers",
+  ]);
+  assert.deepEqual(
+    companyFeaturesForPath("/api/v1/workers/cash-transactions"),
+    ["payments", "workers"],
+  );
+  assert.deepEqual(companyFeaturesForPath("/api/v1/workers/shifts"), [
+    "bookings",
+    "workers",
+  ]);
+  assert.deepEqual(companyFeaturesForPath("/api/v1/companies/reports"), [
+    "reports",
+  ]);
+  assert.deepEqual(companyFeaturesForPath("/api/v1/workers/me"), []);
+});
+
 test("company support ticket endpoints are available to company Admins only", () => {
+  assert.equal(isCompanySelfServiceEndpoint("GET", "/api/v1/companies/me"), true);
+  assert.equal(
+    isCompanySelfServiceEndpoint("GET", "/api/v1/companies/me/features"),
+    true,
+  );
+  assert.equal(
+    isSuperAdminOnlyRequest("GET", "/api/v1/companies/abc", undefined),
+    true,
+  );
+  assert.equal(
+    isSuperAdminOnlyRequest(
+      "GET",
+      "/api/v1/companies/me/features",
+      undefined,
+    ),
+    false,
+  );
   assert.equal(
     isCompanySupportRequestAdminEndpoint("POST", "/companies/support-requests"),
     true,

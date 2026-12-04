@@ -45,6 +45,16 @@ router.patch(
 router.get("/public", CompanyController.listActiveCompaniesForRegistration);
 router.get("/branding", CompanyController.getPublicBranding);
 router.get(
+  "/me",
+  auth("admin", "CUSTOMER", "WORKER"),
+  CompanyController.getMyCompany,
+);
+router.get(
+  "/me/features",
+  auth("admin", "CUSTOMER", "WORKER"),
+  CompanyController.getMyFeatures,
+);
+router.get(
   "/reports/export",
   auth("admin"),
   validateRequest(CompanyValidation.companyReportsSchema),

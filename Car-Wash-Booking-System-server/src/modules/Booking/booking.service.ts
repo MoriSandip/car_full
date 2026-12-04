@@ -13,7 +13,12 @@ import { NotificationService } from '../Notification/notification.service';
 import { getScheduledDateTime } from '../../app/utils/scheduledDateTime';
 import AppError from '../../app/errors/AppError';
 import { SettingsService } from '../Settings/settings.service';
-import { isValidDateKey } from '../Worker/workerShift.utils';
+import {
+  isValidDateKey,
+  isWorkerAvailableForBooking as matchesWorkerAvailability,
+} from '../Worker/workerShift.utils';
+import { WorkerShift } from '../Worker/workerShift.model';
+import { LeaveRequest } from '../Worker/leaveRequest.model';
 import { selectLeastLoadedWorker } from './bookingAssignment.utils';
 
 const getBookingDateKey = (date: Date) => {
@@ -156,34 +161,85 @@ const validateConfiguredCancellationWindow = async (
   }
 };
 
-const chooseLeastLoadedWorker = async (booking: IBooking) => {
+const getBookingWorkerAvailability = async <T extends { _id: unknown }>(
+  booking: HydratedDocument<IBooking>,
+  workers: T[],
+) => {
+  if (!workers.length) return { workers: [], loads: [] };
+
   const bookingDate = new Date(booking.bookingDate);
   const shiftDate = getBookingDateKey(bookingDate);
-
-  const workers = await Worker.find({
-    societyIds: booking.societyId,
-    status: 'ACTIVE',
-  })
-    .select('_id name email societyIds')
-    .lean();
-  if (workers.length === 0) return null;
-
   const dayStart = new Date(`${shiftDate}T00:00:00.000Z`);
   const dayEnd = new Date(dayStart);
   dayEnd.setUTCDate(dayEnd.getUTCDate() + 1);
-  const loads = await Booking.aggregate([
-    {
-      $match: {
-        societyId: booking.societyId,
-        workerId: { $in: workers.map((worker) => worker._id) },
-        bookingDate: { $gte: dayStart, $lt: dayEnd },
-        status: { $in: ['Pending', 'Confirmed', 'InProgress'] },
-        isDeleted: false,
-      },
-    },
-    { $group: { _id: '$workerId', count: { $sum: 1 } } },
+  const workerIds = workers.map((worker) => worker._id);
+  const [shifts, approvedLeaves, existingBookings] = await Promise.all([
+    WorkerShift.find({
+      workerId: { $in: workerIds },
+      societyId: booking.societyId,
+      shiftDate,
+    })
+      .select('workerId startTime endTime')
+      .lean(),
+    LeaveRequest.find({
+      workerId: { $in: workerIds },
+      status: 'Approved',
+      startDate: { $lte: shiftDate },
+      endDate: { $gte: shiftDate },
+    })
+      .select('workerId')
+      .lean(),
+    Booking.find({
+      _id: { $ne: booking._id },
+      societyId: booking.societyId,
+      workerId: { $in: workerIds },
+      bookingDate: { $gte: dayStart, $lt: dayEnd },
+      status: { $in: ['Pending', 'Confirmed', 'InProgress'] },
+      isDeleted: { $ne: true },
+    })
+      .select('workerId bookingTime serviceDurationSnapshot')
+      .lean(),
   ]);
-  return selectLeastLoadedWorker(workers, loads);
+  const shiftByWorker = new Map(
+    shifts.map((shift) => [String(shift.workerId), shift]),
+  );
+  const workersOnLeave = new Set(
+    approvedLeaves.map((leave) => String(leave.workerId)),
+  );
+  const bookingsByWorker = new Map<
+    string,
+    Array<{ bookingTime: string; durationMinutes?: number | null }>
+  >();
+  for (const existingBooking of existingBookings) {
+    const workerId = String(existingBooking.workerId);
+    const bookings = bookingsByWorker.get(workerId) ?? [];
+    bookings.push({
+      bookingTime: existingBooking.bookingTime,
+      durationMinutes: existingBooking.serviceDurationSnapshot,
+    });
+    bookingsByWorker.set(workerId, bookings);
+  }
+  const availableWorkers = workers.filter((worker) => {
+    const workerId = String(worker._id);
+    const shift = shiftByWorker.get(workerId);
+    return Boolean(
+      shift &&
+        matchesWorkerAvailability(
+          shift,
+          {
+            bookingTime: booking.bookingTime,
+            durationMinutes: Number(booking.serviceDurationSnapshot),
+          },
+          workersOnLeave.has(workerId),
+          bookingsByWorker.get(workerId) ?? [],
+        ),
+    );
+  });
+  const loads = [...bookingsByWorker].map(([workerId, bookings]) => ({
+    _id: workerId,
+    count: bookings.length,
+  }));
+  return { workers: availableWorkers, loads };
 };
 
 const autoAssignBooking = async (booking: HydratedDocument<IBooking>) => {
@@ -193,7 +249,17 @@ const autoAssignBooking = async (booking: HydratedDocument<IBooking>) => {
   ) {
     return null;
   }
-  const worker = await chooseLeastLoadedWorker(booking);
+  const societyWorkers = await Worker.find({
+    societyIds: booking.societyId,
+    status: 'ACTIVE',
+  })
+    .select('_id name email societyIds')
+    .lean();
+  const { workers, loads } = await getBookingWorkerAvailability(
+    booking,
+    societyWorkers,
+  );
+  const worker = selectLeastLoadedWorker(workers, loads);
   if (!worker) return null;
   const updatedBooking = await Booking.findOneAndUpdate(
     {
@@ -261,7 +327,6 @@ const autoAssignUnassignedBookings = async (filters: {
   endExclusive.setUTCDate(endExclusive.getUTCDate() + 1);
   const query: FilterQuery<IBooking> = {
     bookingDate: { $gte: start, $lt: endExclusive },
-    paymentType: 'Individual',
     workerId: null,
     status: { $in: ['Pending', 'Confirmed'] },
     isDeleted: false,
@@ -1132,12 +1197,6 @@ const assignWorkerToBooking = async (
   if (['Completed', 'Cancelled', 'InProgress'].includes(booking.status)) {
     throw new Error('Started, completed, or cancelled bookings cannot be reassigned');
   }
-  if (!booking.workerId) {
-    throw new AppError(
-      409,
-      'Unassigned bookings are assigned automatically to a worker in their society.',
-    );
-  }
 
   // Worker documents are stored in the separate Worker collection.
   // The Worker schema has no role field, so validate by ID and status.
@@ -1158,11 +1217,21 @@ const assignWorkerToBooking = async (
   ) {
     throw new Error('Worker is not assigned to this booking society');
   }
+  const { workers: availableWorkers } = await getBookingWorkerAvailability(
+    booking,
+    [worker],
+  );
+  if (!availableWorkers.length) {
+    throw new AppError(
+      409,
+      'Worker is not available for this booking. Check their society shift, approved leave, and overlapping bookings.',
+    );
+  }
 
   const updatedBooking = await Booking.findOneAndUpdate(
     {
       _id: bookingId,
-      workerId: { $ne: null },
+      workerId: booking.workerId ?? null,
       isDeleted: false,
       status: { $nin: ['Completed', 'Cancelled', 'InProgress'] },
     },

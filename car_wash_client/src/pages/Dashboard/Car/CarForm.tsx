@@ -39,6 +39,7 @@ import type {
   TCarType,
 } from "@/redux/features/car/carApi";
 import imageUpload from "@/utils/ImageUp";
+import { MAX_IMAGE_UPLOAD_SIZE_BYTES } from "@/utils/imageLimits";
 
 type TVerificationStatus = "PENDING" | "VERIFIED" | "REJECTED";
 
@@ -864,8 +865,8 @@ const CarForm: React.FC<CarFormProps> = ({
                   disabled={isView || loading || imageUploading}
                   onChange={(event) => {
                     const file = event.target.files?.[0] ?? null;
-                    if (file && (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 5 * 1024 * 1024)) {
-                      setError("Choose a JPEG, PNG, or WebP image up to 5 MB.");
+                    if (file && (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > MAX_IMAGE_UPLOAD_SIZE_BYTES)) {
+                      setError("Choose a JPEG, PNG, or WebP image up to 15 MB.");
                       event.target.value = "";
                       return;
                     }

@@ -10,7 +10,6 @@ import {
   Droplets,
   House,
   LifeBuoy,
-  RefreshCw,
   Users,
   UserRound,
 } from "lucide-react";
@@ -28,7 +27,6 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -50,6 +48,8 @@ import { useGetPlansQuery } from "@/redux/features/plan/planApi";
 import { useGetSocietiesQuery } from "@/redux/features/society/societyApi";
 import { useGetWashServiceStatsQuery } from "@/redux/features/washService/washServiceApi";
 import { useGetWorkerStatsQuery } from "@/redux/features/worker/workerApi";
+import { useGetMyAdminAccessQuery } from "@/redux/features/settings/settingsApi";
+import type { CompanyFeatureKey } from "@/utils/companyFeatures";
 
 type Booking = {
   _id: string;
@@ -167,22 +167,53 @@ export function DashboardHome() {
     return { rangeStart: start, rangeEnd: end };
   }, []);
 
-  const bookingsQuery = useGetBookingsQuery({
-    from: rangeStart.toISOString(),
-    to: rangeEnd.toISOString(),
-    page: 1,
-    limit: 100,
+  const accessQuery = useGetMyAdminAccessQuery();
+  const access = accessQuery.data?.data;
+  const canLoadFeature = (feature: CompanyFeatureKey) =>
+    access?.isSuperAdmin === true || access?.features?.[feature] === true;
+  const canLoadBookings = canLoadFeature("bookings");
+  const canLoadSocieties = canLoadFeature("societies");
+  const canLoadWorkers = canLoadFeature("workers");
+  const canLoadMemberships = canLoadFeature("memberships");
+  const bookingsQuery = useGetBookingsQuery(
+    {
+      from: rangeStart.toISOString(),
+      to: rangeEnd.toISOString(),
+      page: 1,
+      limit: 100,
+    },
+    { skip: !canLoadBookings },
+  );
+  const bookingStatsQuery = useGetBookingStatsQuery(undefined, {
+    skip: !canLoadBookings,
   });
-  const bookingStatsQuery = useGetBookingStatsQuery();
-  const carStatsQuery = useGetCarStatsQuery();
+  const carStatsQuery = useGetCarStatsQuery(undefined, {
+    skip: !canLoadSocieties,
+  });
   const customerQuery = useGetCustomersQuery();
-  const flatQuery = useGetFlatsQuery();
-  const membershipQuery = useGetMembershipStatsQuery();
-  const planQuery = useGetPlansQuery();
-  const societyQuery = useGetSocietiesQuery();
-  const serviceQuery = useGetWashServiceStatsQuery();
-  const workerQuery = useGetWorkerStatsQuery();
-  const complaintsQuery = useGetAdminComplaintsQuery({ page: 1, limit: 1 });
+  const flatQuery = useGetFlatsQuery(undefined, { skip: !canLoadSocieties });
+  const membershipQuery = useGetMembershipStatsQuery(undefined, {
+    skip: !canLoadMemberships,
+  });
+  const planQuery = useGetPlansQuery(undefined, { skip: !canLoadMemberships });
+  const societyQuery = useGetSocietiesQuery(undefined, {
+    skip: !canLoadSocieties,
+  });
+  const serviceQuery = useGetWashServiceStatsQuery(undefined, {
+    skip: !canLoadBookings,
+  });
+  const workerQuery = useGetWorkerStatsQuery(undefined, {
+    skip: !canLoadWorkers,
+  });
+  const canViewComplaints = Boolean(
+    access?.isSuperAdmin ||
+      (access?.features?.support === true &&
+        (access.permissions.support.view || access.permissions.support.manage)),
+  );
+  const complaintsQuery = useGetAdminComplaintsQuery(
+    { page: 1, limit: 1 },
+    { skip: !canViewComplaints },
+  );
 
   const bookingList = (bookingsQuery.data?.data?.data ?? []) as Booking[];
   const stats = (value: unknown): Stats => {
@@ -244,14 +275,12 @@ export function DashboardHome() {
     { name: "Societies", query: societyQuery },
     { name: "Wash services", query: serviceQuery },
     { name: "Workers", query: workerQuery },
-    { name: "Complaints", query: complaintsQuery },
+    ...(canViewComplaints
+      ? [{ name: "Complaints", query: complaintsQuery }]
+      : []),
   ];
   const errors = queries.filter(({ query }) => query.isError);
   const loading = queries.some(({ query }) => query.isLoading);
-  const refresh = () => {
-    void Promise.all(queries.map(({ query }) => query.refetch()));
-  };
-
   return (
     <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
       
@@ -270,56 +299,58 @@ export function DashboardHome() {
         aria-label="Business summary"
         className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
       >
-        <Link to="/dashboard/support" className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600">
-          <MetricCard
-            title="New complaints"
-            value={complaintsQuery.data?.data.meta.unread ?? 0}
-            caption="Customer complaints awaiting review"
-            icon={LifeBuoy}
-            color="bg-red-500/10 text-red-600"
-            loading={complaintsQuery.isLoading}
-          />
-        </Link>
-        <MetricCard
+        {canViewComplaints ? (
+          <Link to="/dashboard/support" className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600">
+            <MetricCard
+              title="New complaints"
+              value={complaintsQuery.data?.data.meta.unread ?? 0}
+              caption="Customer complaints awaiting review"
+              icon={LifeBuoy}
+              color="bg-red-500/10 text-red-600"
+              loading={complaintsQuery.isLoading}
+            />
+          </Link>
+        ) : null}
+        {canLoadBookings && <MetricCard
           title="Total bookings"
           value={bookingCounts.total ?? 0}
           caption="All-time bookings"
           icon={CalendarDays}
           color="bg-blue-500/10 text-blue-600"
           loading={loading}
-        />
-        <MetricCard
+        />}
+        {canLoadBookings && <MetricCard
           title="Pending bookings"
           value={bookingCounts.pending ?? 0}
           caption="Awaiting confirmation"
           icon={Clock3}
           color="bg-amber-500/10 text-amber-600"
           loading={loading}
-        />
-        <MetricCard
+        />}
+        {canLoadBookings && <MetricCard
           title="Completed washes"
           value={bookingCounts.completed ?? 0}
           caption="Successfully completed"
           icon={CheckCircle2}
           color="bg-green-500/10 text-green-600"
           loading={loading}
-        />
-        <MetricCard
+        />}
+        {canLoadBookings && <MetricCard
           title="Individual revenue"
           value={formatCurrency(bookingCounts.individualPaidRevenue ?? 0)}
           caption="Paid individual bookings"
           icon={CreditCard}
           color="bg-violet-500/10 text-violet-600"
           loading={loading}
-        />
-        <MetricCard
+        />}
+        {canLoadSocieties && <MetricCard
           title="Registered cars"
           value={carStats.total ?? 0}
           caption={`${carStats.pending ?? 0} pending verification`}
           icon={CarFront}
           color="bg-cyan-500/10 text-cyan-600"
           loading={loading}
-        />
+        />}
         <MetricCard
           title="Customers"
           value={customers.length}
@@ -328,24 +359,25 @@ export function DashboardHome() {
           color="bg-pink-500/10 text-pink-600"
           loading={loading}
         />
-        <MetricCard
+        {canLoadWorkers && <MetricCard
           title="Workers"
           value={workerStats.total ?? 0}
           caption={`${workerStats.active ?? 0} active workers`}
           icon={UserRound}
           color="bg-orange-500/10 text-orange-600"
           loading={loading}
-        />
-        <MetricCard
+        />}
+        {canLoadBookings && <MetricCard
           title="Active wash services"
           value={serviceStats.active ?? 0}
           caption={`${serviceStats.total ?? 0} services configured`}
           icon={Droplets}
           color="bg-teal-500/10 text-teal-600"
           loading={loading}
-        />
+        />}
       </section>
 
+      {canLoadBookings && (
       <section className="grid gap-6 xl:grid-cols-2">
         <Card>
           <CardHeader>
@@ -427,8 +459,10 @@ export function DashboardHome() {
           </CardContent>
         </Card>
       </section>
+      )}
 
       <section className="grid gap-6 xl:grid-cols-3">
+        {canLoadMemberships && (
         <Card className="xl:col-span-1">
           <CardHeader>
             <CardTitle>Memberships</CardTitle>
@@ -462,6 +496,7 @@ export function DashboardHome() {
             </p>
           </CardContent>
         </Card>
+        )}
 
         <Card className="xl:col-span-2">
           <CardHeader>
@@ -469,40 +504,41 @@ export function DashboardHome() {
             <CardDescription>Current totals across your management modules</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3 sm:grid-cols-2">
-            <ResourceCount
+            {canLoadSocieties && <ResourceCount
               icon={Building2}
               label="Societies"
               value={societyCount}
               detail="Registered communities"
-            />
-            <ResourceCount
+            />}
+            {canLoadSocieties && <ResourceCount
               icon={House}
               label="Flats"
               value={flatCount}
               detail="Registered residential units"
-            />
-            <ResourceCount
+            />}
+            {canLoadSocieties && <ResourceCount
               icon={Activity}
               label="Cars awaiting approval"
               value={carStats.pending ?? 0}
               detail={`${carStats.verified ?? 0} verified cars`}
-            />
-            <ResourceCount
+            />}
+            {canLoadBookings && <ResourceCount
               icon={Droplets}
               label="Wash services"
               value={serviceStats.total ?? 0}
               detail={`${serviceStats.inactive ?? 0} inactive services`}
-            />
-            <ResourceCount
+            />}
+            {canLoadMemberships && <ResourceCount
               icon={CreditCard}
               label="Membership plans"
               value={planCount}
               detail="Plans available to customers"
-            />
+            />}
           </CardContent>
         </Card>
       </section>
 
+      {canLoadBookings && (
       <Card>
         <CardHeader>
           <CardTitle>Recent bookings</CardTitle>
@@ -567,6 +603,7 @@ export function DashboardHome() {
           )}
         </CardContent>
       </Card>
+      )}
     </main>
   );
 }

@@ -39,6 +39,7 @@ import {
   useUpdateCustomerBookingMutation,
 } from '../../store/customer.api';
 import {useAppSelector} from '../../store/hooks';
+import {useGetMyCompanyFeaturesQuery} from '../../store/company.api';
 import {Booking} from '../../store/types';
 import {Slot} from '../../store/types';
 import {singleDayAvailabilityRange} from '../../utils/availability-range';
@@ -50,8 +51,12 @@ type Props = BottomTabScreenProps<NavigatorParamList, 'CustomerDashboard'>;
 
 const CustomerHomeScreen = ({navigation}: Props) => {
   const user = useAppSelector(state => state.auth.user);
+  const {data: featureResponse} = useGetMyCompanyFeaturesQuery();
+  const canLoadSocietyData = featureResponse?.data.features.societies === true;
   const bookingsQuery = useGetMyBookingsQuery();
-  const carsQuery = useGetMyCarsQuery();
+  const carsQuery = useGetMyCarsQuery(undefined, {
+    skip: !canLoadSocietyData,
+  });
   const bookings = bookingsQuery.data?.data ?? [];
   const pendingBookings = bookings.filter(
     booking => booking.status === 'Pending',
@@ -75,7 +80,7 @@ const CustomerHomeScreen = ({navigation}: Props) => {
           refreshing={bookingsQuery.isFetching || carsQuery.isFetching}
           onRefresh={() => {
             bookingsQuery.refetch();
-            carsQuery.refetch();
+            if (canLoadSocietyData) carsQuery.refetch();
           }}
           tintColor={colors.primary}
         />
@@ -109,24 +114,28 @@ const CustomerHomeScreen = ({navigation}: Props) => {
         </Pressable>
       </View>
 
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => navigation.navigate('CustomerSociety')}
-        style={({pressed}) => [
-          styles.assetsButton,
-          pressed && styles.assetsButtonPressed,
-        ]}>
-        <View style={styles.assetsIcon}>
-          <Feather name="truck" size={18} color={colors.primary} />
-        </View>
-        <View style={styles.assetsCopy}>
-          <Text style={styles.assetsTitle} numberOfLines={1}>Set up home & cars</Text>
-          <Text style={styles.assetsSubtitle} numberOfLines={1}>
-            Manage your location and vehicles
-          </Text>
-        </View>
-        <Feather name="chevron-right" size={19} color={colors.muted} />
-      </Pressable>
+      {canLoadSocietyData && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => navigation.navigate('CustomerSociety')}
+          style={({pressed}) => [
+            styles.assetsButton,
+            pressed && styles.assetsButtonPressed,
+          ]}>
+          <View style={styles.assetsIcon}>
+            <Feather name="truck" size={18} color={colors.primary} />
+          </View>
+          <View style={styles.assetsCopy}>
+            <Text style={styles.assetsTitle} numberOfLines={1}>
+              Set up home & cars
+            </Text>
+            <Text style={styles.assetsSubtitle} numberOfLines={1}>
+              Manage your location and vehicles
+            </Text>
+          </View>
+          <Feather name="chevron-right" size={19} color={colors.muted} />
+        </Pressable>
+      )}
 
       <View style={styles.sectionHeading}>
         <Text style={styles.sectionTitle}>Your activity</Text>
@@ -163,16 +172,20 @@ const CustomerHomeScreen = ({navigation}: Props) => {
               : String(completedBookings)}
           tint="green"
         />
-        <StatTile
-          icon="truck"
-          label="My cars"
-          value={carsQuery.isLoading
-            ? '—'
-            : carsQuery.isError
-              ? '!'
-              : String(carsQuery.data?.data.length ?? 0)}
-          tint="blue"
-        />
+        {canLoadSocietyData && (
+          <StatTile
+            icon="truck"
+            label="My cars"
+            value={
+              carsQuery.isLoading
+                ? '—'
+                : carsQuery.isError
+                  ? '!'
+                  : String(carsQuery.data?.data.length ?? 0)
+            }
+            tint="blue"
+          />
+        )}
       </View>
 
       <View style={styles.heading}>

@@ -35,6 +35,7 @@ const registerCustomerIntoDB = async (
       mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
     };
   },
+  publicApiOrigin: string,
 ) => {
   const email = payload.email.trim().toLowerCase();
   const phone = payload.phone.trim();
@@ -59,6 +60,7 @@ const registerCustomerIntoDB = async (
         await ImageUploadService.uploadImage(
           payload.profileImage.image,
           payload.profileImage.mimeType,
+          publicApiOrigin,
         )
       ).url
     : '';

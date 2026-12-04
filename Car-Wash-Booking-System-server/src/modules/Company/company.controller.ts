@@ -7,6 +7,8 @@ import AppError from "../../app/errors/AppError";
 import { CompanySaasService } from "./companySaas.service";
 import { CompanyService } from "./company.service";
 import { defaultCompanyFeatures } from "./saas.types";
+import { Company } from "./company.model";
+import { currentTenantContext } from "../../app/tenancy/tenantContext";
 
 const getAuditActor = (req: Request) => ({
   actorId: String(req.user?.userId ?? ""),
@@ -243,6 +245,48 @@ const getPublicBranding = catchAsync(async (req, res) => {
     statusCode: branding ? httpStatus.OK : httpStatus.NOT_FOUND,
     message: "Company branding retrieved.",
     data: branding,
+  });
+});
+
+const getMyFeatures = catchAsync(async (_req, res) => {
+  const companyId = currentTenantContext()?.companyId;
+  if (!companyId) {
+    throw new AppError(
+      httpStatus.FORBIDDEN,
+      "Company feature access is unavailable.",
+    );
+  }
+  const company = await Company.findById(companyId).select("features").lean();
+  if (!company) throw new AppError(httpStatus.NOT_FOUND, "Company not found.");
+
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Company features retrieved.",
+    data: {
+      features: { ...defaultCompanyFeatures(), ...company.features },
+    },
+  });
+});
+
+const getMyCompany = catchAsync(async (_req, res) => {
+  const companyId = currentTenantContext()?.companyId;
+  if (!companyId) {
+    throw new AppError(
+      httpStatus.FORBIDDEN,
+      "Company details are unavailable.",
+    );
+  }
+  const company = await Company.findById(companyId)
+    .select("_id name email phone address city state pincode status createdAt")
+    .lean();
+  if (!company) throw new AppError(httpStatus.NOT_FOUND, "Company not found.");
+
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Company details retrieved.",
+    data: company,
   });
 });
 
@@ -484,6 +528,8 @@ export const CompanyController = {
   updateCompanyFeatures,
   updateCompanyBranding,
   getPublicBranding,
+  getMyFeatures,
+  getMyCompany,
   getCompanyReports,
   exportCompanyReports,
   importCompanyData,

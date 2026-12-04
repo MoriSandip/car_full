@@ -1,0 +1,75 @@
+import type { CompanyFeatures } from "@/redux/features/settings/settingsApi";
+
+export type CompanyFeatureKey = keyof CompanyFeatures;
+
+const routeFeatures: Array<[string, CompanyFeatureKey[]]> = [
+  ["/customer", ["bookings"]],
+  ["/dashboard/bookings", ["bookings"]],
+  ["/dashboard/bookingsNew", ["bookings"]],
+  ["/dashboard/booking", ["bookings"]],
+  ["/dashboard/booking-assignment", ["bookings"]],
+  ["/dashboard/wash-services", ["bookings"]],
+  ["/dashboard/addservice", ["bookings"]],
+  ["/dashboard/allservice", ["bookings"]],
+  ["/dashboard/editservice", ["bookings"]],
+  ["/dashboard/slots", ["bookings"]],
+  ["/dashboard/society", ["societies"]],
+  ["/dashboard/flat", ["societies"]],
+  ["/dashboard/car", ["societies"]],
+  ["/dashboard/workers/shifts", ["workers", "bookings"]],
+  ["/dashboard/workers", ["workers"]],
+  ["/dashboard/attendance", ["workers"]],
+  ["/dashboard/leave-payroll", ["workers"]],
+  ["/dashboard/inventory", ["inventory"]],
+  ["/dashboard/offers", ["offers"]],
+  ["/dashboard/reports", ["reports"]],
+  ["/dashboard/memberships", ["memberships"]],
+  ["/dashboard/plan", ["memberships"]],
+  ["/dashboard/payments", ["payments"]],
+  ["/dashboard/cash-collections", ["payments"]],
+  ["/dashboard/support", ["support"]],
+  ["/customer/book-service", ["bookings"]],
+  ["/customer/bookings", ["bookings"]],
+  ["/customer/status", ["bookings"]],
+  ["/customer/memberships", ["memberships"]],
+  ["/customer/transactions", ["payments"]],
+  ["/customer/wallet", ["payments"]],
+  ["/customer/support", ["support"]],
+  ["/customer/society", ["societies"]],
+  ["/customer/flat", ["societies"]],
+  ["/customer/car", ["societies"]],
+  ["/worker", ["workers", "bookings"]],
+  ["/bookings", ["workers", "bookings"]],
+  ["/worker/attendance", ["workers"]],
+  ["/worker/leave-payroll", ["workers"]],
+  ["/worker/cash-transactions", ["workers", "payments"]],
+];
+
+const normalizePath = (path: string) =>
+  path.split("?")[0].replace(/\/+$/, "").toLowerCase() || "/";
+
+const matchesPath = (path: string, prefix: string) =>
+  path === prefix || path.startsWith(`${prefix}/`);
+
+export const companyFeaturesForRoute = (pathname: string) => {
+  const path = normalizePath(pathname);
+  return [
+    ...new Set(
+      routeFeatures
+        .filter(([prefix]) =>
+          prefix === "/worker" || prefix === "/customer"
+            ? path === prefix
+            : matchesPath(path, prefix),
+        )
+        .flatMap(([, features]) => features),
+    ),
+  ];
+};
+
+export const hasDisabledCompanyFeature = (
+  features: CompanyFeatures | null | undefined,
+  pathname: string,
+) =>
+  companyFeaturesForRoute(pathname).some(
+    (feature) => features?.[feature] === false,
+  );

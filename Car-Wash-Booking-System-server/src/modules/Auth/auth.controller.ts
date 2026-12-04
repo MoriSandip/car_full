@@ -5,6 +5,7 @@ import { UserService } from './auth.service';
 import checkDataFound from '../../app/utils/checkDataFound';
 import { AdminAuditLogService } from '../Settings/auditLog.service';
 import { SuperAdminSessionService } from './superAdminSession.service';
+import { getPublicApiOrigin } from '../../app/utils/imageStorage';
 
 const createUser = catchAsync(async (req, res) => {
   const result = await UserService.createUserIntoDB(req.body);
@@ -103,7 +104,10 @@ const getSuperAdminBootstrapStatus = catchAsync(async (_req, res) => {
 });
 
 const registerInitialSuperAdmin = catchAsync(async (req, res) => {
-  const user = await UserService.registerInitialSuperAdmin(req.body);
+  const user = await UserService.registerInitialSuperAdmin(
+    req.body,
+    getPublicApiOrigin(req),
+  );
   const result = await UserService.loginSuperAdminIntoDB({
     email: user.email,
     password: req.body.password,

@@ -7,6 +7,7 @@ export type TAssignmentWorker = {
   phone?: string;
   mobileNumber?: string;
   status?: string;
+  societyIds?: Array<string | { _id?: string }>;
 };
 
 export type TAssignmentBooking = {

@@ -20,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import imageUpload from "@/utils/ImageUp";
+import { MAX_IMAGE_UPLOAD_SIZE_BYTES } from "@/utils/imageLimits";
 
 import {
   Select,
@@ -1185,8 +1186,8 @@ const CCarForm: React.FC<CCarFormProps> = ({
               disabled={isView || loading || imageUploading}
               onChange={(event) => {
                 const file = event.target.files?.[0] ?? null;
-                if (file && (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 5 * 1024 * 1024)) {
-                  setSubmitError("Choose a JPEG, PNG, or WebP image up to 5 MB.");
+                if (file && (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > MAX_IMAGE_UPLOAD_SIZE_BYTES)) {
+                  setSubmitError("Choose a JPEG, PNG, or WebP image up to 15 MB.");
                   event.target.value = "";
                   return;
                 }

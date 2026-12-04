@@ -16,6 +16,7 @@ import { NotificationService } from '../Notification/notification.service';
 import { Company } from '../Company/company.model';
 import { Society } from '../Society/society.model';
 import { currentTenantContext, runWithTenantContext } from '../../app/tenancy/tenantContext';
+import { ImageUploadService } from '../Upload/imageUpload.service';
 
 const getIndiaDateKey = (date: Date) => {
   const parts = new Intl.DateTimeFormat('en-IN', {
@@ -503,6 +504,7 @@ const updateAssignedBookingProgress = async (
   workerId: string,
   bookingId: string,
   progress: TCleaningProgress,
+  publicApiOrigin: string,
 ) => {
   if (!Types.ObjectId.isValid(workerId) || !Types.ObjectId.isValid(bookingId)) {
     throw new AppError(400, 'Invalid worker or booking ID');
@@ -529,8 +531,20 @@ const updateAssignedBookingProgress = async (
     throw new AppError(400, 'Start work before updating cleaning details');
   }
 
-  if (progress.beforePhoto !== undefined) booking.beforePhoto = progress.beforePhoto;
-  if (progress.afterPhoto !== undefined) booking.afterPhoto = progress.afterPhoto;
+  const [beforePhoto, afterPhoto] = await Promise.all([
+    progress.beforePhoto?.startsWith('data:')
+      ? ImageUploadService.uploadDataUrl(progress.beforePhoto, publicApiOrigin)
+      : undefined,
+    progress.afterPhoto?.startsWith('data:')
+      ? ImageUploadService.uploadDataUrl(progress.afterPhoto, publicApiOrigin)
+      : undefined,
+  ]);
+  if (progress.beforePhoto !== undefined) {
+    booking.beforePhoto = beforePhoto?.url ?? progress.beforePhoto;
+  }
+  if (progress.afterPhoto !== undefined) {
+    booking.afterPhoto = afterPhoto?.url ?? progress.afterPhoto;
+  }
   if (progress.cleaningChecklist) {
     booking.cleaningChecklist = progress.cleaningChecklist;
   }

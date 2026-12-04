@@ -202,9 +202,31 @@ Configure these variables in the backend environment (`Car-Wash-Booking-System-s
 | AamarPay | `AMRPAYID`, `AMRPAYKey`, `AMRPAYVERIFYURL`, `API_PUBLIC_URL` | Payment initiation and callback/transaction verification |
 | Email and booking reminders | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Email notifications and booking reminder delivery |
 | Scheduled booking reminders | `CRON_SECRET` | Protects the five-minute booking-reminder endpoint configured in `Car-Wash-Booking-System-server/vercel.json` |
-| Image uploads | `IMGBB_API_KEY` | Uploads customer and worker images to ImgBB |
+| Image uploads | Local server filesystem | Saves files in `Car-Wash-Booking-System-server/uploads/images` and serves them from the API |
 | Super Admin bootstrap | `SUPER_ADMIN_SETUP_SECRET` | Protects initial Super Admin setup |
 | Web/API connectivity | `APP_BASE_URL`, `API_PUBLIC_URL`, `CORS_ALLOWED_ORIGINS` | Payment redirects, public callbacks, and allowed browser origins |
 | General server settings | `PORT`, `NODE_ENV`, `BCRYPT_SALT_ROUNDS`, `JWT_ACCESS_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN` | Server port, runtime mode, password hashing cost, and token lifetimes |
 
-Payment-provider and email credentials are only needed when those integrations are enabled; reminder delivery requires both SMTP and `CRON_SECRET`. `IMGBB_API_KEY` is required for image uploads. The current AamarPay initiation code uses its sandbox URL; `AMRPAYURL` is listed in the backend config but is not currently used by that code path. The frontend `.env.example` contains no provider secrets.
+Payment-provider and email credentials are only needed when those integrations are enabled; reminder delivery requires both SMTP and `CRON_SECRET`. Image uploads use the backend's local `uploads/images` directory and need no third-party image-provider key. The server must run on a host with persistent disk storage; Vercel serverless storage is ephemeral and cannot retain these uploads. The current AamarPay initiation code uses its sandbox URL; `AMRPAYURL` is listed in the backend config but is not currently used by that code path. The frontend `.env.example` contains no provider secrets.
+
+
+// On booking - 
+Created 1; 7 booking(s) failed; 0 checkout(s) could not be opened. Dec 4, 2026: Booking date and time cannot be in the past · Dec 6, 2026: The company has reached its monthly booking plan limit (1). · Dec 7, 2026: The company has reached its monthly booking plan limit (1). · Dec 8, 2026: The company has reached its monthly booking plan limit (1). · Dec 9, 2026: The company has reached its monthly booking plan limit (1). · Dec 10, 2026: The company has reached its monthly booking plan limit (1). · Dec 11, 2026: The company has reached its monthly booking plan limit (1).
+
+// Cleaning Status
+
+
+// customer side "Purchase a membership" 
+plan list to empty aa rhi hai...
+
+// Purchase a membership
+{
+    "success": false,
+    "message": "Validation Error",
+    "errorSources": [
+        {
+            "path": "body",
+            "message": "Unrecognized key: \"couponCode\""
+        }
+    ]
+}

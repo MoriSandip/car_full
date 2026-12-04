@@ -28,6 +28,13 @@ const responseMessage = (value: unknown) => {
   return typeof message === 'string' && message.trim() ? message : undefined;
 };
 
+const uploadTimeoutEndpoints = new Set([
+  'uploadImage',
+  'customerRegister',
+  'punchAttendance',
+  'updateCleaningProgress',
+]);
+
 export const api = createApi({
   reducerPath: 'api',
   baseQuery: async (args, apiContext, extraOptions) => {
@@ -67,6 +74,9 @@ export const api = createApi({
         ? beginApiRequest()
         : undefined;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const requestTimeoutMs = uploadTimeoutEndpoints.has(apiContext.endpoint)
+      ? 60_000
+      : 15_000;
     try {
       const request = rawBaseQuery(args, apiContext, extraOptions);
       const timeout = new Promise<Awaited<typeof request>>(resolve => {
@@ -79,7 +89,7 @@ export const api = createApi({
               data: { message: 'The request timed out. Please try again.' },
             },
           });
-        }, 15_000);
+        }, requestTimeoutMs);
       });
       const response = await Promise.race([request, timeout]);
       if (response.error?.status === 401) {

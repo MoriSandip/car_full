@@ -37,6 +37,7 @@ import {
   usePurchaseMembershipMutation,
   useStartStripeMembershipCheckoutMutation,
 } from '../../store/customer.api';
+import {useGetMyCompanyFeaturesQuery} from '../../store/company.api';
 import { Membership, MembershipPlan, RelatedEntity } from '../../store/types';
 import { savePendingStripePayment } from '../../store/pending-payment';
 
@@ -67,6 +68,8 @@ const membershipStatusOptions = [
 ];
 
 const CustomerMembershipsScreen = () => {
+  const {data: featureResponse} = useGetMyCompanyFeaturesQuery();
+  const canLoadSocietyData = featureResponse?.data.features.societies === true;
   const [purchaseVisible, setPurchaseVisible] = useState(false);
   const [carId, setCarId] = useState('');
   const [planId, setPlanId] = useState('');
@@ -81,7 +84,9 @@ const CustomerMembershipsScreen = () => {
   const [filterVisible, setFilterVisible] = useState(false);
   const [search, setSearch] = useState('');
   const dateStyles = useDefaultStyles();
-  const carsQuery = useGetMyCarsQuery();
+  const carsQuery = useGetMyCarsQuery(undefined, {
+    skip: !canLoadSocietyData,
+  });
   const plansQuery = useGetMembershipPlansQuery();
   const offersQuery = useGetMembershipOffersQuery(planId, { skip: !planId });
   const membershipsQuery = useGetMyMembershipsQuery(undefined, {

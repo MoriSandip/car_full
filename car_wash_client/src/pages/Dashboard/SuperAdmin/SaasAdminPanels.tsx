@@ -59,6 +59,7 @@ import {
 } from "@/redux/features/settings/settingsApi";
 import { parseCsv } from "@/utils/parseCsv";
 import imageUpload from "@/utils/ImageUp";
+import { MAX_IMAGE_UPLOAD_SIZE_BYTES } from "@/utils/imageLimits";
 import SuperAdminMetrics from "./SuperAdminMetrics";
 
 const defaultFeatures: CompanyFeatures = {
@@ -716,6 +717,8 @@ export const CompanyEntitlements = ({
 export const CompanyBrandingForm = ({ company }: { company: Company }) => {
   const [updateBranding, updateState] = useUpdateCompanyBrandingMutation();
   const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [logoPreviewFile, setLogoPreviewFile] = useState<File | null>(null);
+  const [logoPreview, setLogoPreview] = useState("");
   const [branding, setBranding] = useState<CompanyBranding>({
     logoUrl: "",
     appName: "",
@@ -733,7 +736,18 @@ export const CompanyBrandingForm = ({ company }: { company: Company }) => {
       customDomain: "",
       ...company.branding,
     });
+    setLogoPreviewFile(null);
   }, [company.branding]);
+
+  useEffect(() => {
+    if (!logoPreviewFile) {
+      setLogoPreview("");
+      return;
+    }
+    const previewUrl = URL.createObjectURL(logoPreviewFile);
+    setLogoPreview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [logoPreviewFile]);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -789,15 +803,23 @@ export const CompanyBrandingForm = ({ company }: { company: Company }) => {
           accept="image/jpeg,image/png,image/webp"
           disabled={uploadingLogo}
           onChange={(event) => {
-            void uploadLogo(event.target.files?.[0]);
+            const file = event.target.files?.[0];
+            setLogoPreviewFile(
+              file &&
+                ["image/jpeg", "image/png", "image/webp"].includes(file.type) &&
+                file.size <= MAX_IMAGE_UPLOAD_SIZE_BYTES
+                ? file
+                : null,
+            );
+            void uploadLogo(file);
             event.currentTarget.value = "";
           }}
         />
-        <p className="text-xs text-slate-500">JPEG, PNG, or WebP up to 5 MB.</p>
-        {branding.logoUrl ? (
+        <p className="text-xs text-slate-500">JPEG, PNG, or WebP up to 15 MB.</p>
+        {logoPreview || branding.logoUrl ? (
           <div className="flex items-center gap-3">
             <img
-              src={branding.logoUrl}
+              src={logoPreview || branding.logoUrl}
               alt={`${company.name} logo preview`}
               className="h-12 max-w-36 rounded border object-contain p-1"
             />
@@ -805,9 +827,10 @@ export const CompanyBrandingForm = ({ company }: { company: Company }) => {
               type="button"
               variant="outline"
               size="sm"
-              onClick={() =>
-                setBranding((current) => ({ ...current, logoUrl: "" }))
-              }
+              onClick={() => {
+                setLogoPreviewFile(null);
+                setBranding((current) => ({ ...current, logoUrl: "" }));
+              }}
             >
               Remove logo
             </Button>

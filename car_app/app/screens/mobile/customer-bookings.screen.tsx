@@ -31,6 +31,7 @@ import { BookingPreview } from './customer-home.screen';
 import { Booking, Car, RelatedEntity } from '../../store/types';
 import { StackScreenProps } from '@react-navigation/stack';
 import { NavigatorParamList } from '../../navigators/navigation-route';
+import { useGetMyCompanyFeaturesQuery } from '../../store/company.api';
 
 type Props = StackScreenProps<NavigatorParamList, 'CustomerBookings'>;
 
@@ -43,11 +44,15 @@ const carTitle = (car: Car) =>
     .join(' · ') || 'My car';
 
 const CustomerBookingsScreen = ({ navigation }: Props) => {
+  const { data: featureResponse } = useGetMyCompanyFeaturesQuery();
+  const canLoadSocietyData = featureResponse?.data.features.societies === true;
   const { data, isLoading, isError, refetch } = useGetMyBookingsQuery(
     undefined,
     { pollingInterval: 30_000 },
   );
-  const carsQuery = useGetMyCarsQuery();
+  const carsQuery = useGetMyCarsQuery(undefined, {
+    skip: !canLoadSocietyData,
+  });
   const [selectedCarId, setSelectedCarId] = useState('all');
   const [draftCarId, setDraftCarId] = useState(selectedCarId);
   const [filterVisible, setFilterVisible] = useState(false);
@@ -110,16 +115,12 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
     setRefreshError(false);
     Promise.all([
       refetch(),
-      carsQuery.refetch(),
+      ...(canLoadSocietyData ? [carsQuery.refetch()] : []),
       remindersQuery.refetch(),
     ])
-      .then(([bookingsResult, carsResult, remindersResult]) => {
-        setRefreshError(
-          'error' in bookingsResult ||
-            'error' in carsResult ||
-            'error' in remindersResult,
-        );
-      })
+      .then(results =>
+        setRefreshError(results.some(result => 'error' in result)),
+      )
       .catch(() => setRefreshError(true))
       .finally(() => setIsPullRefreshing(false));
   };

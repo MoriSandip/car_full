@@ -1,9 +1,7 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import {
-  BaseQueryApi,
   BaseQueryFn,
-  DefinitionType,
   FetchArgs,
+  FetchBaseQueryError,
   createApi,
   fetchBaseQuery,
 } from "@reduxjs/toolkit/query/react";
@@ -19,28 +17,33 @@ import {
 export const API_BASE_URL = "/api/v1";
 export const SUPPORT_SESSION_STORAGE_KEY = "carwash-support-session";
 
-const supportAuthExemptPaths = new Set([
-  "/auth/login",
-  "/auth/super-admin/bootstrap-status",
-  "/auth/super-admin/login",
-  "/auth/super-admin/register",
-  "/auth/super-admin/logout",
-  "/auth/otp/request",
-  "/auth/otp/verify",
-  "/auth/password/forgot",
-  "/auth/password/reset",
-  "/workers/login",
-  "/customers/login",
+const isCompanyFeatureDisabledError = (value: unknown) =>
+  typeof value === "object" &&
+  value !== null &&
+  "message" in value &&
+  typeof value.message === "string" &&
+  /^The [\w-]+ module is disabled for this company\.$/i.test(value.message);
+
+const supportAuthExemptEndpoints = new Set([
+  "login",
+  "superAdminBootstrapStatus",
+  "superAdminLogin",
+  "registerSuperAdmin",
+  "logoutSuperAdminSession",
+  "requestLoginOtp",
+  "verifyLoginOtp",
+  "forgotPassword",
+  "resetPassword",
+  "workerLogin",
+  "customerLogin",
 ]);
 
 const baseQuery = fetchBaseQuery({
   baseUrl: API_BASE_URL,
-  prepareHeaders: (headers, { getState, arg }) => {
+  prepareHeaders: (headers, { getState, endpoint }) => {
     const auth = (getState() as RootState).auth;
     const token = auth.token;
-    const requestUrl = typeof arg === "string" ? arg : arg.url;
-    const path = requestUrl.split("?")[0].replace(/^\/api\/v\d+/, "");
-    const supportAuthExempt = supportAuthExemptPaths.has(path);
+    const supportAuthExempt = supportAuthExemptEndpoints.has(endpoint);
 
     if (token) {
       headers.set("authorization", `Bearer ${token}`);
@@ -62,10 +65,10 @@ const baseQuery = fetchBaseQuery({
 });
 
 const baseQueryWithSessionExpiry: BaseQueryFn<
-  FetchArgs,
-  BaseQueryApi,
-  DefinitionType
-> = async (args, api, extraOptions): Promise<any> => {
+  FetchArgs | string,
+  unknown,
+  FetchBaseQueryError
+> = async (args, api, extraOptions) => {
   if (api.type === "mutation" && requiresApiConfirmation(api.endpoint)) {
     const confirmed = await requestApiConfirmation(api.endpoint);
     if (!confirmed) {
@@ -79,7 +82,18 @@ const baseQueryWithSessionExpiry: BaseQueryFn<
     }
   }
 
-  const isActivityPageView = args.url === "/activity/page-view";
+  const requestUrl = typeof args === "string" ? args : args?.url;
+  if (typeof requestUrl !== "string") {
+    return {
+      error: {
+        status: "CUSTOM_ERROR",
+        error: "REQUEST_URL_MISSING",
+        data: { message: "The API request URL is missing." },
+      },
+    };
+  }
+
+  const isActivityPageView = requestUrl === "/activity/page-view";
   const finishRequest = isActivityPageView ? () => {} : beginApiRequest();
   let result;
   try {
@@ -90,8 +104,10 @@ const baseQueryWithSessionExpiry: BaseQueryFn<
       toast.error(errorMessage);
     }
     if (result?.error?.status === 403) {
-      const errorMessage = (result.error.data as { message: string }).message;
-      toast.error(errorMessage);
+      if (!isCompanyFeatureDisabledError(result.error.data)) {
+        const errorMessage = (result.error.data as { message: string }).message;
+        toast.error(errorMessage);
+      }
     }
     if (result?.error?.status === 401) {
       if (typeof window !== "undefined") {

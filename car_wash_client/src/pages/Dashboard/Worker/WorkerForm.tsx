@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import imageUpload from "@/utils/ImageUp";
+import { MAX_IMAGE_UPLOAD_SIZE_BYTES } from "@/utils/imageLimits";
 
 import {
   Select,
@@ -169,9 +170,9 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
       if (profileImage) {
         if (
           !["image/jpeg", "image/png", "image/webp"].includes(profileImage.type) ||
-          profileImage.size > 5 * 1024 * 1024
+          profileImage.size > MAX_IMAGE_UPLOAD_SIZE_BYTES
         ) {
-          setError("Choose a JPEG, PNG, or WebP profile photo up to 5 MB.");
+          setError("Choose a JPEG, PNG, or WebP profile photo up to 15 MB.");
           return;
         }
         setIsUploadingImage(true);

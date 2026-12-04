@@ -17,6 +17,8 @@ import {
 } from 'react-native-image-picker';
 import {
   describeImageAsset,
+  MAX_IMAGE_UPLOAD_BASE64_LENGTH,
+  MAX_IMAGE_UPLOAD_SIZE_BYTES,
   normalizeImageAsset,
   photoPickerOptions,
 } from '../../utils/mobile-image';
@@ -151,10 +153,10 @@ const AuthScreen = ({
       }
       if (
         (normalizedAsset.fileSize !== undefined &&
-          normalizedAsset.fileSize > 5 * 1024 * 1024) ||
-        normalizedAsset.base64.length > 7_000_000
+          normalizedAsset.fileSize > MAX_IMAGE_UPLOAD_SIZE_BYTES) ||
+        normalizedAsset.base64.length > MAX_IMAGE_UPLOAD_BASE64_LENGTH
       ) {
-        setError('Profile photo must be 5 MB or smaller.');
+        setError('Profile photo must be 15 MB or smaller.');
         return;
       }
       setProfileImage(normalizedAsset);
