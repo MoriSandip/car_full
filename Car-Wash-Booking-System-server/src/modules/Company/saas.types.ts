@@ -52,3 +52,14 @@ export const defaultCompanyFeatures = (): CompanyFeatures => ({
   payments: true,
   support: true,
 });
+
+export const restrictCompanyFeaturesToPlan = (
+  features: Partial<CompanyFeatures>,
+  planFeatures: Partial<CompanyFeatures>,
+): CompanyFeatures =>
+  Object.fromEntries(
+    companyFeatureKeys.map((key) => [
+      key,
+      features[key] !== false && planFeatures[key] === true,
+    ]),
+  ) as CompanyFeatures;

@@ -8,6 +8,10 @@ import {
   isSupportPageRequestAllowed,
   supportModeAdminPermissions,
 } from "./settings.constants";
+import {
+  defaultCompanyFeatures,
+  restrictCompanyFeaturesToPlan,
+} from "../Company/saas.types";
 
 test("company feature mapping covers shared customer, worker, and admin module routes", () => {
   assert.deepEqual(companyFeaturesForPath("/api/v1/cars/my"), ["societies"]);
@@ -30,6 +34,35 @@ test("company feature mapping covers shared customer, worker, and admin module r
     "reports",
   ]);
   assert.deepEqual(companyFeaturesForPath("/api/v1/workers/me"), []);
+  assert.deepEqual(
+    companyFeaturesForPath("/api/v1/companies/support-requests/mine"),
+    ["support"],
+  );
+});
+
+test("company feature overrides cannot enable modules excluded from the subscription plan", () => {
+  const requestedFeatures = {
+    ...defaultCompanyFeatures(),
+    support: true,
+    inventory: false,
+  };
+  const planFeatures = {
+    ...defaultCompanyFeatures(),
+    support: false,
+  };
+
+  assert.deepEqual(
+    restrictCompanyFeaturesToPlan(requestedFeatures, planFeatures),
+    {
+      ...defaultCompanyFeatures(),
+      support: false,
+      inventory: false,
+    },
+  );
+  assert.equal(
+    restrictCompanyFeaturesToPlan(requestedFeatures, { support: true }).bookings,
+    false,
+  );
 });
 
 test("company support ticket endpoints are available to company Admins only", () => {

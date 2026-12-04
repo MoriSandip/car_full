@@ -368,7 +368,7 @@ export const settingsApi = baseApi.injectEndpoints({
         method: "PATCH",
         body,
       }),
-      invalidatesTags: ["CompanyPlans", "AuditLogs"],
+      invalidatesTags: ["CompanyPlans", "Companies", "AdminAccess", "AuditLogs"],
     }),
     updateCompanySubscription: builder.mutation<
       ApiResponse<Company>,

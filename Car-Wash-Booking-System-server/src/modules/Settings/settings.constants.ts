@@ -188,6 +188,7 @@ const companyFeatureRoutes: Array<[string, CompanyFeature]> = [
   ["/offers", "offers"],
   ["/reports", "reports"],
   ["/companies/reports", "reports"],
+  ["/companies/support-requests", "support"],
   ["/complaints", "support"],
 ];
 

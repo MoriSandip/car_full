@@ -28,6 +28,7 @@ const routeFeatures: Array<[string, CompanyFeatureKey[]]> = [
   ["/dashboard/payments", ["payments"]],
   ["/dashboard/cash-collections", ["payments"]],
   ["/dashboard/support", ["support"]],
+  ["/dashboard/platform-support", ["support"]],
   ["/customer/book-service", ["bookings"]],
   ["/customer/bookings", ["bookings"]],
   ["/customer/status", ["bookings"]],

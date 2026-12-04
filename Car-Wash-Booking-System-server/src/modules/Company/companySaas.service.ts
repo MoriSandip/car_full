@@ -27,8 +27,10 @@ import {
 } from "./companySupportSandbox.service";
 import { PlatformPlan, type IPlatformPlan } from "./platformPlan.model";
 import {
+  companyFeatureKeys,
   CompanyFeatures,
   defaultCompanyFeatures,
+  restrictCompanyFeaturesToPlan,
 } from "./saas.types";
 import { User } from "../Auth/auth.model";
 import { AdminRole } from "../Settings/adminRole.model";
@@ -143,6 +145,7 @@ const updatePlan = async (id: string, payload: Partial<IPlatformPlan>) => {
   ) {
     throw new AppError(409, "A subscription plan with this name already exists.");
   }
+  const previousFeatures = { ...plan.features };
   if (payload.limits) {
     plan.limits = { ...plan.limits, ...payload.limits };
   }
@@ -154,6 +157,23 @@ const updatePlan = async (id: string, payload: Partial<IPlatformPlan>) => {
   delete fields.features;
   Object.assign(plan, fields);
   await plan.save();
+  if (payload.features) {
+    const changedOrDisabledFeatures = Object.fromEntries(
+      companyFeatureKeys
+        .filter(
+          (key) =>
+            !plan.features[key] ||
+            previousFeatures[key] !== plan.features[key],
+        )
+        .map((key) => [`features.${key}`, plan.features[key]]),
+    );
+    if (Object.keys(changedOrDisabledFeatures).length) {
+      await Company.updateMany(
+        { planId: plan._id, isDefault: false },
+        { $set: changedOrDisabledFeatures },
+      );
+    }
+  }
   return plan;
 };
 
@@ -198,6 +218,7 @@ const updateSubscription = async (
     ) {
       throw new AppError(404, "Active subscription plan not found.");
     }
+    const samePlan = String(company.planId ?? "") === String(plan._id);
     company.planId = plan._id;
     company.subscriptionStatus = payload.status;
     company.paymentStatus = payload.paymentStatus;
@@ -207,7 +228,12 @@ const updateSubscription = async (
     company.subscriptionCurrency = plan.currency;
     company.subscriptionNotes = payload.notes ?? "";
     company.limits = { ...plan.limits };
-    company.features = { ...plan.features };
+    company.features = samePlan
+      ? restrictCompanyFeaturesToPlan(
+          { ...defaultCompanyFeatures(), ...company.features },
+          plan.features,
+        )
+      : { ...plan.features };
   }
 
   await company.save();
@@ -220,7 +246,25 @@ const updateCompanyFeatures = async (
 ) => {
   const company = await Company.findOne({ _id: companyId, isDefault: false });
   if (!company) throw new AppError(404, "Company not found.");
-  company.features = { ...defaultCompanyFeatures(), ...company.features, ...features };
+  const requestedFeatures = {
+    ...defaultCompanyFeatures(),
+    ...company.features,
+    ...features,
+  };
+  if (company.planId) {
+    const plan = await PlatformPlan.findById(company.planId)
+      .select("features")
+      .lean();
+    if (!plan) {
+      throw new AppError(409, "The company's subscription plan is unavailable.");
+    }
+    company.features = restrictCompanyFeaturesToPlan(
+      requestedFeatures,
+      plan.features,
+    );
+  } else {
+    company.features = requestedFeatures;
+  }
   await company.save();
   return company;
 };

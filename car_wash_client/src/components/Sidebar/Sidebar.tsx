@@ -376,16 +376,16 @@ const Sidebar: React.FC = () => {
           );
         }
         if (item.superAdminOnly) return false;
-        if (item.href === "/dashboard/platform-support") {
-          return (
-            access?.isSuperAdmin === false && access.supportMode !== true
-          );
-        }
         if (item.href === "/dashboard/company") {
           return access?.isSuperAdmin === false && !access.supportMode;
         }
         if (hasDisabledCompanyFeature(access?.features, item.href)) {
           return false;
+        }
+        if (item.href === "/dashboard/platform-support") {
+          return (
+            access?.isSuperAdmin === false && access.supportMode !== true
+          );
         }
         const permission = access?.permissions[permissionForPath(item.href)];
         return permission?.view || permission?.manage;

@@ -491,11 +491,6 @@ export const CompanyEntitlements = ({
   const [updateFeatures, featuresState] = useUpdateCompanyFeaturesMutation();
   const allPlans = plansQuery.data?.data ?? [];
   const activePlans = allPlans.filter((plan) => plan.isActive);
-  const currentPlan = allPlans.find((plan) => plan._id === companyPlanId(company));
-  const selectablePlans =
-    currentPlan && !currentPlan.isActive
-      ? [...activePlans, currentPlan]
-      : activePlans;
   type UiSubscriptionStatus =
     | "UNASSIGNED"
     | "TRIAL"
@@ -504,6 +499,11 @@ export const CompanyEntitlements = ({
     | "SUSPENDED"
     | "CANCELLED";
   const [planId, setPlanId] = useState(companyPlanId(company));
+  const currentPlan = allPlans.find((plan) => plan._id === planId);
+  const selectablePlans =
+    currentPlan && !currentPlan.isActive
+    ? [...activePlans, currentPlan]
+    : activePlans;
   const [status, setStatus] = useState<UiSubscriptionStatus>(
     company.subscriptionStatus ?? "UNASSIGNED",
   );
@@ -586,6 +586,15 @@ export const CompanyEntitlements = ({
       </div>
       {section === "subscription" ? (
         <>
+          {currentPlan ? (
+            <p className="rounded-md bg-slate-50 p-3 text-sm text-slate-600">
+              Included modules for <strong>{currentPlan.name}</strong>:{" "}
+              {featureLabels
+                .filter(([key]) => currentPlan.features[key])
+                .map(([, label]) => label)
+                .join(", ") || "No modules enabled"}
+            </p>
+          ) : null}
           <div className="grid gap-3 text-sm sm:grid-cols-3">
             <p>Bookings this month: <strong>{usage.bookingsThisMonth}</strong> / {limits.maxBookingsPerMonth ?? "Unlimited"}</p>
             <p>Active workers: <strong>{usage.activeWorkers}</strong> / {limits.maxWorkers ?? "Unlimited"}</p>
@@ -682,7 +691,14 @@ export const CompanyEntitlements = ({
       {section === "features" ? (
         <div className="border-t pt-4">
         <div className="mb-2 flex items-center justify-between">
-          <p className="font-medium">Company feature controls</p>
+          <div>
+            <p className="font-medium">Company feature controls</p>
+            {currentPlan ? (
+              <p className="text-xs text-slate-500">
+                Modules excluded from {currentPlan.name} cannot be enabled here.
+              </p>
+            ) : null}
+          </div>
           <Button
             type="button"
             size="sm"
@@ -700,6 +716,10 @@ export const CompanyEntitlements = ({
               <input
                 type="checkbox"
                 checked={features[key]}
+                disabled={
+                  featuresState.isLoading ||
+                  Boolean(currentPlan && !currentPlan.features[key])
+                }
                 onChange={(event) =>
                   setFeatures({ ...features, [key]: event.target.checked })
                 }

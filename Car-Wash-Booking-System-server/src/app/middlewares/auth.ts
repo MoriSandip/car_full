@@ -504,7 +504,7 @@ const auth = (...requiredRoles: string[]) => {
               'Administrator company is inactive or unavailable.',
             );
           }
-          if (!isSupportRequestEndpoint) assertCompanyAccess(company, req);
+          assertCompanyAccess(company, req);
           tenantContext.companyId = company._id;
         }
         const isActivityPageView =
