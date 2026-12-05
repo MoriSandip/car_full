@@ -60,6 +60,7 @@ import {
   useCreateCashReceiptLinkMutation,
   usePayBookingWithWalletMutation,
 } from "@/redux/features/payment/transactionsApi";
+import { useGetWorkerRatingsQuery } from "@/redux/features/worker/workerApi";
 
 type RelatedValue =
   | string
@@ -317,6 +318,60 @@ const BookingReview = ({ booking }: { booking: BookingNew }) => {
       <Button size="sm" onClick={save} disabled={reviewState.isLoading}>
         {reviewState.isLoading ? "Submitting…" : "Submit review"}
       </Button>
+    </div>
+  );
+};
+
+const AssignedWorkerRatings = ({
+  bookingId,
+  workerId,
+}: {
+  bookingId: string;
+  workerId: string;
+}) => {
+  const query = useGetWorkerRatingsQuery({workerId, bookingId});
+  const ratings = query.data;
+
+  return (
+    <div className="space-y-2 border-t pt-3">
+      <div className="flex items-center justify-between gap-3">
+        <h4 className="font-medium">Previous service ratings</h4>
+        {ratings ? (
+          <span className="font-semibold text-amber-600">
+            ★ {ratings.ratingCount ? ratings.averageRating.toFixed(1) : '—'}
+          </span>
+        ) : null}
+      </div>
+      {query.isLoading ? (
+        <p className="text-sm text-slate-500">Loading worker ratings…</p>
+      ) : query.isError ? (
+        <p role="alert" className="text-sm text-red-600">
+          Past service ratings could not be loaded.
+        </p>
+      ) : ratings ? (
+        <>
+          <p className="text-xs text-slate-500">
+            {ratings.ratingCount} completed service reviews
+          </p>
+          {ratings.ratings.slice(0, 3).map(rating => (
+            <article key={rating._id} className="rounded-md bg-slate-50 p-3">
+              <p className="text-amber-600">
+                {'★'.repeat(rating.rating)}
+                {'☆'.repeat(5 - rating.rating)}
+              </p>
+              <p className="text-xs text-slate-500">{rating.serviceName}</p>
+              {rating.review ? (
+                <p className="mt-1 text-sm text-slate-700">{rating.review}</p>
+              ) : null}
+            </article>
+          ))}
+          {!ratings.ratings.length ? (
+            <p className="text-sm text-slate-500">
+              This worker has not received a rating yet.
+            </p>
+          ) : null}
+        </>
+      ) : null}
     </div>
   );
 };
@@ -1339,6 +1394,13 @@ const CustomerBookings = ({
                       </dd>
                     </div>
                   </dl>
+                  {detailBooking.status !== "Cancelled" &&
+                  detailBooking.workerId._id ? (
+                    <AssignedWorkerRatings
+                      bookingId={detailBooking._id}
+                      workerId={detailBooking.workerId._id}
+                    />
+                  ) : null}
                 </section>
               ) : (
                 <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">

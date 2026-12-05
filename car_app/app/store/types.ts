@@ -143,6 +143,22 @@ export type Booking = {
   remarks?: string;
 };
 
+export type WorkerRating = {
+  _id: string;
+  rating: number;
+  review: string;
+  serviceName: string;
+  serviceDate: string;
+  createdAt: string;
+};
+
+export type WorkerRatings = {
+  workerId: string;
+  averageRating: number;
+  ratingCount: number;
+  ratings: WorkerRating[];
+};
+
 export type Membership = {
   _id: string;
   carId: RelatedEntity;

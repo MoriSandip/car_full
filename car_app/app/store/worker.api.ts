@@ -1,5 +1,10 @@
 import {api} from './api';
-import type {Booking, WorkerAttendance, WorkerDashboard} from './types';
+import type {
+  Booking,
+  WorkerAttendance,
+  WorkerDashboard,
+  WorkerRatings,
+} from './types';
 
 type ApiResponse<T> = {success: boolean; data: T};
 export type WorkerProfile = {
@@ -347,6 +352,24 @@ export const workerApi = api.injectEndpoints({
       query: () => '/workers/me',
       providesTags: ['Profile'],
     }),
+    getWorkerRatings: builder.query<
+      ApiResponse<WorkerRatings>,
+      {workerId: string; bookingId?: string}
+    >({
+      query: ({workerId, ...params}) => ({
+        url: `/workers/${workerId}/ratings`,
+        params,
+      }),
+      providesTags: (_result, _error, {workerId}) => [
+        {type: 'WorkerRatings', id: workerId},
+      ],
+    }),
+    getMyWorkerRatings: builder.query<ApiResponse<WorkerRatings>, void>({
+      query: () => '/workers/ratings/me',
+      providesTags: (_result, _error, _arg) => [
+        {type: 'WorkerRatings', id: 'MINE'},
+      ],
+    }),
     updateWorkerProfile: builder.mutation<
       ApiResponse<WorkerProfile>,
       Partial<Pick<WorkerProfile, 'name' | 'email' | 'phone' | 'address' | 'imageUrl'>>
@@ -364,6 +387,8 @@ export const {
   useVerifyAssignedVehicleQrMutation,
   useUpdateCleaningProgressMutation,
   useGetWorkerProfileQuery,
+  useGetWorkerRatingsQuery,
+  useGetMyWorkerRatingsQuery,
   useUpdateWorkerProfileMutation,
   useGetMyAttendanceQuery,
   useGetMyShiftQuery,

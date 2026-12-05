@@ -3,6 +3,8 @@ import express from 'express';
 import auth from '../../app/middlewares/auth';
 import validateRequest from '../../app/middlewares/validateRequest';
 import { WorkerControllers } from './worker.controller';
+import {WorkerRatingController} from './workerRating.controller';
+import {USER_ROLE} from '../Auth/auth.constant';
 import { WorkerValidation } from './worker.validation';
 import { enforceCompanyQuota } from '../../app/middlewares/companyQuota';
 import { AttendanceControllers } from '../Attendance/attendance.controller';
@@ -39,6 +41,16 @@ router.get(
   '/dashboard',
   auth('WORKER'),
   WorkerControllers.getWorkerDashboard,
+);
+router.get(
+  '/ratings/me',
+  auth('WORKER'),
+  WorkerRatingController.getMyRatings,
+);
+router.get(
+  '/:id/ratings',
+  auth('CUSTOMER', 'WORKER', USER_ROLE.admin, USER_ROLE.superadmin),
+  WorkerRatingController.getWorkerRatings,
 );
 router.get(
   '/assigned-bookings',

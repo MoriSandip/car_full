@@ -13,9 +13,27 @@ export interface TWorker {
   address?: string;
   imageUrl?: string;
   monthlySalary: number;
+  averageRating?: number;
+  ratingCount?: number;
   createdAt?: string;
   updatedAt?: string;
 }
+
+export type WorkerRating = {
+  _id: string;
+  rating: number;
+  review: string;
+  serviceName: string;
+  serviceDate: string;
+  createdAt: string;
+};
+
+export type WorkerRatings = {
+  workerId: string;
+  averageRating: number;
+  ratingCount: number;
+  ratings: WorkerRating[];
+};
 
 export type TWorkerPayload = {
   name: string;
@@ -285,6 +303,26 @@ export const workerApi = baseApi.injectEndpoints({
       providesTags: (_result, _error, id) => [
         { type: "Worker", id },
       ],
+    }),
+
+    getWorkerRatings: builder.query<
+      WorkerRatings,
+      { workerId: string; bookingId?: string }
+    >({
+      query: ({ workerId, ...params }) => ({
+        url: `/workers/${workerId}/ratings`,
+        params,
+      }),
+      transformResponse: unwrap,
+      providesTags: (_result, _error, { workerId }) => [
+        { type: "Worker", id: workerId },
+      ],
+    }),
+
+    getMyWorkerRatings: builder.query<WorkerRatings, void>({
+      query: () => ({ url: "/workers/ratings/me" }),
+      transformResponse: unwrap,
+      providesTags: [{ type: "Worker", id: "MINE_RATINGS" }],
     }),
 
     getWorkerStats: builder.query<TWorkerStats, void>({
@@ -615,6 +653,8 @@ updateWorkerBookingProgress: builder.mutation<
 export const {
   useGetWorkersQuery,
   useGetSingleWorkerQuery,
+  useGetWorkerRatingsQuery,
+  useGetMyWorkerRatingsQuery,
   useGetWorkerStatsQuery,
   useCreateWorkerMutation,
   useUpdateWorkerMutation,

@@ -9,7 +9,10 @@ import {
   ListItemPressable,
   Page,
 } from '../../components/mobile/ui';
-import {useGetWorkerDashboardQuery} from '../../store/worker.api';
+import {
+  useGetMyWorkerRatingsQuery,
+  useGetWorkerDashboardQuery,
+} from '../../store/worker.api';
 import {useAppSelector} from '../../store/hooks';
 import {Booking} from '../../store/types';
 import {BottomTabScreenProps} from '@react-navigation/bottom-tabs';
@@ -29,6 +32,7 @@ const WorkerHomeScreen = ({navigation}: Props) => {
   const [selectedJob, setSelectedJob] = useState<Booking | null>(null);
   const {data, isLoading, isError, refetch, isFetching} =
     useGetWorkerDashboardQuery();
+  const ratingsQuery = useGetMyWorkerRatingsQuery();
   const dashboard = data?.data;
 
   return (
@@ -183,6 +187,50 @@ const WorkerHomeScreen = ({navigation}: Props) => {
             />
           </View>
         </>
+      ) : null}
+      {ratingsQuery.isError ? (
+        <InfoMessage
+          text="Your service ratings could not be loaded."
+          variant="error"
+        />
+      ) : null}
+      {ratingsQuery.data?.data ? (
+        <Card style={styles.ratingCard}>
+          <View style={styles.ratingHeader}>
+            <View>
+              <Text style={styles.sectionTitle}>Customer ratings</Text>
+              <Text style={styles.copy}>
+                Feedback from your completed services
+              </Text>
+            </View>
+            <View style={styles.ratingScore}>
+              <Feather name="star" size={16} color="#FF8F3A" />
+              <Text style={styles.ratingValue}>
+                {ratingsQuery.data.data.ratingCount
+                  ? Number(ratingsQuery.data.data.averageRating).toFixed(1)
+                  : '—'}
+              </Text>
+            </View>
+          </View>
+          <Text style={styles.copy}>
+            {ratingsQuery.data.data.ratingCount} customer reviews
+          </Text>
+          {ratingsQuery.data.data.ratings.slice(0, 3).map(rating => (
+            <View key={rating._id} style={styles.ratingReview}>
+              <Text style={styles.ratingStars}>
+                {'★'.repeat(rating.rating)}
+                {'☆'.repeat(5 - rating.rating)}
+              </Text>
+              <Text style={styles.copy}>{rating.serviceName}</Text>
+              {rating.review ? (
+                <Text style={styles.ratingReviewText}>{rating.review}</Text>
+              ) : null}
+            </View>
+          ))}
+          {!ratingsQuery.data.data.ratings.length ? (
+            <Text style={styles.copy}>No written reviews yet.</Text>
+          ) : null}
+        </Card>
       ) : null}
       <View style={styles.sectionHeader}>
         <View style={styles.recentHeading}>
@@ -543,6 +591,22 @@ const styles = StyleSheet.create({
   },
   recentHeading: {gap: 3},
   sectionTitle: {fontSize: 17, fontWeight: '800', color: colors.ink},
+  ratingCard: {gap: 10, marginTop: 16},
+  ratingHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  ratingScore: {flexDirection: 'row', alignItems: 'center', gap: 5},
+  ratingValue: {fontSize: 18, fontWeight: '900', color: colors.ink},
+  ratingReview: {
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingTop: 9,
+  },
+  ratingStars: {color: '#FF8F3A', fontSize: 14},
+  ratingReviewText: {color: colors.ink, fontSize: 12, lineHeight: 18},
   allJobsButton: {flexDirection: 'row', alignItems: 'center', gap: 5},
   link: {fontSize: 13, fontWeight: '700', color: colors.primary},
   jobCard: {

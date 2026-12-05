@@ -7,7 +7,10 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useGetWorkerDashboardQuery } from "@/redux/features/worker/workerApi";
+import {
+  useGetMyWorkerRatingsQuery,
+  useGetWorkerDashboardQuery,
+} from "@/redux/features/worker/workerApi";
 import {
   Table,
   TableBody,
@@ -28,6 +31,7 @@ const WorkerDashboard = () => {
   } = useGetWorkerDashboardQuery(undefined);
 
   const dashboard = response?.data;
+  const ratingsQuery = useGetMyWorkerRatingsQuery();
 
   const stats = [
     {
@@ -126,6 +130,47 @@ const WorkerDashboard = () => {
       </div>
 
       {/* Recent assigned jobs */}
+      {ratingsQuery.isError ? (
+        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          Your service ratings could not be loaded.
+        </p>
+      ) : null}
+      {ratingsQuery.data ? (
+        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="font-semibold text-slate-900">Customer ratings</h2>
+              <p className="text-sm text-slate-500">
+                Feedback from your completed services
+              </p>
+            </div>
+            <p className="text-lg font-bold text-amber-600">
+              ★ {ratingsQuery.data.ratingCount
+                ? ratingsQuery.data.averageRating.toFixed(1)
+                : "—"}
+            </p>
+          </div>
+          <p className="text-xs text-slate-500">
+            {ratingsQuery.data.ratingCount} customer reviews
+          </p>
+          {ratingsQuery.data.ratings.slice(0, 3).map((rating) => (
+            <article key={rating._id} className="border-t pt-3">
+              <p className="text-amber-600">
+                {"★".repeat(rating.rating)}
+                {"☆".repeat(5 - rating.rating)}
+              </p>
+              <p className="text-xs text-slate-500">{rating.serviceName}</p>
+              {rating.review ? (
+                <p className="mt-1 text-sm text-slate-700">{rating.review}</p>
+              ) : null}
+            </article>
+          ))}
+          {!ratingsQuery.data.ratings.length ? (
+            <p className="text-sm text-slate-500">No written reviews yet.</p>
+          ) : null}
+        </section>
+      ) : null}
+
       <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>

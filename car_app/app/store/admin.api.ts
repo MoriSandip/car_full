@@ -1,4 +1,5 @@
 import {api} from './api';
+import type {WorkerRatings} from './types';
 
 type ApiResponse<T> = {
   success: boolean;
@@ -41,10 +42,7 @@ export type AdminAccess = {
   isSuperAdmin: boolean;
   role: {_id: string; name: string} | null;
   permissions: Record<AdminPermissionModule, AdminPermission>;
-  features?: {
-    inventory?: boolean;
-    support?: boolean;
-  } | null;
+  features?: Partial<Record<AdminPermissionModule, boolean>> | null;
   supportMode?: boolean;
   supportPage?: AdminPermissionModule;
   supportEditAllowed?: boolean;
@@ -52,7 +50,7 @@ export type AdminAccess = {
 
 export const canViewAdminModule = (
   access: AdminAccess | undefined,
-  module: 'inventory' | 'support',
+  module: AdminPermissionModule,
 ) => {
   if (!access || (access.isSuperAdmin && !access.supportMode)) return false;
   if (access.features?.[module] === false) return false;
@@ -62,7 +60,7 @@ export const canViewAdminModule = (
 
 export const canManageAdminModule = (
   access: AdminAccess | undefined,
-  module: 'inventory' | 'support',
+  module: AdminPermissionModule,
 ) => {
   if (!canViewAdminModule(access, module)) return false;
   if (access?.supportMode) {
@@ -78,6 +76,22 @@ export type AdminSociety = {
   name: string;
   status?: string;
   isDeleted?: boolean;
+};
+
+export type AdminWorkerRatingSummary = {
+  _id: string;
+  name: string;
+  email: string;
+  phone: string;
+  status: string;
+  averageRating: number;
+  ratingCount: number;
+};
+
+type AdminWorkerListResponse = {
+  success: boolean;
+  data: AdminWorkerRatingSummary[];
+  meta?: {page?: number; limit?: number; total?: number; totalPage?: number};
 };
 
 export type ComplaintCategory =
@@ -232,6 +246,19 @@ export const adminApi = api.injectEndpoints({
     getAdminSocieties: builder.query<ApiResponse<AdminSociety[]>, void>({
       query: () => '/societies',
       providesTags: ['Societies'],
+    }),
+    getAdminWorkersForRatings: builder.query<AdminWorkerListResponse, void>({
+      query: () => ({url: '/workers', params: {page: 1, limit: 100}}),
+      providesTags: ['WorkerRatings'],
+    }),
+    getAdminWorkerRatings: builder.query<
+      ApiResponse<WorkerRatings>,
+      string
+    >({
+      query: workerId => `/workers/${workerId}/ratings`,
+      providesTags: (_result, _error, workerId) => [
+        {type: 'WorkerRatings', id: workerId},
+      ],
     }),
     getAdminComplaints: builder.query<
       ApiResponse<PageResponse<AdminComplaint>>,
@@ -433,6 +460,8 @@ export const adminApi = api.injectEndpoints({
 export const {
   useGetMyAdminAccessQuery,
   useGetAdminSocietiesQuery,
+  useGetAdminWorkersForRatingsQuery,
+  useGetAdminWorkerRatingsQuery,
   useGetAdminComplaintsQuery,
   useGetAdminComplaintQuery,
   useMarkAdminComplaintViewedMutation,

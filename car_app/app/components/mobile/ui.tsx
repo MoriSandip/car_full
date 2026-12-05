@@ -122,6 +122,7 @@ const adminDrawerItems: DrawerItem[] = [
   {label: 'Admin home', route: 'AdminDashboard', icon: 'home'},
   {label: 'Inventory', route: 'AdminInventory', icon: 'package'},
   {label: 'Complaints & Support', route: 'AdminComplaints', icon: 'life-buoy'},
+  {label: 'Worker ratings', route: 'AdminWorkerRatings', icon: 'star'},
 ];
 
 type DrawerItem = {
@@ -165,6 +166,7 @@ const screenTitles: Record<string, string> = {
   AdminDashboard: 'Admin home',
   AdminInventory: 'Inventory',
   AdminComplaints: 'Complaints & Support',
+  AdminWorkerRatings: 'Worker ratings',
 };
 
 export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
@@ -184,6 +186,9 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
     }
     if (item.route === 'AdminComplaints') {
       return canViewAdminModule(adminAccess, 'support');
+    }
+    if (item.route === 'AdminWorkerRatings') {
+      return canViewAdminModule(adminAccess, 'workers');
     }
     return false;
   });
@@ -239,7 +244,11 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
     });
   };
   const resetAdminStack = (
-    screenName: 'AdminDashboard' | 'AdminInventory' | 'AdminComplaints',
+    screenName:
+      | 'AdminDashboard'
+      | 'AdminInventory'
+      | 'AdminComplaints'
+      | 'AdminWorkerRatings',
   ) => {
     navigation.reset({index: 0, routes: [{name: screenName}]});
   };
@@ -309,6 +318,7 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
       case 'AdminDashboard':
       case 'AdminInventory':
       case 'AdminComplaints':
+      case 'AdminWorkerRatings':
         resetAdminStack(screenName);
         break;
     }

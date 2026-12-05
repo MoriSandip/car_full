@@ -539,7 +539,7 @@ export const customerApi = api.injectEndpoints({
         method: 'POST',
         body,
       }),
-      invalidatesTags: ['Bookings'],
+      invalidatesTags: ['Bookings', 'WorkerRatings'],
     }),
     createCustomerBooking: builder.mutation<
       ApiEnvelope<Booking>,

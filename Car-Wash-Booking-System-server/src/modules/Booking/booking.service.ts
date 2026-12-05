@@ -815,6 +815,7 @@ const submitBookingReview = async (
       customerId: new Types.ObjectId(customerId),
       status: 'Completed',
       isDeleted: false,
+      workerId: {$ne: null},
       customerRating: { $exists: false },
     },
     {
@@ -828,10 +829,13 @@ const submitBookingReview = async (
     _id: id,
     customerId: new Types.ObjectId(customerId),
     isDeleted: false,
-  }).select('status customerRating');
+  }).select('status customerRating workerId');
   if (!booking) throw new Error('Booking not found');
   if (booking.status !== 'Completed') {
     throw new Error('Only completed bookings can be reviewed');
+  }
+  if (!booking.workerId) {
+    throw new Error('This booking has no assigned worker to review');
   }
   throw new Error('A review has already been submitted for this booking');
 };

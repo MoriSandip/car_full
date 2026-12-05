@@ -59,6 +59,7 @@ export type NavigatorParamList = {
   ['AdminDashboard']: undefined;
   ['AdminInventory']: undefined;
   ['AdminComplaints']: undefined;
+  ['AdminWorkerRatings']: undefined;
 };
 
 export type ScreenName = keyof NavigatorParamList;

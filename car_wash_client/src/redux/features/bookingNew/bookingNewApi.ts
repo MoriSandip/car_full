@@ -233,7 +233,7 @@ export const bookingNewApi = baseApi.injectEndpoints({
         method: "POST",
         body,
       }),
-      invalidatesTags: ["BookingNew"],
+      invalidatesTags: ["BookingNew", "Worker"],
     }),
 
     changeBookingStatus: builder.mutation<

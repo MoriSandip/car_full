@@ -39,6 +39,7 @@ import WorkerLeavePayrollScreen from '../screens/mobile/worker-leave-payroll.scr
 import AdminHomeScreen from '../screens/mobile/admin-home.screen';
 import AdminComplaintsScreen from '../screens/mobile/admin-complaints.screen';
 import AdminInventoryScreen from '../screens/mobile/admin-inventory.screen';
+import AdminWorkerRatingsScreen from '../screens/mobile/admin-worker-ratings.screen';
 import ProfileScreen from '../screens/mobile/profile.screen';
 import ApiRequestUi from '../components/mobile/api-request-ui';
 import PaymentReturnHandler from '../components/mobile/payment-return-handler';
@@ -222,6 +223,10 @@ const AdminFlow = () => (
     <Stack.Screen name="AdminDashboard" component={AdminHomeScreen} />
     <Stack.Screen name="AdminComplaints" component={AdminComplaintsScreen} />
     <Stack.Screen name="AdminInventory" component={AdminInventoryScreen} />
+    <Stack.Screen
+      name="AdminWorkerRatings"
+      component={AdminWorkerRatingsScreen}
+    />
   </Stack.Navigator>
 );
 

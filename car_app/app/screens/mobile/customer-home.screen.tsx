@@ -42,6 +42,7 @@ import {
 import {useAppSelector} from '../../store/hooks';
 import {Booking} from '../../store/types';
 import {Slot} from '../../store/types';
+import {useGetWorkerRatingsQuery} from '../../store/worker.api';
 import {singleDayAvailabilityRange} from '../../utils/availability-range';
 import {BottomTabScreenProps} from '@react-navigation/bottom-tabs';
 import {NavigatorParamList} from '../../navigators/navigation-route';
@@ -323,6 +324,61 @@ const DetailRow = ({title, value}: {title: string; value: string}) => (
     <Text style={styles.detailValue}>{value}</Text>
   </View>
 );
+
+const WorkerRatingSummary = ({
+  workerId,
+  bookingId,
+}: {
+  workerId: string;
+  bookingId: string;
+}) => {
+  const query = useGetWorkerRatingsQuery({workerId, bookingId});
+  const ratings = query.data?.data;
+
+  if (query.isLoading) {
+    return <Text style={styles.body}>Loading customer ratings…</Text>;
+  }
+  if (query.isError) {
+    return (
+      <InfoMessage
+        text="Past service ratings could not be loaded."
+        variant="error"
+      />
+    );
+  }
+  if (!ratings) return null;
+
+  return (
+    <View style={styles.workerRating}>
+      <View style={styles.workerRatingHeader}>
+        <Text style={styles.bookingDetailsHeading}>Previous service ratings</Text>
+        <Text style={styles.workerRatingScore}>
+          ★ {ratings.ratingCount ? ratings.averageRating.toFixed(1) : '—'}
+        </Text>
+      </View>
+      <Text style={styles.workerRatingMeta}>
+        {ratings.ratingCount} completed service reviews
+      </Text>
+      {ratings.ratings.slice(0, 3).map(rating => (
+        <View key={rating._id} style={styles.workerRatingReview}>
+          <Text style={styles.reviewStars}>
+            {'★'.repeat(rating.rating)}
+            {'☆'.repeat(5 - rating.rating)}
+          </Text>
+          <Text style={styles.workerRatingMeta}>{rating.serviceName}</Text>
+          {rating.review ? (
+            <Text style={styles.body}>{rating.review}</Text>
+          ) : null}
+        </View>
+      ))}
+      {!ratings.ratings.length ? (
+        <Text style={styles.workerRatingMeta}>
+          This worker has not received a rating yet.
+        </Text>
+      ) : null}
+    </View>
+  );
+};
 
 export const BookingPreview = ({
   booking,
@@ -690,6 +746,12 @@ export const BookingPreview = ({
               <DetailRow title="Phone" value={worker.phone || '—'} />
               <DetailRow title="Email" value={worker.email || '—'} />
               <DetailRow title="Status" value={worker.status || '—'} />
+              {booking.status !== 'Cancelled' && worker._id ? (
+                <WorkerRatingSummary
+                  workerId={worker._id}
+                  bookingId={booking._id}
+                />
+              ) : null}
             </>
           ) : (
             <Text style={styles.body}>A worker has not been assigned yet.</Text>
@@ -1666,6 +1728,27 @@ const styles = StyleSheet.create({
     backgroundColor: colors.canvas,
   },
   workerIdentity: {flexDirection: 'row', alignItems: 'center', gap: 10},
+  workerRating: {
+    gap: 7,
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 13,
+    backgroundColor: colors.canvas,
+  },
+  workerRatingHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  workerRatingScore: {fontSize: 14, fontWeight: '800', color: colors.primaryDark},
+  workerRatingMeta: {fontSize: 11, color: colors.muted},
+  workerRatingReview: {
+    gap: 3,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingTop: 7,
+  },
   workerAvatar: {width: 46, height: 46, borderRadius: 23, backgroundColor: colors.canvas},
   workerAvatarPlaceholder: {alignItems: 'center', justifyContent: 'center', backgroundColor: colors.paleBlue},
   workerName: {fontSize: 14, fontWeight: '700', color: colors.ink},

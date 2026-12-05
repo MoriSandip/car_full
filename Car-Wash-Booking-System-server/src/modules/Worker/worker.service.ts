@@ -16,6 +16,7 @@ import { NotificationService } from '../Notification/notification.service';
 import { Company } from '../Company/company.model';
 import { Society } from '../Society/society.model';
 import { currentTenantContext, runWithTenantContext } from '../../app/tenancy/tenantContext';
+import {WorkerRatingService} from './workerRating.service';
 
 const getIndiaDateKey = (date: Date) => {
   const parts = new Intl.DateTimeFormat('en-IN', {
@@ -82,8 +83,20 @@ const getAllWorkersFromDB = async (query: Record<string, unknown>) => {
 
   const data = await workerQuery.modelQuery;
   const meta = await workerQuery.countTotal();
+  const ratingSummaries = await WorkerRatingService.getWorkerRatingSummaries(
+    data.map(worker => worker._id),
+  );
 
-  return { meta, data };
+  return {
+    meta,
+    data: data.map(worker => ({
+      ...worker.toObject(),
+      ...(ratingSummaries.get(String(worker._id)) ?? {
+        averageRating: 0,
+        ratingCount: 0,
+      }),
+    })),
+  };
 };
 
 const getWorkerStatsFromDB = async () => {

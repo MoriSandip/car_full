@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import {
   useCreateWorkerMutation,
   useDeleteWorkerMutation,
+  useGetWorkerRatingsQuery,
   useGetWorkersQuery,
   useUpdateWorkerMutation,
   type TWorker,
@@ -58,6 +59,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Star,
   Trash2,
   Users,
   UserX,
@@ -107,6 +109,7 @@ const Worker: React.FC = () => {
     useState<TWorker | null>(null);
 
   const [actionError, setActionError] = useState("");
+  const [ratingsWorker, setRatingsWorker] = useState<TWorker | null>(null);
 
   const {
     data: workerResponse,
@@ -126,6 +129,10 @@ const Worker: React.FC = () => {
 
   const [deleteWorker, { isLoading: isDeleting }] =
     useDeleteWorkerMutation();
+  const ratingsQuery = useGetWorkerRatingsQuery(
+    {workerId: ratingsWorker?._id ?? ""},
+    {skip: !ratingsWorker},
+  );
 
   const workers = useMemo(
     () => workerResponse?.data ?? [],
@@ -410,6 +417,7 @@ const Worker: React.FC = () => {
                     <TableHead>Phone</TableHead>
                     <TableHead>Address</TableHead>
                     <TableHead>Monthly salary</TableHead>
+                    <TableHead>Service rating</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Registered</TableHead>
                     <TableHead className="text-right">
@@ -422,7 +430,7 @@ const Worker: React.FC = () => {
                   {filteredWorkers.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={7}
+                        colSpan={8}
                         className="h-24 text-center text-muted-foreground"
                       >
                         No workers found.
@@ -451,6 +459,16 @@ const Worker: React.FC = () => {
                         </TableCell>
 
                         <TableCell>
+                          <span className="inline-flex items-center gap-1">
+                            <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                            {Number(worker.averageRating || 0).toFixed(1)}
+                          </span>
+                          <div className="text-xs text-muted-foreground">
+                            {worker.ratingCount || 0} reviews
+                          </div>
+                        </TableCell>
+
+                        <TableCell>
                           <span
                             className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${statusClass(
                               worker.status,
@@ -468,6 +486,14 @@ const Worker: React.FC = () => {
 
                         <TableCell>
                           <div className="flex justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              title="View service ratings"
+                              onClick={() => setRatingsWorker(worker)}
+                            >
+                              <Star className="h-4 w-4" />
+                            </Button>
                             <Button
                               variant="ghost"
                               size="icon"
@@ -566,6 +592,66 @@ const Worker: React.FC = () => {
             <p role="alert" className="text-sm text-red-600">
               {actionError}
             </p>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(ratingsWorker)}
+        onOpenChange={open => {
+          if (!open) setRatingsWorker(null);
+        }}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>
+              {ratingsWorker?.name || "Worker"} · Service ratings
+            </DialogTitle>
+            <DialogDescription>
+              Customer feedback from completed services.
+            </DialogDescription>
+          </DialogHeader>
+          {ratingsQuery.isLoading ? (
+            <p className="text-sm text-muted-foreground">Loading ratings…</p>
+          ) : ratingsQuery.isError ? (
+            <p role="alert" className="text-sm text-red-600">
+              Could not load worker ratings. Close and retry.
+            </p>
+          ) : (
+            <>
+              <p className="font-semibold">
+                ★ {Number(ratingsQuery.data?.averageRating || 0).toFixed(1)} / 5
+                <span className="ml-2 text-sm font-normal text-muted-foreground">
+                  ({ratingsQuery.data?.ratingCount || 0} reviews)
+                </span>
+              </p>
+              {ratingsQuery.data?.ratings.length ? (
+                <div className="space-y-3">
+                  {ratingsQuery.data.ratings.map(rating => (
+                    <article key={rating._id} className="rounded-lg border p-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <p className="font-medium">
+                          {"★".repeat(rating.rating)}
+                          {"☆".repeat(5 - rating.rating)}
+                        </p>
+                        <time className="text-xs text-muted-foreground">
+                          {new Date(rating.createdAt).toLocaleDateString("en-IN")}
+                        </time>
+                      </div>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        {rating.serviceName}
+                      </p>
+                      {rating.review ? (
+                        <p className="mt-2 text-sm">{rating.review}</p>
+                      ) : null}
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  This worker has not received a service rating yet.
+                </p>
+              )}
+            </>
           )}
         </DialogContent>
       </Dialog>

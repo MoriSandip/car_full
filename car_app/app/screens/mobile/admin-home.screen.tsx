@@ -39,6 +39,13 @@ const AdminHomeScreen = ({navigation}: Props) => {
       route: 'AdminComplaints' as const,
       visible: canViewAdminModule(access, 'support'),
     },
+    {
+      title: 'Worker ratings',
+      description: 'Review customer ratings and feedback for workers.',
+      icon: 'star',
+      route: 'AdminWorkerRatings' as const,
+      visible: canViewAdminModule(access, 'workers'),
+    },
   ].filter(item => item.visible);
 
   return (
