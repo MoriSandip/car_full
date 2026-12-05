@@ -295,7 +295,7 @@ const WorkerSidebar: React.FC = () => {
             id="worker-desktop-navigation"
             className={[
               "flex-1 overflow-y-auto p-2",
-              isCollapsed ? "space-y-1" : "space-y-4",
+              isCollapsed ? "space-y-1" : "space-y-3",
             ].join(" ")}
           >
             {visibleNavGroups.map((group) => (

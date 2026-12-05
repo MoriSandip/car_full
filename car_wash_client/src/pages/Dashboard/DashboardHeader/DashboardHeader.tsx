@@ -39,7 +39,7 @@ const DashboardHeader = () => {
   const pathnames = location.pathname.split("/").filter((x) => x);
 
   return (
-<header className="sticky top-0 z-30 ml-10 mt-2 flex h-16 items-center gap-5  bg-white/95 px-5 shadow-[0_4px_20px_rgba(15,23,42,0.05)] backdrop-blur-md transition-all sm:px-6">
+<header className="sticky top-0 z-30 ml-10 mt-2 flex h-14 items-center gap-3 bg-white/95 px-4 shadow-[0_4px_20px_rgba(15,23,42,0.05)] backdrop-blur-md transition-all sm:px-5 md:ml-0 md:mt-0">
 
   {/* Breadcrumb */}
 <div className="hidden min-w-0 flex-1 md:block">
@@ -101,7 +101,7 @@ const DashboardHeader = () => {
     <Input
       type="search"
       placeholder="Search anything..."
-      className="h-11 rounded-xl border-slate-200 bg-slate-50/80 pl-10 pr-4 text-sm shadow-none transition-all placeholder:text-slate-400 hover:border-slate-300 hover:bg-white focus-visible:border-primary focus-visible:bg-white focus-visible:ring-4 focus-visible:ring-primary/10"
+      className="h-10 rounded-xl border-slate-200 bg-slate-50/80 pl-10 pr-4 text-sm shadow-none transition-all placeholder:text-slate-400 hover:border-slate-300 hover:bg-white focus-visible:border-primary focus-visible:bg-white focus-visible:ring-4 focus-visible:ring-primary/10"
     />
   </div>
 
@@ -110,7 +110,7 @@ const DashboardHeader = () => {
     <DropdownMenuTrigger asChild>
       <Button
         variant="ghost"
-        className="h-11 shrink-0 gap-2 rounded-xl border border-transparent px-2 transition-all hover:border-slate-200 hover:bg-slate-50 sm:gap-3 sm:px-3"
+        className="h-10 shrink-0 gap-2 rounded-xl border border-transparent px-2 transition-all hover:border-slate-200 hover:bg-slate-50 sm:gap-3 sm:px-3"
       >
         <span         className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-primary to-primary/80 text-white shadow-sm shadow-primary/20">
           {user?.imageUrl ? (

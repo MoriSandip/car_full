@@ -158,6 +158,155 @@ body {
   }
 }
 
+.compact-workspace .p-5,
+.compact-workspace .p-6 {
+  padding: 1rem;
+}
+
+.compact-workspace .p-8 {
+  padding: 1.25rem;
+}
+
+.compact-workspace .p-10,
+.compact-workspace .p-12 {
+  padding: 1.5rem;
+}
+
+.compact-workspace .px-5,
+.compact-workspace .px-6 {
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+.compact-workspace .px-8,
+.compact-workspace .px-10,
+.compact-workspace .px-12,
+.compact-workspace .px-14,
+.compact-workspace .px-16 {
+  padding-left: 1.5rem;
+  padding-right: 1.5rem;
+}
+
+.compact-workspace .py-5,
+.compact-workspace .py-6 {
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+}
+
+.compact-workspace .py-8 {
+  padding-top: 1.25rem;
+  padding-bottom: 1.25rem;
+}
+
+.compact-workspace .py-10,
+.compact-workspace .py-12 {
+  padding-top: 1.5rem;
+  padding-bottom: 1.5rem;
+}
+
+.compact-workspace .pt-6 {
+  padding-top: 1rem;
+}
+
+.compact-workspace .pb-6 {
+  padding-bottom: 1rem;
+}
+
+.compact-workspace .space-y-6 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 1rem;
+  margin-bottom: 0;
+}
+
+.compact-workspace .space-y-8 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 1.25rem;
+  margin-bottom: 0;
+}
+
+.compact-workspace .gap-6 {
+  gap: 1rem;
+}
+
+.compact-workspace .gap-8 {
+  gap: 1.25rem;
+}
+
+.compact-workspace .m-6 {
+  margin: 1rem;
+}
+
+.compact-workspace .mx-6 {
+  margin-left: 1rem;
+  margin-right: 1rem;
+}
+
+.compact-workspace .my-6 {
+  margin-top: 1rem;
+  margin-bottom: 1rem;
+}
+
+.compact-workspace .mt-6 {
+  margin-top: 1rem;
+}
+
+.compact-workspace .mb-6 {
+  margin-bottom: 1rem;
+}
+
+@media (min-width: 640px) {
+  .compact-workspace .sm\:p-6 {
+    padding: 1rem;
+  }
+
+  .compact-workspace .sm\:px-6 {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  .compact-workspace .sm\:px-8 {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+}
+
+@media (min-width: 768px) {
+  .compact-workspace .md\:p-8 {
+    padding: 1.5rem;
+  }
+
+  .compact-workspace .md\:px-8 {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+
+  .compact-workspace .md\:gap-8 {
+    gap: 1.25rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .compact-workspace .lg\:px-8,
+  .compact-workspace .lg\:px-14,
+  .compact-workspace .lg\:px-16 {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+
+  .compact-workspace .lg\:py-8 {
+    padding-top: 1.25rem;
+    padding-bottom: 1.25rem;
+  }
+
+  .compact-workspace .lg\:py-12,
+  .compact-workspace .lg\:py-16 {
+    padding-top: 2rem;
+    padding-bottom: 2rem;
+  }
+
+  .compact-workspace .lg\:gap-8 {
+    gap: 1.25rem;
+  }
+}
+
 @layer components {
   .list-table {
     @apply w-full min-w-[760px] border-collapse text-left text-sm;

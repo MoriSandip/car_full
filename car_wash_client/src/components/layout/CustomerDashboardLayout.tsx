@@ -4,7 +4,7 @@ import CustomerSidebar from "../Sidebar/CustomerSidebar";
 export default function CustomerDashboardLayout() {
   return (
     <TooltipProvider>
-      <div className="min-h-screen w-full">
+      <div className="compact-workspace min-h-screen w-full">
         <CustomerSidebar />
  
       </div>
