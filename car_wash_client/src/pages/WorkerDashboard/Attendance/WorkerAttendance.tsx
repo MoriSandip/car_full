@@ -197,7 +197,7 @@ const WorkerAttendance = () => {
               <div className="rounded-lg bg-slate-50 p-4">
                 <p className="text-sm text-slate-500">Punch out</p>
                 <p className="mt-2 flex items-center gap-2 font-semibold text-slate-900">
-                  <LogOut className="h-4 w-4 text-sky-600" />
+                  <LogOut className="h-4 w-4 text-primary" />
                   {formatTime(attendance?.punchOutAt)}
                 </p>
               </div>
@@ -213,7 +213,7 @@ const WorkerAttendance = () => {
                   />
                   <button
                     type="button"
-                    className="text-sm font-medium text-sky-700 hover:text-sky-800"
+                    className="text-sm font-medium text-primary hover:text-primary/80"
                     onClick={() => fileInput.current?.click()}
                   >
                     Retake selfie
@@ -236,7 +236,7 @@ const WorkerAttendance = () => {
                   onClick={() => fileInput.current?.click()}
                   className="flex min-h-32 w-full flex-col items-center justify-center gap-2 rounded-lg text-slate-600 hover:bg-slate-50"
                 >
-                  <Camera className="h-7 w-7 text-sky-700" />
+                  <Camera className="h-7 w-7 text-primary" />
                   <span className="font-medium">Take a selfie</span>
                   <span className="text-xs text-slate-500">Required for every punch</span>
                 </button>
@@ -274,7 +274,7 @@ const WorkerAttendance = () => {
                   !shift
                 }
                 className={`mt-5 w-full rounded-lg px-4 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 ${
-                  isPunchedIn ? "bg-orange-600 hover:bg-orange-700" : "bg-sky-700 hover:bg-sky-800"
+                  isPunchedIn ? "bg-orange-600 hover:bg-orange-700" : "bg-primary hover:bg-primary/90"
                 }`}
               >
                 {mutation.isLoading

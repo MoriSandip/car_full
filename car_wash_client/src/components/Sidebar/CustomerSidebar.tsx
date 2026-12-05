@@ -166,7 +166,7 @@ const CustomerSidebar: React.FC = () => {
       "flex h-10 w-full items-center justify-start gap-3 rounded-lg px-3",
       "transition-colors duration-200",
       active
-        ? "bg-sky-100 text-sky-700 font-semibold ring-1 ring-inset ring-sky-200"
+        ? "bg-primary/10 text-primary font-semibold ring-1 ring-inset ring-primary/20"
         : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
     ].join(" ");
   };
@@ -178,7 +178,7 @@ const CustomerSidebar: React.FC = () => {
       "flex w-full items-center gap-3 rounded-lg px-3 py-3",
       "transition-colors duration-200",
       active
-        ? "bg-sky-100 text-sky-700 font-semibold ring-1 ring-inset ring-sky-200"
+        ? "bg-primary/10 text-primary font-semibold ring-1 ring-inset ring-primary/20"
         : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
     ].join(" ");
   };
@@ -244,7 +244,7 @@ const CustomerSidebar: React.FC = () => {
                               <Icon className="h-5 w-5 shrink-0" />
                               <span>{item.title}</span>
                               {active && (
-                                <span className="ml-auto h-2 w-2 rounded-full bg-sky-600" />
+                                <span className="ml-auto h-2 w-2 rounded-full bg-primary" />
                               )}
                             </Link>
                           </SheetClose>

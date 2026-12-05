@@ -94,7 +94,7 @@ const PlatformSupportRequests = () => {
   return (
     <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
       <header>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-sky-700">
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
           Company support
         </p>
         <h1 className="mt-1 text-2xl font-bold text-slate-900">

@@ -75,7 +75,7 @@ const DashboardHeader = () => {
                 <BreadcrumbLink asChild>
                   <Link
                     to={to}
-                    className="block max-w-[180px] truncate text-sm font-medium text-slate-500 transition-colors hover:text-sky-600"
+                    className="block max-w-[180px] truncate text-sm font-medium text-slate-500 transition-colors hover:text-primary"
                     title={label}
                   >
                     {label}
@@ -101,7 +101,7 @@ const DashboardHeader = () => {
     <Input
       type="search"
       placeholder="Search anything..."
-      className="h-11 rounded-xl border-slate-200 bg-slate-50/80 pl-10 pr-4 text-sm shadow-none transition-all placeholder:text-slate-400 hover:border-slate-300 hover:bg-white focus-visible:border-sky-400 focus-visible:bg-white focus-visible:ring-4 focus-visible:ring-sky-100"
+      className="h-11 rounded-xl border-slate-200 bg-slate-50/80 pl-10 pr-4 text-sm shadow-none transition-all placeholder:text-slate-400 hover:border-slate-300 hover:bg-white focus-visible:border-primary focus-visible:bg-white focus-visible:ring-4 focus-visible:ring-primary/10"
     />
   </div>
 
@@ -112,7 +112,7 @@ const DashboardHeader = () => {
         variant="ghost"
         className="h-11 shrink-0 gap-2 rounded-xl border border-transparent px-2 transition-all hover:border-slate-200 hover:bg-slate-50 sm:gap-3 sm:px-3"
       >
-        <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-sm shadow-sky-200">
+        <span         className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-primary to-primary/80 text-white shadow-sm shadow-primary/20">
           {user?.imageUrl ? (
             <img
               src={user.imageUrl}

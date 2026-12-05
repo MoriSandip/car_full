@@ -161,8 +161,8 @@ const CustomerRegister: React.FC = () => {
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
       <Card className="w-full max-w-lg border-slate-200 shadow-lg">
         <CardHeader className="space-y-2 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-sky-100">
-            <UserRound className="h-7 w-7 text-sky-700" />
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10">
+            <UserRound className="h-7 w-7 text-primary" />
           </div>
 
           <CardTitle className="text-2xl font-bold text-slate-900">
@@ -386,7 +386,7 @@ const CustomerRegister: React.FC = () => {
             <Button
               type="submit"
               disabled={isLoading}
-              className="w-full bg-sky-600 hover:bg-sky-700"
+              className="w-full bg-primary hover:bg-primary/90"
             >
               {isLoading ? (
                 <>
@@ -403,7 +403,7 @@ const CustomerRegister: React.FC = () => {
             Already have an account?{" "}
             <Link
               to="/customer/login"
-              className="font-semibold text-sky-700 hover:underline"
+              className="font-semibold text-primary hover:underline"
             >
               Customer Login
             </Link>

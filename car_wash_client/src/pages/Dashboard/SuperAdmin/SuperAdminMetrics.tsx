@@ -24,7 +24,7 @@ const SuperAdminMetrics = ({ metrics }: { metrics: SuperAdminMetric[] }) => (
             </p>
             <p className="mt-1 truncate text-xs text-slate-500">{detail}</p>
           </div>
-          <Icon className="h-4 w-4 shrink-0 text-sky-700" aria-hidden="true" />
+          <Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
         </CardContent>
       </Card>
     ))}

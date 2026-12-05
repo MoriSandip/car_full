@@ -391,8 +391,8 @@ const CFlat: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div className="flex items-center gap-3">
-          <div className="rounded-xl bg-blue-100 p-2.5">
-            <Building2 className="h-6 w-6 text-blue-700" />
+          <div className="rounded-xl bg-primary/10 p-2.5">
+            <Building2 className="h-6 w-6 text-primary" />
           </div>
 
           <div>
@@ -424,7 +424,7 @@ const CFlat: React.FC = () => {
           <Button
             type="button"
             onClick={openAddDialog}
-            className="bg-blue-600 hover:bg-blue-700"
+            className="bg-primary hover:bg-primary/90"
           >
             <Plus className="mr-2 h-4 w-4" />
             Add Flat
@@ -443,8 +443,8 @@ const CFlat: React.FC = () => {
               </p>
             </div>
 
-            <div className="rounded-xl bg-blue-100 p-3">
-              <Home className="h-6 w-6 text-blue-700" />
+            <div className="rounded-xl bg-primary/10 p-3">
+              <Home className="h-6 w-6 text-primary" />
             </div>
           </CardContent>
         </Card>
@@ -554,7 +554,7 @@ const CFlat: React.FC = () => {
                       | TFlatVerificationStatus,
                   )
                 }
-                className="h-10 rounded-md border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-blue-500"
+                className="h-10 rounded-md border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-primary"
               >
                 <option value="ALL">All Approval Status</option>
                 <option value="PENDING">Pending</option>
@@ -568,7 +568,7 @@ const CFlat: React.FC = () => {
         <CardContent>
           {isLoading ? (
             <div className="flex min-h-48 items-center justify-center">
-              <RefreshCw className="mr-2 h-5 w-5 animate-spin text-blue-600" />
+              <RefreshCw className="mr-2 h-5 w-5 animate-spin text-primary" />
               <span className="text-sm text-slate-500">
                 Loading your flats...
               </span>
@@ -595,7 +595,7 @@ const CFlat: React.FC = () => {
                 <Button
                   type="button"
                   onClick={openAddDialog}
-                  className="mt-4 bg-blue-600 hover:bg-blue-700"
+                  className="mt-4 bg-primary hover:bg-primary/90"
                 >
                   <Plus className="mr-2 h-4 w-4" />
                   Register Your First Flat
@@ -629,8 +629,8 @@ const CFlat: React.FC = () => {
                       >
                         <td className="px-4 py-4">
                           <div className="flex items-center gap-3">
-                            <div className="rounded-lg bg-blue-50 p-2">
-                              <Home className="h-5 w-5 text-blue-700" />
+                            <div className="rounded-lg bg-primary/10 p-2">
+                              <Home className="h-5 w-5 text-primary" />
                             </div>
 
                             <div>
@@ -746,8 +746,8 @@ const CFlat: React.FC = () => {
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3">
-                        <div className="rounded-lg bg-blue-50 p-2.5">
-                          <Home className="h-5 w-5 text-blue-700" />
+                        <div className="rounded-lg bg-primary/10 p-2.5">
+                          <Home className="h-5 w-5 text-primary" />
                         </div>
 
                         <div>

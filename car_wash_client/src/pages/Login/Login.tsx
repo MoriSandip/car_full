@@ -238,7 +238,7 @@ const Login = () => {
               />
               <div>
                 <p className="text-xl font-bold tracking-tight">Cromi</p>
-                <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-700">
+                <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
                   Your Car, Our Service
                 </p>
               </div>
@@ -270,7 +270,7 @@ const Login = () => {
               />
               <div>
                 <p className="text-base font-bold tracking-tight">Cromi</p>
-                <p className="mt-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-emerald-700">
+                <p className="mt-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-primary">
                   Your Car, Our Service
                 </p>
               </div>
@@ -304,21 +304,21 @@ const Login = () => {
               <TabsList className="mb-6 grid h-12 w-full grid-cols-3 rounded-xl bg-black/5 p-1">
                 <TabsTrigger
                   value="admin"
-                  className="gap-2 rounded-lg data-[state=active]:bg-black data-[state=active]:text-white"
+                  className="gap-2 rounded-lg data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
                 >
                   <ShieldCheck size={16} />
                   Admin
                 </TabsTrigger>
                 <TabsTrigger
                   value="customer"
-                  className="gap-2 rounded-lg data-[state=active]:bg-black data-[state=active]:text-white"
+                  className="gap-2 rounded-lg data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
                 >
                   <UserRound size={16} />
                   Customer
                 </TabsTrigger>
                 <TabsTrigger
                   value="worker"
-                  className="gap-2 rounded-lg data-[state=active]:bg-black data-[state=active]:text-white"
+                  className="gap-2 rounded-lg data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
                 >
                   <BriefcaseBusiness size={16} />
                   Worker
@@ -328,14 +328,14 @@ const Login = () => {
                 <button
                   type="button"
                   onClick={() => setLoginMethod("password")}
-                  className={`rounded-lg px-3 py-2 text-sm font-semibold ${loginMethod === "password" ? "bg-black text-white" : "text-black/70"}`}
+                  className={`rounded-lg px-3 py-2 text-sm font-semibold ${loginMethod === "password" ? "bg-primary text-primary-foreground" : "text-black/70"}`}
                 >
                   Email &amp; password
                 </button>
                 <button
                   type="button"
                   onClick={() => setLoginMethod("otp")}
-                  className={`rounded-lg px-3 py-2 text-sm font-semibold ${loginMethod === "otp" ? "bg-black text-white" : "text-black/70"}`}
+                  className={`rounded-lg px-3 py-2 text-sm font-semibold ${loginMethod === "otp" ? "bg-primary text-primary-foreground" : "text-black/70"}`}
                 >
                   Login with OTP
                 </button>
@@ -411,7 +411,7 @@ const OtpLoginForm = ({
           key={option}
           type="button"
           onClick={() => onChannelChange(option)}
-          className={`rounded-xl border px-3 py-2 text-sm font-semibold capitalize ${channel === option ? "border-black bg-black text-white" : "border-black/15 bg-white"}`}
+          className={`rounded-xl border px-3 py-2 text-sm font-semibold capitalize ${channel === option ? "border-primary bg-primary text-primary-foreground" : "border-black/15 bg-white"}`}
         >
           {option}
         </button>

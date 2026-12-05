@@ -70,7 +70,7 @@ const EditServicePage = () => {
         <button
           type="button"
           onClick={() => navigate("/dashboard/allService")}
-          className="text-sm font-medium text-sky-700 hover:underline"
+          className="text-sm font-medium text-primary hover:underline"
         >
           Back to service catalog
         </button>

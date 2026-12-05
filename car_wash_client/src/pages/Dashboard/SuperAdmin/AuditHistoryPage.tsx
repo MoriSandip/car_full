@@ -67,7 +67,7 @@ const AuditHistoryPage = () => {
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <ScrollText className="h-5 w-5 text-sky-700" />
+            <ScrollText className="h-5 w-5 text-primary" />
             <div>
               <CardTitle>Audit events</CardTitle>
               <CardDescription>

@@ -303,7 +303,7 @@ export function DashboardHome() {
         className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
       >
         {canViewComplaints ? (
-          <Link to="/dashboard/support" className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600">
+          <Link to="/dashboard/support" className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
             <MetricCard
               title="New complaints"
               value={complaintsQuery.data?.data.meta.unread ?? 0}

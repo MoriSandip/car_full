@@ -191,7 +191,7 @@ const CustomerSupport = () => {
           Need urgent help?{" "}
           {supportContact.supportEmail ? (
             <a
-              className="font-medium text-sky-700 hover:underline"
+              className="font-medium text-primary hover:underline"
               href={`mailto:${supportContact.supportEmail}`}
             >
               {supportContact.supportEmail}
@@ -200,7 +200,7 @@ const CustomerSupport = () => {
           {supportContact.supportEmail && supportContact.supportPhone ? " · " : ""}
           {supportContact.supportPhone ? (
             <a
-              className="font-medium text-sky-700 hover:underline"
+              className="font-medium text-primary hover:underline"
               href={`tel:${supportContact.supportPhone}`}
             >
               {supportContact.supportPhone}
@@ -257,7 +257,7 @@ const CustomerSupport = () => {
                   key={item._id}
                   className={`max-w-3xl rounded-xl p-4 ${
                     item.senderRole === "CUSTOMER"
-                      ? "ml-auto bg-sky-50"
+                      ? "ml-auto bg-primary/5"
                       : "bg-slate-100"
                   }`}
                 >
@@ -337,7 +337,7 @@ const CustomerSupport = () => {
                     {item.status === "InProgress" ? "In progress" : item.status}
                   </span>
                   {item.adminLastViewedAt ? (
-                    <span className="rounded-full bg-sky-100 px-3 py-1 text-xs font-semibold text-sky-800">
+                    <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
                       Admin viewed
                     </span>
                   ) : null}

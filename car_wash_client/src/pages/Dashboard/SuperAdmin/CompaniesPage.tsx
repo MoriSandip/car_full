@@ -159,7 +159,7 @@ const CompaniesPage = () => {
         <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="flex items-center gap-2">
-              <Building2 className="h-5 w-5 text-sky-700" />
+              <Building2 className="h-5 w-5 text-primary" />
               Company directory
             </CardTitle>
             <CardDescription>

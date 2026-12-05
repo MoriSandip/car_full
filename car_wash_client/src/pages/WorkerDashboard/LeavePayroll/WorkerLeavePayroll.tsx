@@ -61,7 +61,7 @@ export default function WorkerLeavePayroll() {
           <label className="grid gap-1 text-sm">Leave type<select value={leaveType} onChange={(event) => setLeaveType(event.target.value as "Paid" | "Unpaid")} className="h-10 rounded-md border px-3"><option value="Paid">Paid</option><option value="Unpaid">Unpaid</option></select></label>
           <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" checked={halfDay} onChange={(event) => setHalfDay(event.target.checked)} />Half-day (single date only)</label>
           <label className="grid gap-1 text-sm sm:col-span-2">Reason<textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={1000} rows={3} required className="rounded-md border p-3" /></label>
-          <div className="sm:col-span-2"><button type="submit" disabled={requestState.isLoading} className="rounded-md bg-sky-700 px-4 py-2 font-semibold text-white disabled:opacity-50">{requestState.isLoading ? "Submitting…" : "Submit leave request"}</button></div>
+          <div className="sm:col-span-2"><button type="submit" disabled={requestState.isLoading} className="rounded-md bg-primary px-4 py-2 font-semibold text-primary-foreground disabled:opacity-50">{requestState.isLoading ? "Submitting…" : "Submit leave request"}</button></div>
         </form>
       </section>
 

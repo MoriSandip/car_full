@@ -18,7 +18,7 @@ const SidebarBrand = ({ to, compact = false }: SidebarBrandProps) => (
     />
     <span className={compact ? "hidden min-w-0 lg:block" : "min-w-0"}>
       <span className="block truncate text-base leading-tight">Cromi</span>
-      <span className="block truncate text-[10px] font-medium leading-tight text-emerald-700">
+      <span className="block truncate text-[10px] font-medium leading-tight text-primary">
         Your Car, Our Service
       </span>
     </span>

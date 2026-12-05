@@ -162,10 +162,10 @@ const SuperAdmin = () => {
           <section aria-label="Platform management pages" className="grid gap-4 sm:grid-cols-2">
             {managementLinks.map(({ title, detail, href, Icon }) => (
               <Link key={href} to={href} className="group">
-                <Card className="h-full transition-colors group-hover:border-sky-300">
+                <Card className="h-full transition-colors group-hover:border-primary/30">
                   <CardContent className="flex items-start justify-between gap-4 p-5">
                     <div className="flex gap-4">
-                      <span className="rounded-lg bg-sky-50 p-3 text-sky-700">
+                      <span className="rounded-lg bg-primary/10 p-3 text-primary">
                         <Icon className="h-5 w-5" />
                       </span>
                       <div>
@@ -173,7 +173,7 @@ const SuperAdmin = () => {
                         <p className="mt-1 text-sm text-slate-600">{detail}</p>
                       </div>
                     </div>
-                    <ArrowUpRight className="h-5 w-5 text-slate-400 group-hover:text-sky-700" />
+                    <ArrowUpRight className="h-5 w-5 text-slate-400 group-hover:text-primary" />
                   </CardContent>
                 </Card>
               </Link>
@@ -190,7 +190,7 @@ const SuperAdmin = () => {
               </div>
               <Link
                 to="/dashboard/super-admin/companies"
-                className="text-sm font-semibold text-sky-700 hover:underline"
+                className="text-sm font-semibold text-primary hover:underline"
               >
                 View companies
               </Link>

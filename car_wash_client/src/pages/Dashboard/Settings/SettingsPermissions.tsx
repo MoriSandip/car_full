@@ -549,7 +549,7 @@ const SettingsPermissions = () => {
         {access.role ? (
           <Badge className="mt-2">{access.role.name}</Badge>
         ) : (
-          <Badge className="mt-2 bg-sky-700">
+          <Badge className="mt-2 bg-primary">
             <ShieldCheck className="mr-1 h-3.5 w-3.5" />
             Super Admin
           </Badge>

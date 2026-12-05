@@ -233,12 +233,12 @@ export default function Profile() {
 
       {/* Profile banner */}
       <Card className="overflow-hidden border-0 shadow-sm">
-        <div className="h-28 bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-600 sm:h-36" />
+        <div className="h-28 bg-gradient-to-r from-primary via-primary/90 to-primary/75 sm:h-36" />
 
         <CardContent className="relative px-5 pb-6 sm:px-8">
           <div className="-mt-12 flex flex-col gap-4 sm:-mt-14 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-end">
-              <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-4 border-white bg-blue-100 text-2xl font-bold text-blue-700 shadow-sm sm:h-28 sm:w-28">
+              <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-4 border-white bg-primary/10 text-2xl font-bold text-primary shadow-sm sm:h-28 sm:w-28">
                 {worker.imageUrl || worker.profileImage || worker.image ? (
                   <img
                     src={worker.imageUrl || worker.profileImage || worker.image}
@@ -275,7 +275,7 @@ export default function Profile() {
                     {status}
                   </span>
 
-                  <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+                  <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
                     Worker Account
                   </span>
                 </div>
@@ -283,7 +283,7 @@ export default function Profile() {
             </div>
 
             <div className="flex items-center gap-2 pb-1 text-sm text-slate-500">
-              <ShieldCheck className="h-5 w-5 text-blue-600" />
+              <ShieldCheck className="h-5 w-5 text-primary" />
               Authenticated Account
             </div>
           </div>
@@ -295,7 +295,7 @@ export default function Profile() {
         <Card className="border-0 shadow-sm">
           <CardHeader className="border-b border-slate-100 pb-4">
             <CardTitle className="flex items-center gap-2 text-base">
-              <UserRound className="h-5 w-5 text-blue-600" />
+              <UserRound className="h-5 w-5 text-primary" />
               Personal Information
             </CardTitle>
           </CardHeader>
@@ -330,7 +330,7 @@ export default function Profile() {
         <Card className="border-0 shadow-sm">
           <CardHeader className="border-b border-slate-100 pb-4">
             <CardTitle className="flex items-center gap-2 text-base">
-              <BriefcaseBusiness className="h-5 w-5 text-blue-600" />
+              <BriefcaseBusiness className="h-5 w-5 text-primary" />
               Account Information
             </CardTitle>
           </CardHeader>
@@ -443,7 +443,7 @@ function InfoRow({
 }) {
   return (
     <div className="flex items-start gap-3">
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
         {icon}
       </div>
 

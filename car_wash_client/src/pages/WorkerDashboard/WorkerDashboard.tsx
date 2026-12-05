@@ -139,7 +139,7 @@ const WorkerDashboard = () => {
 
           <Link
             to="/bookings"
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-sky-700"
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-primary/90"
           >
             View All Bookings
             <ArrowRight className="h-4 w-4" />
@@ -264,7 +264,7 @@ const WorkerDashboard = () => {
           <div className="border-t border-slate-100 p-4 text-center">
             <Link
               to="/bookings"
-              className="inline-flex items-center gap-2 text-sm font-semibold text-sky-700 hover:text-sky-800"
+              className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:text-primary/80"
             >
               See all bookings
               <ArrowRight className="h-4 w-4" />

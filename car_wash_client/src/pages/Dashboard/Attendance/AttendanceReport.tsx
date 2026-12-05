@@ -112,13 +112,13 @@ const AttendanceReport = () => {
                 onClick={() => setDate(dayKey)}
                 className={`flex min-h-16 w-16 shrink-0 flex-col items-center justify-center rounded-md border p-1 text-center transition-colors ${
                   selected
-                    ? "border-sky-700 bg-sky-700 text-white"
+                    ? "border-primary bg-primary text-primary-foreground"
                     : "border-slate-200 text-slate-700 hover:bg-slate-50"
                 }`}
               >
                 <span
                   className={`text-[10px] font-medium uppercase ${
-                    selected ? "text-sky-100" : "text-slate-500"
+                    selected ? "text-primary-foreground/80" : "text-slate-500"
                   }`}
                 >
                   {format(day, "EEE")}
@@ -159,7 +159,7 @@ const AttendanceReport = () => {
           type="button"
           onClick={() => refetch()}
           disabled={isFetching}
-          className="h-10 rounded-md bg-sky-700 px-4 text-sm font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
+          className="h-10 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
           {isFetching ? "Refreshing…" : "Refresh"}
         </button>

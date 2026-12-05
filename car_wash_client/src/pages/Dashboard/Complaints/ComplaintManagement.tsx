@@ -231,7 +231,7 @@ const ComplaintManagement = () => {
                     onClick={() => selectTicket(item)}
                     className={`w-full rounded-lg border p-3 text-left transition ${
                       selectedId === item._id
-                        ? "border-sky-300 bg-sky-50"
+                        ? "border-primary/30 bg-primary/5"
                         : "hover:bg-slate-50"
                     }`}
                   >
@@ -335,7 +335,7 @@ const ComplaintManagement = () => {
                       key={item._id}
                       className={`rounded-xl p-4 ${
                         item.senderRole === "ADMIN"
-                          ? "ml-8 bg-sky-50"
+                          ? "ml-8 bg-primary/5"
                           : "mr-8 bg-slate-100"
                       }`}
                     >
