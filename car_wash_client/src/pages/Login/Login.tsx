@@ -230,13 +230,19 @@ const Login = () => {
           <div className="absolute -bottom-20 -left-20 h-64 w-64 rounded-full bg-white/[0.04]" />
 
           <div className="relative z-10">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-white/30">
-              <ShieldCheck size={26} strokeWidth={1.7} />
+            <div className="flex items-center gap-4">
+              <img
+                src="/web_logo.png"
+                alt="Cromi logo"
+                className="h-14 w-14 shrink-0 object-contain"
+              />
+              <div>
+                <p className="text-xl font-bold tracking-tight">Cromi</p>
+                <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-700">
+                  Your Car, Our Service
+                </p>
+              </div>
             </div>
-
-            <p className="mt-8 text-xs font-semibold uppercase tracking-[0.3em] text-black/60">
-              Car Wash Booking System
-            </p>
 
             <h1 className="mt-5 text-4xl font-bold leading-tight lg:text-5xl">
               Welcome
@@ -256,12 +262,19 @@ const Login = () => {
         {/* Right panel */}
         <section className="flex min-w-0 flex-col justify-center p-6 sm:p-10 lg:p-12">
           <div className="mb-8 md:hidden">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl text-black">
-              <ShieldCheck size={24} />
+            <div className="flex items-center gap-3">
+              <img
+                src="/web_logo.png"
+                alt="Cromi logo"
+                className="h-11 w-11 shrink-0 object-contain"
+              />
+              <div>
+                <p className="text-base font-bold tracking-tight">Cromi</p>
+                <p className="mt-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-emerald-700">
+                  Your Car, Our Service
+                </p>
+              </div>
             </div>
-            <p className="mt-4 text-xs font-semibold uppercase tracking-[0.2em] text-black/50">
-              Car Wash Booking System
-            </p>
           </div>
 
           <div className="mb-8">

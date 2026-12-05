@@ -1,7 +1,6 @@
 import React from "react";
 import {
   Home,
-  Package2,
   PanelLeft,
   ClipboardList,
   ReceiptText,
@@ -22,6 +21,7 @@ import { useState } from "react";
 import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
+import SidebarBrand from "./SidebarBrand";
 import {
   Sheet,
   SheetContent,
@@ -48,6 +48,15 @@ const navGroups = [
     title: "Dashboard",
     items: [{ title: "Dashboard", href: "/customer", icon: Home }],
   },
+   {
+    title: "My Assets",
+    items: [
+      { title: "My Society", href: "/customer/society", icon: Building2 },
+      { title: "My Flat", href: "/customer/flat", icon: Building },
+      { title: "My Cars", href: "/customer/car", icon: CarFront }
+    ],
+  },
+  
   {
     title: "Bookings",
     items: [
@@ -78,10 +87,7 @@ const navGroups = [
     title: "Membership",
     items: [{ title: "My Memberships", href: "/customer/memberships", icon: Sparkles }],
   },
-  {
-    title: "My Vehicles",
-    items: [{ title: "My Cars", href: "/customer/car", icon: CarFront }],
-  },
+ 
   {
     title: "Support",
     items: [
@@ -92,18 +98,12 @@ const navGroups = [
       },
     ],
   },
-  {
-    title: "My Community",
-    items: [
-      { title: "My Society", href: "/customer/society", icon: Building2 },
-      { title: "My Flat", href: "/customer/flat", icon: Building },
-    ],
-  },
+ 
   {
     title: "Account",
     items: [
       { title: "My Profile", href: "/customer/profile", icon: UserRound },
-      { title: "Company", href: "/customer/company", icon: Building2 },
+      // { title: "Company", href: "/customer/company", icon: Building2 },
     ],
   },
 ];
@@ -205,13 +205,7 @@ const CustomerSidebar: React.FC = () => {
               className="flex w-72 flex-col p-0"
             >
               <div className="border-b border-slate-200 px-5 py-5">
-                <Link
-                  to="/customer"
-                  className="flex items-center gap-2 font-bold text-slate-900"
-                >
-                  <Package2 className="h-6 w-6 text-sky-600" />
-                  <span className="text-lg">DevERP Customer</span>
-                </Link>
+                <SidebarBrand to="/customer" />
               </div>
 
               <nav className="flex-1 space-y-5 overflow-y-auto p-3">
@@ -279,15 +273,7 @@ const CustomerSidebar: React.FC = () => {
         {/* Desktop sidebar */}
         <aside className="fixed inset-y-0 left-0 z-40 hidden w-16 flex-col border-r border-slate-200 bg-white md:flex lg:w-56">
           <div className="flex h-16 items-center justify-center border-b border-slate-200 px-3 lg:justify-start lg:px-5">
-            <Link
-              to="/customer"
-              className="flex items-center gap-2 font-bold text-slate-900"
-            >
-              <Package2 className="h-7 w-7 shrink-0 text-sky-600" />
-              <span className="hidden text-lg lg:inline">
-                DevERP Customer
-              </span>
-            </Link>
+            <SidebarBrand to="/customer" compact />
           </div>
 
           <nav className="flex-1 space-y-4 overflow-y-auto p-2">
