@@ -1,7 +1,14 @@
 import React, {useState} from 'react';
 import {Pressable, Share, StyleSheet, Text, View} from 'react-native';
 import Feather from 'react-native-vector-icons/Feather';
+import dayjs from 'dayjs';
+import DateTimePicker, {
+  DateType,
+  useDefaultStyles,
+} from 'react-native-ui-datepicker';
+import {BottomSheet} from '../../components/bottomSheet/BottomSheet';
 import {
+  ActionButton,
   Card,
   colors,
   InfoMessage,
@@ -32,6 +39,7 @@ const WorkerLeavePayrollScreen = () => {
   )}-${String(now.getDate()).padStart(2, '0')}`;
   const [startDate, setStartDate] = useState(today);
   const [endDate, setEndDate] = useState(today);
+  const [datePicker, setDatePicker] = useState<'start' | 'end' | null>(null);
   const [leaveType, setLeaveType] = useState<'Paid' | 'Unpaid'>('Paid');
   const [halfDay, setHalfDay] = useState(false);
   const [reason, setReason] = useState('');
@@ -42,6 +50,7 @@ const WorkerLeavePayrollScreen = () => {
   const [cancelLeave, cancelState] = useCancelLeaveMutation();
   const leaves = leavesQuery.data?.data ?? [];
   const payroll = payrollQuery.data?.data ?? [];
+  const dateStyles = useDefaultStyles();
 
   const submit = async () => {
     setError('');
@@ -85,20 +94,30 @@ const WorkerLeavePayrollScreen = () => {
         <Text style={styles.helper}>
           Select a date range for multiple days. Admin approval is required.
         </Text>
-        <Text style={styles.label}>From (YYYY-MM-DD)</Text>
-        <TextField
-          value={startDate}
-          onChangeText={setStartDate}
-          placeholder="YYYY-MM-DD"
-          autoCapitalize="none"
-        />
-        <Text style={styles.label}>To (YYYY-MM-DD)</Text>
-        <TextField
-          value={endDate}
-          onChangeText={setEndDate}
-          placeholder="YYYY-MM-DD"
-          autoCapitalize="none"
-        />
+        <Text style={styles.label}>From</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Choose leave start date"
+          onPress={() => setDatePicker('start')}>
+          <TextField
+            value={startDate}
+            editable={false}
+            pointerEvents="none"
+            placeholder="Choose a start date"
+          />
+        </Pressable>
+        <Text style={styles.label}>To</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Choose leave end date"
+          onPress={() => setDatePicker('end')}>
+          <TextField
+            value={endDate}
+            editable={false}
+            pointerEvents="none"
+            placeholder="Choose an end date"
+          />
+        </Pressable>
         <Text style={styles.label}>Leave type</Text>
         <View style={styles.row}>
           {(['Paid', 'Unpaid'] as const).map(type => (
@@ -269,6 +288,31 @@ const WorkerLeavePayrollScreen = () => {
       {!payroll.length && !payrollQuery.isLoading ? (
         <Text style={styles.empty}>No payslips available yet.</Text>
       ) : null}
+      <BottomSheet
+        visible={datePicker !== null}
+        setVisible={visible => {
+          if (!visible) setDatePicker(null);
+        }}>
+        <View style={styles.datePicker}>
+          <DateTimePicker
+            mode="single"
+            date={dayjs(datePicker === 'end' ? endDate : startDate).toDate()}
+            minDate={dayjs(datePicker === 'end' ? startDate : today).toDate()}
+            styles={dateStyles}
+            onChange={({date}: {date?: DateType}) => {
+              if (!date) return;
+              const selected = dayjs(date).format('YYYY-MM-DD');
+              if (datePicker === 'start') {
+                setStartDate(selected);
+                if (selected > endDate) setEndDate(selected);
+              } else if (datePicker === 'end') {
+                setEndDate(selected);
+              }
+            }}
+          />
+          <ActionButton title="Done" onPress={() => setDatePicker(null)} />
+        </View>
+      </BottomSheet>
     </Page>
   );
 };
@@ -291,6 +335,7 @@ const styles = StyleSheet.create({
   choiceText: {color: colors.ink, fontWeight: '700', fontSize: 12},
   choiceTextActive: {color: colors.primaryDark},
   reason: {minHeight: 84, paddingTop: 12},
+  datePicker: {padding: 20, gap: 12},
   primaryButton: {marginTop: 16, backgroundColor: colors.primary, borderRadius: 12, padding: 14, alignItems: 'center'},
   primaryButtonText: {color: colors.white, fontWeight: '800'},
   pressed: {opacity: 0.8},

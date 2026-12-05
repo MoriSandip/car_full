@@ -244,6 +244,9 @@ const CustomerMembershipsScreen = () => {
           Referrals: {referralQuery.data?.data?.totalReferrals ?? 0} · Wallet credit earned: ₹
           {referralQuery.data?.data?.earnedAmount ?? 0}
         </Text>
+        <Text style={styles.body}>
+          Completed referrals: {referralQuery.data?.data?.completedReferrals ?? 0}
+        </Text>
         {referralQuery.isError ? (
           <InfoMessage
             text="Referral details could not be loaded."

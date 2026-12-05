@@ -28,7 +28,7 @@ type CustomerRegisterPayload = {
     mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
   };
 };
-type PasswordResetRole = 'CUSTOMER' | 'WORKER';
+type PasswordResetRole = 'CUSTOMER' | 'WORKER' | 'ADMIN';
 type PasswordResetRequest = {email: string; role: PasswordResetRole};
 type PasswordResetPayload = PasswordResetRequest & {
   code: string;
@@ -40,6 +40,10 @@ type LoginOtpRequest = {
   identifier: string;
 };
 type LoginOtpVerification = LoginOtpRequest & {code: string};
+type AdminLoginResponse = ApiResponse<{
+  accessToken: string;
+  refreshToken: string;
+}>;
 
 export const authApi = api.injectEndpoints({
   endpoints: builder => ({
@@ -60,6 +64,12 @@ export const authApi = api.injectEndpoints({
       CustomerLoginPayload
     >({
       query: body => ({url: '/workers/login', method: 'POST', body}),
+    }),
+    adminLogin: builder.mutation<
+      AdminLoginResponse,
+      CustomerLoginPayload
+    >({
+      query: body => ({url: '/auth/login', method: 'POST', body}),
     }),
     requestLoginOtp: builder.mutation<
       ApiResponse<{destination: string; developmentOtp?: string}>,
@@ -97,6 +107,7 @@ export const {
   useCustomerLoginMutation,
   useCustomerRegisterMutation,
   useWorkerLoginMutation,
+  useAdminLoginMutation,
   useRequestLoginOtpMutation,
   useVerifyLoginOtpMutation,
   useRequestPasswordResetMutation,
@@ -105,7 +116,7 @@ export const {
 
 export const userFromLogin = (
   response: ApiResponse<LoginResponse>,
-  role: AppRole,
+  role: Extract<AppRole, 'CUSTOMER' | 'WORKER'>,
 ) => {
   const user = role === 'CUSTOMER' ? response.data.customer : response.data.worker;
   if (!response.data.accessToken || !user) {

@@ -36,6 +36,9 @@ import WorkerAttendanceScreen from '../screens/mobile/worker-attendance.screen';
 import WorkerAttendanceReportScreen from '../screens/mobile/worker-attendance-report.screen';
 import WorkerCashTransactionsScreen from '../screens/mobile/worker-cash-transactions.screen';
 import WorkerLeavePayrollScreen from '../screens/mobile/worker-leave-payroll.screen';
+import AdminHomeScreen from '../screens/mobile/admin-home.screen';
+import AdminComplaintsScreen from '../screens/mobile/admin-complaints.screen';
+import AdminInventoryScreen from '../screens/mobile/admin-inventory.screen';
 import ProfileScreen from '../screens/mobile/profile.screen';
 import ApiRequestUi from '../components/mobile/api-request-ui';
 import PaymentReturnHandler from '../components/mobile/payment-return-handler';
@@ -212,6 +215,16 @@ const WorkerFlow = () => (
   </Stack.Navigator>
 );
 
+const AdminFlow = () => (
+  <Stack.Navigator
+    initialRouteName="AdminDashboard"
+    screenOptions={{headerShown: false}}>
+    <Stack.Screen name="AdminDashboard" component={AdminHomeScreen} />
+    <Stack.Screen name="AdminComplaints" component={AdminComplaintsScreen} />
+    <Stack.Screen name="AdminInventory" component={AdminInventoryScreen} />
+  </Stack.Navigator>
+);
+
 const AppFlow = () => {
   const {hydrated, token, user} = useAppSelector(state => state.auth);
 
@@ -237,7 +250,9 @@ const AppFlow = () => {
           savedUser?._id &&
           savedUser.name &&
           savedUser.email &&
-          (savedUser.role === 'CUSTOMER' || savedUser.role === 'WORKER')
+          (savedUser.role === 'CUSTOMER' ||
+            savedUser.role === 'WORKER' ||
+            savedUser.role === 'ADMIN')
         ) {
           store.dispatch(
             restoreCredentials({
@@ -283,6 +298,9 @@ const AppFlow = () => {
   }
   if (token && user?.role === 'WORKER') {
     return <WorkerFlow />;
+  }
+  if (token && user?.role === 'ADMIN') {
+    return <AdminFlow />;
   }
 
   return (

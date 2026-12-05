@@ -13,7 +13,9 @@ const isAppUser = (value: unknown): value is AppUser =>
   'email' in value &&
   typeof value.email === 'string' &&
   'role' in value &&
-  (value.role === 'CUSTOMER' || value.role === 'WORKER');
+  (value.role === 'CUSTOMER' ||
+    value.role === 'WORKER' ||
+    value.role === 'ADMIN');
 
 export const saveAuthCredentials = async (
   credentials: {token: string; user: AppUser} | null,

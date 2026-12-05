@@ -1,6 +1,6 @@
 import {createSlice, PayloadAction} from '@reduxjs/toolkit';
 
-export type AppRole = 'CUSTOMER' | 'WORKER';
+export type AppRole = 'CUSTOMER' | 'WORKER' | 'ADMIN';
 
 export type AppUser = {
   _id: string;

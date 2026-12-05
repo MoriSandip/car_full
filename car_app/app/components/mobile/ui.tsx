@@ -29,6 +29,10 @@ import {
 } from '../../navigators/navigation-route';
 import { useAppSelector } from '../../store/hooks';
 import { logout } from '../../store/store';
+import {
+  canViewAdminModule,
+  useGetMyAdminAccessQuery,
+} from '../../store/admin.api';
 
 const palette = {
   white: '#FFFFFF',
@@ -114,6 +118,12 @@ const workerDrawerItems: DrawerItem[] = [
   { label: 'Leave & payslips', route: 'WorkerLeavePayroll', icon: 'briefcase' },
 ];
 
+const adminDrawerItems: DrawerItem[] = [
+  {label: 'Admin home', route: 'AdminDashboard', icon: 'home'},
+  {label: 'Inventory', route: 'AdminInventory', icon: 'package'},
+  {label: 'Complaints & Support', route: 'AdminComplaints', icon: 'life-buoy'},
+];
+
 type DrawerItem = {
   label: string;
   route: ScreenName;
@@ -152,6 +162,9 @@ const screenTitles: Record<string, string> = {
   WorkerCashTransactions: 'Cash transactions',
   WorkerProfile: 'Profile',
   WorkerLeavePayroll: 'Leave & payslips',
+  AdminDashboard: 'Admin home',
+  AdminInventory: 'Inventory',
+  AdminComplaints: 'Complaints & Support',
 };
 
 export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
@@ -160,11 +173,27 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
   const navigation = useNavigation<NavigationProp<NavigatorParamList>>();
   const user = useAppSelector(state => state.auth.user);
   const isWorker = user?.role === 'WORKER';
+  const adminAccessQuery = useGetMyAdminAccessQuery(undefined, {
+    skip: user?.role !== 'ADMIN',
+  });
+  const adminAccess = adminAccessQuery.data?.data;
+  const accessibleAdminItems = adminDrawerItems.filter(item => {
+    if (item.route === 'AdminDashboard') return true;
+    if (item.route === 'AdminInventory') {
+      return canViewAdminModule(adminAccess, 'inventory');
+    }
+    if (item.route === 'AdminComplaints') {
+      return canViewAdminModule(adminAccess, 'support');
+    }
+    return false;
+  });
   const drawerItems =
     user?.role === 'CUSTOMER'
       ? customerDrawerItems
       : isWorker
       ? workerDrawerItems
+      : user?.role === 'ADMIN'
+      ? accessibleAdminItems
       : [];
   const initials = user?.name
     ?.split(/\s+/)
@@ -208,6 +237,11 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
       index: 1,
       routes: [homeRoute, { name: screenName }],
     });
+  };
+  const resetAdminStack = (
+    screenName: 'AdminDashboard' | 'AdminInventory' | 'AdminComplaints',
+  ) => {
+    navigation.reset({index: 0, routes: [{name: screenName}]});
   };
   const navigateTo = (screenName: ScreenName) => {
     switch (screenName) {
@@ -271,6 +305,11 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
         break;
       case 'WorkerLeavePayroll':
         resetWorkerStack('WorkerLeavePayroll');
+        break;
+      case 'AdminDashboard':
+      case 'AdminInventory':
+      case 'AdminComplaints':
+        resetAdminStack(screenName);
         break;
     }
   };
@@ -438,7 +477,12 @@ const PageLayout = <T,>({
             <View style={styles.roleRow}>
               <View style={styles.roleDot} />
               <Text style={styles.roleLabel}>
-                {isWorker ? 'WORKER' : 'CUSTOMER'} PORTAL
+                {user?.role === 'ADMIN'
+                  ? 'ADMIN'
+                  : isWorker
+                  ? 'WORKER'
+                  : 'CUSTOMER'}{' '}
+                PORTAL
               </Text>
             </View>
             <Text style={styles.brand} numberOfLines={1}>

@@ -56,6 +56,9 @@ export type NavigatorParamList = {
   ['WorkerCashTransactions']: undefined;
   ['WorkerProfile']: undefined;
   ['WorkerLeavePayroll']: undefined;
+  ['AdminDashboard']: undefined;
+  ['AdminInventory']: undefined;
+  ['AdminComplaints']: undefined;
 };
 
 export type ScreenName = keyof NavigatorParamList;

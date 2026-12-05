@@ -31,6 +31,7 @@ import {
   TextField,
 } from '../../components/mobile/ui';
 import {
+  useAdminLoginMutation,
   useCustomerLoginMutation,
   useCustomerRegisterMutation,
   useRequestLoginOtpMutation,
@@ -88,6 +89,7 @@ const AuthScreen = ({
 
   const [customerLogin, customerState] = useCustomerLoginMutation();
   const [workerLogin, workerState] = useWorkerLoginMutation();
+  const [adminLogin, adminState] = useAdminLoginMutation();
   const [requestLoginOtp, requestOtpState] = useRequestLoginOtpMutation();
   const [verifyLoginOtp, verifyOtpState] = useVerifyLoginOtpMutation();
   const [registerCustomer, registerState] = useCustomerRegisterMutation();
@@ -97,6 +99,7 @@ const AuthScreen = ({
   const isLoading =
     customerState.isLoading ||
     workerState.isLoading ||
+    adminState.isLoading ||
     registerState.isLoading ||
     requestResetState.isLoading ||
     resetPasswordState.isLoading;
@@ -198,6 +201,7 @@ const AuthScreen = ({
     setOtpDestination('');
     setDevelopmentOtp('');
     setResetCode('');
+    if (nextRole === 'ADMIN') setLoginMethod('password');
     setError('');
     setNotice('');
   };
@@ -205,6 +209,10 @@ const AuthScreen = ({
   const handleRequestLoginOtp = async () => {
     setError('');
     setNotice('');
+    if (role === 'ADMIN') {
+      setError('Administrator sign-in uses email and password.');
+      return;
+    }
     if (!otpIdentifier.trim()) {
       setError(
         `Enter your registered ${
@@ -233,6 +241,10 @@ const AuthScreen = ({
   const handleVerifyLoginOtp = async () => {
     setError('');
     setNotice('');
+    if (role === 'ADMIN') {
+      setError('Administrator sign-in uses email and password.');
+      return;
+    }
     if (otpCode.length !== 6) {
       setError('Enter the 6-digit OTP.');
       return;
@@ -335,6 +347,25 @@ const AuthScreen = ({
         setRegistering(false);
       }
 
+      if (role === 'ADMIN') {
+        const response = await adminLogin({
+          email: email.trim().toLowerCase(),
+          password,
+        }).unwrap();
+        dispatch(
+          setCredentials({
+            token: response.data.accessToken,
+            user: {
+              _id: 'admin-session',
+              name: 'Administrator',
+              email: email.trim().toLowerCase(),
+              role: 'ADMIN',
+            },
+          }),
+        );
+        return;
+      }
+
       const response =
         role === 'CUSTOMER'
           ? await customerLogin({
@@ -379,12 +410,14 @@ const AuthScreen = ({
                 : 'Enter your email and we will send a one-time reset code.'
               : role === 'CUSTOMER'
               ? 'Sign in to book a wash and track your car.'
-              : 'Sign in to see your assigned wash jobs.'
+              : role === 'WORKER'
+              ? 'Sign in to see your assigned wash jobs.'
+              : 'Sign in to manage your company dashboard.'
           }
         />
 
         <View style={styles.roleSwitch}>
-          {(['CUSTOMER', 'WORKER'] as const).map(option => (
+          {(['CUSTOMER', 'WORKER', 'ADMIN'] as const).map(option => (
             <Pressable
               key={option}
               accessibilityRole="button"
@@ -401,13 +434,17 @@ const AuthScreen = ({
                   role === option && styles.roleTextSelected,
                 ]}
               >
-                {option === 'CUSTOMER' ? 'Customer' : 'Worker'}
+                {option === 'CUSTOMER'
+                  ? 'Customer'
+                  : option === 'WORKER'
+                  ? 'Worker'
+                  : 'Admin'}
               </Text>
             </Pressable>
           ))}
         </View>
 
-        {!recovering && !registering && (
+        {!recovering && !registering && role !== 'ADMIN' && (
           <View style={styles.loginMethodSwitch}>
             {(['password', 'otp'] as const).map(method => (
               <Pressable
@@ -702,7 +739,13 @@ const AuthScreen = ({
                 ? otpRequested
                   ? 'Verify OTP and sign in'
                   : 'Send OTP'
-                : `Sign in as ${role === 'CUSTOMER' ? 'customer' : 'worker'}`
+                : `Sign in as ${
+                    role === 'CUSTOMER'
+                      ? 'customer'
+                      : role === 'WORKER'
+                      ? 'worker'
+                      : 'admin'
+                  }`
             }
             onPress={
               recovering

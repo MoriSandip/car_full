@@ -15,7 +15,14 @@ import type {
 type ListEnvelope<T> = {
   success: boolean;
   data: T[];
-  meta?: {page: number; limit: number; total: number; totalPage: number};
+  meta?: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPage: number;
+    totalPages?: number;
+    adminUpdates?: number;
+  };
 };
 type ApiEnvelope<T> = {
   success: boolean;
@@ -63,6 +70,9 @@ export type CustomerSupportTicket = {
   priority: 'Low' | 'Normal' | 'High';
   messages: CustomerSupportMessage[];
   lastMessageAt: string;
+  adminLastViewedAt?: string | null;
+  customerLastViewedAt?: string | null;
+  lastAdminActivityAt?: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -349,8 +359,14 @@ export const customerApi = api.injectEndpoints({
         normalizeList(response),
       providesTags: ['Bookings'],
     }),
-    getMySupportTickets: builder.query<ListEnvelope<CustomerSupportTicket>, void>({
-      query: () => ({url: '/complaints/mine', params: {page: 1, limit: 100}}),
+    getMySupportTickets: builder.query<
+      ListEnvelope<CustomerSupportTicket>,
+      {page?: number; limit?: number} | void
+    >({
+      query: params => ({
+        url: '/complaints/mine',
+        params: params ?? {page: 1, limit: 100},
+      }),
       transformResponse: (response: RawListResponse<CustomerSupportTicket>) =>
         normalizeList(response),
       providesTags: result =>
@@ -374,6 +390,16 @@ export const customerApi = api.injectEndpoints({
       query: id => `/complaints/mine/${id}`,
       providesTags: (_result, _error, id) => [
         {type: 'Complaints', id},
+      ],
+    }),
+    markMySupportTicketViewed: builder.mutation<
+      ApiEnvelope<CustomerSupportTicket>,
+      string
+    >({
+      query: id => ({url: `/complaints/mine/${id}/viewed`, method: 'POST'}),
+      invalidatesTags: (_result, _error, id) => [
+        {type: 'Complaints', id},
+        {type: 'Complaints', id: 'CUSTOMER_LIST'},
       ],
     }),
     createSupportTicket: builder.mutation<
@@ -619,6 +645,7 @@ export const {
   useGetAvailableSlotsQuery,
   useGetMyBookingsQuery,
   useGetMySupportTicketsQuery,
+  useMarkMySupportTicketViewedMutation,
   useGetPublicAppSettingsQuery,
   useGetMySupportTicketQuery,
   useCreateSupportTicketMutation,

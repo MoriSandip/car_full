@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
 import {
+  Linking,
   Modal,
   Pressable,
   RefreshControl,
@@ -21,6 +22,7 @@ import {
 import {
   CustomerSupportTicket,
   useCreateSupportTicketMutation,
+  useMarkMySupportTicketViewedMutation,
   useGetMySupportTicketQuery,
   useGetMySupportTicketsQuery,
   useGetPublicAppSettingsQuery,
@@ -44,6 +46,13 @@ const formatDate = (value: string) =>
 const statusLabel = (status: CustomerSupportTicket['status']) =>
   status === 'InProgress' ? 'In progress' : status;
 
+const hasUnreadAdminUpdate = (ticket: CustomerSupportTicket) => {
+  const viewedAt = Date.parse(ticket.customerLastViewedAt || '') || 0;
+  return [ticket.adminLastViewedAt, ticket.lastAdminActivityAt].some(
+    timestamp => (Date.parse(timestamp || '') || 0) > viewedAt,
+  );
+};
+
 const CustomerSupportScreen = () => {
   const [selectedId, setSelectedId] = useState('');
   const [createVisible, setCreateVisible] = useState(false);
@@ -60,9 +69,32 @@ const CustomerSupportScreen = () => {
   });
   const supportContact = publicSettingsQuery.data?.data.general;
   const [createTicket, createState] = useCreateSupportTicketMutation();
+  const [markTicketViewed] = useMarkMySupportTicketViewedMutation();
   const [replyToTicket, replyState] = useReplyToSupportTicketMutation();
   const tickets = ticketsQuery.data?.data ?? [];
   const ticket = ticketQuery.data?.data;
+
+  const openTicket = async (id: string) => {
+    setSelectedId(id);
+    setActionError('');
+    try {
+      await markTicketViewed(id).unwrap();
+    } catch (error) {
+      const response = error as {data?: {message?: string}};
+      setActionError(
+        response.data?.message || 'Could not mark this support update as viewed.',
+      );
+    }
+  };
+
+  const openSupportContact = async (url: string) => {
+    setActionError('');
+    try {
+      await Linking.openURL(url);
+    } catch {
+      setActionError('Could not open this support contact.');
+    }
+  };
 
   const submitTicket = async () => {
     setActionError('');
@@ -243,14 +275,21 @@ const CustomerSupportScreen = () => {
                 <Pressable
                   key={item._id}
                   accessibilityRole="button"
-                  accessibilityLabel={`${item.subject}, ${statusLabel(item.status)}`}
-                  onPress={() => setSelectedId(item._id)}>
+                  accessibilityLabel={`${item.subject}, ${statusLabel(item.status)}${
+                    hasUnreadAdminUpdate(item) ? ', new support update' : ''
+                  }`}
+                  onPress={() => openTicket(item._id)}>
                   <Card style={styles.ticketCard}>
                     <View style={styles.ticketHeading}>
                       <Text style={styles.ticketSubject}>{item.subject}</Text>
-                      <Text style={styles.ticketStatus}>
-                        {statusLabel(item.status)}
-                      </Text>
+                      <View style={styles.ticketBadges}>
+                        {hasUnreadAdminUpdate(item) ? (
+                          <Text style={styles.updateBadge}>New update</Text>
+                        ) : null}
+                        <Text style={styles.ticketStatus}>
+                          {statusLabel(item.status)}
+                        </Text>
+                      </View>
                     </View>
                     <Text style={styles.ticketMeta}>
                       {item.ticketNo} · {item.category}
@@ -276,14 +315,29 @@ const CustomerSupportScreen = () => {
         <Card style={styles.contactCard}>
           <Text style={styles.contactLabel}>Urgent support contact</Text>
           {supportContact.supportEmail ? (
-            <Text style={styles.contactValue}>
-              {supportContact.supportEmail}
-            </Text>
+            <Pressable
+              accessibilityRole="link"
+              onPress={() =>
+                openSupportContact(`mailto:${supportContact.supportEmail}`)
+              }>
+              <Text style={styles.contactValue}>
+                {supportContact.supportEmail}
+              </Text>
+            </Pressable>
           ) : null}
           {supportContact.supportPhone ? (
-            <Text style={styles.contactValue}>
-              {supportContact.supportPhone}
-            </Text>
+            <Pressable
+              accessibilityRole="link"
+              onPress={() =>
+                openSupportContact(`tel:${supportContact.supportPhone}`)
+              }>
+              <Text style={styles.contactValue}>
+                {supportContact.supportPhone}
+              </Text>
+            </Pressable>
+          ) : null}
+          {actionError ? (
+            <InfoMessage text={actionError} variant="error" />
           ) : null}
         </Card>
       ) : null}
@@ -396,12 +450,23 @@ const styles = StyleSheet.create({
   ticketList: {gap: 12},
   ticketCard: {gap: 8, padding: 16},
   ticketHeading: {
-    alignItems: 'flex-start',
+    alignItems: 'center',
     flexDirection: 'row',
     gap: 10,
     justifyContent: 'space-between',
   },
   ticketSubject: {color: '#172B3A', flex: 1, fontSize: 15, fontWeight: '700'},
+  ticketBadges: {alignItems: 'flex-end', gap: 5},
+  updateBadge: {
+    borderRadius: 10,
+    backgroundColor: '#FFF1E2',
+    color: '#A65312',
+    fontSize: 10,
+    fontWeight: '800',
+    overflow: 'hidden',
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+  },
   ticketStatus: {color: colors.primary, fontSize: 11, fontWeight: '700'},
   ticketMeta: {color: colors.muted, fontSize: 12},
   ticketDate: {color: colors.muted, fontSize: 11},

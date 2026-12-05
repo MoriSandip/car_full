@@ -32,6 +32,7 @@ import {
   useGetAvailableSlotsQuery,
   useGetMyBookingsQuery,
   useGetMyCarsQuery,
+  useGetMySupportTicketsQuery,
   useCreateCashReceiptLinkMutation,
   usePayBookingWithWalletMutation,
   useStartStripeBookingCheckoutMutation,
@@ -52,6 +53,7 @@ const CustomerHomeScreen = ({navigation}: Props) => {
   const user = useAppSelector(state => state.auth.user);
   const bookingsQuery = useGetMyBookingsQuery();
   const carsQuery = useGetMyCarsQuery();
+  const supportQuery = useGetMySupportTicketsQuery({page: 1, limit: 1});
   const bookings = bookingsQuery.data?.data ?? [];
   const pendingBookings = bookings.filter(
     booking => booking.status === 'Pending',
@@ -72,10 +74,15 @@ const CustomerHomeScreen = ({navigation}: Props) => {
       renderListItem={({item}) => <BookingPreview booking={item} />}
       refreshControl={
         <RefreshControl
-          refreshing={bookingsQuery.isFetching || carsQuery.isFetching}
+          refreshing={
+            bookingsQuery.isFetching ||
+            carsQuery.isFetching ||
+            supportQuery.isFetching
+          }
           onRefresh={() => {
             bookingsQuery.refetch();
             carsQuery.refetch();
+            supportQuery.refetch();
           }}
           tintColor={colors.primary}
         />
@@ -125,6 +132,41 @@ const CustomerHomeScreen = ({navigation}: Props) => {
             Manage your location and vehicles
           </Text>
         </View>
+        <Feather name="chevron-right" size={19} color={colors.muted} />
+      </Pressable>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Support updates${
+          supportQuery.data?.meta?.adminUpdates
+            ? `, ${supportQuery.data.meta.adminUpdates} new`
+            : ''
+        }`}
+        onPress={() => navigation.navigate('CustomerSupport')}
+        style={({pressed}) => [
+          styles.supportButton,
+          pressed && styles.assetsButtonPressed,
+        ]}>
+        <View style={styles.assetsIcon}>
+          <Feather name="life-buoy" size={18} color={colors.primary} />
+        </View>
+        <View style={styles.assetsCopy}>
+          <Text style={styles.assetsTitle} numberOfLines={1}>
+            Support updates
+          </Text>
+          <Text style={styles.assetsSubtitle} numberOfLines={2}>
+            {supportQuery.data?.meta?.adminUpdates
+              ? 'The support team has viewed or updated your complaint.'
+              : 'Check the latest status of your support tickets.'}
+          </Text>
+        </View>
+        {supportQuery.data?.meta?.adminUpdates ? (
+          <View style={styles.supportBadge}>
+            <Text style={styles.supportBadgeText}>
+              {supportQuery.data?.meta?.adminUpdates} new
+            </Text>
+          </View>
+        ) : null}
         <Feather name="chevron-right" size={19} color={colors.muted} />
       </Pressable>
 
@@ -1172,6 +1214,22 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     elevation: 1,
   },
+  supportButton: {
+    minHeight: 64,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 13,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 17,
+    backgroundColor: colors.white,
+    shadowColor: '#173044',
+    shadowOffset: {width: 0, height: 2},
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 1,
+  },
   assetsButtonPressed: {opacity: 0.8},
   assetsIcon: {
     width: 36,
@@ -1184,6 +1242,13 @@ const styles = StyleSheet.create({
   assetsCopy: {flex: 1, gap: 3},
   assetsTitle: {fontSize: 13, fontWeight: '800', color: colors.ink},
   assetsSubtitle: {fontSize: 10, color: colors.muted},
+  supportBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 12,
+    backgroundColor: '#FFF1E2',
+  },
+  supportBadgeText: {fontSize: 10, fontWeight: '800', color: '#A65312'},
   sectionHeading: {
     flexDirection: 'row',
     alignItems: 'baseline',

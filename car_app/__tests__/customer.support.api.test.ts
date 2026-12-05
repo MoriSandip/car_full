@@ -58,7 +58,13 @@ describe('customer support API', () => {
           success: true,
           data: {
             data: [{_id: 'ticket-1', ticketNo: 'CS-20260101-ABC12345'}],
-            meta: {page: 1, limit: 100, total: 1, totalPages: 1},
+            meta: {
+              page: 1,
+              limit: 100,
+              total: 1,
+              totalPages: 1,
+              adminUpdates: 2,
+            },
           },
         }),
         {status: 200, headers: {'content-type': 'application/json'}},
@@ -79,6 +85,55 @@ describe('customer support API', () => {
     expect(result.data).toEqual([
       {_id: 'ticket-1', ticketNo: 'CS-20260101-ABC12345'},
     ]);
+    expect(result.meta?.adminUpdates).toBe(2);
+  });
+
+  it('supports a compact support summary and marks opened tickets as viewed', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              data: [],
+              meta: {page: 1, limit: 1, total: 0, totalPages: 0, adminUpdates: 1},
+            },
+          }),
+          {status: 200, headers: {'content-type': 'application/json'}},
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {_id: 'ticket-1', customerLastViewedAt: '2026-12-05T00:00:00Z'},
+          }),
+          {status: 200, headers: {'content-type': 'application/json'}},
+        ),
+      );
+
+    const summary = await store
+      .dispatch(
+        customerApi.endpoints.getMySupportTickets.initiate({page: 1, limit: 1}),
+      )
+      .unwrap();
+    const viewed = await store
+      .dispatch(
+        customerApi.endpoints.markMySupportTicketViewed.initiate('ticket-1'),
+      )
+      .unwrap();
+
+    const summaryRequest = fetchMock.mock.calls[0][0] as Request;
+    expect(summaryRequest.url).toContain('page=1');
+    expect(summaryRequest.url).toContain('limit=1');
+    expect(summary.meta?.adminUpdates).toBe(1);
+
+    const viewedRequest = fetchMock.mock.calls[1][0] as Request;
+    expect(viewedRequest.url).toContain(
+      '/api/v1/complaints/mine/ticket-1/viewed',
+    );
+    expect(viewedRequest.method).toBe('POST');
+    expect(viewed.data.customerLastViewedAt).toBe('2026-12-05T00:00:00Z');
   });
 
   it('creates a ticket and posts customer replies to its thread endpoint', async () => {

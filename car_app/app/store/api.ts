@@ -133,6 +133,8 @@ export const api = createApi({
     'Payroll',
     'Wallet',
     'Complaints',
+    'Inventory',
+    'AdminAccess',
   ],
   endpoints: () => ({}),
 });
