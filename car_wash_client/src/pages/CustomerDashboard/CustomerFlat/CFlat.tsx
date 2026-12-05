@@ -20,6 +20,7 @@ import {
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 
@@ -520,49 +521,45 @@ const CFlat: React.FC = () => {
       {/* Flats list */}
       <Card className="border-0 shadow-sm">
         <CardHeader className="gap-4">
-          <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
-            <div>
-              <CardTitle className="text-lg">
-                Registered Flats
-              </CardTitle>
+            <CollapsibleFilterPanel
+              className="w-full"
+              title={
+                <div>
+                  <CardTitle className="text-lg">Registered Flats</CardTitle>
+                  <CardDescription className="mt-1">
+                    View your submissions and their approval status.
+                  </CardDescription>
+                </div>
+              }
+              hasActiveFilters={Boolean(search.trim()) || verificationFilter !== "ALL"}
+            >
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <Input
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Search flats..."
+                    className="pl-9 sm:w-64"
+                  />
+                </div>
 
-              <CardDescription className="mt-1">
-                View your submissions and their approval status.
-              </CardDescription>
-            </div>
-
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-
-                <Input
-                  value={search}
+                <select
+                  value={verificationFilter}
                   onChange={(event) =>
-                    setSearch(event.target.value)
+                    setVerificationFilter(
+                      event.target.value as "ALL" | TFlatVerificationStatus,
+                    )
                   }
-                  placeholder="Search flats..."
-                  className="pl-9 sm:w-64"
-                />
+                  className="h-10 rounded-md border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-primary"
+                >
+                  <option value="ALL">All Approval Status</option>
+                  <option value="PENDING">Pending</option>
+                  <option value="VERIFIED">Verified</option>
+                  <option value="REJECTED">Rejected</option>
+                </select>
               </div>
-
-              <select
-                value={verificationFilter}
-                onChange={(event) =>
-                  setVerificationFilter(
-                    event.target.value as
-                      | "ALL"
-                      | TFlatVerificationStatus,
-                  )
-                }
-                className="h-10 rounded-md border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-primary"
-              >
-                <option value="ALL">All Approval Status</option>
-                <option value="PENDING">Pending</option>
-                <option value="VERIFIED">Verified</option>
-                <option value="REJECTED">Rejected</option>
-              </select>
-            </div>
-          </div>
+            </CollapsibleFilterPanel>
         </CardHeader>
 
         <CardContent>

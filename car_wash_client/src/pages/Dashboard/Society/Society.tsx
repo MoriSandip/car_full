@@ -17,6 +17,7 @@ import {
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -537,26 +538,28 @@ const Society = () => {
       <Card>
         <CardHeader className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <CardTitle>Registered Societies</CardTitle>
-              <p className="mt-1 text-sm text-slate-500">
-                {citiesCount} cities · {filteredSocieties.length}{" "}
-                societies displayed
-              </p>
-            </div>
-
-            <div className="relative w-full sm:max-w-xs">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-
-              <Input
-                value={searchTerm}
-                onChange={(event) =>
-                  setSearchTerm(event.target.value)
-                }
-                placeholder="Search societies..."
-                className="pl-9"
-              />
-            </div>
+            <CollapsibleFilterPanel
+              className="w-full"
+              title={
+                <div>
+                  <CardTitle>Registered Societies</CardTitle>
+                  <p className="mt-1 text-sm text-slate-500">
+                    {citiesCount} cities · {filteredSocieties.length} societies displayed
+                  </p>
+                </div>
+              }
+              hasActiveFilters={Boolean(searchTerm.trim())}
+            >
+              <div className="relative w-full sm:max-w-xs">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Input
+                  value={searchTerm}
+                  onChange={(event) => setSearchTerm(event.target.value)}
+                  placeholder="Search societies..."
+                  className="pl-9"
+                />
+              </div>
+            </CollapsibleFilterPanel>
           </div>
         </CardHeader>
 

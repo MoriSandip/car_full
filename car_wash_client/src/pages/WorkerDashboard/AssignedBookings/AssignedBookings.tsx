@@ -21,6 +21,7 @@ import {
 import { addMonths, endOfMonth, format, startOfMonth } from "date-fns";
 
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import ListImage from "@/components/ListImage";
 import { Input } from "@/components/ui/input";
 import {
@@ -1010,36 +1011,43 @@ const AssignedBookings: React.FC = () => {
       </Dialog>
 
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center justify-between gap-3">
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Previous month"
-              onClick={() => changeMonth(-1)}
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <div className="flex min-w-0 flex-1 items-center justify-center gap-2">
-              <span aria-live="polite" className="text-center">
-                {format(selectedMonth, "MMMM yyyy")}
-              </span>
-              <Button variant="ghost" size="sm" onClick={goToToday}>
-                Today
-              </Button>
-            </div>
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Next month"
-              onClick={() => changeMonth(1)}
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-          </CardTitle>
-        </CardHeader>
-
         <CardContent className="space-y-4">
+          <CollapsibleFilterPanel
+            title={
+              <CardTitle className="flex items-center justify-between gap-3">
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Previous month"
+                  onClick={() => changeMonth(-1)}
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+                <div className="flex min-w-0 flex-1 items-center justify-center gap-2">
+                  <span aria-live="polite" className="text-center">
+                    {format(selectedMonth, "MMMM yyyy")}
+                  </span>
+                  <Button variant="ghost" size="sm" onClick={goToToday}>
+                    Today
+                  </Button>
+                </div>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Next month"
+                  onClick={() => changeMonth(1)}
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+              </CardTitle>
+            }
+            hasActiveFilters={
+              Boolean(searchTerm.trim()) ||
+              statusFilter !== "all" ||
+              formatDateKey(selectedDay) !== getIndiaDateKey(new Date())
+            }
+          >
+            <div className="space-y-4">
           <div
             className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2"
             role="group"
@@ -1114,6 +1122,8 @@ const AssignedBookings: React.FC = () => {
               </SelectContent>
             </Select>
           </div>
+            </div>
+          </CollapsibleFilterPanel>
 
           {isLoading ? (
             <div className="py-12 text-center text-sm text-muted-foreground">

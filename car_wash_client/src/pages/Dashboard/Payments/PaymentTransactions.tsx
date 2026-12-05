@@ -2,6 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { RotateCcw, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import ListPagination from "@/components/ListPagination";
 import { Input } from "@/components/ui/input";
@@ -10,7 +11,6 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   Card,
   CardContent,
-  CardHeader,
   CardTitle,
 } from "@/components/ui/card";
 import {
@@ -92,17 +92,20 @@ const PaymentTransactions = () => {
         </p>
       </div>
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center justify-between">
-            <span>Transactions</span>
-            <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
-              <RefreshCw className="mr-2 h-4 w-4" />
-              Refresh
-            </Button>
-          </CardTitle>
-        </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex flex-wrap gap-3">
+          <CollapsibleFilterPanel
+            title={
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <CardTitle>Transactions</CardTitle>
+                <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+                  <RefreshCw className="mr-2 h-4 w-4" />
+                  Refresh
+                </Button>
+              </div>
+            }
+            hasActiveFilters={Boolean(status || provider)}
+          >
+            <div className="flex flex-wrap gap-3">
             <select
               value={status}
               onChange={(event) => {
@@ -131,7 +134,8 @@ const PaymentTransactions = () => {
                 <option key={item}>{item}</option>
               ))}
             </select>
-          </div>
+            </div>
+          </CollapsibleFilterPanel>
           {isError ? (
             <p className="text-sm text-red-600">Transactions could not be loaded.</p>
           ) : isLoading ? (

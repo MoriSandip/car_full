@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Building2, CircleCheck, CircleX, CreditCard, Pencil, Search, TriangleAlert, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import {
   Card,
   CardContent,
@@ -86,22 +87,29 @@ export const CompanyDirectoryPage = ({
         ]}
       />
       <Card>
-        <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle>{sectionTitle}</CardTitle>
-            <CardDescription>
-              {companies.length} {companies.length === 1 ? "company" : "companies"}
-            </CardDescription>
-          </div>
-          <div className="relative w-full sm:max-w-xs">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <Input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search companies"
-              className="pl-9"
-            />
-          </div>
+        <CardHeader>
+          <CollapsibleFilterPanel
+            className="w-full"
+            title={
+              <div>
+                <CardTitle>{sectionTitle}</CardTitle>
+                <CardDescription>
+                  {companies.length} {companies.length === 1 ? "company" : "companies"}
+                </CardDescription>
+              </div>
+            }
+            hasActiveFilters={Boolean(search.trim())}
+          >
+            <div className="relative w-full sm:max-w-xs">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search companies"
+                className="pl-9"
+              />
+            </div>
+          </CollapsibleFilterPanel>
         </CardHeader>
         <CardContent>
           {query.isLoading ? (

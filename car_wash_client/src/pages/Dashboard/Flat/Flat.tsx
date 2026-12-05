@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
 import {
@@ -549,12 +550,17 @@ const Flat: React.FC = () => {
       </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle>Flats List</CardTitle>
-        </CardHeader>
-
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <CollapsibleFilterPanel
+            title={<CardTitle>Flats List</CardTitle>}
+            hasActiveFilters={
+              Boolean(searchTerm.trim()) ||
+              societyFilter !== "all" ||
+              statusFilter !== "all" ||
+              verificationFilter !== "all"
+            }
+          >
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -563,7 +569,7 @@ const Flat: React.FC = () => {
                 value={searchTerm}
                 onChange={(event) => setSearchTerm(event.target.value)}
               />
-            </div>
+              </div>
 
             <Select value={societyFilter} onValueChange={setSocietyFilter}>
               <SelectTrigger>
@@ -612,6 +618,7 @@ const Flat: React.FC = () => {
               </SelectContent>
             </Select>
           </div>
+          </CollapsibleFilterPanel>
 
           <div className="overflow-x-auto rounded-md border">
             <Table>

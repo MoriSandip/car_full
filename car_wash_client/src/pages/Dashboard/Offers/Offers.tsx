@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -251,17 +252,22 @@ export default function Offers() {
       </div>
 
       <Card>
-        <CardHeader><CardTitle>Offer list</CardTitle></CardHeader>
         <CardContent className="space-y-4">
-          <div className="relative max-w-md">
-            <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-            <Input
-              className="pl-9"
-              placeholder="Search offer or plan..."
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </div>
+          <CollapsibleFilterPanel
+            className="max-w-none"
+            title={<CardTitle>Offer list</CardTitle>}
+            hasActiveFilters={Boolean(search.trim())}
+          >
+            <div className="relative">
+              <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+              <Input
+                className="pl-9"
+                placeholder="Search offer or plan..."
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            </div>
+          </CollapsibleFilterPanel>
           {offersQuery.isLoading ? (
             <p className="py-10 text-center text-muted-foreground">Loading offers…</p>
           ) : offersQuery.isError ? (

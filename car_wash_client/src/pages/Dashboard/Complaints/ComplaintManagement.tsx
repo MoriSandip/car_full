@@ -2,6 +2,7 @@ import { FormEvent, useState } from "react";
 import { LifeBuoy, Search, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { useSupportReadOnly } from "@/components/layout/SupportModeReadOnlyContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -136,68 +137,77 @@ const ComplaintManagement = () => {
 
   return (
     <div className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Complaint & Support</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Review customer requests, respond, and manage ticket status.
-        </p>
-      </div>
-
-      <form
-        onSubmit={submitSearch}
-        className="grid gap-3 rounded-xl border bg-white p-4 md:grid-cols-[1fr_180px_190px_auto]"
+      <CollapsibleFilterPanel
+        title={
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">Complaint & Support</h1>
+            <p className="mt-1 text-sm text-slate-600">
+              Review customer requests, respond, and manage ticket status.
+            </p>
+          </div>
+        }
+        hasActiveFilters={
+          Boolean(search.trim()) ||
+          statusFilter !== "all" ||
+          categoryFilter !== "all"
+        }
       >
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <Input
-            aria-label="Search tickets"
-            className="pl-9"
-            placeholder="Search ticket, subject, customer"
-            value={draftSearch}
-            onChange={(event) => setDraftSearch(event.target.value)}
-            maxLength={100}
-          />
-        </div>
-        <Select
-          value={statusFilter}
-          onValueChange={(value) => {
-            setStatusFilter(value);
-            setPage(1);
-          }}
+        <form
+          onSubmit={submitSearch}
+          className="grid gap-3 md:grid-cols-[1fr_180px_190px_auto]"
         >
-          <SelectTrigger aria-label="Filter tickets by status">
-            <SelectValue placeholder="All statuses" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All statuses</SelectItem>
-            {complaintStatuses.map((status) => (
-              <SelectItem key={status} value={status}>
-                {statusLabel(status)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select
-          value={categoryFilter}
-          onValueChange={(value) => {
-            setCategoryFilter(value);
-            setPage(1);
-          }}
-        >
-          <SelectTrigger aria-label="Filter tickets by category">
-            <SelectValue placeholder="All categories" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All categories</SelectItem>
-            {complaintCategories.map((category) => (
-              <SelectItem key={category} value={category}>
-                {category}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Button type="submit">Search</Button>
-      </form>
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Input
+              aria-label="Search tickets"
+              className="pl-9"
+              placeholder="Search ticket, subject, customer"
+              value={draftSearch}
+              onChange={(event) => setDraftSearch(event.target.value)}
+              maxLength={100}
+            />
+          </div>
+          <Select
+            value={statusFilter}
+            onValueChange={(value) => {
+              setStatusFilter(value);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger aria-label="Filter tickets by status">
+              <SelectValue placeholder="All statuses" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All statuses</SelectItem>
+              {complaintStatuses.map((status) => (
+                <SelectItem key={status} value={status}>
+                  {statusLabel(status)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select
+            value={categoryFilter}
+            onValueChange={(value) => {
+              setCategoryFilter(value);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger aria-label="Filter tickets by category">
+              <SelectValue placeholder="All categories" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All categories</SelectItem>
+              {complaintCategories.map((category) => (
+                <SelectItem key={category} value={category}>
+                  {category}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button type="submit">Search</Button>
+        </form>
+      </CollapsibleFilterPanel>
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(320px,0.8fr)_minmax(0,1.4fr)]">
         <Card>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CalendarClock, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -349,12 +350,26 @@ const ShiftScheduling = () => {
         </SupportWriteAction>
 
         <section className="space-y-4 rounded-xl border bg-white p-5 shadow-sm">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 className="font-semibold text-slate-900">Scheduled shifts</h2>
-              <p className="text-sm text-slate-500">{selectedDate}</p>
-            </div>
-            <div className="flex items-end gap-2">
+          <CollapsibleFilterPanel
+            title={
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-semibold text-slate-900">Scheduled shifts</h2>
+                  <p className="text-sm text-slate-500">{selectedDate}</p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => shiftsQuery.refetch()}
+                  disabled={shiftsQuery.isFetching}
+                  aria-label="Refresh worker shifts"
+                >
+                  <RefreshCw className={`h-4 w-4 ${shiftsQuery.isFetching ? "animate-spin" : ""}`} />
+                </Button>
+              </div>
+            }
+            hasActiveFilters={selectedDate !== todayInIndia()}
+          >
               <label className="grid gap-1 text-xs font-medium text-slate-600">
                 View date
                 <Input
@@ -363,17 +378,7 @@ const ShiftScheduling = () => {
                   onChange={(event) => setSelectedDate(event.target.value)}
                 />
               </label>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => shiftsQuery.refetch()}
-                disabled={shiftsQuery.isFetching}
-                aria-label="Refresh worker shifts"
-              >
-                <RefreshCw className={`h-4 w-4 ${shiftsQuery.isFetching ? "animate-spin" : ""}`} />
-              </Button>
-            </div>
-          </div>
+          </CollapsibleFilterPanel>
           {workersQuery.isError || accessQuery.isError || shiftsQuery.isError ? (
             <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
               Shift data could not be loaded. Refresh and retry.

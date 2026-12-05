@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import ListImage from "@/components/ListImage";
 import ListPagination from "@/components/ListPagination";
@@ -896,12 +897,14 @@ const BookingPage: React.FC = () => {
       </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle>All Bookings</CardTitle>
-        </CardHeader>
-
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <CollapsibleFilterPanel
+            title={<CardTitle>All Bookings</CardTitle>}
+            hasActiveFilters={
+              Boolean(searchTerm.trim()) || statusFilter !== "All"
+            }
+          >
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div className="relative">
               <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
               <Input
@@ -913,7 +916,7 @@ const BookingPage: React.FC = () => {
                   setPage(1);
                 }}
               />
-            </div>
+              </div>
 
             <Select
               value={statusFilter}
@@ -935,6 +938,7 @@ const BookingPage: React.FC = () => {
               </SelectContent>
             </Select>
           </div>
+          </CollapsibleFilterPanel>
 
           {isLoading ? (
             <div className="py-10 text-center text-muted-foreground">

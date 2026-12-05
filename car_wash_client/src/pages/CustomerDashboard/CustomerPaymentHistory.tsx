@@ -2,6 +2,7 @@ import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import ListPagination from "@/components/ListPagination";
 import {
   Card,
@@ -85,22 +86,25 @@ const CustomerPaymentHistory = () => {
       </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center justify-between gap-3">
-            <span>Transactions</span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => refetch()}
-              disabled={isFetching}
-            >
-              <RefreshCw className="mr-2 h-4 w-4" />
-              Refresh
-            </Button>
-          </CardTitle>
-        </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex flex-wrap gap-3">
+          <CollapsibleFilterPanel
+            title={
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <CardTitle>Transactions</CardTitle>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => refetch()}
+                  disabled={isFetching}
+                >
+                  <RefreshCw className="mr-2 h-4 w-4" />
+                  Refresh
+                </Button>
+              </div>
+            }
+            hasActiveFilters={Boolean(provider || status || from || to)}
+          >
+            <div className="flex flex-wrap gap-3">
             <select
               value={provider}
               onChange={(event) => {
@@ -159,7 +163,8 @@ const CustomerPaymentHistory = () => {
                 className="h-10 rounded-md border bg-background px-3 text-sm text-foreground"
               />
             </label>
-          </div>
+            </div>
+          </CollapsibleFilterPanel>
 
           {isError ? (
             <p className="text-sm text-red-600">

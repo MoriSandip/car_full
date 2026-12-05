@@ -1,6 +1,7 @@
 import {RefreshCw} from "lucide-react";
 import {useState} from "react";
 import ListPagination from "@/components/ListPagination";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import {
   Card,
   CardContent,
@@ -108,10 +109,11 @@ const WorkerCashTransactions = () => {
       </div>
 
       <Card className="shadow-sm">
-        <CardHeader>
-          <CardTitle>My cash report</CardTitle>
-        </CardHeader>
         <CardContent className="space-y-4">
+          <CollapsibleFilterPanel
+            title={<CardTitle>My cash report</CardTitle>}
+            hasActiveFilters={Boolean(status || from || to)}
+          >
           <div className="flex flex-wrap items-end gap-3">
             <label className="grid gap-1 text-xs font-medium text-slate-500">
               Status
@@ -165,6 +167,7 @@ const WorkerCashTransactions = () => {
               />
             </label>
           </div>
+          </CollapsibleFilterPanel>
 
           {isError ? (
             <p role="alert" className="rounded-lg bg-rose-50 p-4 text-sm text-rose-700">

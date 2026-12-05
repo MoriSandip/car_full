@@ -25,6 +25,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
 
@@ -532,12 +533,17 @@ const Membership: React.FC = () => {
       </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle>All Memberships</CardTitle>
-        </CardHeader>
-
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <CollapsibleFilterPanel
+            title={<CardTitle>All Memberships</CardTitle>}
+            hasActiveFilters={
+              Boolean(searchTerm.trim()) ||
+              societyFilter !== "all" ||
+              statusFilter !== "all" ||
+              paymentFilter !== "all"
+            }
+          >
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
             <div className="relative">
               <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
               <Input
@@ -546,7 +552,7 @@ const Membership: React.FC = () => {
                 value={searchTerm}
                 onChange={(event) => setSearchTerm(event.target.value)}
               />
-            </div>
+              </div>
 
             <Select
               value={societyFilter}
@@ -601,6 +607,7 @@ const Membership: React.FC = () => {
               </SelectContent>
             </Select>
           </div>
+          </CollapsibleFilterPanel>
 
           {isLoading ? (
             <div className="py-10 text-center text-muted-foreground">

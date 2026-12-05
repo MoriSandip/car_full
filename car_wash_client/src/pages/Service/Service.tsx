@@ -72,6 +72,9 @@ const Service = () => {
           setSearch={setSearch}
           setFilter={setFilter}
           setSort={setSort}
+          hasActiveFilters={Boolean(
+            searchTerm.value || filter.value || sort.value,
+          )}
         />
       </div>
       <div className="col-span-3">

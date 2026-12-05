@@ -3,6 +3,7 @@ import { Pencil, Plus, Search, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -572,28 +573,35 @@ const SettingsPermissions = () => {
           <>
             <TabsContent value="roles">
               <Card>
-                <CardHeader className="flex flex-row items-center justify-between gap-4">
-                  <div>
-                    <CardTitle>Administrator roles</CardTitle>
-                    <CardDescription className="mt-1">
-                      Custom roles control access across the administrator's company.
-                    </CardDescription>
-                  </div>
-                  <Button onClick={openNewRole}>
-                    <Plus className="mr-2 h-4 w-4" />
-                    Create role
-                  </Button>
-                </CardHeader>
                 <CardContent className="space-y-4">
-                  <div className="relative max-w-md">
-                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      value={roleSearch}
-                      onChange={(event) => setRoleSearch(event.target.value)}
-                      placeholder="Search roles"
-                      className="pl-9"
-                    />
-                  </div>
+                  <CollapsibleFilterPanel
+                    className="max-w-none"
+                    title={
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <CardTitle>Administrator roles</CardTitle>
+                          <CardDescription className="mt-1">
+                            Custom roles control access across the administrator's company.
+                          </CardDescription>
+                        </div>
+                        <Button onClick={openNewRole}>
+                          <Plus className="mr-2 h-4 w-4" />
+                          Create role
+                        </Button>
+                      </div>
+                    }
+                    hasActiveFilters={Boolean(roleSearch.trim())}
+                  >
+                    <div className="relative">
+                      <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        value={roleSearch}
+                        onChange={(event) => setRoleSearch(event.target.value)}
+                        placeholder="Search roles"
+                        className="pl-9"
+                      />
+                    </div>
+                  </CollapsibleFilterPanel>
                   {rolesQuery.isLoading ? (
                     <p className="text-sm text-slate-500">Loading roles...</p>
                   ) : rolesQuery.isError ? (

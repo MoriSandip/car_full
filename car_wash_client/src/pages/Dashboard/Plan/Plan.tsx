@@ -17,6 +17,7 @@ import { getApiList } from "@/utils/getApiList";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
 import {
@@ -162,13 +163,20 @@ const Plan: React.FC = () => {
       </div>
 
       <Card>
-        <CardHeader><CardTitle>All Plans &amp; Charges</CardTitle></CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <CollapsibleFilterPanel
+            title={<CardTitle>All Plans &amp; Charges</CardTitle>}
+            hasActiveFilters={
+              Boolean(searchTerm.trim()) ||
+              societyFilter !== "all" ||
+              statusFilter !== "all"
+            }
+          >
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div className="relative">
               <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
               <Input className="pl-9" placeholder="Search plan, service or society..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
-            </div>
+              </div>
             <Select value={societyFilter} onValueChange={setSocietyFilter}>
               <SelectTrigger><SelectValue placeholder="Filter by Society" /></SelectTrigger>
               <SelectContent>
@@ -190,6 +198,7 @@ const Plan: React.FC = () => {
               </SelectContent>
             </Select>
           </div>
+          </CollapsibleFilterPanel>
 
           {isLoading ? <div className="py-10 text-center text-muted-foreground">Loading Plans...</div>
           : isError ? <div className="space-y-3 py-10 text-center"><p className="text-sm text-red-600">Failed to load Plans. Please try again.</p><Button variant="outline" onClick={() => refetch()}>Retry</Button></div>

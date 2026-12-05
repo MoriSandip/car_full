@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Download, PackagePlus, Pencil, Plus, RefreshCw, Search, Truck } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -656,45 +657,52 @@ export default function InventoryManagement() {
 
         <TabsContent value="stock" className="space-y-4">
           <Card>
-            <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
-              <div>
-                <CardTitle>Consumables & stock</CardTitle>
-                <CardDescription>
-                  Balances are tracked separately for each verified society.
-                </CardDescription>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" onClick={exportStock} disabled={!stockResponse}>
-                  <Download className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Export stock CSV
-                </Button>
-                <SupportWriteAction>
-                  <Button type="button" variant="outline" onClick={() => {
-                    setStockForm(emptyStockForm);
-                    setStockDialogOpen(true);
-                  }} disabled={!societyId || !activeItems.length}>
-                    <PackagePlus className="mr-2 h-4 w-4" aria-hidden="true" />
-                    Stock transaction
-                  </Button>
-                  <Button type="button" onClick={openNewItem}>
-                    <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
-                    Add item
-                  </Button>
-                </SupportWriteAction>
-              </div>
-            </CardHeader>
             <CardContent>
-              <label className="mb-4 flex max-w-sm items-center gap-2 rounded-md border px-3">
-                <Search className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                <span className="sr-only">Search inventory items</span>
-                <input
-                  type="search"
-                  value={itemSearch}
-                  onChange={(event) => setItemSearch(event.target.value)}
-                  placeholder="Search SKU, item or category"
-                  className="h-10 w-full bg-transparent text-sm outline-none"
-                />
-              </label>
+              <CollapsibleFilterPanel
+                className="mb-4"
+                title={
+                  <div className="flex w-full flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <CardTitle>Consumables & stock</CardTitle>
+                      <CardDescription>
+                        Balances are tracked separately for each verified society.
+                      </CardDescription>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" variant="outline" onClick={exportStock} disabled={!stockResponse}>
+                        <Download className="mr-2 h-4 w-4" aria-hidden="true" />
+                        Export stock CSV
+                      </Button>
+                      <SupportWriteAction>
+                        <Button type="button" variant="outline" onClick={() => {
+                          setStockForm(emptyStockForm);
+                          setStockDialogOpen(true);
+                        }} disabled={!societyId || !activeItems.length}>
+                          <PackagePlus className="mr-2 h-4 w-4" aria-hidden="true" />
+                          Stock transaction
+                        </Button>
+                        <Button type="button" onClick={openNewItem}>
+                          <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+                          Add item
+                        </Button>
+                      </SupportWriteAction>
+                    </div>
+                  </div>
+                }
+                hasActiveFilters={Boolean(itemSearch.trim())}
+              >
+                <label className="flex items-center gap-2 px-1">
+                  <Search className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                  <span className="sr-only">Search inventory items</span>
+                  <input
+                    type="search"
+                    value={itemSearch}
+                    onChange={(event) => setItemSearch(event.target.value)}
+                    placeholder="Search SKU, item or category"
+                    className="h-10 w-full bg-transparent text-sm outline-none"
+                  />
+                </label>
+              </CollapsibleFilterPanel>
               <div className="overflow-x-auto">
                 <table className="list-table">
                   <thead>
@@ -753,14 +761,26 @@ export default function InventoryManagement() {
 
         <TabsContent value="orders" className="space-y-4">
           <Card>
-            <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
-              <div>
-                <CardTitle>Purchase management</CardTitle>
-                <CardDescription>
-                  Draft orders can be placed, partially received, or cancelled before receipt.
-                </CardDescription>
-              </div>
-              <div className="flex flex-wrap gap-2">
+            <CardHeader>
+              <CollapsibleFilterPanel
+                title={
+                  <div className="flex w-full flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <CardTitle>Purchase management</CardTitle>
+                      <CardDescription>
+                        Draft orders can be placed, partially received, or cancelled before receipt.
+                      </CardDescription>
+                    </div>
+                    <SupportWriteAction>
+                  <Button type="button" onClick={openOrderDialog} disabled={!societyId || !activeSuppliers.length || !activeItems.length}>
+                    <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+                    Create purchase order
+                  </Button>
+                    </SupportWriteAction>
+                  </div>
+                }
+                hasActiveFilters={orderStatus !== "All"}
+              >
                 <Select value={orderStatus} onValueChange={selectOrderStatus}>
                   <SelectTrigger className="w-44 bg-white">
                     <SelectValue />
@@ -774,13 +794,7 @@ export default function InventoryManagement() {
                     <SelectItem value="Cancelled">Cancelled</SelectItem>
                   </SelectContent>
                 </Select>
-                <SupportWriteAction>
-                  <Button type="button" onClick={openOrderDialog} disabled={!societyId || !activeSuppliers.length || !activeItems.length}>
-                    <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
-                    Create purchase order
-                  </Button>
-                </SupportWriteAction>
-              </div>
+              </CollapsibleFilterPanel>
             </CardHeader>
             <CardContent>
               {!activeSuppliers.length ? (
@@ -940,14 +954,24 @@ export default function InventoryManagement() {
 
         <TabsContent value="ledger" className="space-y-4">
           <Card>
-            <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
-              <div>
-                <CardTitle>Stock movement ledger</CardTitle>
-                <CardDescription>
-                  Receipts, purchases, consumption, and adjustments are recorded with before/after balances.
-                </CardDescription>
-              </div>
-              <div className="flex flex-wrap gap-2">
+            <CardHeader>
+              <CollapsibleFilterPanel
+                title={
+                  <div className="flex w-full flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <CardTitle>Stock movement ledger</CardTitle>
+                      <CardDescription>
+                        Receipts, purchases, consumption, and adjustments are recorded with before/after balances.
+                      </CardDescription>
+                    </div>
+                    <Button type="button" variant="outline" onClick={exportLedger} disabled={!ledgerResponse}>
+                      <Download className="mr-2 h-4 w-4" aria-hidden="true" />
+                      Export this page
+                    </Button>
+                  </div>
+                }
+                hasActiveFilters={Boolean(ledgerItemId)}
+              >
                 <Select value={ledgerItemId || "all"} onValueChange={selectLedgerItem}>
                   <SelectTrigger className="w-52 bg-white">
                     <SelectValue placeholder="All items" />
@@ -961,11 +985,7 @@ export default function InventoryManagement() {
                     ))}
                   </SelectContent>
                 </Select>
-                <Button type="button" variant="outline" onClick={exportLedger} disabled={!ledgerResponse}>
-                  <Download className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Export this page
-                </Button>
-              </div>
+              </CollapsibleFilterPanel>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">

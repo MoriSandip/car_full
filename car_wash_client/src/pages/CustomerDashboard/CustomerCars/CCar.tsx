@@ -16,11 +16,11 @@ import {
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { Input } from "@/components/ui/input";
 import {
   Card,
   CardContent,
-  CardHeader,
   CardTitle,
 } from "@/components/ui/card";
 import {
@@ -402,12 +402,12 @@ const CCar: React.FC = () => {
 
       {/* Cars list */}
       <Card>
-        <CardHeader>
-          <CardTitle>My Car List</CardTitle>
-        </CardHeader>
-
         <CardContent className="space-y-4">
-          <div className="flex flex-col gap-3 md:flex-row">
+          <CollapsibleFilterPanel
+            title={<CardTitle>My Car List</CardTitle>}
+            hasActiveFilters={Boolean(search.trim()) || verificationFilter !== "ALL"}
+          >
+            <div className="flex flex-col gap-3 md:flex-row">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
               <Input
@@ -416,7 +416,7 @@ const CCar: React.FC = () => {
                 placeholder="Search registration, make, model, society..."
                 className="pl-9"
               />
-            </div>
+              </div>
 
             <Select
               value={verificationFilter}
@@ -434,6 +434,7 @@ const CCar: React.FC = () => {
               </SelectContent>
             </Select>
           </div>
+          </CollapsibleFilterPanel>
 
           {isLoading ? (
             <div className="py-12 text-center text-gray-500">

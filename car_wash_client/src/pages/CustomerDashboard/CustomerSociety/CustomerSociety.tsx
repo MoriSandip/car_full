@@ -20,6 +20,7 @@ import {
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -387,24 +388,28 @@ const CustomerSociety: React.FC = () => {
       {/* Society list */}
       <Card>
         <CardHeader>
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div>
-              <CardTitle>Society List</CardTitle>
-              <CardDescription className="mt-1">
-                View your registered societies and verification status.
-              </CardDescription>
-            </div>
-
-            <div className="relative w-full md:max-w-sm">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search society..."
-                className="pl-9"
-              />
-            </div>
-          </div>
+            <CollapsibleFilterPanel
+              className="w-full"
+              title={
+                <div>
+                  <CardTitle>Society List</CardTitle>
+                  <CardDescription className="mt-1">
+                    View your registered societies and verification status.
+                  </CardDescription>
+                </div>
+              }
+              hasActiveFilters={Boolean(search.trim())}
+            >
+              <div className="relative w-full md:max-w-sm">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search society..."
+                  className="pl-9"
+                />
+              </div>
+            </CollapsibleFilterPanel>
         </CardHeader>
 
         <CardContent>

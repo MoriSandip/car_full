@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Activity, Building2, CheckCircle2, ChevronLeft, ChevronRight, FileText, RefreshCw, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import {
   Card,
   CardContent,
@@ -139,9 +140,13 @@ const ActivityLogs = () => {
         ]}
       />
 
+      <CollapsibleFilterPanel
+        title={<CardTitle>Activity filters</CardTitle>}
+        hasActiveFilters={Object.values(filters).some(Boolean)}
+      >
       <form
         onSubmit={applyFilters}
-        className="grid gap-3 rounded-xl border bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4"
+        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
       >
         <label className="grid gap-1 text-sm font-medium text-slate-700">
           Search account or page
@@ -261,6 +266,7 @@ const ActivityLogs = () => {
           </Button>
         </div>
       </form>
+      </CollapsibleFilterPanel>
 
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">

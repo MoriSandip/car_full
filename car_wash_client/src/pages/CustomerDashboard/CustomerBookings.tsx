@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { useSearchParams } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import ListImage from "@/components/ListImage";
 import {
   Card,
@@ -987,33 +988,40 @@ const CustomerBookings = ({
       </Card>
 
       <Card>
-        <CardHeader>
-          <CardTitle>Booking history</CardTitle>
-          <CardDescription>
-            Select a car to see its cleaning status, photos and wash history.
-          </CardDescription>
-        </CardHeader>
         <CardContent>
           <div className="mb-5 space-y-3">
-            <div className="max-w-md space-y-2">
-              <Label htmlFor="history-car-filter">Car history</Label>
-              <Select value={historyCarId} onValueChange={setHistoryCarId}>
-                <SelectTrigger id="history-car-filter">
-                  <SelectValue placeholder="Select a car" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All cars</SelectItem>
-                  {customerCars.map((car) => (
-                    <SelectItem key={car._id} value={car._id}>
-                      {labelOf(car)}
-                      {car.make || car.model
-                        ? ` · ${[car.make, car.model].filter(Boolean).join(" ")}`
-                        : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <CollapsibleFilterPanel
+              className="max-w-none"
+              title={
+                <div>
+                  <CardTitle>Booking history</CardTitle>
+                  <CardDescription>
+                    Select a car to see its cleaning status, photos and wash history.
+                  </CardDescription>
+                </div>
+              }
+              hasActiveFilters={historyCarId !== "all"}
+            >
+              <div className="space-y-2">
+                <Label htmlFor="history-car-filter">Car history</Label>
+                <Select value={historyCarId} onValueChange={setHistoryCarId}>
+                  <SelectTrigger id="history-car-filter">
+                    <SelectValue placeholder="Select a car" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All cars</SelectItem>
+                    {customerCars.map((car) => (
+                      <SelectItem key={car._id} value={car._id}>
+                        {labelOf(car)}
+                        {car.make || car.model
+                          ? ` · ${[car.make, car.model].filter(Boolean).join(" ")}`
+                          : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </CollapsibleFilterPanel>
             {selectedHistoryCar ? (
               <div className="grid gap-3 rounded-lg bg-slate-50 p-4 text-sm sm:grid-cols-4">
                 <p>

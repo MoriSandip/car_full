@@ -28,6 +28,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -579,12 +580,18 @@ const Car: React.FC = () => {
       </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle>All Cars</CardTitle>
-        </CardHeader>
-
         <CardContent className="space-y-4">
-          <div className="space-y-3">
+          <CollapsibleFilterPanel
+            title={<CardTitle>All Cars</CardTitle>}
+            hasActiveFilters={
+              Boolean(searchTerm.trim()) ||
+              societyFilter !== "all" ||
+              flatFilter !== "all" ||
+              statusFilter !== "all" ||
+              verificationFilter !== "all"
+            }
+          >
+            <div className="space-y-3">
             <div className="relative md:max-w-md">
               <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
               <Input
@@ -593,7 +600,7 @@ const Car: React.FC = () => {
                 value={searchTerm}
                 onChange={(event) => setSearchTerm(event.target.value)}
               />
-            </div>
+              </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <Select
@@ -674,6 +681,7 @@ const Car: React.FC = () => {
               </p>
             ) : null}
           </div>
+          </CollapsibleFilterPanel>
 
           {isLoading ? (
             <div className="py-10 text-center text-muted-foreground">

@@ -6,6 +6,7 @@ import {
   useGetWorkersQuery,
 } from "@/redux/features/worker/workerApi";
 import ListImage from "@/components/ListImage";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 
 const today = () => {
   const now = new Date();
@@ -59,14 +60,19 @@ const AttendanceReport = () => {
 
   return (
     <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
-      <header>
-        <h1 className="text-2xl font-bold text-slate-900">Worker Attendance</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Monthly schedule and daily worker-wise punch-in and punch-out report with selfie verification.
-        </p>
-      </header>
-
-      <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <CollapsibleFilterPanel
+        title={
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">Worker Attendance</h1>
+            <p className="mt-1 text-sm text-slate-500">
+              Monthly schedule and daily worker-wise punch-in and punch-out report with selfie verification.
+            </p>
+          </div>
+        }
+        hasActiveFilters={date !== today() || Boolean(workerId)}
+      >
+      <div className="space-y-4">
+      <section className="space-y-4">
         <div className="flex items-center justify-between gap-3">
           <button
             type="button"
@@ -130,7 +136,7 @@ const AttendanceReport = () => {
         </div>
       </section>
 
-      <section className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-end">
+      <section className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <label className="grid gap-1 text-sm font-medium text-slate-700">
           Attendance date
           <input
@@ -164,6 +170,8 @@ const AttendanceReport = () => {
           {isFetching ? "Refreshing…" : "Refresh"}
         </button>
       </section>
+      </div>
+      </CollapsibleFilterPanel>
 
       {workersQuery.isError ? (
         <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">

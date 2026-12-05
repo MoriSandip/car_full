@@ -17,6 +17,7 @@ import {
 import { Download, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import {
   Card,
   CardContent,
@@ -420,37 +421,43 @@ export default function ReportsAnalytics() {
 
   return (
     <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Reports & Analytics
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Booking trends, recorded revenue, society and worker performance.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={exportBookings}
-            disabled={!bookingsPage || bookingsPage.meta.total === 0 || isExportingBookings}
-          >
-            <Download className="mr-2 h-4 w-4" aria-hidden="true" />
-            {isExportingBookings ? "Preparing bookings…" : "Export bookings CSV"}
-          </Button>
-          <Button
-            type="button"
-            onClick={exportAnalytics}
-            disabled={!analytics}
-          >
-            <Download className="mr-2 h-4 w-4" aria-hidden="true" />
-            Export analytics CSV
-          </Button>
-        </div>
-      </header>
-
-      <section className="flex flex-col gap-3 rounded-xl border bg-white p-4 shadow-sm sm:flex-row sm:items-end">
+      <CollapsibleFilterPanel
+        title={
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h1 className="text-2xl font-bold text-slate-900">Reports & Analytics</h1>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Booking trends, recorded revenue, society and worker performance.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={exportBookings}
+                disabled={!bookingsPage || bookingsPage.meta.total === 0 || isExportingBookings}
+              >
+                <Download className="mr-2 h-4 w-4" aria-hidden="true" />
+                {isExportingBookings ? "Preparing bookings…" : "Export bookings CSV"}
+              </Button>
+              <Button
+                type="button"
+                onClick={exportAnalytics}
+                disabled={!analytics}
+              >
+                <Download className="mr-2 h-4 w-4" aria-hidden="true" />
+                Export analytics CSV
+              </Button>
+            </div>
+          </div>
+        }
+        hasActiveFilters={
+          from !== monthStartKey ||
+          to !== localDateKey(new Date()) ||
+          Boolean(societyId)
+        }
+      >
+      <section className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <label className="grid gap-1 text-sm font-medium">
           From
           <input
@@ -515,6 +522,7 @@ export default function ReportsAnalytics() {
           Up to 366 days per report. Revenue uses payment transactions recorded within this date range.
         </p>
       </section>
+      </CollapsibleFilterPanel>
 
       {societiesQuery.isError ? (
         <p role="alert" className="rounded-md border border-destructive/40 p-3 text-sm text-destructive">

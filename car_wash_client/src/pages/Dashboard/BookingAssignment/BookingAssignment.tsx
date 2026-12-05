@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/card";
 
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
 import {
@@ -502,11 +503,17 @@ const BookingAssignment: React.FC = () => {
       </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle>Monthly Schedule</CardTitle>
-        </CardHeader>
-
         <CardContent className="space-y-4">
+          <CollapsibleFilterPanel
+            title={<CardTitle>Monthly Schedule</CardTitle>}
+            hasActiveFilters={
+              Boolean(searchTerm.trim()) ||
+              assignmentFilter !== "all" ||
+              statusFilter !== "all" ||
+              getDateKey(selectedDay) !== getDateKey(new Date())
+            }
+          >
+            <div className="space-y-4">
           <div className="flex items-center justify-between gap-3">
             <Button
               variant="outline"
@@ -614,6 +621,8 @@ const BookingAssignment: React.FC = () => {
               </SelectContent>
             </Select>
           </div>
+            </div>
+          </CollapsibleFilterPanel>
 
           {actionError && (
             <p

@@ -11,6 +11,7 @@ import {
   UserX,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
 import {
@@ -255,11 +256,12 @@ const CustomerManagement: React.FC = () => {
       </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle>All Customers</CardTitle>
-        </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <CollapsibleFilterPanel
+            title={<CardTitle>All Customers</CardTitle>}
+            hasActiveFilters={Boolean(searchTerm.trim()) || statusFilter !== "all"}
+          >
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div className="relative">
               <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
               <Input
@@ -268,7 +270,7 @@ const CustomerManagement: React.FC = () => {
                 value={searchTerm}
                 onChange={(event) => setSearchTerm(event.target.value)}
               />
-            </div>
+              </div>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
               <SelectTrigger>
                 <SelectValue placeholder="Filter by status" />
@@ -280,6 +282,7 @@ const CustomerManagement: React.FC = () => {
               </SelectContent>
             </Select>
           </div>
+          </CollapsibleFilterPanel>
 
           {isLoading ? (
             <div className="py-10 text-center text-muted-foreground">

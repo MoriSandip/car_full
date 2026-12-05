@@ -15,6 +15,7 @@ import {
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import {
   Card,
   CardContent,
@@ -926,15 +927,22 @@ export const ReportsPanel = ({ companies }: { companies: Company[] }) => {
       ]}
     />
     <Card>
-      <CardHeader>
-        <CardTitle>Company reports and export</CardTitle>
-        <CardDescription>
-          Filter bookings, customer creation, workforce, societies, paid revenue,
-          refunds, and successful payments by company and date. The usage column
-          shows current quota consumption.
-        </CardDescription>
-      </CardHeader>
       <CardContent className="space-y-4">
+        <CollapsibleFilterPanel
+          title={
+            <div>
+              <CardTitle>Company reports and export</CardTitle>
+              <CardDescription>
+                Filter bookings, customer creation, workforce, societies, paid revenue,
+                refunds, and successful payments by company and date. The usage column
+                shows current quota consumption.
+              </CardDescription>
+            </div>
+          }
+          hasActiveFilters={
+            from !== defaultFrom || to !== defaultTo || Boolean(companyId)
+          }
+        >
         <form onSubmit={submit} className="grid gap-3 sm:grid-cols-4">
           <div className="space-y-1">
             <Label htmlFor="report-from">From</Label>
@@ -971,6 +979,7 @@ export const ReportsPanel = ({ companies }: { companies: Company[] }) => {
             </Button>
           </div>
         </form>
+        </CollapsibleFilterPanel>
         {reportQuery.isError ? (
           <p className="text-sm text-red-600">Could not load the company report.</p>
         ) : null}
