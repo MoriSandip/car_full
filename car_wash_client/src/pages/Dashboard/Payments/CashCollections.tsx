@@ -64,7 +64,7 @@ const CashCollections = () => {
           Track cash reported by workers and payments resolved by admins.
         </p>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="counter-card-grid">
         {[
           ["Cash collected", summary?.collectedAmount ?? 0],
           ["Outstanding", summary?.outstandingAmount ?? 0],

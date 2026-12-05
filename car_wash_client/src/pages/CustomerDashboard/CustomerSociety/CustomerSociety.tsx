@@ -315,7 +315,7 @@ const CustomerSociety: React.FC = () => {
       </div>
 
       {/* Summary cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="counter-card-grid">
         <Card>
           <CardContent className="flex items-center justify-between p-5">
             <div>

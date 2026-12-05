@@ -1,10 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 import { CalendarClock, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   useCreateWorkerShiftMutation,
   useDeleteWorkerShiftMutation,
@@ -62,6 +72,9 @@ const errorMessage = (error: unknown) => {
 };
 
 const ShiftScheduling = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeView =
+    searchParams.get("view") === "shifts" ? "shifts" : "schedule";
   const [selectedDate, setSelectedDate] = useState(todayInIndia);
   const [fromDate, setFromDate] = useState(todayInIndia);
   const [toDate, setToDate] = useState(todayInIndia);
@@ -135,6 +148,7 @@ const ShiftScheduling = () => {
         setSuccess("Worker shift updated.");
         setSelectedDate(form.shiftDate);
         resetForm(form.shiftDate);
+        setSearchParams({ view: "shifts" });
       } else {
         const dates = getInclusiveDateRange(fromDate, toDate);
         if (!dates.length) {
@@ -162,6 +176,7 @@ const ShiftScheduling = () => {
           if (firstCreatedDate) {
             setSelectedDate(firstCreatedDate);
             resetForm(firstCreatedDate);
+            setSearchParams({ view: "shifts" });
           }
         }
         if (failures.length) {
@@ -191,6 +206,7 @@ const ShiftScheduling = () => {
     setSelectedDate(shift.shiftDate);
     setError("");
     setSuccess("");
+    setSearchParams({ view: "schedule" });
   };
 
   const remove = async (shift: WorkerShift) => {
@@ -207,6 +223,12 @@ const ShiftScheduling = () => {
   };
 
   const loading = isSaving || createState.isLoading || updateState.isLoading;
+  const changeView = (view: string) => {
+    if (view !== "schedule" && view !== "shifts") return;
+    setError("");
+    setSuccess("");
+    setSearchParams({ view });
+  };
 
   return (
     <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
@@ -216,29 +238,57 @@ const ShiftScheduling = () => {
           Worker Shift Scheduling
         </h1>
         <p className="mt-1 text-sm text-slate-500">
-          Schedule a daily shift for an inclusive date range. All calendar days
-          are included; shifts use Asia/Kolkata time and require a society
-          worksite with GPS coordinates.
+          {activeView === "schedule"
+            ? "Assign workers to a society for one date or an inclusive date range."
+            : "Review, edit, or remove shifts scheduled for a selected date."}
         </p>
       </header>
 
       {error ? (
-        <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+        <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
           {error}
         </p>
       ) : null}
       {success ? (
-        <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">
+        <p role="status" className="rounded-md border border-primary/30 bg-primary/5 p-3 text-sm text-primary">
           {success}
         </p>
       ) : null}
 
-      <section className="grid gap-6 xl:grid-cols-[minmax(300px,420px)_1fr]">
+      {activeView === "schedule" &&
+      (workersQuery.isLoading || accessQuery.isLoading) ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          Loading active workers and societies…
+        </p>
+      ) : null}
+      {activeView === "schedule" &&
+      (workersQuery.isError || accessQuery.isError) ? (
+        <p role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
+          Active workers or society details could not be loaded.
+        </p>
+      ) : null}
+
+      <Tabs
+        value={activeView}
+        onValueChange={changeView}
+        className="space-y-4"
+      >
+        <TabsList className="grid h-auto w-full max-w-sm grid-cols-2">
+          <TabsTrigger value="schedule">Schedule Shift</TabsTrigger>
+          <TabsTrigger value="shifts">Scheduled Shifts</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="schedule" className="space-y-4">
         <SupportWriteAction>
-        <form onSubmit={(event) => void save(event)} className="space-y-4 rounded-xl border bg-white p-5 shadow-sm">
+        <form onSubmit={(event) => void save(event)} className="max-w-3xl space-y-4 rounded-xl border bg-card p-5 shadow-sm">
           <h2 className="font-semibold text-slate-900">
             {editing ? "Edit shift" : "Schedule a shift"}
           </h2>
+          {workersQuery.data?.data.length === 0 && !workersQuery.isLoading ? (
+            <p className="rounded-md bg-muted/50 p-3 text-sm text-muted-foreground">
+              No active workers are available to schedule.
+            </p>
+          ) : null}
           <div className="space-y-2">
             <Label htmlFor="shift-worker">Active worker</Label>
             <select
@@ -248,7 +298,7 @@ const ShiftScheduling = () => {
               onChange={(event) =>
                 setForm((current) => ({ ...current, workerId: event.target.value }))
               }
-              className="h-10 w-full rounded-md border border-slate-300 px-3"
+              className="h-10 w-full rounded-md border border-input bg-background px-3"
             >
               <option value="">Select worker</option>
               {workers.filter((worker) => worker.status === "ACTIVE").map((worker) => (
@@ -266,7 +316,7 @@ const ShiftScheduling = () => {
                 setForm((current) => ({ ...current, societyId: event.target.value }))
               }
               disabled={!availableSocieties.length}
-              className="h-10 w-full rounded-md border border-slate-300 px-3 disabled:bg-slate-100"
+              className="h-10 w-full rounded-md border border-input bg-background px-3 disabled:bg-muted"
             >
               <option value="">Select geofenced society</option>
               {availableSocieties.map((society) => (
@@ -349,7 +399,10 @@ const ShiftScheduling = () => {
         </form>
         </SupportWriteAction>
 
-        <section className="space-y-4 rounded-xl border bg-white p-5 shadow-sm">
+        </TabsContent>
+
+        <TabsContent value="shifts" className="space-y-4">
+        <section className="space-y-4 rounded-xl border bg-card p-5 shadow-sm">
           <CollapsibleFilterPanel
             title={
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -380,35 +433,34 @@ const ShiftScheduling = () => {
               </label>
           </CollapsibleFilterPanel>
           {workersQuery.isError || accessQuery.isError || shiftsQuery.isError ? (
-            <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+            <p role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
               Shift data could not be loaded. Refresh and retry.
             </p>
           ) : null}
           {shiftsQuery.isLoading ? (
-            <p className="py-6 text-sm text-slate-500">Loading shifts…</p>
-          ) : shiftsQuery.data?.length ? (
-            <div className="overflow-x-auto">
-              <table className="list-table">
-                <thead>
-                  <tr>
-                    <th className="px-3 py-2 text-left">Worker</th>
-                    <th className="px-3 py-2 text-left">Society</th>
-                    <th className="px-3 py-2 text-left">Shift</th>
-                    <th className="px-3 py-2 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {shiftsQuery.data.map((shift) => (
-                    <tr key={shift._id}>
-                      <td className="px-3 py-3">
-                        {typeof shift.workerId === "object" ? shift.workerId.name : "Worker"}
-                      </td>
-                      <td className="px-3 py-3">
-                        {typeof shift.societyId === "object" ? shift.societyId.name : "Society"}
-                      </td>
-                      <td className="px-3 py-3">{shift.startTime}–{shift.endTime}</td>
-                      <td className="px-3 py-3 text-right">
-                        <SupportWriteAction>
+            <p role="status" className="py-6 text-sm text-muted-foreground">Loading shifts…</p>
+          ) : shiftsQuery.isError ? null : shiftsQuery.data?.length ? (
+            <Table className="min-w-[700px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Worker</TableHead>
+                  <TableHead>Society</TableHead>
+                  <TableHead>Shift</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {shiftsQuery.data.map((shift) => (
+                  <TableRow key={shift._id}>
+                    <TableCell>
+                      {typeof shift.workerId === "object" ? shift.workerId.name : "Worker"}
+                    </TableCell>
+                    <TableCell>
+                      {typeof shift.societyId === "object" ? shift.societyId.name : "Society"}
+                    </TableCell>
+                    <TableCell>{shift.startTime}–{shift.endTime}</TableCell>
+                    <TableCell className="text-right">
+                      <SupportWriteAction>
                         <div className="inline-flex gap-2">
                           <Button type="button" size="sm" variant="outline" onClick={() => edit(shift)}>
                             <Pencil className="mr-1 h-3.5 w-3.5" /> Edit
@@ -423,18 +475,18 @@ const ShiftScheduling = () => {
                             <Trash2 className="mr-1 h-3.5 w-3.5" /> Delete
                           </Button>
                         </div>
-                        </SupportWriteAction>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                      </SupportWriteAction>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           ) : (
-            <p className="py-6 text-sm text-slate-500">No shifts scheduled for this date.</p>
+            <p className="py-6 text-sm text-muted-foreground">No shifts scheduled for this date.</p>
           )}
         </section>
-      </section>
+        </TabsContent>
+      </Tabs>
     </main>
   );
 };

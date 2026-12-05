@@ -89,7 +89,7 @@ const WorkerCashTransactions = () => {
         </button>
       </header>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="counter-card-grid">
         {[
           ["Cash received", formatMoney(summary?.paidAmount ?? 0)],
           ["Transactions", summary?.transactionCount ?? 0],

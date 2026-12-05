@@ -245,7 +245,7 @@ export default function Offers() {
         </SupportWriteAction>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="counter-card-grid">
         <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Total offers</CardTitle></CardHeader><CardContent className="text-2xl font-bold">{offers.length}</CardContent></Card>
         <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Active offers</CardTitle></CardHeader><CardContent className="text-2xl font-bold text-green-600">{activeCount}</CardContent></Card>
         <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Currently available</CardTitle></CardHeader><CardContent className="text-2xl font-bold text-blue-600">{currentCount}</CardContent></Card>

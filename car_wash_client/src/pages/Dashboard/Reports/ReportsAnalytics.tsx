@@ -557,7 +557,7 @@ export default function ReportsAnalytics() {
 
       {analytics && summary ? (
         <>
-          <section aria-label="Report summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+          <section aria-label="Report summary" className="counter-card-grid">
             <Metric label="Bookings" value={summary.totalBookings} caption="In selected period" />
             <Metric label="Completed" value={summary.completedBookings} caption={`${summary.cancelledBookings} cancelled`} />
             <Metric label="Collected revenue" value={money(summary.collectedRevenue)} caption={`${summary.successfulPayments} successful payments`} />

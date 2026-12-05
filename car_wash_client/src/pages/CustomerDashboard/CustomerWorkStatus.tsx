@@ -127,7 +127,7 @@ const CustomerWorkStatus = () => {
         </p>
       </header>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="counter-card-grid">
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Total wash tasks</CardDescription>

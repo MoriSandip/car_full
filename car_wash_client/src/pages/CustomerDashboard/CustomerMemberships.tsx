@@ -241,7 +241,7 @@ const CustomerMemberships = () => {
             Share your referral code. When a referred member completes their first paid membership, you receive ₹100 wallet credit; the member also receives up to ₹100 off.
           </CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <CardContent className="counter-card-grid">
           <div className="rounded-lg border p-3">
             <p className="text-xs text-slate-500">Your referral code</p>
             <p className="mt-1 font-mono text-lg font-bold">

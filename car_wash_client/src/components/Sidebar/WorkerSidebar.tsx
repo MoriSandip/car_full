@@ -67,9 +67,19 @@ const navGroups = [
         href: "/worker/cash-transactions",
         icon: Banknote,
       },
+    ],
+  },
+  {
+    title: "Leave & Payroll",
+    items: [
       {
-        title: "Leave & Payslips",
+        title: "Leave Requests",
         href: "/worker/leave-payroll",
+        icon: ClipboardCheck,
+      },
+      {
+        title: "Payslips",
+        href: "/worker/leave-payroll/payslips",
         icon: Wallet,
       },
     ],
@@ -142,6 +152,9 @@ const WorkerSidebar: React.FC = () => {
       return currentPath === "/worker";
     }
     if (targetPath === "/worker/attendance") {
+      return currentPath === targetPath;
+    }
+    if (targetPath === "/worker/leave-payroll") {
       return currentPath === targetPath;
     }
 

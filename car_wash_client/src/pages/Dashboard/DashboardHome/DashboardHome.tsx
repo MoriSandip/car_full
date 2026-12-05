@@ -300,7 +300,7 @@ export function DashboardHome() {
 
       <section
         aria-label="Business summary"
-        className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+        className="counter-card-grid"
       >
         {canViewComplaints ? (
           <Link to="/dashboard/support" className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">

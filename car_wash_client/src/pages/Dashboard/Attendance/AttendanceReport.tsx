@@ -186,7 +186,7 @@ const AttendanceReport = () => {
 
       {data ? (
         <>
-          <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <section className="counter-card-grid">
             {[
               ["Workers", data.summary.totalWorkers],
               ["Scheduled", data.summary.scheduled],

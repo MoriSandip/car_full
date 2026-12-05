@@ -90,6 +90,14 @@ const routeMetadata: Record<string, { title: string; description: string }> = {
     title: "Attendance Reports | Ultimate Car Wash",
     description: "Review worker attendance reports.",
   },
+  "/dashboard/leave-payroll": {
+    title: "Leave Requests | Ultimate Car Wash",
+    description: "Review and manage worker leave requests.",
+  },
+  "/dashboard/leave-payroll/payroll": {
+    title: "Worker Payroll | Ultimate Car Wash",
+    description: "Generate payroll and manage worker payslips.",
+  },
   "/dashboard/payments": {
     title: "Payment Transactions | Ultimate Car Wash",
     description: "Review car wash payment transactions.",
@@ -121,6 +129,14 @@ const routeMetadata: Record<string, { title: string; description: string }> = {
   "/worker/attendance/report": {
     title: "Attendance Report | Ultimate Car Wash",
     description: "Review your worker attendance history.",
+  },
+  "/worker/leave-payroll": {
+    title: "Leave Requests | Ultimate Car Wash",
+    description: "Request leave and track your leave approvals.",
+  },
+  "/worker/leave-payroll/payslips": {
+    title: "My Payslips | Ultimate Car Wash",
+    description: "Review and print your available payroll payslips.",
   },
   "/worker/cash-transactions": {
     title: "Cash Transactions | Ultimate Car Wash",

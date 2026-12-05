@@ -149,6 +149,33 @@ body {
   }
 }
 
+@layer components {
+  .counter-card-grid {
+    @apply flex flex-wrap gap-3;
+  }
+
+  .counter-card-grid > * {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  @screen sm {
+    .counter-card-grid > * {
+      flex-basis: calc((100% - 0.75rem) / 2);
+    }
+  }
+
+  @screen lg {
+    .counter-card-grid > * {
+      flex-basis: calc((100% - 3.75rem) / 6);
+    }
+
+    .counter-card-grid:has(> :nth-child(7)) > * {
+      flex: 0 0 calc((100% - 2.25rem) / 4);
+    }
+  }
+}
+
 @layer base {
   * {
     @apply border-border;

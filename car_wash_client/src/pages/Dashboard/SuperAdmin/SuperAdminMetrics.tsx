@@ -12,7 +12,7 @@ export type SuperAdminMetric = {
 const SuperAdminMetrics = ({ metrics }: { metrics: SuperAdminMetric[] }) => (
   <section
     aria-label="Page summary"
-    className="grid gap-3 sm:grid-cols-3 xl:grid-cols-6"
+    className="counter-card-grid"
   >
     {metrics.map(({ label, value, detail, Icon }) => (
       <Card key={label}>

@@ -296,6 +296,10 @@ const routes = createBrowserRouter([
         element: <LeavePayroll />,
       },
       {
+        path: "dashboard/leave-payroll/payroll",
+        element: <LeavePayroll />,
+      },
+      {
         path: "dashboard/payments",
         element: <PaymentTransactions />,
       },
@@ -352,6 +356,10 @@ const routes = createBrowserRouter([
       },
       {
         path: "/worker/leave-payroll",
+        element: <WorkerLeavePayroll />,
+      },
+      {
+        path: "/worker/leave-payroll/payslips",
         element: <WorkerLeavePayroll />,
       },
     ],

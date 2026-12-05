@@ -622,7 +622,7 @@ export default function InventoryManagement() {
       ) : null}
 
       {stockResponse ? (
-        <section className="grid gap-4 sm:grid-cols-3">
+        <section className="counter-card-grid">
           <Metric
             label="Active items"
             value={stockResponse.summary.itemCount}

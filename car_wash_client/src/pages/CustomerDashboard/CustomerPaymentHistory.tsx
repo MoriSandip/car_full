@@ -67,7 +67,7 @@ const CustomerPaymentHistory = () => {
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="counter-card-grid">
         {[
           ["Total paid", summary?.paidAmount ?? 0],
           ["Online paid", summary?.onlinePaidAmount ?? 0],

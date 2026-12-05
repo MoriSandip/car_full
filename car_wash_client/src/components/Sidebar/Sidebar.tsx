@@ -12,6 +12,7 @@ import {
   CarFront,
   CreditCard,
   CalendarDays,
+  CalendarClock,
   Droplets,
   ClipboardList,
   BadgePercent,
@@ -109,10 +110,35 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
         href: "/dashboard/attendance",
         icon: ClipboardCheck,
       },
+    ],
+  },
+  {
+    title: "Leave & Payroll",
+    items: [
       {
-        title: "Leave & Payroll",
+        title: "Leave Requests",
         href: "/dashboard/leave-payroll",
+        icon: ClipboardCheck,
+      },
+      {
+        title: "Payroll",
+        href: "/dashboard/leave-payroll/payroll",
         icon: Wallet,
+      },
+    ],
+  },
+  {
+    title: "Worker Shift Scheduling",
+    items: [
+      {
+        title: "Schedule Shift",
+        href: "/dashboard/workers/shifts?view=schedule",
+        icon: CalendarClock,
+      },
+      {
+        title: "Scheduled Shifts",
+        href: "/dashboard/workers/shifts?view=shifts",
+        icon: CalendarDays,
       },
     ],
   },
@@ -274,11 +300,6 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
     items: [
       { title: "Worker Management", href: "/dashboard/workers", icon: Users2 },
       {
-        title: "Worker Shifts",
-        href: "/dashboard/workers/shifts",
-        icon: CalendarDays,
-      },
-      {
         title: "Customer Management",
         href: "/dashboard/customers",
         icon: UserRound,
@@ -420,13 +441,23 @@ const Sidebar: React.FC = () => {
 
   const isActive = (path: string) => {
     const currentPath = location.pathname.replace(/\/+$/, "") || "/";
-    const targetPath = path.replace(/\/+$/, "") || "/";
+    const [targetPathValue, targetSearch = ""] = path.split("?");
+    const targetPath = targetPathValue.replace(/\/+$/, "") || "/";
 
     if (targetPath === "/dashboard") {
       return currentPath === "/dashboard";
     }
     if (targetPath === "/dashboard/super-admin") {
       return currentPath === targetPath;
+    }
+    if (targetPath === "/dashboard/leave-payroll") {
+      return currentPath === targetPath;
+    }
+    if (targetPath === "/dashboard/workers/shifts") {
+      const currentView =
+        new URLSearchParams(location.search).get("view") || "schedule";
+      const targetView = new URLSearchParams(targetSearch).get("view") || "schedule";
+      return currentPath === targetPath && currentView === targetView;
     }
 
     return (

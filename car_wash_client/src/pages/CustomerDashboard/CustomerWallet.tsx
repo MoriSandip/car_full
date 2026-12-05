@@ -125,7 +125,7 @@ export default function CustomerWallet() {
           Wallet details could not be loaded.
         </p>
       ) : null}
-      <section className="grid gap-4 md:grid-cols-2">
+      <section className="counter-card-grid">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
