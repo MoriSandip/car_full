@@ -1,6 +1,7 @@
 import React from "react";
 import {
   Home,
+  Menu,
   Package2,
   PanelLeft,
   ShoppingCart,
@@ -396,6 +397,10 @@ const Sidebar: React.FC = () => {
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     () => Object.fromEntries(navGroups.map(({ title }) => [title, false])),
   );
+  const [desktopExpandedGroups, setDesktopExpandedGroups] = useState<
+    Record<string, boolean>
+  >(() => Object.fromEntries(navGroups.map(({ title }) => [title, true])));
+  const [isCollapsed, setIsCollapsed] = useState(false);
   const currentRouteFeatures = companyFeaturesForRoute(location.pathname);
   const currentRouteDisabled =
     access?.isSuperAdmin !== true &&
@@ -405,6 +410,12 @@ const Sidebar: React.FC = () => {
 
   const toggleGroup = (title: string) => {
     setExpandedGroups((current) => ({ ...current, [title]: !current[title] }));
+  };
+  const toggleDesktopGroup = (title: string) => {
+    setDesktopExpandedGroups((current) => ({
+      ...current,
+      [title]: !current[title],
+    }));
   };
 
   const isActive = (path: string) => {
@@ -427,7 +438,8 @@ const Sidebar: React.FC = () => {
     const active = isActive(path);
 
     return [
-      "flex h-10 w-full items-center justify-start gap-3 rounded-lg px-3",
+      "flex h-10 w-full items-center rounded-lg",
+      isCollapsed ? "justify-center px-0" : "justify-start gap-3 px-3",
       "transition-colors duration-200",
       active
         ? "bg-primary/10 text-primary font-semibold ring-1 ring-inset ring-primary/20"
@@ -529,41 +541,66 @@ const Sidebar: React.FC = () => {
         </div>
 
         {/* Desktop sidebar */}
-        <aside className="fixed inset-y-0 left-0 z-40 hidden w-16 flex-col border-r border-slate-200 bg-white md:flex lg:w-56">
-          <div className="flex h-16 items-center justify-center border-b border-slate-200 px-3 lg:justify-start lg:px-5">
-            <SidebarBrand to="/dashboard" compact />
+        <aside
+          className={[
+            "fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-slate-200 bg-white transition-[width] duration-200 md:flex",
+            isCollapsed ? "w-20" : "w-56",
+          ].join(" ")}
+        >
+          <div
+            className={[
+              "flex h-16 shrink-0 items-center border-b border-slate-200",
+              isCollapsed ? "justify-center gap-1 px-1" : "justify-between gap-2 px-3",
+            ].join(" ")}
+          >
+            <SidebarBrand to="/dashboard" compact={isCollapsed} />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-expanded={!isCollapsed}
+              aria-controls="admin-desktop-navigation"
+              onClick={() => setIsCollapsed((collapsed) => !collapsed)}
+              className="h-8 w-8 shrink-0"
+            >
+              <Menu className="h-4 w-4" />
+            </Button>
           </div>
 
-          <nav className="flex-1 space-y-4 overflow-y-auto p-2">
+          <nav
+            id="admin-desktop-navigation"
+            className={[
+              "flex-1 overflow-y-auto p-2",
+              isCollapsed ? "space-y-1" : "space-y-4",
+            ].join(" ")}
+          >
             {visibleNavGroups.map((group) => (
               <section key={group.title}>
-                <h2 className="mb-1">
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button
-                        type="button"
-                        aria-label={`${expandedGroups[group.title] ? "Collapse" : "Expand"} ${group.title}`}
-                        aria-expanded={expandedGroups[group.title]}
-                        aria-controls={`admin-desktop-${group.title.replace(/\W+/g, "-")}`}
-                        onClick={() => toggleGroup(group.title)}
-                        className="flex h-8 w-full items-center justify-between rounded px-3 text-left text-[10px] font-semibold uppercase tracking-wider text-slate-400 hover:bg-slate-50 hover:text-slate-700"
-                      >
-                        <span className="hidden lg:inline">{group.title}</span>
-                        {expandedGroups[group.title] ? (
-                          <ChevronDown className="h-4 w-4 shrink-0" />
-                        ) : (
-                          <ChevronRight className="h-4 w-4 shrink-0" />
-                        )}
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent side="right" className="lg:hidden">
-                      {group.title}
-                    </TooltipContent>
-                  </Tooltip>
+                <h2 className={isCollapsed ? "hidden" : "mb-1"}>
+                  <button
+                    type="button"
+                    aria-label={`${desktopExpandedGroups[group.title] ? "Collapse" : "Expand"} ${group.title}`}
+                    aria-expanded={desktopExpandedGroups[group.title]}
+                    aria-controls={`admin-desktop-${group.title.replace(/\W+/g, "-")}`}
+                    onClick={() => toggleDesktopGroup(group.title)}
+                    className="flex h-8 w-full items-center justify-between rounded px-3 text-left text-[10px] font-semibold uppercase tracking-wider text-slate-400 hover:bg-slate-50 hover:text-slate-700"
+                  >
+                    <span>{group.title}</span>
+                    {desktopExpandedGroups[group.title] ? (
+                      <ChevronDown className="h-4 w-4 shrink-0" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 shrink-0" />
+                    )}
+                  </button>
                 </h2>
                 <div
                   id={`admin-desktop-${group.title.replace(/\W+/g, "-")}`}
-                  className={expandedGroups[group.title] ? "space-y-1" : "hidden"}
+                  className={
+                    isCollapsed || desktopExpandedGroups[group.title]
+                      ? "space-y-1"
+                      : "hidden"
+                  }
                 >
                   {group.items.map((item) => {
                     const Icon = item.icon;
@@ -577,14 +614,16 @@ const Sidebar: React.FC = () => {
                             aria-current={active ? "page" : undefined}
                           >
                             <Icon className="h-5 w-5 shrink-0" />
-                            <span className="hidden truncate lg:inline">
+                            <span className={isCollapsed ? "sr-only" : "min-w-0 truncate"}>
                               {item.title}
                             </span>
                           </Link>
                         </TooltipTrigger>
-                        <TooltipContent side="right" className="lg:hidden">
-                          {item.title}
-                        </TooltipContent>
+                        {isCollapsed && (
+                          <TooltipContent side="right">
+                            {item.title}
+                          </TooltipContent>
+                        )}
                       </Tooltip>
                     );
                   })}
@@ -598,18 +637,27 @@ const Sidebar: React.FC = () => {
               <TooltipTrigger asChild>
                 <Link to="/" className={desktopNavClass("/")}>
                   <Home className="h-5 w-5 shrink-0" />
-                  <span className="hidden lg:inline">Back to Website</span>
+                  <span className={isCollapsed ? "sr-only" : "min-w-0 truncate"}>
+                    Back to Website
+                  </span>
                 </Link>
               </TooltipTrigger>
-              <TooltipContent side="right" className="lg:hidden">
-                Back to Website
-              </TooltipContent>
+              {isCollapsed && (
+                <TooltipContent side="right">
+                  Back to Website
+                </TooltipContent>
+              )}
             </Tooltip>
           </div>
         </aside>
 
         {/* Main content: preserve child layout */}
-        <div className="min-w-0 md:pl-16 lg:pl-48">
+        <div
+          className={[
+            "min-w-0 transition-[padding] duration-200",
+            isCollapsed ? "md:pl-20" : "md:pl-56",
+          ].join(" ")}
+        >
           {supportModeActive ? (
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 md:px-8">
               <p>
