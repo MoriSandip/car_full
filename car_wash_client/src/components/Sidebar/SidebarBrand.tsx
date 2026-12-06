@@ -8,7 +8,7 @@ type SidebarBrandProps = {
 const SidebarBrand = ({ to, compact = false }: SidebarBrandProps) => (
   <Link
     to={to}
-    aria-label="Cromi - Your Car, Our Service"
+    aria-label="Cromi - Your Car, Our Care"
     className="flex min-w-0 items-center gap-2 font-bold text-slate-900"
   >
     <img
@@ -19,7 +19,7 @@ const SidebarBrand = ({ to, compact = false }: SidebarBrandProps) => (
     <span className={compact ? "hidden min-w-0 lg:block" : "min-w-0"}>
       <span className="block truncate text-base leading-tight">Cromi</span>
       <span className="block truncate text-[10px] font-medium leading-tight text-primary">
-        Your Car, Our Service
+        Your Car, Our Care
       </span>
     </span>
   </Link>

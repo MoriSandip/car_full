@@ -230,3 +230,20 @@ plan list to empty aa rhi hai...
         }
     ]
 }
+
+
+Notification
+location - attendance time
+single day full service --- flow
+
+https sms
+
+24 hr/
+recharege hona jaruri hai
+
+https://docs.httpsms.com/features/scheduling-sms-messages
+
+UPI - 
+OTP - 
+
+https://mayankdeveloper.site/projects/upi-gateway

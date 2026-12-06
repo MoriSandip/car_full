@@ -83,10 +83,10 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
     title: "Dashboard",
     items: [{ title: "Dashboard", href: "/dashboard", icon: Home }],
   },
-  // {
-  //   title: "Company",
-  //   items: [{ title: "Company", href: "/dashboard/company", icon: Building2 }],
-  // },
+  {
+    title: "Company",
+    items: [{ title: "Company", href: "/dashboard/company", icon: Building2 }],
+  },
    {
     title: "Locations & Vehicles",
     items: [

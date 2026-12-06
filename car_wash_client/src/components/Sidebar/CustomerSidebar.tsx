@@ -104,7 +104,7 @@ const navGroups = [
     title: "Account",
     items: [
       { title: "My Profile", href: "/customer/profile", icon: UserRound },
-      // { title: "Company", href: "/customer/company", icon: Building2 },
+      { title: "Company", href: "/customer/company", icon: Building2 },
     ],
   },
 ];

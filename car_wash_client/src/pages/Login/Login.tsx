@@ -239,7 +239,7 @@ const Login = () => {
               <div>
                 <p className="text-xl font-bold tracking-tight">Cromi</p>
                 <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
-                  Your Car, Our Service
+                  Your Car, Our Care
                 </p>
               </div>
             </div>
@@ -271,7 +271,7 @@ const Login = () => {
               <div>
                 <p className="text-base font-bold tracking-tight">Cromi</p>
                 <p className="mt-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-primary">
-                  Your Car, Our Service
+                  Your Car, Our Care
                 </p>
               </div>
             </div>
