@@ -132,6 +132,7 @@ const CustomerMemberships = () => {
         validityDays: number;
         services: string[];
         billingCycle: string;
+        dailyWashServiceId?: Related;
       }>(plansQuery.data),
     [plansQuery.data],
   );
@@ -384,6 +385,16 @@ const CustomerMemberships = () => {
                 Services:{" "}
                 {selectedPlan.services?.join(", ") || "No services listed"}
               </p>
+              {selectedPlan.billingCycle === "Monthly" && (
+                <p className="mt-1 text-slate-700">
+                  Daily wash:{" "}
+                  {typeof selectedPlan.dailyWashServiceId === "string"
+                    ? selectedPlan.dailyWashServiceId
+                    : selectedPlan.dailyWashServiceId?.name || "Plan service"}
+                  . After payment, one booking is created for each validity day
+                  and scheduled at the earliest available worker shift time.
+                </p>
+              )}
             </div>
           )}
           {offers.length > 0 && (
@@ -433,6 +444,10 @@ const CustomerMemberships = () => {
               onChange={(event) => setStartDate(event.target.value)}
               className="h-10 w-full rounded-md border bg-background px-3"
             />
+            <span className="block text-xs font-normal text-slate-500">
+              This is the first day of your daily service schedule. You do not
+              need to book each day separately.
+            </span>
           </label>
           <label className="space-y-2 text-sm font-medium">
             Payment method

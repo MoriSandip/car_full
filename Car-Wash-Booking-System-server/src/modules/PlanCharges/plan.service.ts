@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import Plan from "./plan.model";
 import { Society } from "../Society/society.model";
+import WashService from "../WashService/washService.model";
 
 type TPlanPayload = {
   societyId?: string;
@@ -10,6 +11,7 @@ type TPlanPayload = {
   price?: number;
   includedWashes?: number;
   validityDays?: number;
+  dailyWashServiceId?: string;
   services?: string[];
   status?: "Active" | "Inactive";
 };
@@ -38,10 +40,40 @@ const normalizePayload = (payload: TPlanPayload) => {
   return normalized;
 };
 
+const validatePlanSchedule = async (plan: {
+  billingCycle?: TPlanPayload["billingCycle"];
+  status?: TPlanPayload["status"];
+  includedWashes?: number;
+  validityDays?: number;
+  dailyWashServiceId?: string;
+}) => {
+  if (plan.billingCycle !== "Monthly" || plan.status === "Inactive") return;
+  if (
+    !Number.isInteger(plan.validityDays) ||
+    !Number.isInteger(plan.includedWashes) ||
+    Number(plan.includedWashes) < Number(plan.validityDays)
+  ) {
+    throw new Error("Monthly plans must include at least one wash for every validity day");
+  }
+  if (!plan.dailyWashServiceId || !Types.ObjectId.isValid(plan.dailyWashServiceId)) {
+    throw new Error("Daily WashService is required for a monthly plan");
+  }
+  const service = await WashService.findOne({
+    _id: plan.dailyWashServiceId,
+    status: "Active",
+    isDeleted: false,
+  }).select("_id");
+  if (!service) throw new Error("Active daily WashService not found");
+};
+
 const createPlan = async (payload: TPlanPayload) => {
   const normalized = normalizePayload(payload);
   if (!normalized.societyId) throw new Error("Society is required");
   await ensureActiveSociety(normalized.societyId);
+  await validatePlanSchedule({
+    ...normalized,
+    status: normalized.status ?? "Active",
+  });
   return Plan.create(normalized);
 };
 
@@ -64,12 +96,15 @@ const getAllPlans = async (query: Record<string, unknown>) => {
   }
   return Plan.find(filter)
     .populate("societyId", "name city")
+    .populate("dailyWashServiceId", "name price durationMinutes status")
     .sort({ createdAt: -1 });
 };
 
 const getSinglePlan = async (id: string) => {
   if (!Types.ObjectId.isValid(id)) throw new Error("Invalid Plan ID");
-  const plan = await Plan.findOne({ _id: id, isDeleted: false }).populate("societyId", "name city address");
+  const plan = await Plan.findOne({ _id: id, isDeleted: false })
+    .populate("societyId", "name city address")
+    .populate("dailyWashServiceId", "name price durationMinutes status");
   if (!plan) throw new Error("Plan not found");
   return plan;
 };
@@ -82,8 +117,17 @@ const updatePlan = async (id: string, payload: TPlanPayload) => {
   await ensureActiveSociety(
     normalized.societyId || String(existing.societyId),
   );
+  await validatePlanSchedule({
+    billingCycle: normalized.billingCycle ?? existing.billingCycle,
+    status: normalized.status ?? existing.status,
+    includedWashes: normalized.includedWashes ?? existing.includedWashes,
+    validityDays: normalized.validityDays ?? existing.validityDays,
+    dailyWashServiceId:
+      normalized.dailyWashServiceId ?? String(existing.dailyWashServiceId ?? ""),
+  });
   return Plan.findByIdAndUpdate(id, normalized, { new: true, runValidators: true })
-    .populate("societyId", "name city");
+    .populate("societyId", "name city")
+    .populate("dailyWashServiceId", "name price durationMinutes status");
 };
 
 const deletePlan = async (id: string) => {

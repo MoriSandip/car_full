@@ -452,6 +452,11 @@ const CustomerMembershipsScreen = () => {
                   placeholder="Choose a start date"
                 />
               </Pressable>
+              <Text style={styles.body}>
+                This is the first day of your daily service schedule. After
+                payment, bookings are created for each validity day and use
+                the earliest available worker shift time.
+              </Text>
               <ActionButton
                 title={
                   purchaseState.isLoading || checkoutState.isLoading
@@ -586,6 +591,11 @@ const PlanOption = ({
         {plan.includedWashes} washes · {plan.validityDays} days
         {plan.description ? ` · ${plan.description}` : ''}
       </Text>
+      {plan.billingCycle === 'Monthly' && plan.dailyWashServiceId ? (
+        <Text style={styles.body} numberOfLines={1}>
+          Daily wash: {labelOf(plan.dailyWashServiceId)}
+        </Text>
+      ) : null}
     </View>
     <Text style={styles.planPrice}>₹{plan.price}</Text>
     <Feather

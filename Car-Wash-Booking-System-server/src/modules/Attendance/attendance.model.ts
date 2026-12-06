@@ -7,9 +7,13 @@ export interface IAttendance {
   dateKey: string;
   punchInAt: Date;
   punchInSelfie: string;
+  punchInLatitude: number;
+  punchInLongitude: number;
   punchInDistanceMeters: number;
   punchOutAt?: Date | null;
   punchOutSelfie?: string | null;
+  punchOutLatitude?: number | null;
+  punchOutLongitude?: number | null;
   punchOutDistanceMeters?: number | null;
   createdAt?: Date;
   updatedAt?: Date;
@@ -35,9 +39,13 @@ const attendanceSchema = new Schema<IAttendance>(
     },
     punchInAt: { type: Date, required: true },
     punchInSelfie: { type: String, required: true, select: false },
+    punchInLatitude: { type: Number, required: true, min: -90, max: 90 },
+    punchInLongitude: { type: Number, required: true, min: -180, max: 180 },
     punchInDistanceMeters: { type: Number, required: true, min: 0 },
     punchOutAt: { type: Date, default: null },
     punchOutSelfie: { type: String, default: null, select: false },
+    punchOutLatitude: { type: Number, default: null, min: -90, max: 90 },
+    punchOutLongitude: { type: Number, default: null, min: -180, max: 180 },
     punchOutDistanceMeters: { type: Number, default: null, min: 0 },
   },
   { timestamps: true },

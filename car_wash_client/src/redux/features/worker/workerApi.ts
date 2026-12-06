@@ -112,9 +112,13 @@ export type WorkerAttendance = {
   dateKey: string;
   punchInAt: string;
   punchInSelfie: string;
+  punchInLatitude?: number;
+  punchInLongitude?: number;
   punchInDistanceMeters?: number;
   punchOutAt?: string | null;
   punchOutSelfie?: string | null;
+  punchOutLatitude?: number | null;
+  punchOutLongitude?: number | null;
   punchOutDistanceMeters?: number | null;
 };
 

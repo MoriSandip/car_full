@@ -12,6 +12,7 @@ const planFields = {
   price: z.coerce.number().finite().min(0, "Price cannot be negative"),
   includedWashes: z.coerce.number().int().min(0).default(0),
   validityDays: z.coerce.number().int().min(1, "Validity must be at least one day"),
+  dailyWashServiceId: z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid daily wash service ID").optional(),
   services,
   status: status.optional().default("Active"),
 };
@@ -29,6 +30,7 @@ export const updatePlanValidationSchema = z.object({
     price: planFields.price.optional(),
     includedWashes: z.coerce.number().int().min(0).optional(),
     validityDays: planFields.validityDays.optional(),
+    dailyWashServiceId: planFields.dailyWashServiceId,
     services: services.optional(),
     status: status.optional(),
   }).refine((body) => Object.keys(body).length > 0, "At least one field is required"),

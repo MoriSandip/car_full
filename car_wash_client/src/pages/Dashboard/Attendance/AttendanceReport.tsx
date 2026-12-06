@@ -24,6 +24,11 @@ const time = (value?: string | null) =>
       })
     : "—";
 
+const coordinates = (latitude?: number | null, longitude?: number | null) =>
+  typeof latitude === "number" && typeof longitude === "number"
+    ? `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`
+    : null;
+
 const AttendanceReport = () => {
   const [date, setDate] = useState(today);
   const [selectedMonth, setSelectedMonth] = useState(() =>
@@ -258,6 +263,17 @@ const AttendanceReport = () => {
                               {Math.round(attendance.punchInDistanceMeters)}m from site
                             </p>
                           ) : null}
+                          {coordinates(
+                            attendance?.punchInLatitude,
+                            attendance?.punchInLongitude,
+                          ) ? (
+                            <p className="text-xs text-slate-500">
+                              GPS: {coordinates(
+                                attendance?.punchInLatitude,
+                                attendance?.punchInLongitude,
+                              )}
+                            </p>
+                          ) : null}
                         </td>
                         <td className="px-4 py-3">
                           {attendance?.punchInSelfie ? (
@@ -275,6 +291,17 @@ const AttendanceReport = () => {
                           {attendance?.punchOutDistanceMeters != null ? (
                             <p className="text-xs text-slate-500">
                               {Math.round(attendance.punchOutDistanceMeters)}m from site
+                            </p>
+                          ) : null}
+                          {coordinates(
+                            attendance?.punchOutLatitude,
+                            attendance?.punchOutLongitude,
+                          ) ? (
+                            <p className="text-xs text-slate-500">
+                              GPS: {coordinates(
+                                attendance?.punchOutLatitude,
+                                attendance?.punchOutLongitude,
+                              )}
                             </p>
                           ) : null}
                         </td>

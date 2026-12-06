@@ -35,8 +35,13 @@ export interface TMembership {
   planNameSnapshot?: string;
   planValidityDays?: number;
   planServicesSnapshot?: string[];
+  dailyWashServiceIdSnapshot?: Types.ObjectId;
   reservedBookingDates?: string[];
   usedBookingDates?: string[];
+  monthlySchedulePendingDates?: string[];
+  monthlyScheduleStatus?: "NotStarted" | "Generating" | "Generated";
+  monthlyScheduleLockAt?: Date | null;
+  monthlyScheduleGeneratedAt?: Date | null;
 workerId?: Types.ObjectId | null;
 assignedAt?: Date | null;
 assignedBy?: Types.ObjectId | null;

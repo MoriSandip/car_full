@@ -18,6 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useGetWashServicesQuery } from "@/redux/features/washService/washServiceApi";
 
 type TSocietyOption = { _id: string; name: string; city?: string };
 type Props = {
@@ -36,6 +37,7 @@ const defaultForm: TPlanPayload = {
   price: 0,
   includedWashes: 30,
   validityDays: 30,
+  dailyWashServiceId: "",
   services: ["Exterior Wash", "Interior Cleaning"],
   status: "Active",
 };
@@ -54,6 +56,11 @@ const getSocietyId = (plan?: TPlan | null) => {
     : plan.societyId?._id || "";
 };
 
+const getDailyWashServiceId = (plan?: TPlan | null) => {
+  const service = plan?.dailyWashServiceId;
+  return typeof service === "string" ? service : service?._id || "";
+};
+
 const PlanForm: React.FC<Props> = ({
   initialData,
   mode,
@@ -66,7 +73,10 @@ const PlanForm: React.FC<Props> = ({
   const [error, setError] = useState("");
   const { data: societyResponse, isLoading: societiesLoading } =
     useGetSocietiesQuery();
+  const { data: washServiceResponse, isLoading: washServicesLoading } =
+    useGetWashServicesQuery({ status: "Active", page: 1, limit: 100 });
   const societies = getSocieties(societyResponse);
+  const washServices = washServiceResponse?.data ?? [];
   const isView = mode === "view";
 
   useEffect(() => {
@@ -80,6 +90,7 @@ const PlanForm: React.FC<Props> = ({
         price: initialData.price ?? 0,
         includedWashes: initialData.includedWashes ?? 0,
         validityDays: initialData.validityDays ?? 30,
+        dailyWashServiceId: getDailyWashServiceId(initialData),
         services,
         status: initialData.status || "Active",
       });
@@ -116,6 +127,13 @@ const PlanForm: React.FC<Props> = ({
       return setError("Included washes must be a whole number of zero or greater.");
     if (!Number.isInteger(Number(form.validityDays)) || Number(form.validityDays) < 1)
       return setError("Validity must be at least 1 day.");
+    if (
+      form.billingCycle === "Monthly" &&
+      Number(form.includedWashes) < Number(form.validityDays)
+    )
+      return setError("A monthly plan must include at least one wash for every validity day.");
+    if (form.billingCycle === "Monthly" && !form.dailyWashServiceId)
+      return setError("Select the daily WashService for this monthly plan.");
     if (services.length === 0) return setError("Enter at least one cleaning service.");
 
     try {
@@ -126,6 +144,7 @@ const PlanForm: React.FC<Props> = ({
         price: Number(form.price),
         includedWashes: Number(form.includedWashes),
         validityDays: Number(form.validityDays),
+        dailyWashServiceId: form.dailyWashServiceId || undefined,
         services,
       });
     } catch (err: any) {
@@ -209,6 +228,31 @@ const PlanForm: React.FC<Props> = ({
             onChange={(e) => updateField("validityDays", e.target.value === "" ? 0 : Number(e.target.value))}
             required disabled={isView} />
         </div>
+
+        {form.billingCycle === "Monthly" && (
+          <div className="space-y-2">
+            <Label htmlFor="dailyWashServiceId">Daily WashService *</Label>
+            <Select
+              value={form.dailyWashServiceId || ""}
+              onValueChange={(value) => updateField("dailyWashServiceId", value)}
+              disabled={isView || washServicesLoading}
+            >
+              <SelectTrigger id="dailyWashServiceId">
+                <SelectValue placeholder={washServicesLoading ? "Loading services..." : "Select daily service"} />
+              </SelectTrigger>
+              <SelectContent>
+                {washServices.map((service) => (
+                  <SelectItem key={service._id} value={service._id}>
+                    {service.name} ({service.durationMinutes} min)
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              This service is automatically scheduled each validity day.
+            </p>
+          </div>
+        )}
 
         <div className="space-y-2">
           <Label htmlFor="status">Status *</Label>

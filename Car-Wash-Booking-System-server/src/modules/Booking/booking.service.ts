@@ -16,11 +16,16 @@ import AppError from '../../app/errors/AppError';
 import { SettingsService } from '../Settings/settings.service';
 import {
   isValidDateKey,
+  minutesFromClock,
   isWorkerAvailableForBooking as matchesWorkerAvailability,
 } from '../Worker/workerShift.utils';
 import { WorkerShift } from '../Worker/workerShift.model';
 import { LeaveRequest } from '../Worker/leaveRequest.model';
-import { selectLeastLoadedWorker } from './bookingAssignment.utils';
+import {
+  getInclusiveUtcDateKeys,
+  selectLeastLoadedWorker,
+  selectMonthlyWorkerAssignments,
+} from './bookingAssignment.utils';
 
 const getBookingDateKey = (date: Date) => {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -367,6 +372,567 @@ const autoAssignUnassignedBookings = async (filters: {
   return { scanned, assigned, unassigned: scanned - assigned };
 };
 
+const timeFromMinutes = (minutes: number) =>
+  `${Math.floor(minutes / 60)
+    .toString()
+    .padStart(2, '0')}:${(minutes % 60).toString().padStart(2, '0')}`;
+
+const getDailyMembershipWorkerOptions = async (
+  bookingDate: Date,
+  societyId: Types.ObjectId | string,
+  durationMinutes: number,
+  workers: Array<{ _id: Types.ObjectId; email?: string }>,
+) => {
+  const shiftDate = getBookingDateKey(bookingDate);
+  const dayStart = new Date(`${shiftDate}T00:00:00.000Z`);
+  const dayEnd = new Date(dayStart);
+  dayEnd.setUTCDate(dayEnd.getUTCDate() + 1);
+  const workerIds = workers.map((worker) => worker._id);
+  const [shifts, approvedLeaves, existingBookings, otherSocietyBookings] =
+    await Promise.all([
+      WorkerShift.find({ workerId: { $in: workerIds }, societyId, shiftDate })
+        .select('workerId startTime endTime')
+        .lean(),
+      LeaveRequest.find({
+        workerId: { $in: workerIds },
+        status: 'Approved',
+        startDate: { $lte: shiftDate },
+        endDate: { $gte: shiftDate },
+      })
+        .select('workerId')
+        .lean(),
+      Booking.find({
+        societyId,
+        workerId: { $in: workerIds },
+        bookingDate: { $gte: dayStart, $lt: dayEnd },
+        status: { $in: ['Pending', 'Confirmed', 'InProgress'] },
+        isDeleted: { $ne: true },
+      })
+        .select('workerId bookingTime serviceDurationSnapshot')
+        .lean(),
+      Booking.find({
+        societyId: { $ne: societyId },
+        workerId: { $in: workerIds },
+        bookingDate: { $gte: dayStart, $lt: dayEnd },
+        status: { $in: ['Pending', 'Confirmed', 'InProgress'] },
+        isDeleted: { $ne: true },
+      })
+        .select('workerId')
+        .lean(),
+    ]);
+
+  const shiftByWorker = new Map(
+    shifts.map((shift) => [String(shift.workerId), shift]),
+  );
+  const workersOnLeave = new Set(
+    approvedLeaves.map((leave) => String(leave.workerId)),
+  );
+  const workersAtOtherSocieties = new Set(
+    otherSocietyBookings.map((booking) => String(booking.workerId)),
+  );
+  const bookingsByWorker = new Map<
+    string,
+    Array<{ bookingTime: string; durationMinutes?: number | null }>
+  >();
+  for (const existing of existingBookings) {
+    const workerId = String(existing.workerId);
+    const bookings = bookingsByWorker.get(workerId) ?? [];
+    bookings.push({
+      bookingTime: existing.bookingTime,
+      durationMinutes: existing.serviceDurationSnapshot,
+    });
+    bookingsByWorker.set(workerId, bookings);
+  }
+
+  const fallbackTime =
+    shifts.map((shift) => shift.startTime).sort()[0] ?? '09:00';
+  const options: Array<{
+    worker: (typeof workers)[number];
+    bookingTime: string;
+    load: number;
+  }> = [];
+  for (const worker of workers) {
+    const workerId = String(worker._id);
+    const shift = shiftByWorker.get(workerId);
+    const shiftStart = shift ? minutesFromClock(shift.startTime) : null;
+    const shiftEnd = shift ? minutesFromClock(shift.endTime) : null;
+    if (
+      !shift ||
+      shiftStart === null ||
+      shiftEnd === null ||
+      workersOnLeave.has(workerId) ||
+      workersAtOtherSocieties.has(workerId)
+    ) {
+      continue;
+    }
+
+    for (
+      let start = shiftStart;
+      start + durationMinutes <= shiftEnd;
+      start += 15
+    ) {
+      const bookingTime = timeFromMinutes(start);
+      if (getScheduledDateTime(bookingDate, bookingTime).getTime() <= Date.now()) {
+        continue;
+      }
+      if (
+        matchesWorkerAvailability(
+          shift,
+          { bookingTime, durationMinutes },
+          false,
+          bookingsByWorker.get(workerId) ?? [],
+        )
+      ) {
+        options.push({
+          worker,
+          bookingTime,
+          load: bookingsByWorker.get(workerId)?.length ?? 0,
+        });
+        break;
+      }
+    }
+  }
+
+  return { options, fallbackTime };
+};
+
+const ensureMonthlyMembershipSchedule = async (membershipId: string) => {
+  if (!Types.ObjectId.isValid(membershipId)) {
+    throw new AppError(400, 'Invalid membership ID');
+  }
+
+  const membership = await Membership.findOne({
+    _id: membershipId,
+    isDeleted: false,
+  }).populate('planId', 'billingCycle dailyWashServiceId');
+  if (!membership) throw new AppError(404, 'Membership not found');
+  if (membership.status !== 'Active' || membership.paymentStatus !== 'Paid') {
+    return { scheduled: 0, assigned: 0, needsCoverage: 0 };
+  }
+
+  const plan =
+    membership.planId && typeof membership.planId === 'object'
+      ? (membership.planId as unknown as {
+          billingCycle?: string;
+          dailyWashServiceId?: Types.ObjectId | string;
+        })
+      : null;
+  if (plan?.billingCycle !== 'Monthly') {
+    return { scheduled: 0, assigned: 0, needsCoverage: 0 };
+  }
+  if (membership.monthlyScheduleStatus === 'Generated') {
+    return { scheduled: 0, assigned: 0, needsCoverage: 0 };
+  }
+
+  const validityDays = Number(membership.planValidityDays);
+  const startDate = new Date(membership.startDate);
+  startDate.setUTCHours(0, 0, 0, 0);
+  const endDate = new Date(membership.endDate);
+  const startKey = startDate.toISOString().slice(0, 10);
+  const endKey = endDate.toISOString().slice(0, 10);
+  const dateKeys = getInclusiveUtcDateKeys(startDate, endDate);
+  if (
+    !Number.isInteger(validityDays) ||
+    validityDays < 1 ||
+    dateKeys.length !== validityDays ||
+    dateKeys[0] !== startKey ||
+    Number(membership.includedWashes) < validityDays
+  ) {
+    throw new AppError(
+      400,
+      'Monthly membership dates and wash allowance must cover every validity day.',
+    );
+  }
+
+  const serviceId =
+    membership.dailyWashServiceIdSnapshot ?? plan.dailyWashServiceId;
+  if (!serviceId || !Types.ObjectId.isValid(String(serviceId))) {
+    throw new AppError(
+      400,
+      'This monthly membership has no configured daily WashService.',
+    );
+  }
+  const [service, car] = await Promise.all([
+    WashService.findById(serviceId),
+    Car.findOne({ _id: membership.carId, isDeleted: false }).select(
+      '_id createdBy',
+    ),
+  ]);
+  if (!service) throw new AppError(404, 'Daily WashService not found');
+  if (!car) throw new AppError(404, 'Membership car not found');
+
+  const staleLockDate = new Date(Date.now() - 30 * 60 * 1000);
+  const claimed = await Membership.findOneAndUpdate(
+    {
+      _id: membership._id,
+      status: 'Active',
+      paymentStatus: 'Paid',
+      isDeleted: false,
+      monthlyScheduleStatus: { $ne: 'Generated' },
+      $or: [
+        { monthlyScheduleStatus: { $ne: 'Generating' } },
+        { monthlyScheduleLockAt: { $lt: staleLockDate } },
+        { monthlyScheduleLockAt: null },
+        { monthlyScheduleLockAt: { $exists: false } },
+      ],
+    },
+    {
+      $set: {
+        monthlyScheduleStatus: 'Generating',
+        monthlyScheduleLockAt: new Date(),
+      },
+    },
+    { new: true },
+  );
+  if (!claimed) {
+    const current = await Membership.findById(membership._id).select(
+      'monthlyScheduleStatus',
+    );
+    if (current?.monthlyScheduleStatus === 'Generated') {
+      return { scheduled: dateKeys.length, assigned: 0, needsCoverage: 0 };
+    }
+    throw new AppError(
+      409,
+      'The monthly service schedule is already being generated. Try again shortly.',
+    );
+  }
+
+  try {
+    const endExclusive = new Date(`${endKey}T00:00:00.000Z`);
+    endExclusive.setUTCDate(endExclusive.getUTCDate() + 1);
+    let createdCount = 0;
+    for (const dateKey of dateKeys) {
+      const bookingDate = new Date(`${dateKey}T00:00:00.000Z`);
+      const existing = await Booking.findOne({
+        membershipId: membership._id,
+        bookingDate: { $gte: bookingDate, $lt: new Date(bookingDate.getTime() + 86_400_000) },
+        isDeleted: false,
+      }).select('_id');
+      if (existing) {
+        await Membership.updateOne(
+          { _id: membership._id, monthlySchedulePendingDates: dateKey },
+          { $pull: { monthlySchedulePendingDates: dateKey } },
+        );
+        continue;
+      }
+
+      let latestMembership = await Membership.findById(membership._id).select(
+        'reservedBookingDates usedBookingDates monthlySchedulePendingDates',
+      );
+      if (latestMembership?.monthlySchedulePendingDates?.includes(dateKey)) {
+        if (latestMembership.reservedBookingDates?.includes(dateKey)) {
+          await Membership.updateOne(
+            {
+              _id: membership._id,
+              reservedWashes: { $gt: 0 },
+              reservedBookingDates: dateKey,
+              monthlySchedulePendingDates: dateKey,
+            },
+            {
+              $inc: { reservedWashes: -1 },
+              $pull: {
+                reservedBookingDates: dateKey,
+                monthlySchedulePendingDates: dateKey,
+              },
+            },
+          );
+        } else {
+          await Membership.updateOne(
+            { _id: membership._id, monthlySchedulePendingDates: dateKey },
+            { $pull: { monthlySchedulePendingDates: dateKey } },
+          );
+        }
+        latestMembership = await Membership.findById(membership._id).select(
+          'reservedBookingDates usedBookingDates monthlySchedulePendingDates',
+        );
+      }
+      if (latestMembership?.usedBookingDates?.includes(dateKey)) continue;
+      if (latestMembership?.reservedBookingDates?.includes(dateKey)) {
+        throw new AppError(
+          409,
+          `A wash booking for ${dateKey} is already being created.`,
+        );
+      }
+
+      const reservedMembership = await Membership.findOneAndUpdate(
+        {
+          _id: membership._id,
+          status: 'Active',
+          paymentStatus: 'Paid',
+          reservedBookingDates: { $ne: dateKey },
+          usedBookingDates: { $ne: dateKey },
+          monthlySchedulePendingDates: { $ne: dateKey },
+          $expr: {
+            $lt: [
+              {
+                $add: [
+                  { $ifNull: ['$usedWashes', 0] },
+                  { $ifNull: ['$reservedWashes', 0] },
+                ],
+              },
+              Number(membership.includedWashes),
+            ],
+          },
+        },
+        {
+          $inc: { reservedWashes: 1 },
+          $addToSet: {
+            reservedBookingDates: dateKey,
+            monthlySchedulePendingDates: dateKey,
+          },
+        },
+        { new: true },
+      );
+      if (!reservedMembership) {
+        const [dateBooking, latest] = await Promise.all([
+          Booking.findOne({
+            membershipId: membership._id,
+            bookingDate: {
+              $gte: bookingDate,
+              $lt: new Date(bookingDate.getTime() + 86_400_000),
+            },
+            isDeleted: false,
+          }).select('_id'),
+          Membership.findById(membership._id).select(
+            'reservedBookingDates usedBookingDates monthlySchedulePendingDates',
+          ),
+        ]);
+        if (dateBooking || latest?.usedBookingDates?.includes(dateKey)) continue;
+        if (latest?.reservedBookingDates?.includes(dateKey)) {
+          throw new AppError(
+            409,
+            `A wash booking for ${dateKey} is already being created.`,
+          );
+        }
+        throw new AppError(409, 'No membership washes remain for the full daily schedule.');
+      }
+
+      try {
+        await Booking.create({
+          customerId: car.createdBy,
+          societyId: membership.societyId,
+          flatId: membership.flatId,
+          carId: membership.carId,
+          serviceId: service._id,
+          membershipId: membership._id,
+          bookingDate,
+          bookingTime: '09:00',
+          paymentType: 'Membership',
+          bookingKind: 'Standard',
+          serviceNameSnapshot: service.name,
+          servicePriceSnapshot: Number(service.price),
+          serviceDurationSnapshot: Number(service.durationMinutes),
+          amountPayable: 0,
+          paymentStatus: 'Paid',
+          status: 'Confirmed',
+          remarks: 'Automatically scheduled for the monthly membership.',
+        });
+      } catch (error) {
+        await Membership.updateOne(
+          { _id: membership._id, reservedBookingDates: dateKey },
+          {
+            $inc: { reservedWashes: -1 },
+            $pull: {
+              reservedBookingDates: dateKey,
+              monthlySchedulePendingDates: dateKey,
+            },
+          },
+        );
+        throw error;
+      }
+      await Membership.updateOne(
+        { _id: membership._id, monthlySchedulePendingDates: dateKey },
+        { $pull: { monthlySchedulePendingDates: dateKey } },
+      );
+      createdCount += 1;
+    }
+
+    const bookings = await Booking.find({
+      membershipId: membership._id,
+      bookingDate: { $gte: startDate, $lt: endExclusive },
+      paymentType: 'Membership',
+      bookingKind: { $ne: 'Complimentary' },
+      status: { $in: ['Pending', 'Confirmed', 'InProgress'] },
+      isDeleted: false,
+    }).sort({ bookingDate: 1, bookingTime: 1 });
+    const societyWorkers = await Worker.find({
+      societyIds: membership.societyId,
+      status: 'ACTIVE',
+    })
+      .select('_id email')
+      .lean();
+    const dailyOptions = new Map<
+      string,
+      Awaited<ReturnType<typeof getDailyMembershipWorkerOptions>>
+    >();
+    for (const booking of bookings) {
+      if (booking.workerId) continue;
+      const dateKey = getBookingDateKey(new Date(booking.bookingDate));
+      if (!dailyOptions.has(dateKey)) {
+        dailyOptions.set(
+          dateKey,
+          await getDailyMembershipWorkerOptions(
+            new Date(booking.bookingDate),
+            membership.societyId,
+            Number(booking.serviceDurationSnapshot),
+            societyWorkers,
+          ),
+        );
+      }
+    }
+
+    const unassignedBookings = bookings.filter((booking) => !booking.workerId);
+    const assignedWorkerIds = [
+      ...new Set(
+        bookings
+          .filter((booking) => booking.workerId)
+          .map((booking) => String(booking.workerId)),
+      ),
+    ];
+    const requiredDates = [
+      ...new Set(
+        unassignedBookings.map((booking) =>
+          getBookingDateKey(new Date(booking.bookingDate)),
+        ),
+      ),
+    ];
+    const assignments = selectMonthlyWorkerAssignments(
+      requiredDates.map((dateKey) => {
+        const dayOptions = dailyOptions.get(dateKey);
+        return {
+          dateKey,
+          fallbackTime: dayOptions?.fallbackTime ?? '09:00',
+          options:
+            dayOptions?.options.map((option) => ({
+              workerId: String(option.worker._id),
+              bookingTime: option.bookingTime,
+              load: option.load,
+            })) ?? [],
+        };
+      }),
+      assignedWorkerIds.length <= 1
+        ? assignedWorkerIds[0] ?? String(membership.workerId ?? '')
+        : undefined,
+    );
+    const assignmentByDate = new Map(
+      assignments.map((assignment) => [assignment.dateKey, assignment]),
+    );
+
+    let assignedCount = 0;
+    for (const booking of unassignedBookings) {
+      const dateKey = getBookingDateKey(new Date(booking.bookingDate));
+      const assignment = assignmentByDate.get(dateKey);
+      const updatedBooking = await Booking.findOneAndUpdate(
+        {
+          _id: booking._id,
+          workerId: null,
+          status: { $in: ['Pending', 'Confirmed'] },
+          isDeleted: false,
+        },
+        {
+          $set: {
+            bookingTime: assignment?.bookingTime ?? '09:00',
+            ...(assignment?.workerId
+              ? {
+                  workerId: assignment.workerId,
+                  assignedAt: new Date(),
+                  assignedBy: null,
+                  assignmentSource: 'Automatic',
+                }
+              : {}),
+          },
+        },
+        { new: true },
+      );
+      if (updatedBooking && assignment?.workerId) assignedCount += 1;
+    }
+
+    const finalBookings = await Booking.find({
+      membershipId: membership._id,
+      bookingDate: { $gte: startDate, $lt: endExclusive },
+      paymentType: 'Membership',
+      bookingKind: { $ne: 'Complimentary' },
+      status: { $ne: 'Cancelled' },
+      isDeleted: false,
+    }).select('workerId');
+    const finalWorkerIds = [
+      ...new Set(
+        finalBookings
+          .filter((booking) => booking.workerId)
+          .map((booking) => String(booking.workerId)),
+      ),
+    ];
+    const allAssignedToSameWorker =
+      finalBookings.length === dateKeys.length &&
+      finalWorkerIds.length === 1 &&
+      finalBookings.every((booking) => booking.workerId);
+    await Membership.updateOne(
+      { _id: membership._id },
+      {
+        $set: {
+          monthlyScheduleStatus: 'Generated',
+          monthlyScheduleLockAt: null,
+          monthlyScheduleGeneratedAt: new Date(),
+          ...(allAssignedToSameWorker
+            ? {
+                workerId: finalWorkerIds[0],
+                assignedAt: new Date(),
+                assignedBy: null,
+              }
+            : { workerId: null, assignedAt: null, assignedBy: null }),
+        },
+      },
+    );
+
+    const needsCoverage = finalBookings.filter((booking) => !booking.workerId).length;
+    const workerSummaries = societyWorkers
+      .filter((worker) =>
+        finalWorkerIds.includes(String(worker._id)),
+      )
+      .map((worker) => ({
+        worker,
+        count: finalBookings.filter(
+          (booking) => String(booking.workerId) === String(worker._id),
+        ).length,
+      }));
+    await Promise.all([
+      car.createdBy
+        ? NotificationService.sendCustomerNotification(
+            car.createdBy,
+            'Your monthly CarWash schedule is ready',
+            `${finalBookings.length} daily services have been scheduled. ${needsCoverage} still need worker coverage.`,
+          )
+        : Promise.resolve(),
+      ...workerSummaries
+        .filter(({ worker }) => worker.email)
+        .map(({ worker, count }) =>
+          NotificationService.sendNotificationEmail(
+            worker.email,
+            'Monthly CarWash schedule assigned',
+            `You have been assigned ${count} daily service${count === 1 ? '' : 's'} for a monthly membership.`,
+          ),
+        ),
+    ]);
+
+    return {
+      scheduled: createdCount,
+      assigned: assignedCount,
+      needsCoverage,
+    };
+  } catch (error) {
+    await Membership.updateOne(
+      { _id: membership._id, monthlyScheduleStatus: 'Generating' },
+      {
+        $set: {
+          monthlyScheduleStatus: 'NotStarted',
+          monthlyScheduleLockAt: null,
+        },
+      },
+    );
+    throw error;
+  }
+};
+
 const createBooking = async (data: any) => {
   const [car, society, flat, service] = await Promise.all([
     Car.findOne({
@@ -460,6 +1026,12 @@ const createBooking = async (data: any) => {
 
     if (!membership) {
       throw new Error('No active membership matches this car and booking date');
+    }
+    if (membership.monthlyScheduleStatus === 'Generating') {
+      throw new AppError(
+        409,
+        'The daily membership schedule is being created. Try booking again shortly.',
+      );
     }
 
     const allowance = Math.max(0, Number(membership.includedWashes ?? 0));
@@ -1926,6 +2498,7 @@ const unassignWorkerFromBooking = async (bookingId: string) => {
 
 export const BookingService = {
   createBooking,
+  ensureMonthlyMembershipSchedule,
   createComplimentaryBooking,
   grantMembershipWashRecovery,
   autoAssignUnassignedBookings,

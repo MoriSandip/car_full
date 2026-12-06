@@ -2,6 +2,7 @@ import Stripe from 'stripe';
 import { Types } from 'mongoose';
 import config from '../../app/config';
 import Booking from '../Booking/booking.model';
+import { BookingService } from '../Booking/booking.service';
 import { Customer } from '../Customer/customer.model';
 import Membership from '../Membership/membership.model';
 import { Car } from '../Car/car.model';
@@ -450,6 +451,11 @@ const applyPaidCheckoutSession = async (
 
   if (transaction.status === 'Paid') {
     await WalletService.applyPaymentRewards(transaction._id);
+    if (transaction.membershipId) {
+      await BookingService.ensureMonthlyMembershipSchedule(
+        String(transaction.membershipId),
+      );
+    }
     return transaction.membershipId
       ? Membership.findById(transaction.membershipId)
       : Booking.findById(transaction.bookingId);
@@ -542,6 +548,11 @@ const applyPaidCheckoutSession = async (
   transaction.verifiedAt = new Date();
   await transaction.save();
   await WalletService.applyPaymentRewards(transaction._id);
+  if (transaction.membershipId) {
+    await BookingService.ensureMonthlyMembershipSchedule(
+      String(transaction.membershipId),
+    );
+  }
 
   const paymentTargetLabel = transaction.membershipId
     ? 'membership'
@@ -710,12 +721,15 @@ const recordOfflineMembershipPayment = async (
       'CarWash membership payment confirmed',
       `Your INR ${transaction.amount} membership payment has been recorded. Your membership is active.`,
     );
-    return updated;
   } catch (error) {
     transaction.status = 'Failed';
     await transaction.save();
     throw error;
   }
+  await BookingService.ensureMonthlyMembershipSchedule(
+    String(membership._id),
+  );
+  return Membership.findById(membership._id);
 };
 
 const listPaymentTransactions = async (filters: {

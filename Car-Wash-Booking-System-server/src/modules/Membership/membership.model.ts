@@ -87,8 +87,21 @@ const membershipSchema = new Schema<TMembership, MembershipModel>(
         planNameSnapshot: { type: String, trim: true, default: "" },
         planValidityDays: { type: Number, min: 1 },
         planServicesSnapshot: { type: [String], default: [] },
+        dailyWashServiceIdSnapshot: {
+            type: Schema.Types.ObjectId,
+            ref: "WashService",
+            default: null,
+        },
         reservedBookingDates: { type: [String], default: [] },
         usedBookingDates: { type: [String], default: [] },
+        monthlySchedulePendingDates: { type: [String], default: [] },
+        monthlyScheduleStatus: {
+            type: String,
+            enum: ["NotStarted", "Generating", "Generated"],
+            default: "NotStarted",
+        },
+        monthlyScheduleLockAt: { type: Date, default: null },
+        monthlyScheduleGeneratedAt: { type: Date, default: null },
         workerId: {
             type: Schema.Types.ObjectId,
             ref: "Worker",

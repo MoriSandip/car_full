@@ -1,6 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { selectLeastLoadedWorker } from './bookingAssignment.utils';
+import {
+  getInclusiveUtcDateKeys,
+  selectLeastLoadedWorker,
+  selectMonthlyWorkerAssignments,
+} from './bookingAssignment.utils';
+
+test('creates every UTC calendar day in the monthly membership period', () => {
+  const dateKeys = getInclusiveUtcDateKeys(
+    new Date('2024-02-01T00:00:00.000Z'),
+    new Date('2024-02-29T23:59:59.999Z'),
+  );
+
+  assert.equal(dateKeys.length, 29);
+  assert.equal(dateKeys[0], '2024-02-01');
+  assert.equal(dateKeys[28], '2024-02-29');
+});
 
 test('selects the least-loaded worker from the society-assigned candidates', () => {
   const workers = [{ _id: 'worker-a' }, { _id: 'worker-b' }];
@@ -24,4 +39,89 @@ test('assigns a worker even when every candidate already has bookings', () => {
 
 test('returns no worker only when the society has no active candidates', () => {
   assert.equal(selectLeastLoadedWorker([], []), null);
+});
+
+test('prefers one available worker for the whole monthly schedule', () => {
+  const assignments = selectMonthlyWorkerAssignments([
+    {
+      dateKey: '2026-03-01',
+      fallbackTime: '09:00',
+      options: [
+        { workerId: 'worker-a', bookingTime: '09:00', load: 3 },
+        { workerId: 'worker-b', bookingTime: '10:00', load: 0 },
+      ],
+    },
+    {
+      dateKey: '2026-03-02',
+      fallbackTime: '09:00',
+      options: [
+        { workerId: 'worker-a', bookingTime: '09:15', load: 2 },
+        { workerId: 'worker-b', bookingTime: '10:30', load: 0 },
+      ],
+    },
+  ]);
+
+  assert.deepEqual(assignments, [
+    { dateKey: '2026-03-01', workerId: 'worker-b', bookingTime: '10:00' },
+    { dateKey: '2026-03-02', workerId: 'worker-b', bookingTime: '10:30' },
+  ]);
+});
+
+test('keeps the membership worker when that worker can cover every date', () => {
+  const assignments = selectMonthlyWorkerAssignments(
+    [
+      {
+        dateKey: '2026-03-01',
+        fallbackTime: '09:00',
+        options: [
+          { workerId: 'worker-a', bookingTime: '09:00', load: 5 },
+          { workerId: 'worker-b', bookingTime: '10:00', load: 0 },
+        ],
+      },
+      {
+        dateKey: '2026-03-02',
+        fallbackTime: '09:00',
+        options: [
+          { workerId: 'worker-a', bookingTime: '09:15', load: 5 },
+          { workerId: 'worker-b', bookingTime: '10:30', load: 0 },
+        ],
+      },
+    ],
+    'worker-a',
+  );
+
+  assert.deepEqual(assignments, [
+    { dateKey: '2026-03-01', workerId: 'worker-a', bookingTime: '09:00' },
+    { dateKey: '2026-03-02', workerId: 'worker-a', bookingTime: '09:15' },
+  ]);
+});
+
+test('falls back to available workers per date when none covers the full month', () => {
+  const assignments = selectMonthlyWorkerAssignments([
+    {
+      dateKey: '2026-03-01',
+      fallbackTime: '09:00',
+      options: [{ workerId: 'worker-a', bookingTime: '09:00', load: 1 }],
+    },
+    {
+      dateKey: '2026-03-02',
+      fallbackTime: '09:00',
+      options: [{ workerId: 'worker-b', bookingTime: '10:00', load: 0 }],
+    },
+  ]);
+
+  assert.deepEqual(assignments, [
+    { dateKey: '2026-03-01', workerId: 'worker-a', bookingTime: '09:00' },
+    { dateKey: '2026-03-02', workerId: 'worker-b', bookingTime: '10:00' },
+  ]);
+});
+
+test('leaves a daily task unassigned when no worker has an available shift', () => {
+  const assignments = selectMonthlyWorkerAssignments([
+    { dateKey: '2026-03-01', fallbackTime: '08:30', options: [] },
+  ]);
+
+  assert.deepEqual(assignments, [
+    { dateKey: '2026-03-01', bookingTime: '08:30' },
+  ]);
 });

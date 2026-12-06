@@ -142,6 +142,8 @@ const punchIn = async (
       dateKey,
       punchInAt: new Date(),
       punchInSelfie: selfieUpload.url,
+      punchInLatitude: latitude,
+      punchInLongitude: longitude,
       punchInDistanceMeters: distance,
     });
   } catch (error) {
@@ -202,6 +204,8 @@ const punchOut = async (
       $set: {
         punchOutAt: new Date(),
         punchOutSelfie: selfieUpload.url,
+        punchOutLatitude: latitude,
+        punchOutLongitude: longitude,
         punchOutDistanceMeters: distance,
       },
     },

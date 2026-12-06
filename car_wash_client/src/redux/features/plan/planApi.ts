@@ -14,6 +14,7 @@ export type TPlan = {
   price: number;
   includedWashes: number;
   validityDays: number;
+  dailyWashServiceId?: string | { _id: string; name: string };
   services: string[];
   status: TPlanStatus;
   isDeleted?: boolean;
@@ -29,6 +30,7 @@ export type TPlanPayload = {
   price: number;
   includedWashes: number;
   validityDays: number;
+  dailyWashServiceId?: string;
   services: string[];
   status: TPlanStatus;
 };

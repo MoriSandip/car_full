@@ -7,6 +7,8 @@ import Flat from "../Flat/flat.model";
 import Plan from "../PlanCharges/plan.model";
 import Offer from "../Offer/offer.model";
 import Booking from "../Booking/booking.model";
+import { BookingService } from "../Booking/booking.service";
+import WashService from "../WashService/washService.model";
 import { OfferServices } from "../Offer/offer.service";
 
 type MembershipFilters = {
@@ -34,6 +36,8 @@ type TValidatedRelations = {
   includedWashes: number;
   planName: string;
   planValidityDays: number;
+  planBillingCycle: string;
+  dailyWashServiceId?: string;
   planServices: string[];
   offerId?: string;
 };
@@ -95,6 +99,24 @@ const daysBetweenDateKeys = (from: string, to: string) => {
   const toTime = Date.parse(`${to}T00:00:00Z`);
   return Math.round((toTime - fromTime) / 86_400_000);
 };
+
+function validateMonthlyMembershipDates(
+  billingCycle: string,
+  validityDays: number,
+  startDate: Date,
+  endDate: Date,
+) {
+  if (
+    billingCycle === "Monthly" &&
+    daysBetweenDateKeys(utcDateKey(startDate), utcDateKey(endDate)) + 1 !==
+      validityDays
+  ) {
+    throw serviceError(
+      "Monthly membership dates must cover exactly the plan validity days",
+      400
+    );
+  }
+}
 
 const expireMemberships = async () => {
   await Membership.updateMany(
@@ -296,6 +318,10 @@ async function validateRelations(
 
   const includedWashes = Number(planData.includedWashes ?? 0);
   const planValidityDays = Number(planData.validityDays ?? 0);
+  const planBillingCycle = String(planData.billingCycle ?? "");
+  const dailyWashServiceId = planData.dailyWashServiceId
+    ? String(planData.dailyWashServiceId)
+    : undefined;
 
   if (
     !Number.isInteger(includedWashes) ||
@@ -306,12 +332,36 @@ async function validateRelations(
   if (!Number.isInteger(planValidityDays) || planValidityDays < 1) {
     throw serviceError("Plan has invalid validity days", 400);
   }
+  if (planBillingCycle === "Monthly") {
+    if (includedWashes < planValidityDays) {
+      throw serviceError(
+        "Monthly plans must include at least one wash for every validity day",
+        400
+      );
+    }
+    if (!dailyWashServiceId || !mongoose.isValidObjectId(dailyWashServiceId)) {
+      throw serviceError(
+        "Daily WashService is required for a monthly plan",
+        400
+      );
+    }
+    const dailyService = await WashService.findOne({
+      _id: dailyWashServiceId,
+      status: "Active",
+      isDeleted: false,
+    }).select("_id");
+    if (!dailyService) {
+      throw serviceError("Active daily WashService not found", 404);
+    }
+  }
 
   return {
     amount,
     includedWashes,
     planName: String(planData.name ?? ""),
     planValidityDays,
+    planBillingCycle,
+    dailyWashServiceId,
     planServices: Array.isArray(planData.services)
       ? planData.services.map(String)
       : [],
@@ -380,10 +430,18 @@ async function createMembership(payload: {
     offerId,
     planName,
     planValidityDays,
+    planBillingCycle,
+    dailyWashServiceId,
     planServices,
   } = await validateRelations(
     payload,
     true,
+  );
+  validateMonthlyMembershipDates(
+    planBillingCycle,
+    planValidityDays,
+    startDate,
+    endDate,
   );
 
   const status = payload.status ?? "Pending";
@@ -414,6 +472,7 @@ async function createMembership(payload: {
     planNameSnapshot: planName,
     planValidityDays,
     planServicesSnapshot: planServices,
+    dailyWashServiceIdSnapshot: dailyWashServiceId,
     usedWashes: 0,
     reservedWashes: 0,
 
@@ -421,6 +480,9 @@ async function createMembership(payload: {
     paymentStatus,
     isDeleted: false,
   });
+  if (status === "Active" && paymentStatus === "Paid") {
+    await BookingService.ensureMonthlyMembershipSchedule(String(membership._id));
+  }
 
   return populateMembership(
     Membership.findById(membership._id)
@@ -488,9 +550,19 @@ async function createCustomerMembership(
     );
     relations.offerId = coupon.offerId;
   }
-  const { amount, includedWashes, offerId } = await validateRelations(
-    relations,
-    true,
+  const {
+    amount,
+    includedWashes,
+    planValidityDays,
+    planBillingCycle,
+    dailyWashServiceId,
+    offerId,
+  } = await validateRelations(relations, true);
+  validateMonthlyMembershipDates(
+    planBillingCycle,
+    planValidityDays,
+    startDate,
+    endDate,
   );
   await checkDateOverlap(
     String(car._id),
@@ -509,6 +581,7 @@ async function createCustomerMembership(
     planNameSnapshot: plan.name,
     planValidityDays: plan.validityDays,
     planServicesSnapshot: plan.services,
+    dailyWashServiceIdSnapshot: dailyWashServiceId,
     usedWashes: 0,
     reservedWashes: 0,
     status: amount === 0 ? "Active" : "Pending",
@@ -532,6 +605,9 @@ async function createCustomerMembership(
     membership.status = referralReward.amount === 0 ? "Active" : "Pending";
     membership.paymentStatus = referralReward.amount === 0 ? "Paid" : "Pending";
     await membership.save();
+  }
+  if (membership.status === "Active" && membership.paymentStatus === "Paid") {
+    await BookingService.ensureMonthlyMembershipSchedule(String(membership._id));
   }
 
   return populateMembership(Membership.findById(membership._id));
@@ -557,6 +633,7 @@ async function getCustomerPlansForCar(customerId: string, carId: string) {
     isDeleted: false,
   })
     .populate("societyId", "name city")
+    .populate("dailyWashServiceId", "name price durationMinutes status")
     .sort({ createdAt: -1 })
     .lean();
 }
@@ -778,6 +855,8 @@ async function updateMembership(
     offerId,
     planName,
     planValidityDays,
+    planBillingCycle,
+    dailyWashServiceId,
     planServices,
   } = await validateRelations(
     {
@@ -785,6 +864,12 @@ async function updateMembership(
       ...(mergedOfferId ? { offerId: mergedOfferId } : {}),
     },
     pricingChanged,
+  );
+  validateMonthlyMembershipDates(
+    planBillingCycle,
+    planValidityDays,
+    merged.startDate,
+    merged.endDate,
   );
   const hasWashUsage =
     Number((existing as any).usedWashes ?? 0) > 0 ||
@@ -815,6 +900,7 @@ async function updateMembership(
     updateFields.planNameSnapshot = planName;
     updateFields.planValidityDays = planValidityDays;
     updateFields.planServicesSnapshot = planServices;
+    updateFields.dailyWashServiceIdSnapshot = dailyWashServiceId;
   }
 
   const updated = await Membership.findOneAndUpdate(
@@ -833,6 +919,9 @@ async function updateMembership(
 
   if (!updated) {
     throw serviceError("Membership not found", 404);
+  }
+  if (updated.status === "Active" && updated.paymentStatus === "Paid") {
+    await BookingService.ensureMonthlyMembershipSchedule(String(updated._id));
   }
 
   return populateMembership(

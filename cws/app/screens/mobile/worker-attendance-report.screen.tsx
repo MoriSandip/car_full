@@ -129,8 +129,26 @@ const WorkerAttendanceReportScreen = () => {
               <Text style={styles.detailValue}>{formatTime(selectedRecord.punchInAt)}</Text>
             </View>
             <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Punch-in GPS</Text>
+              <Text style={styles.detailValue}>
+                {selectedRecord.punchInLatitude != null &&
+                selectedRecord.punchInLongitude != null
+                  ? `${selectedRecord.punchInLatitude.toFixed(6)}, ${selectedRecord.punchInLongitude.toFixed(6)}`
+                  : '—'}
+              </Text>
+            </View>
+            <View style={styles.detailRow}>
               <Text style={styles.detailLabel}>Punch out</Text>
               <Text style={styles.detailValue}>{formatTime(selectedRecord.punchOutAt)}</Text>
+            </View>
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Punch-out GPS</Text>
+              <Text style={styles.detailValue}>
+                {selectedRecord.punchOutLatitude != null &&
+                selectedRecord.punchOutLongitude != null
+                  ? `${selectedRecord.punchOutLatitude.toFixed(6)}, ${selectedRecord.punchOutLongitude.toFixed(6)}`
+                  : '—'}
+              </Text>
             </View>
             <View style={styles.detailRow}>
               <Text style={styles.detailLabel}>Status</Text>

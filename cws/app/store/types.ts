@@ -187,6 +187,7 @@ export type MembershipPlan = {
   includedWashes: number;
   validityDays: number;
   billingCycle: string;
+  dailyWashServiceId?: RelatedEntity;
   services: string[];
 };
 
@@ -215,8 +216,12 @@ export type WorkerAttendance = {
   dateKey: string;
   punchInAt: string;
   punchInSelfie: string;
+  punchInLatitude?: number;
+  punchInLongitude?: number;
   punchInDistanceMeters?: number;
   punchOutAt?: string | null;
   punchOutSelfie?: string | null;
+  punchOutLatitude?: number | null;
+  punchOutLongitude?: number | null;
   punchOutDistanceMeters?: number | null;
 };

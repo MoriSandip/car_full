@@ -31,6 +31,10 @@ const planSchema = new Schema<TPlan>(
       min: [1, "Validity must be at least one day"],
       validate: { validator: Number.isInteger, message: "Validity must be a whole number" },
     },
+    dailyWashServiceId: {
+      type: Schema.Types.ObjectId,
+      ref: "WashService",
+    },
     services: {
       type: [String],
       required: true,
