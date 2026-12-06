@@ -180,6 +180,17 @@ body {
   * {
     @apply border-border;
   }
+  html,
+  body,
+  #root {
+    width: 100%;
+    min-height: 100%;
+  }
+
+  #root {
+    min-height: 100dvh;
+  }
+
   body {
     @apply bg-background text-foreground;
   }
@@ -361,7 +372,7 @@ body {
   top: 0 !important;
   right: 0 !important;
   left: auto !important;
-  width: 45vw !important;
+  width: min(60vw, 48rem) !important;
   max-width: none !important;
   height: 100vh !important;
   max-height: 100vh !important;
@@ -397,7 +408,11 @@ textarea[aria-invalid="true"],
   transform: translateX(-50%) !important;
 }
 
-@media (min-width: 640px) and (max-width: 1099px) {
+@media (min-width: 640px) and (max-width: 1399px) {
+  .form-dialog-panel {
+    width: min(86vw, 48rem) !important;
+  }
+
   .form-fields-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
