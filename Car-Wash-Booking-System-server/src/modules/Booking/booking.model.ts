@@ -37,6 +37,42 @@ const bookingSchema = new Schema<IBooking>(
       type: Schema.Types.ObjectId,
       ref: 'Membership',
     },
+    complimentaryAllocatedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    complimentaryAllocatedAt: {
+      type: Date,
+      default: null,
+    },
+    serviceRecoveryHistory: {
+      type: [
+        {
+          originalBookingDate: { type: Date, required: true },
+          originalBookingTime: {
+            type: String,
+            required: true,
+            match: /^([01]\d|2[0-3]):[0-5]\d$/,
+          },
+          recoveryBookingDate: { type: Date, required: true },
+          recoveryBookingTime: {
+            type: String,
+            required: true,
+            match: /^([01]\d|2[0-3]):[0-5]\d$/,
+          },
+          reason: { type: String, required: true, trim: true, maxlength: 500 },
+          grantedBy: {
+            type: Schema.Types.ObjectId,
+            ref: 'User',
+            required: true,
+          },
+          grantedAt: { type: Date, required: true },
+          membershipExtendedUntil: { type: Date, default: null },
+        },
+      ],
+      default: [],
+    },
 
     bookingDate: {
       type: Date,
@@ -52,6 +88,12 @@ const bookingSchema = new Schema<IBooking>(
       type: String,
       enum: ['Membership', 'Individual'],
       required: true,
+    },
+    bookingKind: {
+      type: String,
+      enum: ['Standard', 'Complimentary'],
+      default: 'Standard',
+      index: true,
     },
     serviceNameSnapshot: {
       type: String,

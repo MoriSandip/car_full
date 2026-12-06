@@ -13,6 +13,7 @@ export type TWorker = {
   status: keyof typeof WORKER_STATUS;
   address?: string;
   imageUrl?: string;
+  isExperienced?: boolean;
   monthlySalary?: number;
   createdAt?: Date;
   updatedAt?: Date;

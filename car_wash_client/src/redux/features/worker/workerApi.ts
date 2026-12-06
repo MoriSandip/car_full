@@ -12,6 +12,7 @@ export interface TWorker {
   status: TWorkerStatus;
   address?: string;
   imageUrl?: string;
+  isExperienced?: boolean;
   monthlySalary: number;
   createdAt?: string;
   updatedAt?: string;
@@ -26,6 +27,7 @@ export type TWorkerPayload = {
   status: TWorkerStatus;
   address?: string;
   imageUrl?: string;
+  isExperienced?: boolean;
   monthlySalary?: number;
 };
 

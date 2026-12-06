@@ -408,7 +408,8 @@ const BookingAssignment: React.FC = () => {
           </h1>
           <p className="text-sm text-muted-foreground">
             Bookings are assigned to an available active worker in the same
-            society. You can manually assign or reassign a worker when needed.
+            society. Complimentary membership services require an experienced
+            worker, and each worker can cover only one society per day.
           </p>
         </div>
 
@@ -694,10 +695,18 @@ const BookingAssignment: React.FC = () => {
                   ) : (
                     selectedDayBookings.map((booking) => {
                       const assigned = Boolean(getId(booking.workerId));
+                      const complimentary =
+                        booking.bookingKind === "Complimentary";
+                      const needsCoverage =
+                        booking.paymentType === "Membership" &&
+                        !complimentary &&
+                        !assigned &&
+                        !["Completed", "Cancelled"].includes(booking.status);
                       const bookingSocietyId = getId(booking.societyId);
                       const societyWorkers = activeWorkers.filter((worker) =>
-                        worker.societyIds?.some(
-                          (societyId) => getId(societyId) === bookingSocietyId,
+                        (!complimentary || worker.isExperienced) &&
+                        worker.societyIds?.some((societyId) =>
+                          getId(societyId) === bookingSocietyId,
                         ),
                       );
                       const selectedWorkerId =
@@ -709,7 +718,16 @@ const BookingAssignment: React.FC = () => {
                       ].includes(booking.status);
 
                       return (
-                        <TableRow key={booking._id}>
+                        <TableRow
+                          key={booking._id}
+                          className={
+                            complimentary
+                              ? "bg-fuchsia-50 hover:bg-fuchsia-100"
+                              : needsCoverage
+                                ? "bg-amber-50 hover:bg-amber-100"
+                              : undefined
+                          }
+                        >
                           <TableCell className="font-medium">
                             #{booking._id.slice(-8).toUpperCase()}
                           </TableCell>
@@ -724,7 +742,22 @@ const BookingAssignment: React.FC = () => {
                           <TableCell>{getCarName(booking)}</TableCell>
 
                           <TableCell>
-                            {booking.serviceNameSnapshot || "—"}
+                            <div>{booking.serviceNameSnapshot || "—"}</div>
+                            {complimentary && (
+                              <span className="mt-1 inline-flex rounded-full bg-fuchsia-200 px-2 py-0.5 text-xs font-semibold text-fuchsia-900">
+                                FREE PLAN · EXPERIENCED WORKER
+                              </span>
+                            )}
+                            {(booking.serviceRecoveryHistory?.length ?? 0) > 0 && (
+                              <span className="mt-1 inline-flex rounded-full bg-cyan-100 px-2 py-0.5 text-xs font-semibold text-cyan-900">
+                                MAKE-UP WASH
+                              </span>
+                            )}
+                            {needsCoverage && (
+                              <span className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                                NEEDS COVERAGE
+                              </span>
+                            )}
                           </TableCell>
 
                           <TableCell className="whitespace-nowrap">

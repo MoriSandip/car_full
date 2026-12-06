@@ -46,6 +46,7 @@ const createWorkerValidationSchema = z.object({
     address: z.string().optional(),
     imageUrl: z.string().trim().url().max(2048).optional().or(z.literal('')),
     monthlySalary: z.coerce.number().finite().positive(),
+    isExperienced: z.boolean().optional(),
   }),
 });
 
@@ -60,6 +61,7 @@ const updateWorkerValidationSchema = z.object({
     address: z.string().optional(),
     imageUrl: z.string().trim().url().max(2048).optional().or(z.literal('')),
     monthlySalary: z.coerce.number().finite().positive().optional(),
+    isExperienced: z.boolean().optional(),
   }).refine(
     (data) => Object.keys(data).length > 0,
     'At least one field is required',

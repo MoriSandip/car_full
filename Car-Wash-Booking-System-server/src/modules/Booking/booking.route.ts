@@ -11,6 +11,8 @@ import {
   bookingReviewValidationSchema,
   createMonthlyBookingReminderValidationSchema,
   createBookingValidationSchema,
+  createComplimentaryBookingValidationSchema,
+  grantMembershipWashRecoveryValidationSchema,
   updateBookingStatusValidationSchema,
   updateBookingValidationSchema,
 } from "./booking.validation";
@@ -50,6 +52,20 @@ route.post(
   auth(USER_ROLE.admin),
   validateRequest(autoAssignBookingsValidationSchema),
   BookingController.autoAssignUnassigned,
+);
+
+route.post(
+  "/complimentary",
+  auth(USER_ROLE.admin),
+  validateRequest(createComplimentaryBookingValidationSchema),
+  BookingController.createComplimentary,
+);
+
+route.post(
+  "/:id/make-up",
+  auth(USER_ROLE.admin),
+  validateRequest(grantMembershipWashRecoveryValidationSchema),
+  BookingController.grantMembershipWashRecovery,
 );
 
 // POST — Admin and customer

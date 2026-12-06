@@ -1,6 +1,7 @@
-import { FilterQuery, HydratedDocument, Types } from 'mongoose';
+import mongoose, { FilterQuery, HydratedDocument, Types } from 'mongoose';
 import Booking from './booking.model';
 import Membership from '../Membership/membership.model';
+import Plan from '../PlanCharges/plan.model';
 import WashService from '../WashService/washService.model';
 import { Car } from '../Car/car.model';
 import { Society } from '../Society/society.model';
@@ -161,7 +162,9 @@ const validateConfiguredCancellationWindow = async (
   }
 };
 
-const getBookingWorkerAvailability = async <T extends { _id: unknown }>(
+const getBookingWorkerAvailability = async <
+  T extends { _id: unknown; isExperienced?: boolean },
+>(
   booking: HydratedDocument<IBooking>,
   workers: T[],
 ) => {
@@ -173,7 +176,8 @@ const getBookingWorkerAvailability = async <T extends { _id: unknown }>(
   const dayEnd = new Date(dayStart);
   dayEnd.setUTCDate(dayEnd.getUTCDate() + 1);
   const workerIds = workers.map((worker) => worker._id);
-  const [shifts, approvedLeaves, existingBookings] = await Promise.all([
+  const [shifts, approvedLeaves, existingBookings, otherSocietyBookings] =
+    await Promise.all([
     WorkerShift.find({
       workerId: { $in: workerIds },
       societyId: booking.societyId,
@@ -199,12 +203,25 @@ const getBookingWorkerAvailability = async <T extends { _id: unknown }>(
     })
       .select('workerId bookingTime serviceDurationSnapshot')
       .lean(),
+    Booking.find({
+      _id: { $ne: booking._id },
+      societyId: { $ne: booking.societyId },
+      workerId: { $in: workerIds },
+      bookingDate: { $gte: dayStart, $lt: dayEnd },
+      status: { $in: ['Pending', 'Confirmed', 'InProgress'] },
+      isDeleted: { $ne: true },
+    })
+      .select('workerId')
+      .lean(),
   ]);
   const shiftByWorker = new Map(
     shifts.map((shift) => [String(shift.workerId), shift]),
   );
   const workersOnLeave = new Set(
     approvedLeaves.map((leave) => String(leave.workerId)),
+  );
+  const workersAssignedToOtherSocieties = new Set(
+    otherSocietyBookings.map((booking) => String(booking.workerId)),
   );
   const bookingsByWorker = new Map<
     string,
@@ -221,6 +238,13 @@ const getBookingWorkerAvailability = async <T extends { _id: unknown }>(
   }
   const availableWorkers = workers.filter((worker) => {
     const workerId = String(worker._id);
+    if (
+      workersAssignedToOtherSocieties.has(workerId) ||
+      (booking.bookingKind === 'Complimentary' &&
+        !worker.isExperienced)
+    ) {
+      return false;
+    }
     const shift = shiftByWorker.get(workerId);
     return Boolean(
       shift &&
@@ -252,8 +276,9 @@ const autoAssignBooking = async (booking: HydratedDocument<IBooking>) => {
   const societyWorkers = await Worker.find({
     societyIds: booking.societyId,
     status: 'ACTIVE',
+    ...(booking.bookingKind === 'Complimentary' ? { isExperienced: true } : {}),
   })
-    .select('_id name email societyIds')
+    .select('_id name email societyIds isExperienced')
     .lean();
   const { workers, loads } = await getBookingWorkerAvailability(
     booking,
@@ -540,6 +565,129 @@ const createBooking = async (data: any) => {
   return (await autoAssignBooking(booking)) ?? booking;
 };
 
+const createComplimentaryBooking = async (data: {
+  membershipId: string;
+  serviceId: string;
+  bookingDate: Date | string;
+  bookingTime: string;
+  remarks?: string;
+  adminId: string;
+}) => {
+  if (!Types.ObjectId.isValid(data.adminId)) {
+    throw new AppError(401, 'Authenticated admin ID not found');
+  }
+
+  const bookingDate = new Date(data.bookingDate);
+  if (Number.isNaN(bookingDate.getTime())) {
+    throw new AppError(400, 'Invalid booking date');
+  }
+  if (![0, 6].includes(bookingDate.getUTCDay())) {
+    throw new AppError(400, 'Complimentary services can only be scheduled on Saturday or Sunday.');
+  }
+
+  const membership = await Membership.findOne({
+    _id: data.membershipId,
+    status: 'Active',
+    paymentStatus: 'Paid',
+    isDeleted: false,
+    startDate: { $lte: bookingDate },
+    endDate: { $gte: bookingDate },
+  });
+  if (!membership) {
+    throw new AppError(404, 'An active, paid membership covering this date was not found.');
+  }
+  const plan = await Plan.findOne({
+    _id: membership.planId,
+    societyId: membership.societyId,
+    isDeleted: false,
+  }).select('billingCycle');
+  if (!plan || plan.billingCycle !== 'Monthly') {
+    throw new AppError(
+      400,
+      'Complimentary services are available only with a monthly membership.',
+    );
+  }
+
+  const [car, service] = await Promise.all([
+    Car.findOne({
+      _id: membership.carId,
+      societyId: membership.societyId,
+      flatId: membership.flatId,
+      isDeleted: false,
+      status: 'Active',
+      verificationStatus: 'VERIFIED',
+    }),
+    WashService.findOne({
+      _id: data.serviceId,
+      isDeleted: false,
+      status: 'Active',
+    }),
+  ]);
+  if (!car || car.createdByRole !== 'CUSTOMER') {
+    throw new AppError(404, 'The membership customer car is no longer active.');
+  }
+  if (!service) {
+    throw new AppError(404, 'Wash service not found or inactive.');
+  }
+
+  validateFutureSchedule(bookingDate, data.bookingTime);
+  await validateConfiguredBookingWindow(membership.societyId, bookingDate);
+
+  const startOfDay = new Date(bookingDate);
+  startOfDay.setUTCHours(0, 0, 0, 0);
+  const endOfDay = new Date(startOfDay);
+  endOfDay.setUTCDate(endOfDay.getUTCDate() + 1);
+  const existingBonus = await Booking.exists({
+    membershipId: membership._id,
+    bookingKind: 'Complimentary',
+    status: { $ne: 'Cancelled' },
+    isDeleted: false,
+  });
+  if (existingBonus) {
+    throw new AppError(409, 'This membership already has its complimentary service allocated.');
+  }
+
+  const existingCarBooking = await Booking.exists({
+    carId: car._id,
+    bookingDate: { $gte: startOfDay, $lt: endOfDay },
+    status: { $ne: 'Cancelled' },
+    isDeleted: false,
+  });
+  if (existingCarBooking) {
+    throw new AppError(409, 'This car already has a service booking on the selected date.');
+  }
+
+  const booking = await Booking.create({
+    customerId: car.createdBy,
+    societyId: membership.societyId,
+    flatId: membership.flatId,
+    carId: car._id,
+    serviceId: service._id,
+    membershipId: membership._id,
+    bookingDate,
+    bookingTime: data.bookingTime,
+    paymentType: 'Membership',
+    bookingKind: 'Complimentary',
+    serviceNameSnapshot: service.name,
+    servicePriceSnapshot: Number(service.price),
+    serviceDurationSnapshot: Number(service.durationMinutes),
+    amountPayable: 0,
+    paymentStatus: 'Paid',
+    status: 'Confirmed',
+    workStatus: 'NotStarted',
+    currentWorkStartedAt: null,
+    workSessions: [],
+    totalWorkingSeconds: 0,
+    workCompletedAt: null,
+    complimentaryAllocatedBy: new Types.ObjectId(data.adminId),
+    complimentaryAllocatedAt: new Date(),
+    remarks: data.remarks?.trim() || 'Complimentary service included with monthly membership.',
+    isDeleted: false,
+  });
+
+  return (await autoAssignBooking(booking)) ?? booking;
+};
+
 const getBookings = async (params: ListParams) => {
   const page = Math.max(1, Number(params.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(params.limit) || 10));
@@ -658,6 +806,198 @@ const getBookingById = async (id: string, customerId?: string) => {
   if (!booking) throw new Error('Booking not found');
 
   return booking;
+};
+
+const grantMembershipWashRecovery = async (
+  id: string,
+  payload: {
+    bookingDate: Date | string;
+    bookingTime: string;
+    reason: string;
+    adminId: string;
+  },
+) => {
+  if (!Types.ObjectId.isValid(id) || !Types.ObjectId.isValid(payload.adminId)) {
+    throw new AppError(400, 'Invalid booking or admin ID');
+  }
+
+  const nextDate = new Date(payload.bookingDate);
+  if (Number.isNaN(nextDate.getTime())) {
+    throw new AppError(400, 'Invalid make-up wash date');
+  }
+  validateFutureSchedule(nextDate, payload.bookingTime);
+
+  const session = await mongoose.startSession();
+  let recoveredBooking: HydratedDocument<IBooking> | null = null;
+  try {
+    recoveredBooking = await session.withTransaction(async () => {
+      const booking = await Booking.findOne({
+        _id: id,
+        isDeleted: false,
+        status: { $in: ['Pending', 'Confirmed'] },
+        workStatus: 'NotStarted',
+        paymentType: 'Membership',
+        paymentStatus: 'Paid',
+        bookingKind: { $ne: 'Complimentary' },
+      }).session(session);
+
+      if (!booking) {
+        throw new AppError(
+          409,
+          'Only an unstarted, paid membership wash can receive a make-up service.',
+        );
+      }
+      if (!booking.membershipId) {
+        throw new AppError(409, 'This membership booking has no linked membership.');
+      }
+
+      const membership = await Membership.findOne({
+        _id: booking.membershipId,
+        carId: booking.carId,
+        status: { $in: ['Active', 'Expired'] },
+        paymentStatus: 'Paid',
+        isDeleted: false,
+      }).session(session);
+      if (!membership) {
+        throw new AppError(409, 'The paid membership is no longer eligible for recovery.');
+      }
+
+      const currentSchedule = getScheduledDateTime(
+        new Date(booking.bookingDate),
+        booking.bookingTime,
+      );
+      const recoverySchedule = getScheduledDateTime(nextDate, payload.bookingTime);
+      if (recoverySchedule.getTime() <= currentSchedule.getTime()) {
+        throw new AppError(400, 'A make-up wash must be scheduled after the original booking.');
+      }
+      await validateConfiguredBookingWindow(booking.societyId, nextDate);
+
+      const originalDateKey = new Date(booking.bookingDate)
+        .toISOString()
+        .slice(0, 10);
+      const recoveryDateKey = nextDate.toISOString().slice(0, 10);
+      if (originalDateKey === recoveryDateKey) {
+        throw new AppError(400, 'Choose a different date for the make-up wash.');
+      }
+      if (nextDate < membership.startDate) {
+        throw new AppError(400, 'A make-up wash cannot be scheduled before the membership starts.');
+      }
+
+      const recoveryDayStart = new Date(nextDate);
+      recoveryDayStart.setUTCHours(0, 0, 0, 0);
+      const recoveryDayEnd = new Date(recoveryDayStart);
+      recoveryDayEnd.setUTCDate(recoveryDayEnd.getUTCDate() + 1);
+      const existingWash = await Booking.exists({
+        _id: { $ne: booking._id },
+        membershipId: membership._id,
+        bookingDate: { $gte: recoveryDayStart, $lt: recoveryDayEnd },
+        status: { $ne: 'Cancelled' },
+        isDeleted: false,
+      }).session(session);
+      const reservedDate =
+        membership.usedBookingDates?.includes(recoveryDateKey) ||
+        membership.reservedBookingDates?.includes(recoveryDateKey);
+      if (existingWash || reservedDate) {
+        throw new AppError(
+          409,
+          'This membership already has a wash booked for the selected date.',
+        );
+      }
+
+      const recoveryDayEndOfDay = new Date(recoveryDayEnd.getTime() - 1);
+      const membershipExtendedUntil =
+        recoveryDayEndOfDay > membership.endDate
+          ? recoveryDayEndOfDay
+          : null;
+      const membershipUpdate = await Membership.updateOne(
+        {
+          _id: membership._id,
+          status: { $in: ['Active', 'Expired'] },
+          paymentStatus: 'Paid',
+          isDeleted: false,
+          reservedWashes: { $gt: 0 },
+          reservedBookingDates: { $ne: recoveryDateKey },
+          usedBookingDates: { $ne: recoveryDateKey },
+        },
+        {
+          $pull: { reservedBookingDates: originalDateKey },
+          $addToSet: { reservedBookingDates: recoveryDateKey },
+          ...(membershipExtendedUntil
+            ? { $max: { endDate: membershipExtendedUntil } }
+            : {}),
+          ...(membership.status === 'Expired'
+            ? { $set: { status: 'Active' } }
+            : {}),
+        },
+        { session },
+      );
+      if (!membershipUpdate.matchedCount) {
+        throw new AppError(409, 'The membership wash reservation could not be moved.');
+      }
+
+      const updatedBooking = await Booking.findOneAndUpdate(
+        {
+          _id: booking._id,
+          status: { $in: ['Pending', 'Confirmed'] },
+          workStatus: 'NotStarted',
+          isDeleted: false,
+        },
+        {
+          $set: {
+            bookingDate: nextDate,
+            bookingTime: payload.bookingTime,
+            workerId: null,
+            assignedAt: null,
+            assignedBy: null,
+            reminder24hSentAt: null,
+            reminder24hClaimedAt: null,
+          },
+          $unset: { assignmentSource: 1, slotId: 1 },
+          $push: {
+            serviceRecoveryHistory: {
+              originalBookingDate: booking.bookingDate,
+              originalBookingTime: booking.bookingTime,
+              recoveryBookingDate: nextDate,
+              recoveryBookingTime: payload.bookingTime,
+              reason: payload.reason,
+              grantedBy: new Types.ObjectId(payload.adminId),
+              grantedAt: new Date(),
+              membershipExtendedUntil,
+            },
+          },
+        },
+        { new: true, runValidators: true, session },
+      );
+      if (!updatedBooking) {
+        throw new AppError(409, 'The booking changed; refresh and try again.');
+      }
+
+      if (booking.slotId) {
+        await Slot.updateOne(
+          { _id: booking.slotId, isBooked: 'booked' },
+          { $set: { isBooked: 'available' } },
+          { session },
+        );
+      }
+      return updatedBooking;
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  if (!recoveredBooking) {
+    throw new AppError(500, 'The make-up wash could not be saved.');
+  }
+
+  if (recoveredBooking.customerId) {
+    void NotificationService.sendCustomerNotification(
+      recoveredBooking.customerId,
+      'CarWash make-up wash scheduled',
+      `Your missed membership wash has been rescheduled to ${getBookingDateKey(nextDate)} at ${payload.bookingTime}.`,
+    );
+  }
+
+  return recoveredBooking;
 };
 
 const updateBooking = async (
@@ -1203,7 +1543,7 @@ const assignWorkerToBooking = async (
   const worker = await Worker.findOne({
     _id: workerId,
     status: 'ACTIVE',
-  }).select('_id name email phone status societyIds');
+  }).select('_id name email phone status societyIds isExperienced');
 
   if (!worker) {
     throw new Error(
@@ -1216,6 +1556,15 @@ const assignWorkerToBooking = async (
     )
   ) {
     throw new Error('Worker is not assigned to this booking society');
+  }
+  if (
+    booking.bookingKind === 'Complimentary' &&
+    !worker.isExperienced
+  ) {
+    throw new AppError(
+      400,
+      'Complimentary membership services must be assigned to an experienced worker.',
+    );
   }
   const { workers: availableWorkers } = await getBookingWorkerAvailability(
     booking,
@@ -1320,6 +1669,7 @@ const assignWorkerToMembershipBookings = async (
     membershipId: membership._id,
     carId: membership.carId,
     paymentType: 'Membership',
+    bookingKind: { $ne: 'Complimentary' },
     paymentStatus: 'Paid',
     bookingDate: {
       $gte: new Date(
@@ -1331,6 +1681,35 @@ const assignWorkerToMembershipBookings = async (
     workStatus: { $in: ['NotStarted', null] },
     isDeleted: false,
   }).select('_id customerId bookingDate');
+
+  const scheduledDateKeys = new Set(
+    eligibleBookings.map((booking) =>
+      getBookingDateKey(new Date(booking.bookingDate)),
+    ),
+  );
+  if (scheduledDateKeys.size) {
+    const membershipStart = new Date(
+      Math.max(fromToday.getTime(), membership.startDate.getTime()),
+    );
+    const otherSocietyBookings = await Booking.find({
+      workerId: worker._id,
+      societyId: { $ne: membership.societyId },
+      bookingDate: { $gte: membershipStart, $lte: membership.endDate },
+      status: { $in: ['Pending', 'Confirmed', 'InProgress'] },
+      isDeleted: { $ne: true },
+    })
+      .select('bookingDate')
+      .lean();
+    const conflictingDate = otherSocietyBookings.find((booking) =>
+      scheduledDateKeys.has(getBookingDateKey(new Date(booking.bookingDate))),
+    );
+    if (conflictingDate) {
+      throw new AppError(
+        409,
+        `Worker is already assigned to another society on ${getBookingDateKey(new Date(conflictingDate.bookingDate))}.`,
+      );
+    }
+  }
 
   const assignedAt = new Date();
   const assignedMembership = await Membership.findOneAndUpdate(
@@ -1547,6 +1926,8 @@ const unassignWorkerFromBooking = async (bookingId: string) => {
 
 export const BookingService = {
   createBooking,
+  createComplimentaryBooking,
+  grantMembershipWashRecovery,
   autoAssignUnassignedBookings,
   getBookings,
   getBookingById,

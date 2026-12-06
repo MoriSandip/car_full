@@ -1,6 +1,7 @@
 import { Types } from 'mongoose';
 
 export type TBookingPaymentType = 'Membership' | 'Individual';
+export type TBookingKind = 'Standard' | 'Complimentary';
 
 export interface IWorkSession {
   startedAt: Date;
@@ -14,6 +15,17 @@ export interface ICleaningChecklist {
   dashboard: boolean;
   tyreDressing: boolean;
   vacuumCleaning: boolean;
+}
+
+export interface IServiceRecoveryRecord {
+  originalBookingDate: Date;
+  originalBookingTime: string;
+  recoveryBookingDate: Date;
+  recoveryBookingTime: string;
+  reason: string;
+  grantedBy: Types.ObjectId | string;
+  grantedAt: Date;
+  membershipExtendedUntil?: Date | null;
 }
 
 export type TWorkStatus = 'NotStarted' | 'Working' | 'Paused' | 'Completed';
@@ -37,11 +49,15 @@ export interface IBooking {
   serviceId: any;
   slotId?: Types.ObjectId | string;
   membershipId?: Types.ObjectId | string;
+  complimentaryAllocatedBy?: Types.ObjectId | string;
+  complimentaryAllocatedAt?: Date | null;
+  serviceRecoveryHistory?: IServiceRecoveryRecord[];
 
   bookingDate: Date;
   bookingTime: string;
 
   paymentType: TBookingPaymentType;
+  bookingKind?: TBookingKind;
   serviceNameSnapshot: string;
   servicePriceSnapshot: number;
   serviceDurationSnapshot?: number;

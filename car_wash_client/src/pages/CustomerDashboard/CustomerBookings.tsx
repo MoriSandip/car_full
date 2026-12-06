@@ -96,7 +96,7 @@ type BookingForm = {
   carId: string;
   serviceId: string;
   paymentType: "Individual" | "Membership";
-  paymentMethod: "Stripe" | "Cash";
+  paymentMethod: "Stripe" | "Cash" | "UPI";
   membershipId: string;
   startDate: string;
   endDate: string;
@@ -763,7 +763,10 @@ const CustomerBookings = ({
 
     if (form.paymentType === "Individual") {
       for (const booking of createdBookings) {
-        if (booking.amountPayable > 0 && form.paymentMethod === "Stripe") {
+        if (
+          booking.amountPayable > 0 &&
+          ["Stripe", "UPI"].includes(form.paymentMethod)
+        ) {
           try {
             const checkout = await startCheckout({
               bookingId: booking._id,
@@ -1102,7 +1105,16 @@ const CustomerBookings = ({
                 </TableHeader>
                 <TableBody>
                   {historyBookings.map((booking) => (
-                    <TableRow key={booking._id}>
+                    <TableRow
+                      key={booking._id}
+                      className={
+                        booking.bookingKind === "Complimentary"
+                          ? "bg-fuchsia-50 hover:bg-fuchsia-100"
+                          : booking.serviceRecoveryHistory?.length
+                            ? "bg-cyan-50 hover:bg-cyan-100"
+                          : undefined
+                      }
+                    >
                       <TableCell className="whitespace-nowrap">
                         {formatDate(booking.bookingDate)}
                         <div className="text-xs text-muted-foreground">
@@ -1110,9 +1122,21 @@ const CustomerBookings = ({
                         </div>
                       </TableCell>
                       <TableCell>
-                        <div className="font-medium">
-                          {booking.serviceNameSnapshot ||
-                            labelOf(booking.serviceId)}
+                        <div className="flex flex-wrap items-center gap-2 font-medium">
+                          {booking.bookingKind === "Complimentary" && (
+                            <span className="rounded-full bg-fuchsia-200 px-2 py-0.5 text-xs font-semibold text-fuchsia-900">
+                              FREE PLAN
+                            </span>
+                          )}
+                          {(booking.serviceRecoveryHistory?.length ?? 0) > 0 && (
+                            <span className="rounded-full bg-cyan-100 px-2 py-0.5 text-xs font-semibold text-cyan-900">
+                              MAKE-UP WASH
+                            </span>
+                          )}
+                          <span>
+                            {booking.serviceNameSnapshot ||
+                              labelOf(booking.serviceId)}
+                          </span>
                         </div>
                         <div className="text-xs text-muted-foreground">
                           Cleaning:{" "}
@@ -1151,9 +1175,11 @@ const CustomerBookings = ({
                       </TableCell>
                       <TableCell>{booking.paymentType}</TableCell>
                       <TableCell className="whitespace-nowrap font-medium">
-                        {booking.amountPayable === 0
-                          ? "Covered by membership"
-                          : `₹${booking.amountPayable}`}
+                        {booking.bookingKind === "Complimentary"
+                          ? "Free plan service"
+                          : booking.amountPayable === 0
+                            ? "Covered by membership"
+                            : `₹${booking.amountPayable}`}
                       </TableCell>
                       <TableCell>
                         <div>{booking.paymentStatus}</div>
@@ -1836,7 +1862,7 @@ const CustomerBookings = ({
                 </Label>
                 <Select
                   value={form.paymentMethod}
-                  onValueChange={(paymentMethod: "Stripe" | "Cash") =>
+                  onValueChange={(paymentMethod: "Stripe" | "Cash" | "UPI") =>
                     setForm((current) => ({ ...current, paymentMethod }))
                   }
                 >
@@ -1844,8 +1870,11 @@ const CustomerBookings = ({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Stripe">Pay online</SelectItem>
-                    <SelectItem value="Cash">Pay cash to worker</SelectItem>
+                    <SelectItem value="UPI">Pay online with UPI</SelectItem>
+                    <SelectItem value="Stripe">Pay online by card</SelectItem>
+                    <SelectItem value="Cash">
+                      Pay offline (cash or UPI)
+                    </SelectItem>
                   </SelectContent>
                 </Select>
               </div>

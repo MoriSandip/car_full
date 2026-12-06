@@ -35,6 +35,14 @@ const readStringField = (value: unknown, key: string) => {
   return typeof field === 'string' ? field : undefined;
 };
 
+const stripeCheckoutMethod = (
+  method: 'Stripe' | 'UPI',
+): Stripe.Checkout.SessionCreateParams.PaymentMethodType =>
+  method === 'UPI'
+    // Stripe Checkout supports UPI, but the installed SDK union predates it.
+    ? ('upi' as unknown as Stripe.Checkout.SessionCreateParams.PaymentMethodType)
+    : 'card';
+
 const getSocietyPaymentFilter = async () => {
   const societyIds = currentTenantContext()?.societyIds;
   if (!societyIds) return undefined;
@@ -77,6 +85,7 @@ const createBookingCheckout = async (customerId: string, bookingId: string) => {
   if (!booking || booking.amountPayable <= 0) {
     throw new Error('Payable booking not found');
   }
+  const checkoutMethod = booking.paymentMethod === 'UPI' ? 'UPI' : 'Stripe';
 
   const customer = await Customer.findById(customerId).select('email');
   if (!customer) throw new Error('Customer not found');
@@ -94,7 +103,11 @@ const createBookingCheckout = async (customerId: string, bookingId: string) => {
     const existingSession = await stripe.checkout.sessions.retrieve(
       transaction.stripeSessionId!,
     );
-    if (existingSession.status === 'open' && existingSession.url) {
+    if (
+      existingSession.status === 'open' &&
+      existingSession.url &&
+      existingSession.metadata?.checkoutMethod === checkoutMethod
+    ) {
       return { url: existingSession.url, sessionId: existingSession.id };
     }
     if (existingSession.status === 'expired') {
@@ -122,7 +135,9 @@ const createBookingCheckout = async (customerId: string, bookingId: string) => {
           paymentTransactionId: String(transaction._id),
           bookingId: String(booking._id),
           customerId,
+          checkoutMethod,
         },
+        payment_method_types: [stripeCheckoutMethod(checkoutMethod)],
         line_items: [
           {
             quantity: 1,
@@ -159,6 +174,7 @@ const createBookingCheckout = async (customerId: string, bookingId: string) => {
 const createMembershipCheckout = async (
   customerId: string,
   membershipId: string,
+  checkoutMethod: 'Stripe' | 'UPI' = 'Stripe',
 ) => {
   if (
     !Types.ObjectId.isValid(customerId) ||
@@ -201,7 +217,11 @@ const createMembershipCheckout = async (
     const existingSession = await stripe.checkout.sessions.retrieve(
       transaction.stripeSessionId!,
     );
-    if (existingSession.status === 'open' && existingSession.url) {
+    if (
+      existingSession.status === 'open' &&
+      existingSession.url &&
+      existingSession.metadata?.checkoutMethod === checkoutMethod
+    ) {
       return { url: existingSession.url, sessionId: existingSession.id };
     }
     if (existingSession.status === 'expired') {
@@ -229,7 +249,9 @@ const createMembershipCheckout = async (
           paymentTransactionId: String(transaction._id),
           membershipId: String(membership._id),
           customerId,
+          checkoutMethod,
         },
+        payment_method_types: [stripeCheckoutMethod(checkoutMethod)],
         line_items: [
           {
             quantity: 1,
@@ -496,7 +518,8 @@ const applyPaidCheckoutSession = async (
         {
           $set: {
             paymentStatus: 'Paid',
-            paymentMethod: 'Stripe',
+            paymentMethod:
+              session.metadata?.checkoutMethod === 'UPI' ? 'UPI' : 'Stripe',
             paymentReference: session.id,
           },
         },

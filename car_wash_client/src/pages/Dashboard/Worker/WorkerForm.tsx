@@ -42,6 +42,7 @@ const defaultForm: TWorkerPayload = {
   address: "",
   imageUrl: "",
   monthlySalary: 0,
+  isExperienced: false,
 };
 
 const getErrorMessage = (error: any) =>
@@ -97,6 +98,7 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
       address: initialData.address || "",
       imageUrl: initialData.imageUrl || "",
       monthlySalary: initialData.monthlySalary || 0,
+      isExperienced: initialData.isExperienced || false,
     });
 
     setError("");
@@ -152,6 +154,7 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
       address: form.address?.trim() || "",
       imageUrl: form.imageUrl || "",
       monthlySalary: Number(form.monthlySalary) || 0,
+      isExperienced: Boolean(form.isExperienced),
     };
 
     const initialSocietyIds = initialData?.societyIds ?? [];
@@ -318,6 +321,24 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
             required
           />
         </div>
+
+        <label className="flex items-center gap-2 text-sm md:col-span-2">
+          <input
+            type="checkbox"
+            checked={Boolean(form.isExperienced)}
+            onChange={(event) =>
+              updateField("isExperienced", event.target.checked)
+            }
+            disabled={isView}
+            className="h-4 w-4 rounded border"
+          />
+          <span>
+            Experienced worker{" "}
+            <span className="text-muted-foreground">
+              (eligible for complimentary premium services)
+            </span>
+          </span>
+        </label>
 
         <div className="space-y-2">
           <Label htmlFor="worker-profile-image">Profile photo</Label>

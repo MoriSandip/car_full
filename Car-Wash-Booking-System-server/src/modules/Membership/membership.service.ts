@@ -117,6 +117,7 @@ async function addMembershipProgress<T extends MembershipProgressSource>(
   const bookings = await Booking.find({
     membershipId: { $in: ids },
     paymentType: "Membership",
+    bookingKind: { $ne: "Complimentary" },
     isDeleted: false,
     status: { $ne: "Cancelled" },
   })

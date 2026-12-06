@@ -18,7 +18,10 @@ export const bookingReceiptValidationSchema = z.object({
 });
 
 export const membershipCheckoutValidationSchema = z.object({
-  body: z.object({ membershipId: objectId }),
+  body: z.object({
+    membershipId: objectId,
+    checkoutMethod: z.enum(['Stripe', 'UPI']).optional(),
+  }),
 });
 
 export const walletRechargeValidationSchema = z.object({

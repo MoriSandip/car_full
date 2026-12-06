@@ -85,7 +85,9 @@ type TBooking = {
   amountPayable?: number;
   servicePriceSnapshot?: number;
   paymentType?: "Membership" | "Individual";
+  bookingKind?: "Standard" | "Complimentary";
   paymentStatus?: string;
+  serviceRecoveryHistory?: { reason: string }[];
   paymentMethod?: "Stripe" | "Cash" | "UPI" | "Wallet";
   cashCollectionStatus?: "NotRecorded" | "Received" | "NotReceived";
   membershipId?: { _id?: string } | string;
@@ -1174,7 +1176,14 @@ const AssignedBookings: React.FC = () => {
                       const workStatus = getWorkStatus(booking);
 
                       return (
-                        <TableRow key={booking._id}>
+                        <TableRow
+                          key={booking._id}
+                          className={
+                            booking.bookingKind === "Complimentary"
+                              ? "bg-fuchsia-50 hover:bg-fuchsia-100"
+                              : undefined
+                          }
+                        >
                           <TableCell>
                             <div className="font-medium">
                               {booking.bookingId || booking._id.slice(-8)}
@@ -1185,7 +1194,17 @@ const AssignedBookings: React.FC = () => {
                           </TableCell>
 
                           <TableCell>
-                            {getObjectName(booking.serviceId)}
+                            <div>{getObjectName(booking.serviceId)}</div>
+                            {booking.bookingKind === "Complimentary" && (
+                              <span className="mt-1 inline-flex rounded-full bg-fuchsia-200 px-2 py-0.5 text-xs font-semibold text-fuchsia-900">
+                                FREE PLAN
+                              </span>
+                            )}
+                            {(booking.serviceRecoveryHistory?.length ?? 0) > 0 && (
+                              <span className="mt-1 inline-flex rounded-full bg-cyan-100 px-2 py-0.5 text-xs font-semibold text-cyan-900">
+                                MAKE-UP WASH
+                              </span>
+                            )}
                           </TableCell>
 
                           <TableCell>

@@ -7,6 +7,7 @@ export type TAssignmentWorker = {
   phone?: string;
   mobileNumber?: string;
   status?: string;
+  isExperienced?: boolean;
   societyIds?: Array<string | { _id?: string }>;
 };
 
@@ -18,6 +19,8 @@ export type TAssignmentBooking = {
   servicePriceSnapshot: number;
   amountPayable: number;
   paymentType: string;
+  bookingKind?: "Standard" | "Complimentary";
+  serviceRecoveryHistory?: { reason: string }[];
   paymentStatus: string;
   status: string;
   workerId?: TAssignmentWorker | string | null;

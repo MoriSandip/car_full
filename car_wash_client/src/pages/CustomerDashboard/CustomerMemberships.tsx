@@ -77,6 +77,9 @@ const CustomerMemberships = () => {
   const [offerId, setOfferId] = useState("");
   const [couponCode, setCouponCode] = useState("");
   const [referralCode, setReferralCode] = useState("");
+  const [paymentChoice, setPaymentChoice] = useState<
+    "UPI" | "Stripe" | "Offline"
+  >("UPI");
   const referralQuery = useGetMyReferralQuery();
   const [startDate, setStartDate] = useState(() =>
     new Date().toISOString().slice(0, 10),
@@ -161,10 +164,14 @@ const CustomerMemberships = () => {
       });
   }, [paymentSessionId, confirmCheckout, membershipsQuery]);
 
-  const payForMembership = async (membership: TMembership) => {
+  const payForMembership = async (
+    membership: TMembership,
+    checkoutMethod: "UPI" | "Stripe",
+  ) => {
     try {
       const checkout = await startCheckout({
         membershipId: membership._id,
+        checkoutMethod,
       }).unwrap();
       window.location.assign(checkout.url);
     } catch (error) {
@@ -192,8 +199,16 @@ const CustomerMemberships = () => {
       if (membership.paymentStatus === "Paid") {
         toast.success("Your free membership is active.");
         await membershipsQuery.refetch();
+      } else if (paymentChoice === "Offline") {
+        toast.success(
+          "Membership created. It will activate after the admin confirms your offline payment.",
+        );
+        await membershipsQuery.refetch();
       } else {
-        await payForMembership(membership);
+        await payForMembership(
+          membership,
+          paymentChoice === "UPI" ? "UPI" : "Stripe",
+        );
       }
     } catch (error) {
       const response = error as { data?: { message?: string } };
@@ -419,6 +434,27 @@ const CustomerMemberships = () => {
               className="h-10 w-full rounded-md border bg-background px-3"
             />
           </label>
+          <label className="space-y-2 text-sm font-medium">
+            Payment method
+            <select
+              value={paymentChoice}
+              onChange={(event) =>
+                setPaymentChoice(
+                  event.target.value as "UPI" | "Stripe" | "Offline",
+                )
+              }
+              className="h-10 w-full rounded-md border bg-background px-3"
+            >
+              <option value="UPI">Online UPI</option>
+              <option value="Stripe">Online card</option>
+              <option value="Offline">Pay offline (cash or UPI)</option>
+            </select>
+            {paymentChoice === "Offline" && (
+              <span className="block text-xs font-normal text-slate-500">
+                The membership stays pending until an admin records the payment.
+              </span>
+            )}
+          </label>
           <div className="md:col-span-2">
             <Button
               onClick={purchaseMembership}
@@ -431,8 +467,10 @@ const CustomerMemberships = () => {
             >
               <CreditCard className="mr-2 h-4 w-4" />
               {purchaseState.isLoading || checkoutState.isLoading
-                ? "Opening secure checkout..."
-                : "Continue to payment"}
+                ? "Processing..."
+                : paymentChoice === "Offline"
+                  ? "Request offline payment"
+                  : "Continue to payment"}
             </Button>
           </div>
         </CardContent>
@@ -532,11 +570,21 @@ const CustomerMemberships = () => {
                           membership.status === "Pending" ? (
                             <Button
                               variant="outline"
-                              onClick={() => payForMembership(membership)}
-                              disabled={checkoutState.isLoading}
+                              onClick={() =>
+                                void payForMembership(
+                                  membership,
+                                  paymentChoice === "UPI" ? "UPI" : "Stripe",
+                                )
+                              }
+                              disabled={
+                                checkoutState.isLoading ||
+                                paymentChoice === "Offline"
+                              }
                             >
                               <CreditCard className="mr-2 h-4 w-4" />
-                              Pay now
+                              {paymentChoice === "Offline"
+                                ? "Offline payment pending"
+                                : "Pay now"}
                             </Button>
                           ) : membership.paymentStatus === "Paid" &&
                             membership.status === "Active" ? (

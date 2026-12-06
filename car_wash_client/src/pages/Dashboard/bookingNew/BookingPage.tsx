@@ -60,7 +60,9 @@ import {
   type BookingStatus,
   useChangeBookingStatusMutation,
   useCreateBookingMutation,
+  useCreateComplimentaryBookingMutation,
   useDeleteBookingMutation,
+  useGrantMembershipWashRecoveryMutation,
   useGetBookingsQuery,
   useUpdateBookingMutation,
   useRecordOfflineBookingPaymentMutation,
@@ -269,12 +271,24 @@ const BookingPage: React.FC = () => {
   const [formOpen, setFormOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [offlinePaymentOpen, setOfflinePaymentOpen] = useState(false);
+  const [complimentaryOpen, setComplimentaryOpen] = useState(false);
+  const [complimentaryError, setComplimentaryError] = useState("");
+  const [complimentaryForm, setComplimentaryForm] = useState({
+    membershipId: "",
+    serviceId: "",
+    bookingDate: "",
+    bookingTime: "09:00",
+  });
   const [offlinePaymentMethod, setOfflinePaymentMethod] =
     useState<"Cash" | "UPI">("Cash");
   const [offlinePaymentReference, setOfflinePaymentReference] = useState("");
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
   const [rescheduleDate, setRescheduleDate] = useState("");
   const [rescheduleTime, setRescheduleTime] = useState("");
+  const [makeUpOpen, setMakeUpOpen] = useState(false);
+  const [makeUpDate, setMakeUpDate] = useState("");
+  const [makeUpTime, setMakeUpTime] = useState("09:00");
+  const [makeUpReason, setMakeUpReason] = useState("Worker unavailable");
   const [createdBookingDates, setCreatedBookingDates] = useState<string[]>([]);
   const [isCreatingDateRange, setIsCreatingDateRange] = useState(false);
   const [createSummary, setCreateSummary] = useState<{
@@ -334,6 +348,15 @@ const BookingPage: React.FC = () => {
   });
 
   const [createBooking, createState] = useCreateBookingMutation();
+  const [createComplimentaryBooking, complimentaryState] =
+    useCreateComplimentaryBookingMutation();
+  const { data: bonusMembershipResponse, isLoading: bonusMembershipsLoading } =
+    useGetMembershipsQuery({
+      status: "Active",
+      paymentStatus: "Paid",
+      page: 1,
+      limit: 100,
+    });
   const bookingDates = useMemo(
     () => getDateRange(form.startDate, form.endDate),
     [form.startDate, form.endDate],
@@ -344,6 +367,8 @@ const BookingPage: React.FC = () => {
 
   const [deleteBooking, deleteState] = useDeleteBookingMutation();
   const [updateBooking, updateBookingState] = useUpdateBookingMutation();
+  const [grantMakeUpWash, makeUpState] =
+    useGrantMembershipWashRecoveryMutation();
   const [recordOfflinePayment, offlinePaymentState] =
     useRecordOfflineBookingPaymentMutation();
 
@@ -370,6 +395,14 @@ const BookingPage: React.FC = () => {
   const memberships = useMemo(
     () => getArray(membershipResponse),
     [membershipResponse],
+  );
+
+  const bonusMemberships = useMemo(
+    () =>
+      getArray(bonusMembershipResponse).filter(
+        (membership) => membership.planId?.billingCycle === "Monthly",
+      ),
+    [bonusMembershipResponse],
   );
 
   const bookings = useMemo(
@@ -630,6 +663,38 @@ const BookingPage: React.FC = () => {
     }
   };
 
+  const submitMakeUpWash = async () => {
+    const bookingId = selectedBooking ? idOf(selectedBooking) : "";
+    if (!bookingId || !makeUpDate || !makeUpTime || !makeUpReason.trim()) {
+      toast.error("Choose a make-up date, time, and reason.");
+      return;
+    }
+
+    try {
+      const response = await grantMakeUpWash({
+        id: bookingId,
+        body: {
+          bookingDate: makeUpDate,
+          bookingTime: makeUpTime,
+          reason: makeUpReason.trim(),
+        },
+      }).unwrap();
+      const recoveryHistory = response.data?.serviceRecoveryHistory ?? [];
+      const extendedUntil =
+        recoveryHistory[recoveryHistory.length - 1]?.membershipExtendedUntil;
+      toast.success(
+        extendedUntil
+          ? `Make-up wash scheduled. Membership extended through ${formatDate(extendedUntil)}.`
+          : "Make-up wash scheduled; the paid wash has been preserved.",
+      );
+      setMakeUpOpen(false);
+      setSelectedBooking(null);
+      refetch();
+    } catch (error) {
+      toast.error(errorMessage(error, "Unable to schedule the make-up wash."));
+    }
+  };
+
   const handleDelete = async () => {
     if (!selectedBooking) return;
 
@@ -795,6 +860,50 @@ const BookingPage: React.FC = () => {
     return `${registrationNumber} | ${planName} | ${remainingWashes} washes left`;
   };
 
+  const handleAllocateComplimentary = async () => {
+    setComplimentaryError("");
+    if (
+      !complimentaryForm.membershipId ||
+      !complimentaryForm.serviceId ||
+      !complimentaryForm.bookingDate ||
+      !complimentaryForm.bookingTime
+    ) {
+      setComplimentaryError("Choose a membership, service, weekend date, and time.");
+      return;
+    }
+
+    const weekday = new Date(
+      `${complimentaryForm.bookingDate}T00:00:00`,
+    ).getDay();
+    if (weekday !== 0 && weekday !== 6) {
+      setComplimentaryError("Complimentary service dates must be Saturday or Sunday.");
+      return;
+    }
+
+    try {
+      const response = await createComplimentaryBooking({
+        ...complimentaryForm,
+      }).unwrap();
+      toast.success(
+        response.data.workerId
+          ? "Free service allocated and an experienced worker was assigned."
+          : "Free service allocated. Assign an experienced worker from Worker Assignments.",
+      );
+      setComplimentaryOpen(false);
+      setComplimentaryForm({
+        membershipId: "",
+        serviceId: "",
+        bookingDate: "",
+        bookingTime: "09:00",
+      });
+      refetch();
+    } catch (error) {
+      setComplimentaryError(
+        errorMessage(error, "Unable to allocate the complimentary service."),
+      );
+    }
+  };
+
   return (
     <div className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -808,6 +917,17 @@ const BookingPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap gap-2">
+          <SupportWriteAction>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setComplimentaryError("");
+                setComplimentaryOpen(true);
+              }}
+            >
+              Allocate free plan service
+            </Button>
+          </SupportWriteAction>
           <Button
             variant="outline"
             onClick={exportCSV}
@@ -984,7 +1104,14 @@ const BookingPage: React.FC = () => {
                       const bookingId = idOf(booking);
 
                       return (
-                        <TableRow key={bookingId || index}>
+                        <TableRow
+                          key={bookingId || index}
+                          className={
+                            booking.bookingKind === "Complimentary"
+                              ? "bg-fuchsia-50 hover:bg-fuchsia-100"
+                              : undefined
+                          }
+                        >
                           <TableCell>
                             {formatDate(booking.bookingDate)}
                             <div className="text-xs text-muted-foreground">
@@ -1019,6 +1146,16 @@ const BookingPage: React.FC = () => {
                                 booking.serviceId?.name ??
                                 "—"}
                             </div>
+                            {booking.bookingKind === "Complimentary" && (
+                              <span className="mt-1 inline-flex rounded-full bg-fuchsia-200 px-2 py-0.5 text-xs font-semibold text-fuchsia-900">
+                                FREE PLAN
+                              </span>
+                            )}
+                            {booking.serviceRecoveryHistory?.length > 0 && (
+                              <span className="mt-1 inline-flex rounded-full bg-cyan-100 px-2 py-0.5 text-xs font-semibold text-cyan-900">
+                                MAKE-UP WASH
+                              </span>
+                            )}
                             <div className="text-xs text-muted-foreground">
                               {booking.bookingNumber
                                 ? `#${booking.bookingNumber}`
@@ -1054,6 +1191,14 @@ const BookingPage: React.FC = () => {
                                 .replace("NotStarted", "Not started")
                                 .replace("Working", "In progress")}
                             </div>
+                            {booking.paymentType === "Membership" &&
+                              booking.bookingKind !== "Complimentary" &&
+                              !idOf(booking.workerId) &&
+                              !["Completed", "Cancelled"].includes(booking.status) && (
+                                <span className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                                  NEEDS COVERAGE
+                                </span>
+                              )}
                           </TableCell>
 
                           <TableCell>
@@ -1109,6 +1254,43 @@ const BookingPage: React.FC = () => {
                                     Reschedule
                                   </Button>
                                 )}
+                                {booking.paymentType === "Membership" &&
+                                  booking.bookingKind !== "Complimentary" &&
+                                  !["Completed", "Cancelled", "InProgress"].includes(
+                                    booking.status,
+                                  ) &&
+                                  (!booking.workStatus ||
+                                    booking.workStatus === "NotStarted") && (
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      disabled={makeUpState.isLoading}
+                                      onClick={() => {
+                                        const defaultDate = new Date();
+                                        defaultDate.setHours(0, 0, 0, 0);
+                                        defaultDate.setDate(defaultDate.getDate() + 1);
+                                        const originalDate = new Date(
+                                          `${String(booking.bookingDate).slice(0, 10)}T00:00:00`,
+                                        );
+                                        if (
+                                          !Number.isNaN(originalDate.getTime()) &&
+                                          originalDate >= defaultDate
+                                        ) {
+                                          originalDate.setDate(
+                                            originalDate.getDate() + 1,
+                                          );
+                                          defaultDate.setTime(originalDate.getTime());
+                                        }
+                                        setSelectedBooking(booking);
+                                        setMakeUpDate(localDateInputValue(defaultDate));
+                                        setMakeUpTime(booking.bookingTime || "09:00");
+                                        setMakeUpReason("Worker unavailable");
+                                        setMakeUpOpen(true);
+                                      }}
+                                    >
+                                      Make-up wash
+                                    </Button>
+                                  )}
 
                                 <Select
                                   value={booking.status || "Pending"}
@@ -1652,6 +1834,34 @@ const BookingPage: React.FC = () => {
                 ))}
               </div>
 
+              {(selectedBooking?.serviceRecoveryHistory?.length ?? 0) > 0 && (
+                <section className="space-y-3 rounded-lg border border-cyan-200 bg-cyan-50 p-4">
+                  <h3 className="font-semibold text-cyan-950">
+                    Make-up wash history
+                  </h3>
+                  <ul className="space-y-2 text-sm">
+                    {selectedBooking?.serviceRecoveryHistory?.map(
+                      (recovery: AnyRecord, index: number) => (
+                        <li key={`${recovery.grantedAt ?? index}-${index}`}>
+                          <p className="font-medium">
+                            {formatDate(recovery.originalBookingDate)}{" "}
+                            {recovery.originalBookingTime} →{" "}
+                            {formatDate(recovery.recoveryBookingDate)}{" "}
+                            {recovery.recoveryBookingTime}
+                          </p>
+                          <p className="text-muted-foreground">
+                            Reason: {recovery.reason}
+                            {recovery.membershipExtendedUntil
+                              ? ` · Membership extended through ${formatDate(recovery.membershipExtendedUntil)}`
+                              : ""}
+                          </p>
+                        </li>
+                      ),
+                    )}
+                  </ul>
+                </section>
+              )}
+
               <section className="space-y-4 rounded-lg border p-4">
                 <div>
                   <h3 className="font-semibold">Worker cleaning progress</h3>
@@ -1905,6 +2115,222 @@ const BookingPage: React.FC = () => {
               disabled={!rescheduleDate || !rescheduleTime || updateBookingState.isLoading}
             >
               {updateBookingState.isLoading ? "Saving..." : "Save new schedule"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={makeUpOpen}
+        onOpenChange={(open) => {
+          setMakeUpOpen(open);
+          if (!open) setMakeUpReason("Worker unavailable");
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Schedule a make-up wash</DialogTitle>
+            <DialogDescription>
+              The original paid membership wash will move to this date. If the
+              date is beyond the current membership period, the membership will
+              be extended through the make-up date. The wash quota is not
+              charged again.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="make-up-date">New date</Label>
+              <Input
+                id="make-up-date"
+                type="date"
+                min={localDateInputValue(new Date())}
+                value={makeUpDate}
+                onChange={(event) => setMakeUpDate(event.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="make-up-time">New time</Label>
+              <Input
+                id="make-up-time"
+                type="time"
+                value={makeUpTime}
+                onChange={(event) => setMakeUpTime(event.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="make-up-reason">Reason</Label>
+              <Textarea
+                id="make-up-reason"
+                value={makeUpReason}
+                onChange={(event) => setMakeUpReason(event.target.value)}
+                maxLength={500}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setMakeUpOpen(false)}
+              disabled={makeUpState.isLoading}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={submitMakeUpWash}
+              disabled={
+                !makeUpDate ||
+                !makeUpTime ||
+                !makeUpReason.trim() ||
+                makeUpState.isLoading
+              }
+            >
+              {makeUpState.isLoading ? "Scheduling..." : "Confirm make-up wash"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={complimentaryOpen}
+        onOpenChange={(open) => {
+          setComplimentaryOpen(open);
+          if (!open) setComplimentaryError("");
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Allocate complimentary service</DialogTitle>
+            <DialogDescription>
+              Select an active paid membership and schedule one free service on
+              Saturday or Sunday. This does not consume a membership wash.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            {complimentaryError && (
+              <p role="alert" className="text-sm text-red-600">
+                {complimentaryError}
+              </p>
+            )}
+            <div className="space-y-2">
+              <Label>Eligible membership *</Label>
+              <Select
+                value={complimentaryForm.membershipId}
+                onValueChange={(membershipId) =>
+                  setComplimentaryForm((current) => ({
+                    ...current,
+                    membershipId,
+                  }))
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue
+                    placeholder={
+                      bonusMembershipsLoading
+                        ? "Loading memberships..."
+                        : "Choose an active paid membership"
+                    }
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {bonusMemberships.map((membership) => (
+                    <SelectItem
+                      key={idOf(membership)}
+                      value={idOf(membership)}
+                    >
+                      {membershipLabel(membership)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {!bonusMembershipsLoading && bonusMemberships.length === 0 && (
+                <p className="text-xs text-muted-foreground">
+                  No active, paid memberships are available.
+                </p>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label>Free wash service *</Label>
+              <Select
+                value={complimentaryForm.serviceId}
+                onValueChange={(serviceId) =>
+                  setComplimentaryForm((current) => ({
+                    ...current,
+                    serviceId,
+                  }))
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Choose a service to provide free" />
+                </SelectTrigger>
+                <SelectContent>
+                  {services.map((service) => (
+                    <SelectItem key={idOf(service)} value={idOf(service)}>
+                      {service.name} · Free
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="complimentary-date">Weekend date *</Label>
+                <Input
+                  id="complimentary-date"
+                  type="date"
+                  min={new Date().toISOString().slice(0, 10)}
+                  value={complimentaryForm.bookingDate}
+                  onChange={(event) =>
+                    setComplimentaryForm((current) => ({
+                      ...current,
+                      bookingDate: event.target.value,
+                    }))
+                  }
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="complimentary-time">Time *</Label>
+                <Input
+                  id="complimentary-time"
+                  type="time"
+                  value={complimentaryForm.bookingTime}
+                  onChange={(event) =>
+                    setComplimentaryForm((current) => ({
+                      ...current,
+                      bookingTime: event.target.value,
+                    }))
+                  }
+                />
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              An available experienced worker in the same society will be
+              assigned automatically. If none is available, assign one in
+              Worker Assignments.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setComplimentaryOpen(false)}
+              disabled={complimentaryState.isLoading}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={() => void handleAllocateComplimentary()}
+              disabled={
+                complimentaryState.isLoading ||
+                bonusMembershipsLoading ||
+                servicesLoading
+              }
+            >
+              {complimentaryState.isLoading
+                ? "Allocating..."
+                : "Allocate free service"}
             </Button>
           </DialogFooter>
         </DialogContent>

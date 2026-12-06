@@ -42,9 +42,20 @@ export type BookingNew = {
   bookingDate: string;
   bookingTime: string;
   paymentType: "Membership" | "Individual";
+  bookingKind?: "Standard" | "Complimentary";
   serviceNameSnapshot: string;
   servicePriceSnapshot: number;
   amountPayable: number;
+  serviceRecoveryHistory?: {
+    originalBookingDate: string;
+    originalBookingTime: string;
+    recoveryBookingDate: string;
+    recoveryBookingTime: string;
+    reason: string;
+    grantedBy: string;
+    grantedAt: string;
+    membershipExtendedUntil?: string | null;
+  }[];
   paymentStatus: "Pending" | "Paid" | "Failed" | "Refunded";
   paymentMethod?: "Stripe" | "Cash" | "UPI" | "Wallet";
   cashCollectionStatus?: "NotRecorded" | "Received" | "NotReceived";
@@ -95,7 +106,7 @@ export type BookingPayload = {
   bookingDate: string;
   bookingTime: string;
   paymentType: "Membership" | "Individual";
-  paymentMethod?: "Stripe" | "Cash";
+  paymentMethod?: "Stripe" | "Cash" | "UPI";
   remarks?: string;
 };
 
@@ -205,6 +216,39 @@ export const bookingNewApi = baseApi.injectEndpoints({
       invalidatesTags: ["BookingNew", "Slot"],
     }),
 
+    createComplimentaryBooking: builder.mutation<
+      { data: BookingNew },
+      {
+        membershipId: string;
+        serviceId: string;
+        bookingDate: string;
+        bookingTime: string;
+        remarks?: string;
+      }
+    >({
+      query: (body) => ({
+        url: "/bookings/complimentary",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["BookingNew", "Booking", "membership"],
+    }),
+
+    grantMembershipWashRecovery: builder.mutation<
+      { data: BookingNew },
+      {
+        id: string;
+        body: { bookingDate: string; bookingTime: string; reason: string };
+      }
+    >({
+      query: ({ id, body }) => ({
+        url: `/bookings/${id}/make-up`,
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["BookingNew", "Booking", "membership"],
+    }),
+
     updateBooking: builder.mutation<
       { data: BookingNew },
       {
@@ -311,6 +355,8 @@ export const {
   useGetBookingsQuery,
   useGetBookingStatsQuery,
   useCreateBookingMutation,
+  useCreateComplimentaryBookingMutation,
+  useGrantMembershipWashRecoveryMutation,
   useUpdateBookingMutation,
   useSubmitBookingReviewMutation,
   useChangeBookingStatusMutation,

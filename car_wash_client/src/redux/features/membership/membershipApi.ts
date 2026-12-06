@@ -211,7 +211,7 @@ export const membershipApi = baseApi.injectEndpoints({
 
     startStripeMembershipCheckout: builder.mutation<
       { url: string; sessionId: string },
-      { membershipId: string }
+      { membershipId: string; checkoutMethod?: "Stripe" | "UPI" }
     >({
       query: (body) => ({
         url: "/payment/stripe/membership-checkout",

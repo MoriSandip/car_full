@@ -48,6 +48,10 @@ const workerSchema = new Schema<TWorker, IWorkerModel>(
       trim: true,
       default: '',
     },
+    isExperienced: {
+      type: Boolean,
+      default: false,
+    },
     monthlySalary: {
       type: Number,
       min: 0,

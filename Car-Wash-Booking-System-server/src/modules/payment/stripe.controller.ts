@@ -25,6 +25,7 @@ const createMembershipCheckout = catchAsync(
     const result = await StripePaymentService.createMembershipCheckout(
       String(req.user.sub),
       req.body.membershipId,
+      req.body.checkoutMethod ?? 'Stripe',
     );
     sendResponse(res, {
       statusCode: httpStatus.OK,

@@ -33,7 +33,6 @@ const create = catchAsync(async (req: Request, res: Response) => {
     ...req.body,
     customerId,
   });
-
   sendResponse(res, {
     statusCode: httpStatus.CREATED,
     success: true,
@@ -41,6 +40,39 @@ const create = catchAsync(async (req: Request, res: Response) => {
     data: result,
   });
 });
+
+const createComplimentary = catchAsync(async (req: Request, res: Response) => {
+  const result = await BookingService.createComplimentaryBooking({
+    ...req.body,
+    adminId: String(
+      req.user?.userId ?? req.user?._id ?? req.user?.id ?? req.user?.sub ?? '',
+    ),
+  });
+  sendResponse(res, {
+    statusCode: httpStatus.CREATED,
+    success: true,
+    message: 'Complimentary membership service allocated successfully',
+    data: result,
+  });
+});
+
+const grantMembershipWashRecovery = catchAsync(
+  async (req: Request, res: Response) => {
+    const adminId = String(
+      req.user?.userId ?? req.user?._id ?? req.user?.id ?? req.user?.sub ?? '',
+    );
+    const result = await BookingService.grantMembershipWashRecovery(
+      req.params.id,
+      { ...req.body, adminId },
+    );
+    sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: "Make-up wash scheduled successfully",
+      data: result,
+    });
+  },
+);
 
 const autoAssignUnassigned = catchAsync(async (req: Request, res: Response) => {
   const result = await BookingService.autoAssignUnassignedBookings(req.body);
@@ -335,6 +367,8 @@ const unassignWorker = catchAsync(
 
 export const BookingController = {
   create,
+  createComplimentary,
+  grantMembershipWashRecovery,
   autoAssignUnassigned,
   list,
   listMine,

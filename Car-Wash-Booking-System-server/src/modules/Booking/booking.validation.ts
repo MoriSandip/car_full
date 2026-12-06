@@ -17,7 +17,7 @@ const createBody = z
       .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be HH:mm'),
 
     paymentType: z.enum(['Membership', 'Individual']),
-    paymentMethod: z.enum(['Stripe', 'Cash']).optional(),
+    paymentMethod: z.enum(['Stripe', 'Cash', 'UPI']).optional(),
     remarks: z.string().trim().max(1000).optional(),
   })
   .superRefine((value, ctx) => {
@@ -94,6 +94,28 @@ export const assignWorkerValidationSchema = z.object({
   body: z.object({
     workerId: objectId,
   }),
+});
+
+export const createComplimentaryBookingValidationSchema = z.object({
+  body: z.object({
+    membershipId: objectId,
+    serviceId: objectId,
+    bookingDate: z.coerce.date(),
+    bookingTime: z
+      .string()
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be HH:mm'),
+    remarks: z.string().trim().max(1000).optional(),
+  }).strict(),
+});
+
+export const grantMembershipWashRecoveryValidationSchema = z.object({
+  body: z.object({
+    bookingDate: z.coerce.date(),
+    bookingTime: z
+      .string()
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be HH:mm'),
+    reason: z.string().trim().min(3).max(500),
+  }).strict(),
 });
 
 const dateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must use YYYY-MM-DD.");
