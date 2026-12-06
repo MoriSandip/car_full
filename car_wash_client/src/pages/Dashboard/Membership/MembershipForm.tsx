@@ -172,6 +172,7 @@ const MembershipForm: React.FC<TMembershipFormProps> = ({
     ...defaultForm,
   });
   const [error, setError] = useState("");
+  const societyId = getId(form.societyId);
 
   const { data: societyResponse, isLoading: societiesLoading } =
     useGetSocietiesQuery();
@@ -182,16 +183,14 @@ const MembershipForm: React.FC<TMembershipFormProps> = ({
   const { data: carResponse, isLoading: carsLoading } =
     useGetCarsQuery();
 
-  /*
-   * Plan endpoint assumption:
-   * GET /plans
-   *
-   * This form reads the plan list directly through baseApi below.
-   * If your existing planApi exports useGetPlansQuery, replace
-   * the useGetPlanListQuery call with that existing hook.
-   */
-  const { data: planResponse, isLoading: plansLoading } =
-    useGetPlansQuery();
+  const {
+    currentData: planResponse,
+    isFetching: plansLoading,
+    isError: plansError,
+  } = useGetPlansQuery(
+    societyId ? { societyId } : undefined,
+    { skip: !societyId }
+  );
 
   const societies = useMemo(
     () => getList(societyResponse),
@@ -242,11 +241,21 @@ const MembershipForm: React.FC<TMembershipFormProps> = ({
     setError("");
   }, [initialData, mode]);
 
-  const societyId = getId(form.societyId);
   const flatId = getId(form.flatId);
   const carId = getId(form.carId);
   const planId = getId(form.planId);
   const offerId = getId(form.offerId);
+  const availablePlans = useMemo(
+    () =>
+      societyId
+        ? plans.filter(
+            (plan) =>
+              getId(plan.societyId ?? plan.society ?? plan.society_id) ===
+              societyId
+          )
+        : [],
+    [plans, societyId]
+  );
   const {
     data: offerResponse,
     isLoading: offersLoading,
@@ -330,7 +339,7 @@ const MembershipForm: React.FC<TMembershipFormProps> = ({
   });
 }, [cars, societyId, flatId, initialData]);
 
-  const selectedPlan = plans.find(
+  const selectedPlan = availablePlans.find(
     (plan) => getId(plan) === planId
   );
   const planAmount = getPlanAmount(selectedPlan);
@@ -366,6 +375,8 @@ const MembershipForm: React.FC<TMembershipFormProps> = ({
       societyId: value,
       flatId: "",
       carId: "",
+      planId: "",
+      offerId: undefined,
     }));
     setError("");
   };
@@ -625,6 +636,7 @@ const MembershipForm: React.FC<TMembershipFormProps> = ({
           <Label>Plan *</Label>
           <Select
             value={planId}
+            disabled={isView || !societyId || plansLoading}
             onValueChange={(value) =>
               setForm((previous) => ({
                 ...previous,
@@ -632,17 +644,22 @@ const MembershipForm: React.FC<TMembershipFormProps> = ({
                 offerId: undefined,
               }))
             }
-            disabled={isView || plansLoading}
           >
             <SelectTrigger>
               <SelectValue
                 placeholder={
-                  plansLoading ? "Loading Plans..." : "Select Plan"
+                  !societyId
+                    ? "Select Society First"
+                    : plansLoading
+                      ? "Loading Plans..."
+                      : plansError
+                        ? "Plans could not be loaded"
+                        : "Select Plan"
                 }
               />
             </SelectTrigger>
             <SelectContent>
-              {plans.map((plan) => {
+              {availablePlans.map((plan) => {
                 const id = getId(plan);
                 if (!id) return null;
 
@@ -653,6 +670,19 @@ const MembershipForm: React.FC<TMembershipFormProps> = ({
                   </SelectItem>
                 );
               })}
+              {societyId && plansError && (
+                <SelectItem value="plans-unavailable" disabled>
+                  Plans could not be loaded
+                </SelectItem>
+              )}
+              {societyId &&
+                !plansLoading &&
+                !plansError &&
+                availablePlans.length === 0 && (
+                  <SelectItem value="no-plans" disabled>
+                    No plans added for this society
+                  </SelectItem>
+                )}
             </SelectContent>
           </Select>
         </div>

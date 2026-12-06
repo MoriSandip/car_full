@@ -21,7 +21,7 @@ const CollapsibleFilterPanel = ({
   const panelId = useId();
 
   return (
-    <div className={cn("relative w-full space-y-3", className)}>
+    <div className={cn("relative mt-2 w-full space-y-3", className)}>
       <div className="flex min-h-9 items-center justify-between gap-3">
         {title ? <div className="min-w-0 flex-1">{title}</div> : null}
         <Button

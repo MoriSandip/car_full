@@ -545,8 +545,14 @@ export const customerApi = api.injectEndpoints({
         normalizeList(response),
       providesTags: ['Memberships'],
     }),
-    getMembershipPlans: builder.query<ListEnvelope<MembershipPlan>, void>({
-      query: () => ({url: '/plans', params: {status: 'Active'}}),
+    getMembershipPlans: builder.query<
+      ListEnvelope<MembershipPlan>,
+      {carId: string}
+    >({
+      query: ({carId}) => ({
+        url: '/memberships/plans',
+        params: {carId},
+      }),
       transformResponse: (response: RawListResponse<MembershipPlan>) =>
         normalizeList(response),
       providesTags: ['Plans'],

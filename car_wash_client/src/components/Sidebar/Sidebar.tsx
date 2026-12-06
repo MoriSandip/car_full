@@ -83,16 +83,48 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
     title: "Dashboard",
     items: [{ title: "Dashboard", href: "/dashboard", icon: Home }],
   },
-  {
-    title: "Company",
-    items: [{ title: "Company", href: "/dashboard/company", icon: Building2 }],
-  },
+  // {
+  //   title: "Company",
+  //   items: [{ title: "Company", href: "/dashboard/company", icon: Building2 }],
+  // },
    {
     title: "Locations & Vehicles",
     items: [
       { title: "Society", href: "/dashboard/society", icon: Building2 },
       { title: "Flat", href: "/dashboard/flat", icon: Building },
       { title: "Car", href: "/dashboard/car", icon: CarFront },
+    ],
+  },
+   {
+    title: "Services & Pricing",
+    items: [
+      { title: "Plan & Charges", href: "/dashboard/plan", icon: CreditCard },
+      {
+        title: "Membership Management",
+        href: "/dashboard/memberships",
+        icon: CalendarDays,
+      },
+      { title: "Offers", href: "/dashboard/offers", icon: BadgePercent },
+       {
+        title: "WashServices",
+        href: "/dashboard/wash-services",
+        icon: Droplets,
+      },
+    ],
+  },
+   {
+    title: "Worker Shift Scheduling",
+    items: [
+      {
+        title: "Schedule Shift",
+        href: "/dashboard/workers/shifts?view=schedule",
+        icon: CalendarClock,
+      },
+      {
+        title: "Scheduled Shifts",
+        href: "/dashboard/workers/shifts?view=shifts",
+        icon: CalendarDays,
+      },
     ],
   },
   {
@@ -127,39 +159,8 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
       },
     ],
   },
-  {
-    title: "Worker Shift Scheduling",
-    items: [
-      {
-        title: "Schedule Shift",
-        href: "/dashboard/workers/shifts?view=schedule",
-        icon: CalendarClock,
-      },
-      {
-        title: "Scheduled Shifts",
-        href: "/dashboard/workers/shifts?view=shifts",
-        icon: CalendarDays,
-      },
-    ],
-  },
-  {
-    title: "Services & Pricing",
-    items: [
-      {
-        title: "Wash Services",
-        href: "/dashboard/wash-services",
-        icon: Droplets,
-      },
-    
-      {
-        title: "Membership Management",
-        href: "/dashboard/memberships",
-        icon: CalendarDays,
-      },
-      { title: "Plan & Charges", href: "/dashboard/plan", icon: CreditCard },
-      { title: "Offers", href: "/dashboard/offers", icon: BadgePercent },
-    ],
-  },
+ 
+ 
   {
     title: "Payments",
     items: [

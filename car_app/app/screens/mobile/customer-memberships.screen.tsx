@@ -87,7 +87,10 @@ const CustomerMembershipsScreen = () => {
   const carsQuery = useGetMyCarsQuery(undefined, {
     skip: !canLoadSocietyData,
   });
-  const plansQuery = useGetMembershipPlansQuery();
+  const plansQuery = useGetMembershipPlansQuery(
+    {carId},
+    {skip: !carId},
+  );
   const offersQuery = useGetMembershipOffersQuery(planId, { skip: !planId });
   const membershipsQuery = useGetMyMembershipsQuery(undefined, {
     pollingInterval: 30_000,
@@ -100,8 +103,8 @@ const CustomerMembershipsScreen = () => {
     car => car.status === 'Active' && car.verificationStatus === 'VERIFIED',
   );
   const plans = useMemo(
-    () => plansQuery.data?.data ?? [],
-    [plansQuery.data?.data],
+    () => plansQuery.currentData?.data ?? [],
+    [plansQuery.currentData?.data],
   );
   const offers = offersQuery.data?.data ?? [];
   const selectedCar = cars.find(car => car._id === carId);
@@ -360,7 +363,17 @@ const CustomerMembershipsScreen = () => {
                     }}
                   />
                 ))}
-                {carId && !availablePlans.length ? (
+                {carId && plansQuery.isError ? (
+                  <Pressable onPress={() => plansQuery.refetch()}>
+                    <Text style={styles.body}>
+                      Could not load plans for this society. Tap to retry.
+                    </Text>
+                  </Pressable>
+                ) : carId && plansQuery.isFetching ? (
+                  <Text style={styles.body}>
+                    Loading plans for this society...
+                  </Text>
+                ) : carId && !availablePlans.length ? (
                   <Text style={styles.body}>
                     No active plans are available for this car&apos;s society.
                   </Text>

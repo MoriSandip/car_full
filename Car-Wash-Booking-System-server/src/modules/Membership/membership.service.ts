@@ -214,6 +214,7 @@ async function validateRelations(
     }),
     Plan.findOne({
       _id: data.planId,
+      societyId: data.societyId,
       isDeleted: { $ne: true },
     }),
   ]);
