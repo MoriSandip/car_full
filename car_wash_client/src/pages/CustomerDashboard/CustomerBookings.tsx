@@ -45,6 +45,8 @@ import {
   useGetBookingsQuery,
   useUpdateBookingMutation,
   useSubmitBookingReviewMutation,
+  useRequestBookingCompletionCodeMutation,
+  useSubmitBookingSatisfactionMutation,
   useStartStripeBookingCheckoutMutation,
   useConfirmStripeBookingPaymentMutation,
   useGetMonthlyBookingRemindersQuery,
@@ -58,7 +60,10 @@ import {
   type WashService,
 } from "@/redux/features/washService/washServiceApi";
 import { useGetCustomerMembershipsQuery } from "@/redux/features/membership/membershipApi";
-import { useGetMyCompanyFeaturesQuery } from "@/redux/features/settings/settingsApi";
+import {
+  useGetMyCompanyFeaturesQuery,
+  useGetPublicAppSettingsQuery,
+} from "@/redux/features/settings/settingsApi";
 import {
   useCreateCashReceiptLinkMutation,
   usePayBookingWithWalletMutation,
@@ -293,6 +298,23 @@ const BookingReview = ({ booking }: { booking: BookingNew }) => {
   const [rating, setRating] = useState(0);
   const [review, setReview] = useState("");
   const [submitReview, reviewState] = useSubmitBookingReviewMutation();
+  const [submitSatisfaction, satisfactionState] =
+    useSubmitBookingSatisfactionMutation();
+  const submitSatisfactionChoice = async (
+    status: "Satisfied" | "NeedsFollowUp",
+  ) => {
+    try {
+      await submitSatisfaction({ id: booking._id, status }).unwrap();
+      toast.success(
+        status === "Satisfied"
+          ? "Thanks for confirming the service."
+          : "Thanks. Please open support to request a re-service or report damage.",
+      );
+    } catch (error) {
+      const response = error as { data?: { message?: string } };
+      toast.error(response.data?.message || "Could not save your confirmation.");
+    }
+  };
   const save = async () => {
     if (!rating) {
       toast.error("Choose a rating from 1 to 5.");
@@ -311,18 +333,49 @@ const BookingReview = ({ booking }: { booking: BookingNew }) => {
     }
   };
 
-  if (booking.customerRating) {
-    return (
-      <p className="mt-3 text-sm text-slate-600">
-        Your rating: {"★".repeat(booking.customerRating)}
-        {"☆".repeat(5 - booking.customerRating)}
-        {booking.customerReview ? ` · ${booking.customerReview}` : ""}
-      </p>
-    );
-  }
-
   return (
     <div className="mt-3 max-w-lg space-y-2">
+      {booking.customerSatisfactionStatus &&
+      booking.customerSatisfactionStatus !== "Pending" ? (
+        <p className="text-sm text-slate-600">
+          Service confirmation:{" "}
+          {booking.customerSatisfactionStatus === "Satisfied"
+            ? "Satisfied"
+            : "Needs follow-up"}
+        </p>
+      ) : (
+        <div className="space-y-2 rounded-md border p-3">
+          <p className="text-sm font-medium text-slate-700">
+            Are you satisfied with this service?
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={satisfactionState.isLoading}
+              onClick={() => void submitSatisfactionChoice("Satisfied")}
+            >
+              Yes, satisfied
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={satisfactionState.isLoading}
+              onClick={() => void submitSatisfactionChoice("NeedsFollowUp")}
+            >
+              I need follow-up
+            </Button>
+          </div>
+        </div>
+      )}
+      {booking.customerRating ? (
+        <p className="text-sm text-slate-600">
+          Your rating: {"★".repeat(booking.customerRating)}
+          {"☆".repeat(5 - booking.customerRating)}
+          {booking.customerReview ? ` · ${booking.customerReview}` : ""}
+        </p>
+      ) : (
+        <>
       <p className="text-sm font-medium text-slate-700">Rate this cleaning</p>
       <div className="flex items-center gap-1" role="group" aria-label="Rating">
         {[1, 2, 3, 4, 5].map((value) => (
@@ -346,6 +399,43 @@ const BookingReview = ({ booking }: { booking: BookingNew }) => {
       <Button size="sm" onClick={save} disabled={reviewState.isLoading}>
         {reviewState.isLoading ? "Submitting…" : "Submit review"}
       </Button>
+        </>
+      )}
+    </div>
+  );
+};
+
+const BookingCompletionCode = ({ booking }: { booking: BookingNew }) => {
+  const [code, setCode] = useState("");
+  const [requestCode, requestState] = useRequestBookingCompletionCodeMutation();
+  const request = async () => {
+    try {
+      const response = await requestCode(booking._id).unwrap();
+      setCode(response.data.code);
+    } catch (error) {
+      const response = error as { data?: { message?: string } };
+      toast.error(response.data?.message || "Could not request the completion code.");
+    }
+  };
+  return (
+    <div className="mt-2 space-y-2">
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={requestState.isLoading}
+        onClick={() => void request()}
+      >
+        {requestState.isLoading ? "Generating code…" : "Show service completion code"}
+      </Button>
+      {code ? (
+        <p className="rounded border bg-slate-50 p-2 text-sm">
+          Give this one-time code to your worker:{" "}
+          <strong className="font-mono text-lg tracking-widest">{code}</strong>
+          <span className="block text-xs text-slate-500">
+            Valid for 10 minutes. A new code can be requested after 60 seconds.
+          </span>
+        </p>
+      ) : null}
     </div>
   );
 };
@@ -417,12 +507,6 @@ const CustomerBookings = ({
   } = useGetCustomerMembershipsQuery(undefined, {
     skip: !canLoadMemberships,
   });
-  const {
-    data: servicesResponse,
-    isLoading: servicesLoading,
-    isError: servicesError,
-    refetch: refetchServices,
-  } = useGetWashServicesQuery({ status: "Active", page: 1, limit: 100 });
   const [createBooking, createState] = useCreateBookingMutation();
   const [updateBooking, updateBookingState] = useUpdateBookingMutation();
   const {
@@ -461,6 +545,14 @@ const CustomerBookings = ({
   const startBookingPayment = async (bookingId: string) => {
     try {
       const checkout = await startCheckout({ bookingId }).unwrap();
+      if (checkout.data.alreadyPaid) {
+        toast.success("This booking is already paid.");
+        await refetchBookings();
+        return;
+      }
+      if (!checkout.data.url) {
+        throw new Error("Checkout URL is unavailable.");
+      }
       window.location.assign(checkout.data.url);
     } catch (error) {
       const response = error as { data?: { message?: string } };
@@ -591,6 +683,21 @@ const CustomerBookings = ({
     () => verifiedCars.find((car) => car._id === form.carId),
     [verifiedCars, form.carId],
   );
+  const publicSettingsQuery = useGetPublicAppSettingsQuery(
+    idOf(selectedCar?.societyId),
+    { skip: !selectedCar },
+  );
+  const {
+    data: servicesResponse,
+    isLoading: servicesLoading,
+    isError: servicesError,
+    refetch: refetchServices,
+  } = useGetWashServicesQuery({
+    status: "Active",
+    page: 1,
+    limit: 100,
+    societyId: idOf(selectedCar?.societyId),
+  });
   const rangeDates = useMemo(
     () => getDateRange(form.startDate, form.endDate),
     [form.startDate, form.endDate],
@@ -721,6 +828,20 @@ const CustomerBookings = ({
       ),
     [servicesResponse],
   );
+  const selectedService = services.find(
+    (service) => service._id === form.serviceId,
+  );
+  const operations = publicSettingsQuery.data?.data.operations;
+  const operationsNotice = operations?.bookingSuspended
+    ? operations.suspensionReason || "Bookings are temporarily suspended at this location."
+    : operations?.weatherPause
+      ? operations.weatherMessage || "Bookings are paused due to weather at this location."
+      : operations?.equipmentAvailable === false
+        ? "Bookings are temporarily unavailable because essential equipment is being serviced."
+        : operations?.waterAvailable === false &&
+            selectedService?.requiresWater !== false
+          ? "Water is temporarily unavailable at this location. Choose a waterless service if available."
+          : "";
   const openForm = () => {
     setForm({ ...emptyForm });
     setFormError("");
@@ -888,6 +1009,10 @@ const CustomerBookings = ({
             const checkout = await startCheckout({
               bookingId: booking._id,
             }).unwrap();
+            if (checkout.data.alreadyPaid) continue;
+            if (!checkout.data.url) {
+              throw new Error("Checkout URL is unavailable.");
+            }
             window.open(checkout.data.url, "_blank", "noopener,noreferrer");
           } catch {
             failures.push({
@@ -1282,6 +1407,9 @@ const CustomerBookings = ({
                         {booking.status === "Completed" && (
                           <BookingReview booking={booking} />
                         )}
+                        {booking.status === "InProgress" && (
+                          <BookingCompletionCode booking={booking} />
+                        )}
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2">
@@ -1552,6 +1680,20 @@ const CustomerBookings = ({
                   [
                     "Amount",
                     `₹${Number(detailBooking.amountPayable || 0).toFixed(2)}`,
+                  ],
+                  [
+                    "Worker arrival estimate",
+                    detailBooking.workerEtaAt &&
+                    !Number.isNaN(new Date(detailBooking.workerEtaAt).getTime())
+                      ? new Date(detailBooking.workerEtaAt).toLocaleTimeString(
+                          "en-IN",
+                          {
+                            timeZone: "Asia/Kolkata",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          },
+                        )
+                      : "Not shared yet",
                   ],
                   ["Booking note", detailBooking.remarks || "No booking note"],
                 ].map(([label, value]) => (
@@ -1946,6 +2088,13 @@ const CustomerBookings = ({
                       </span>
                     </div>
                   )}
+                  {selectedCar ? (
+                    <p className="text-xs text-muted-foreground">
+                      This booking uses the car's verified service location.
+                      Request location changes through Support; they require
+                      coverage approval before the booking is updated.
+                    </p>
+                  ) : null}
                 </div>
 
                 <div className="space-y-2">
@@ -2197,6 +2346,11 @@ const CustomerBookings = ({
                       or retry before booking.
                     </p>
                   ) : null}
+                  {operationsNotice ? (
+                    <p className="text-xs text-amber-700" role="status">
+                      {operationsNotice}
+                    </p>
+                  ) : null}
                   {!availableSlotsQuery.isFetching &&
                   !availableSlotsQuery.isError &&
                   rangeDates.length > 0 &&
@@ -2218,11 +2372,13 @@ const CustomerBookings = ({
             </section>
 
             <div className="space-y-2">
-              <Label htmlFor="booking-remarks">Instructions (optional)</Label>
+              <Label htmlFor="booking-remarks">
+                Gate, entry, and parking instructions (optional)
+              </Label>
               <Textarea
                 id="booking-remarks"
                 maxLength={1000}
-                placeholder="Anything the wash team should know?"
+                placeholder="Help the worker find your vehicle: gate/security instructions, parking access, etc."
                 value={form.remarks}
                 onChange={(event) =>
                   setForm((current) => ({

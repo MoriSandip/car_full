@@ -8,6 +8,7 @@ import {
   bookingCheckoutValidationSchema,
   bookingReceiptValidationSchema,
   cashCollectionListValidationSchema,
+  cashSettlementValidationSchema,
   customerPaymentListValidationSchema,
   confirmCheckoutValidationSchema,
   membershipCheckoutValidationSchema,
@@ -112,6 +113,12 @@ router.get(
   auth(USER_ROLE.admin),
   validateRequest(cashCollectionListValidationSchema),
   StripePaymentController.listCashCollections,
+);
+router.post(
+  '/bookings/:bookingId/cash-settlement',
+  auth(USER_ROLE.admin),
+  validateRequest(cashSettlementValidationSchema),
+  StripePaymentController.reconcileCashSettlement,
 );
 router.post(
   '/bookings/:bookingId/receipt-link',

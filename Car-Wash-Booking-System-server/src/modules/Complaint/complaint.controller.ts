@@ -1,12 +1,14 @@
 import httpStatus from "http-status";
 import catchAsync from "../../app/utils/catchAsync";
 import sendResponse from "../../app/utils/sendResponse";
+import { getPublicApiOrigin } from "../../app/utils/imageStorage";
 import { ComplaintService } from "./complaint.service";
 
 const createCustomerComplaint = catchAsync(async (req, res) => {
   const ticket = await ComplaintService.createCustomerComplaint(
     String(req.user?.sub ?? ""),
     req.body,
+    req.body.evidence?.length ? getPublicApiOrigin(req) : undefined,
   );
   sendResponse(res, {
     success: true,

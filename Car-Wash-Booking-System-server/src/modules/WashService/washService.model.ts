@@ -27,6 +27,7 @@ const washServiceSchema = new Schema<IWashService>(
       required: true,
       min: 1,
     },
+    requiresWater: { type: Boolean, default: true },
     status: {
       type: String,
       enum: ["Active", "Inactive"],

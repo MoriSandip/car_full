@@ -4,6 +4,7 @@ import {
   Download,
   Droplets,
   Eye,
+  History,
   Pencil,
   Plus,
   Search,
@@ -14,6 +15,7 @@ import {
   useCreateWashServiceMutation,
   useDeleteWashServiceMutation,
   useGetWashServicesQuery,
+  useGetWashServicePriceHistoryQuery,
   useUpdateWashServiceMutation,
 } from "@/redux/features/washService/washServiceApi";
 
@@ -62,6 +64,7 @@ type TWashService = {
   description?: string;
   price: number;
   durationMinutes: number;
+  requiresWater?: boolean;
   status: TStatus;
 };
 
@@ -70,6 +73,7 @@ type TForm = {
   description: string;
   price: string;
   durationMinutes: string;
+  requiresWater: boolean;
   status: TStatus;
 };
 
@@ -86,6 +90,7 @@ const initialForm: TForm = {
   description: "",
   price: "0",
   durationMinutes: "30",
+  requiresWater: true,
   status: "Active",
 };
 
@@ -133,6 +138,7 @@ const WashServicePage: React.FC = () => {
 
   const [formOpen, setFormOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [mode, setMode] = useState<TMode>("add");
 
   const [selectedService, setSelectedService] =
@@ -161,6 +167,10 @@ const WashServicePage: React.FC = () => {
 
   const [deleteService, { isLoading: isDeleting }] =
     useDeleteWashServiceMutation();
+  const priceHistoryQuery = useGetWashServicePriceHistoryQuery(
+    selectedService?._id ?? "",
+    { skip: !historyOpen || !selectedService },
+  );
 
   const services = useMemo(
     () => getServices(serviceResponse),
@@ -211,6 +221,7 @@ const WashServicePage: React.FC = () => {
       description: service.description || "",
       price: String(service.price ?? 0),
       durationMinutes: String(service.durationMinutes ?? 30),
+      requiresWater: service.requiresWater !== false,
       status: service.status,
     });
     setMode("edit");
@@ -225,6 +236,7 @@ const WashServicePage: React.FC = () => {
       description: service.description || "",
       price: String(service.price ?? 0),
       durationMinutes: String(service.durationMinutes ?? 30),
+      requiresWater: service.requiresWater !== false,
       status: service.status,
     });
     setMode("view");
@@ -264,6 +276,7 @@ const WashServicePage: React.FC = () => {
       description: form.description.trim(),
       price,
       durationMinutes,
+      requiresWater: form.requiresWater,
       status: form.status,
     };
 
@@ -556,6 +569,18 @@ const WashServicePage: React.FC = () => {
                             <Button
                               variant="ghost"
                               size="icon"
+                              title="Price history"
+                              onClick={() => {
+                                setSelectedService(service);
+                                setHistoryOpen(true);
+                              }}
+                            >
+                              <History className="h-4 w-4" />
+                            </Button>
+
+                            <Button
+                              variant="ghost"
+                              size="icon"
                               title="View Service"
                               onClick={() => openViewForm(service)}
                             >
@@ -693,6 +718,20 @@ const WashServicePage: React.FC = () => {
                   disabled={mode === "view"}
                 />
               </div>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={form.requiresWater}
+                  onChange={(event) =>
+                    setForm((previous) => ({
+                      ...previous,
+                      requiresWater: event.target.checked,
+                    }))
+                  }
+                  disabled={mode === "view"}
+                />
+                Requires water (uncheck for waterless service)
+              </label>
 
               <h3 className="col-span-full border-b pb-2 text-sm font-semibold">
                 Availability and description
@@ -771,6 +810,44 @@ const WashServicePage: React.FC = () => {
               )}
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+        <DialogContent className="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Price history: {selectedService?.name}</DialogTitle>
+            <DialogDescription>
+              Service price updates are recorded with the administrator and timestamp.
+            </DialogDescription>
+          </DialogHeader>
+          {priceHistoryQuery.isError ? (
+            <p role="alert" className="text-sm text-red-600">
+              Price history could not be loaded.
+            </p>
+          ) : priceHistoryQuery.isLoading ? (
+            <p className="text-sm text-muted-foreground">Loading price history...</p>
+          ) : priceHistoryQuery.data?.data.length ? (
+            <div className="max-h-80 space-y-3 overflow-y-auto">
+              {priceHistoryQuery.data.data.map((entry) => (
+                <div key={entry._id} className="rounded-md border p-3 text-sm">
+                  <div className="font-medium">
+                    ₹{Number(entry.previousPrice).toFixed(2)} → ₹
+                    {Number(entry.newPrice).toFixed(2)}
+                  </div>
+                  <div className="text-muted-foreground">
+                    {entry.changedBy?.name || entry.changedBy?.email || "Administrator"}
+                    {" · "}
+                    {new Date(entry.createdAt).toLocaleString()}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              No price changes have been recorded.
+            </p>
+          )}
         </DialogContent>
       </Dialog>
 

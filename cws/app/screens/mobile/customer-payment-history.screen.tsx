@@ -244,6 +244,11 @@ const PaymentRow = ({
                 <Text style={styles.amount} numberOfLines={1}>
                   {formatMoney(transaction.amount)}
                 </Text>
+                {(transaction.refundedAmount ?? 0) > 0 ? (
+                  <Text style={styles.copy}>
+                    Refunded {formatMoney(transaction.refundedAmount ?? 0)}
+                  </Text>
+                ) : null}
               </View>
             </View>
             <PaymentStatusPill status={transaction.status} />
@@ -320,6 +325,11 @@ const PaymentRow = ({
           <Text style={styles.paymentHeroAmount}>
             {formatMoney(transaction.amount)}
           </Text>
+          {(transaction.refundedAmount ?? 0) > 0 ? (
+            <Text style={styles.copy}>
+              Refunded {formatMoney(transaction.refundedAmount ?? 0)}
+            </Text>
+          ) : null}
           <Text style={styles.transactionTitle} numberOfLines={2}>
             {title}
           </Text>

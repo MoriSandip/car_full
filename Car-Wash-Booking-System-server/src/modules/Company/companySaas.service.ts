@@ -384,10 +384,33 @@ const getCompanyReports = async ({
         $group: {
           _id: "$companyId",
           paidRevenue: {
-            $sum: { $cond: [{ $eq: ["$status", "Paid"] }, "$amount", 0] },
+            $sum: {
+              $cond: [
+                { $eq: ["$status", "Paid"] },
+                {
+                  $subtract: [
+                    "$amount",
+                    { $ifNull: ["$refundedAmount", 0] },
+                  ],
+                },
+                0,
+              ],
+            },
           },
           refundedAmount: {
-            $sum: { $cond: [{ $eq: ["$status", "Refunded"] }, "$amount", 0] },
+            $sum: {
+              $cond: [
+                { $eq: ["$status", "Refunded"] },
+                {
+                  $cond: [
+                    { $gt: [{ $ifNull: ["$refundedAmount", 0] }, 0] },
+                    "$refundedAmount",
+                    "$amount",
+                  ],
+                },
+                { $ifNull: ["$refundedAmount", 0] },
+              ],
+            },
           },
           successfulPayments: {
             $sum: { $cond: [{ $eq: ["$status", "Paid"] }, 1, 0] },
@@ -397,7 +420,18 @@ const getCompanyReports = async ({
             $sum: { $cond: [{ $eq: ["$status", "Failed"] }, 1, 0] },
           },
           refundedPayments: {
-            $sum: { $cond: [{ $eq: ["$status", "Refunded"] }, 1, 0] },
+            $sum: {
+              $cond: [
+                {
+                  $or: [
+                    { $eq: ["$status", "Refunded"] },
+                    { $gt: [{ $ifNull: ["$refundedAmount", 0] }, 0] },
+                  ],
+                },
+                1,
+                0,
+              ],
+            },
           },
         },
       },

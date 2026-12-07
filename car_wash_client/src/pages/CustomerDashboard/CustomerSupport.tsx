@@ -70,9 +70,13 @@ const CustomerSupport = () => {
   const [subject, setSubject] = useState("");
   const [initialMessage, setInitialMessage] = useState("");
   const [relatedBookingId, setRelatedBookingId] = useState("");
+  const [evidence, setEvidence] = useState<string[]>([]);
   const [reply, setReply] = useState("");
   const bookingsQuery = useGetBookingsQuery({ page: 1, limit: 100 });
   const bookings = bookingsQuery.data?.data.data ?? [];
+  const supportBookings = ["Damage claim", "Re-service"].includes(category)
+    ? bookings.filter((booking) => booking.status === "Completed")
+    : bookings;
   const ticketsQuery = useGetCustomerComplaintsQuery({ page: 1, limit: 100 });
   const publicSettingsQuery = useGetPublicAppSettingsQuery();
   const ticketQuery = useGetCustomerComplaintQuery(
@@ -97,19 +101,59 @@ const CustomerSupport = () => {
       .catch((error: unknown) => toast.error(errorMessage(error)));
   };
 
+  const selectEvidence = async (files: FileList | null) => {
+    if (!files?.length) return;
+    if (evidence.length + files.length > 2) {
+      toast.error("Attach no more than two damage photos.");
+      return;
+    }
+    const dataUrls: string[] = [];
+    for (const file of Array.from(files)) {
+      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+        toast.error("Damage evidence must be a JPEG, PNG, or WebP image.");
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        toast.error("Each damage photo must be 5 MB or smaller.");
+        return;
+      }
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () =>
+          typeof reader.result === "string"
+            ? resolve(reader.result)
+            : reject(new Error("Could not read the selected photo."));
+        reader.onerror = () => reject(new Error("Could not read the selected photo."));
+        reader.readAsDataURL(file);
+      }).catch((error: unknown) => {
+        toast.error(error instanceof Error ? error.message : "Could not read the selected photo.");
+        return "";
+      });
+      if (!dataUrl) return;
+      dataUrls.push(dataUrl);
+    }
+    setEvidence((current) => [...current, ...dataUrls]);
+  };
+
   const submitTicket = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (["Damage claim", "Re-service"].includes(category) && !relatedBookingId) {
+      toast.error("Choose the booking related to this request.");
+      return;
+    }
     try {
       const result = await createTicket({
         category,
         subject: subject.trim(),
         message: initialMessage.trim(),
         ...(relatedBookingId ? { bookingId: relatedBookingId } : {}),
+        ...(evidence.length ? { evidence } : {}),
       }).unwrap();
       setSelectedId(result.data._id);
       setSubject("");
       setInitialMessage("");
       setRelatedBookingId("");
+      setEvidence([]);
       setCreateOpen(false);
       toast.success("Your support ticket was submitted.");
     } catch (error) {
@@ -152,9 +196,15 @@ const CustomerSupport = () => {
                 <DialogDescription>
                   {category === "Add-on billing"
                     ? "Describe the extra work you want. Support will confirm the price and get your approval before it is added."
+                    : category === "Location change"
+                      ? "Request a change to the service location. It will not be changed until support confirms worker coverage and approves it."
                     : category === "Booking modification"
                       ? "Request a package or booking change. Your booking stays unchanged until support confirms it."
-                      : "Include enough detail for our team to help you."}
+                      : category === "Damage claim"
+                        ? "Link the booking and attach up to two photos showing the reported damage. The team will review the evidence before deciding next steps."
+                        : category === "Re-service"
+                          ? "Link the completed booking and explain what was missed. Support will review before scheduling a re-service."
+                          : "Include enough detail for our team to help you."}
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-2">
@@ -187,7 +237,12 @@ const CustomerSupport = () => {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="complaint-booking">Related booking (optional)</Label>
+                <Label htmlFor="complaint-booking">
+                  Related booking
+                  {["Damage claim", "Re-service"].includes(category)
+                    ? " (required)"
+                    : " (optional)"}
+                </Label>
                 <Select
                   value={relatedBookingId || "none"}
                   onValueChange={(value) =>
@@ -199,13 +254,18 @@ const CustomerSupport = () => {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">No related booking</SelectItem>
-                    {bookings.map((booking) => (
+                    {supportBookings.map((booking) => (
                       <SelectItem key={booking._id} value={booking._id}>
                         {booking.serviceNameSnapshot} ·{" "}
                         {new Date(booking.bookingDate).toLocaleDateString()}{" "}
                         {booking.bookingTime}
                       </SelectItem>
                     ))}
+                    {supportBookings.length === 0 ? (
+                      <SelectItem value="no-completed-bookings" disabled>
+                        No completed bookings available
+                      </SelectItem>
+                    ) : null}
                   </SelectContent>
                 </Select>
                 {bookingsQuery.isError ? (
@@ -214,6 +274,32 @@ const CustomerSupport = () => {
                   </p>
                 ) : null}
               </div>
+              {category === "Damage claim" ? (
+                <div className="space-y-2">
+                  <Label htmlFor="damage-evidence">Damage evidence photos</Label>
+                  <Input
+                    id="damage-evidence"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    multiple
+                    onChange={(event) => {
+                      void selectEvidence(event.target.files);
+                      event.currentTarget.value = "";
+                    }}
+                  />
+                  <p className="text-xs text-slate-500">
+                    Up to 2 JPEG, PNG, or WebP images; 5 MB each.
+                  </p>
+                  {evidence.map((image, index) => (
+                    <div key={index} className="flex items-center gap-2">
+                      <img src={image} alt={`Damage evidence ${index + 1}`} className="h-14 w-20 rounded object-cover" />
+                      <Button type="button" size="sm" variant="outline" onClick={() => setEvidence((current) => current.filter((_, itemIndex) => itemIndex !== index))}>
+                        Remove photo
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
               <div className="space-y-2">
                 <Label htmlFor="complaint-message">Message</Label>
                 <Textarea
@@ -336,6 +422,18 @@ const CustomerSupport = () => {
                         After-service photo
                       </a>
                     ) : null}
+                  </div>
+                ) : null}
+                {ticket.evidenceUrls?.length ? (
+                  <div className="rounded-lg border bg-slate-50 p-4">
+                    <p className="font-medium">Claim evidence</p>
+                    <div className="mt-2 flex flex-wrap gap-3">
+                      {ticket.evidenceUrls.map((url, index) => (
+                        <a key={`${url}-${index}`} href={url} target="_blank" rel="noreferrer">
+                          <img src={url} alt={`Claim evidence ${index + 1}`} className="h-24 w-32 rounded object-cover" />
+                        </a>
+                      ))}
+                    </div>
                   </div>
                 ) : null}
               </div>

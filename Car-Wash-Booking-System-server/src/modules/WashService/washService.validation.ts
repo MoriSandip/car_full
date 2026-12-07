@@ -6,6 +6,7 @@ const createBody = z.object({
   description: z.string().trim().max(1000).optional().default(""),
   price: z.coerce.number().min(0),
   durationMinutes: z.coerce.number().int().min(1),
+  requiresWater: z.boolean().optional().default(true),
   status: z.enum(["Active", "Inactive"]).optional().default("Active"),
 });
 
@@ -19,6 +20,13 @@ export const updateWashServiceValidationSchema = z.object({
     description: z.string().trim().max(1000).optional(),
     price: z.coerce.number().min(0).optional(),
     durationMinutes: z.coerce.number().int().min(1).optional(),
+    requiresWater: z.boolean().optional(),
     status: z.enum(["Active", "Inactive"]).optional(),
+  }),
+});
+
+export const washServiceIdValidationSchema = z.object({
+  params: z.object({
+    id: z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid wash service ID"),
   }),
 });

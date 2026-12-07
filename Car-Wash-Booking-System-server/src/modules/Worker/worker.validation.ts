@@ -35,6 +35,39 @@ const cleaningPhoto = (label: string) =>
       `${label} must be 15 MB or smaller`,
     );
 
+const vehicleInspectionSchema = z
+  .object({
+    vehicleCategoryMatches: z.enum(['Yes', 'No']),
+    heavyDirt: z.enum(['Yes', 'No']),
+    petHairOrStains: z.enum(['Yes', 'No']),
+    preExistingDamage: z.enum(['Yes', 'No']),
+    serviceApplicable: z.enum(['Yes', 'No']),
+    waterAvailable: z.enum(['Yes', 'No']),
+    electricityAvailable: z.enum(['Yes', 'No']),
+    additionalServiceRequested: z.enum(['Yes', 'No']),
+    notes: z.string().trim().max(1000).optional(),
+  })
+  .strict()
+  .superRefine((inspection, context) => {
+    const observationsNeedNotes =
+      inspection.vehicleCategoryMatches === 'No' ||
+      inspection.heavyDirt === 'Yes' ||
+      inspection.petHairOrStains === 'Yes' ||
+      inspection.preExistingDamage === 'Yes' ||
+      inspection.serviceApplicable === 'No' ||
+      inspection.waterAvailable === 'No' ||
+      inspection.electricityAvailable === 'No' ||
+      inspection.additionalServiceRequested === 'Yes';
+
+    if (observationsNeedNotes && !inspection.notes?.trim()) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['notes'],
+        message: 'Add inspection notes for any vehicle or service concern',
+      });
+    }
+  });
+
 const createWorkerValidationSchema = z.object({
   body: z.object({
     name: z.string().min(1, 'Name is required'),
@@ -66,6 +99,15 @@ const updateWorkerValidationSchema = z.object({
     (data) => Object.keys(data).length > 0,
     'At least one field is required',
   ),
+});
+
+const verifyWorkerIdentityValidationSchema = z.object({
+  params: z.object({
+    id: z.string().regex(/^[0-9a-f]{24}$/i, 'Invalid worker ID'),
+  }),
+  body: z.object({
+    confirm: z.literal(true),
+  }),
 });
 
 const updateMyProfileValidationSchema = z.object({
@@ -104,6 +146,7 @@ const cleaningProgressValidationSchema = z.object({
           vacuumCleaning: z.boolean(),
         })
         .optional(),
+      vehicleInspection: vehicleInspectionSchema.optional(),
       workerNotes: z.string().trim().max(1000).optional(),
     })
     .refine((body) => Object.keys(body).length > 0, 'At least one progress field is required'),
@@ -127,11 +170,51 @@ const assignmentResponseValidationSchema = z.object({
   }).strict(),
 });
 
+const workActionValidationSchema = z.object({
+  params: z.object({
+    id: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid booking ID'),
+  }),
+  body: z
+    .object({
+      action: z.enum(['start', 'stop', 'resume', 'done']),
+      cashReceived: z.boolean().optional(),
+      completionOtp: z.string().regex(/^\d{6}$/).optional(),
+    })
+    .strict()
+    .superRefine((body, ctx) => {
+      if (body.action === 'done' && !body.completionOtp) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['completionOtp'],
+          message: 'A 6-digit customer completion OTP is required.',
+        });
+      }
+      if (body.action !== 'done' && (body.cashReceived !== undefined || body.completionOtp)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['action'],
+          message: 'Cash status and completion OTP are only allowed when completing work.',
+        });
+      }
+    }),
+});
+
 const reportCustomerNoShowValidationSchema = z.object({
   params: z.object({
     id: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid booking ID'),
   }),
   body: z.object({}).strict().optional(),
+});
+
+const updateAssignedBookingEtaValidationSchema = z.object({
+  params: z.object({
+    id: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid booking ID'),
+  }),
+  body: z
+    .object({
+      etaMinutes: z.coerce.number().int().min(1).max(360),
+    })
+    .strict(),
 });
 
 const cashTransactionListValidationSchema = z.object({
@@ -152,11 +235,14 @@ const cashTransactionListValidationSchema = z.object({
 export const WorkerValidation = {
   createWorkerValidationSchema,
   updateWorkerValidationSchema,
+  verifyWorkerIdentityValidationSchema,
   updateMyProfileValidationSchema,
   workerLoginValidationSchema,
   cleaningProgressValidationSchema,
   verifyAssignedVehicleQrValidationSchema,
   assignmentResponseValidationSchema,
+  workActionValidationSchema,
   reportCustomerNoShowValidationSchema,
+  updateAssignedBookingEtaValidationSchema,
   cashTransactionListValidationSchema,
 };

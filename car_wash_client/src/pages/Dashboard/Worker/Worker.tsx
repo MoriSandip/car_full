@@ -6,6 +6,7 @@ import {
   useDeleteWorkerMutation,
   useGetWorkersQuery,
   useUpdateWorkerMutation,
+  useVerifyWorkerMutation,
   type TWorker,
   type TWorkerPayload,
   type TWorkerStatus,
@@ -140,6 +141,9 @@ const Worker: React.FC = () => {
   const [updateWorker, { isLoading: isUpdating }] =
     useUpdateWorkerMutation();
 
+  const [verifyWorker, { isLoading: isVerifying }] =
+    useVerifyWorkerMutation();
+
   const [deleteWorker, { isLoading: isDeleting }] =
     useDeleteWorkerMutation();
 
@@ -254,6 +258,19 @@ const Worker: React.FC = () => {
     }
   };
 
+  const handleVerifyWorker = async (worker: TWorker) => {
+    setActionError("");
+    setStatusMessage("");
+    try {
+      await verifyWorker(worker._id).unwrap();
+      setStatusMessage(
+        `${worker.name}'s identity and uniform are marked verified.`,
+      );
+    } catch (error: any) {
+      setActionError(getErrorMessage(error));
+    }
+  };
+
   const exportCSV = () => {
     const headers = [
       "Name",
@@ -261,6 +278,7 @@ const Worker: React.FC = () => {
       "Phone",
       "Monthly Salary",
       "Status",
+      "Verification",
       "Address",
       "Created At",
       "Last Active",
@@ -272,6 +290,7 @@ const Worker: React.FC = () => {
       worker.phone,
       worker.monthlySalary,
       worker.status,
+      worker.verificationStatus ?? "Verified",
       worker.address || "",
       formatDate(worker.createdAt),
       formatLastActive(worker.lastActiveAt),
@@ -317,6 +336,11 @@ const Worker: React.FC = () => {
         {statusMessage && (
           <p role="status" className="text-sm text-muted-foreground">
             {statusMessage}
+          </p>
+        )}
+        {actionError && !formOpen && (
+          <p role="alert" className="text-sm text-red-600">
+            {actionError}
           </p>
         )}
 
@@ -448,6 +472,7 @@ const Worker: React.FC = () => {
                     <TableHead>Address</TableHead>
                     <TableHead>Monthly salary</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead>Verification</TableHead>
                     <TableHead>Registered</TableHead>
                     <TableHead>Last active</TableHead>
                     <TableHead className="text-right">
@@ -460,7 +485,7 @@ const Worker: React.FC = () => {
                   {filteredWorkers.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={8}
+                        colSpan={9}
                         className="h-24 text-center text-muted-foreground"
                       >
                         No workers found.
@@ -501,6 +526,18 @@ const Worker: React.FC = () => {
                         </TableCell>
 
                         <TableCell>
+                          {worker.verificationStatus === "Pending" ? (
+                            <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-800">
+                              Pending
+                            </span>
+                          ) : (
+                            <span className="inline-flex rounded-full bg-green-100 px-2.5 py-1 text-xs font-medium text-green-700">
+                              Verified
+                            </span>
+                          )}
+                        </TableCell>
+
+                        <TableCell>
                           {formatDate(worker.createdAt)}
                         </TableCell>
 
@@ -508,6 +545,19 @@ const Worker: React.FC = () => {
 
                         <TableCell>
                           <div className="flex justify-end gap-1">
+                            {worker.verificationStatus === "Pending" && (
+                              <SupportWriteAction>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={isVerifying}
+                                  onClick={() => handleVerifyWorker(worker)}
+                                >
+                                  <CheckCircle2 className="mr-1 h-4 w-4" />
+                                  Verify
+                                </Button>
+                              </SupportWriteAction>
+                            )}
                             <Button
                               variant="ghost"
                               size="icon"
@@ -583,7 +633,9 @@ const Worker: React.FC = () => {
             <DialogDescription>
               {mode === "view"
                 ? "View worker account details."
-                : "Enter the worker details below."}
+                : mode === "add"
+                  ? "Enter the worker details below. New workers must be identity- and uniform-verified before they can log in or receive bookings."
+                  : "Update the worker details below."}
             </DialogDescription>
           </DialogHeader>
 

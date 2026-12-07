@@ -24,6 +24,9 @@ const list = catchAsync(async (req: Request, res: Response) => {
     status: req.query.status
       ? String(req.query.status)
       : undefined,
+    societyId: req.query.societyId
+      ? String(req.query.societyId)
+      : undefined,
   });
 
   sendResponse(res, {
@@ -62,13 +65,26 @@ const getOne = catchAsync(async (req: Request, res: Response) => {
 const update = catchAsync(async (req: Request, res: Response) => {
   const result = await WashServiceService.updateWashService(
     req.params.id,
-    req.body
+    req.body,
+    String(req.user?.sub ?? req.user?.userId ?? ""),
   );
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
     message: "Wash service updated successfully",
+    data: result,
+  });
+});
+
+const priceHistory = catchAsync(async (req: Request, res: Response) => {
+  const result = await WashServiceService.getWashServicePriceHistory(
+    req.params.id,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: "Wash service price history retrieved successfully",
     data: result,
   });
 });
@@ -91,6 +107,7 @@ export const WashServiceController = {
   list,
   stats,
   getOne,
+  priceHistory,
   update,
   remove,
 };

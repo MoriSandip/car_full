@@ -199,6 +199,24 @@ const listCashCollections = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+const reconcileCashSettlement = catchAsync(
+  async (req: Request, res: Response) => {
+    const result = await StripePaymentService.reconcileCashSettlement(
+      String(req.user?.sub ?? req.user?.userId ?? ''),
+      req.params.bookingId,
+      req.body.status,
+      req.body.note,
+      req.body.reference,
+    );
+    sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: 'Cash settlement decision recorded successfully',
+      data: result,
+    });
+  },
+);
+
 const createCashReceiptLink = catchAsync(
   async (req: Request, res: Response) => {
     const result = await StripePaymentService.createCashReceiptLink(
@@ -233,6 +251,7 @@ const refundPayment = catchAsync(async (req: Request, res: Response) => {
     req.params.transactionId,
     req.body.reason,
     req.body.refundReference,
+    req.body.amount,
   );
   sendResponse(res, {
     statusCode: httpStatus.OK,
@@ -310,6 +329,7 @@ export const StripePaymentController = {
   listPaymentTransactions,
   listCustomerPaymentTransactions,
   listCashCollections,
+  reconcileCashSettlement,
   createCashReceiptLink,
   downloadCashReceipt,
   refundPayment,

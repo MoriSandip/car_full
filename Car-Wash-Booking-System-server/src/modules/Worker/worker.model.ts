@@ -39,6 +39,20 @@ const workerSchema = new Schema<TWorker, IWorkerModel>(
       enum: Object.values(WORKER_STATUS),
       default: WORKER_STATUS.ACTIVE,
     },
+    verificationStatus: {
+      type: String,
+      enum: ['Pending', 'Verified'],
+      default: 'Verified',
+    },
+    verifiedAt: {
+      type: Date,
+      default: null,
+    },
+    verifiedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
     address: {
       type: String,
       trim: true,

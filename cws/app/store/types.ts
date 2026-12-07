@@ -10,6 +10,10 @@ export type RelatedEntity =
       model?: string;
       imageUrl?: string;
       city?: string;
+      state?: string;
+      pincode?: string;
+      latitude?: number | null;
+      longitude?: number | null;
       email?: string;
       phone?: string;
       address?: string;
@@ -74,6 +78,7 @@ export type WashService = {
   description?: string;
   price: number;
   durationMinutes: number;
+  requiresWater?: boolean;
   status: 'Active' | 'Inactive';
 };
 
@@ -145,11 +150,30 @@ export type Booking = {
     tyreDressing: boolean;
     vacuumCleaning: boolean;
   };
+  vehicleInspection?: {
+    vehicleCategoryMatches: 'Yes' | 'No';
+    heavyDirt: 'Yes' | 'No';
+    petHairOrStains: 'Yes' | 'No';
+    preExistingDamage: 'Yes' | 'No';
+    serviceApplicable: 'Yes' | 'No';
+    waterAvailable: 'Yes' | 'No';
+    electricityAvailable: 'Yes' | 'No';
+    additionalServiceRequested: 'Yes' | 'No';
+    notes?: string;
+  };
+  vehicleInspectionCompletedAt?: string | null;
+  vehicleInspectionCompletedForWorker?: boolean;
+  vehicleInspectionCompletedByWorker?: RelatedEntity;
   workerNotes?: string;
   customerRating?: number;
   customerReview?: string;
   reviewedAt?: string;
+  customerSatisfactionStatus?: 'Pending' | 'Satisfied' | 'NeedsFollowUp';
+  customerSatisfactionNote?: string;
+  customerSatisfactionAt?: string | null;
   remarks?: string;
+  workerEtaAt?: string | null;
+  workerEtaUpdatedAt?: string | null;
 };
 
 export type Membership = {

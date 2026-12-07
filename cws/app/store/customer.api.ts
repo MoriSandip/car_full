@@ -65,16 +65,20 @@ export type CustomerSupportTicket = {
   category:
     | 'Booking'
     | 'Booking modification'
+    | 'Location change'
     | 'Add-on billing'
     | 'Customer availability'
     | 'Payment'
     | 'Service quality'
+    | 'Damage claim'
+    | 'Re-service'
     | 'Membership'
     | 'Other';
   subject: string;
   status: 'Open' | 'InProgress' | 'Resolved' | 'Closed';
   priority: 'Low' | 'Normal' | 'High';
   messages: CustomerSupportMessage[];
+  evidenceUrls?: string[];
   lastMessageAt: string;
   createdAt: string;
   updatedAt: string;
@@ -91,6 +95,14 @@ export type CustomerAppSettings = {
     maxAdvanceDays: number;
     cancellationCutoffHours: number;
     reschedulingCutoffHours: number;
+  };
+  operations: {
+    bookingSuspended: boolean;
+    suspensionReason: string;
+    weatherPause: boolean;
+    weatherMessage: string;
+    waterAvailable: boolean;
+    equipmentAvailable: boolean;
   };
 };
 
@@ -111,6 +123,7 @@ export type CustomerPaymentTransaction = {
     status: string;
   };
   amount: number;
+  refundedAmount?: number;
   purpose?: 'Booking' | 'Membership' | 'WalletRecharge';
   provider: 'Stripe' | 'Cash' | 'UPI' | 'Wallet';
   status: 'Pending' | 'Paid' | 'Failed' | 'Refunded';
@@ -197,6 +210,7 @@ export type CustomerBookingPayload = {
   paymentType: 'Individual' | 'Membership';
   paymentMethod?: 'Stripe' | 'Cash';
   membershipId?: string;
+  remarks?: string;
 };
 
 export type MonthlyBookingReminder = {
@@ -345,10 +359,15 @@ export const customerApi = api.injectEndpoints({
       query: id => ({ url: `/flats/${id}`, method: 'DELETE' }),
       invalidatesTags: ['Flats'],
     }),
-    getWashServices: builder.query<ListEnvelope<WashService>, void>({
-      query: () => ({
+    getWashServices: builder.query<ListEnvelope<WashService>, string | void>({
+      query: societyId => ({
         url: '/wash-services',
-        params: { status: 'Active', page: 1, limit: 100 },
+        params: {
+          status: 'Active',
+          page: 1,
+          limit: 100,
+          ...(societyId ? { societyId } : {}),
+        },
       }),
       transformResponse: (response: RawListResponse<WashService>) =>
         normalizeList(response),
@@ -390,11 +409,15 @@ export const customerApi = api.injectEndpoints({
             ]
           : [{ type: 'Complaints' as const, id: 'CUSTOMER_LIST' }],
     }),
-    getPublicAppSettings: builder.query<ApiEnvelope<CustomerAppSettings>, void>(
-      {
-        query: () => ({ url: '/settings/public' }),
-      },
-    ),
+    getPublicAppSettings: builder.query<
+      ApiEnvelope<CustomerAppSettings>,
+      string | void
+    >({
+        query: societyId => ({
+          url: '/settings/public',
+          params: societyId ? { societyId } : undefined,
+        }),
+      }),
     getMySupportTicket: builder.query<
       ApiEnvelope<CustomerSupportTicket>,
       string
@@ -409,6 +432,7 @@ export const customerApi = api.injectEndpoints({
         subject: string;
         message: string;
         bookingId?: string;
+        evidence?: string[];
       }
     >({
       query: body => ({ url: '/complaints', method: 'POST', body }),
@@ -459,7 +483,7 @@ export const customerApi = api.injectEndpoints({
       providesTags: ['Wallet'],
     }),
     createWalletRechargeCheckout: builder.mutation<
-      ApiEnvelope<{ url: string; sessionId: string }>,
+      ApiEnvelope<{ url: string | null; sessionId: string; alreadyPaid?: boolean }>,
       { amount: number }
     >({
       query: body => ({
@@ -554,6 +578,27 @@ export const customerApi = api.injectEndpoints({
       }),
       invalidatesTags: ['Bookings'],
     }),
+    requestBookingCompletionCode: builder.mutation<
+      ApiEnvelope<{code: string; expiresAt: string}>,
+      string
+    >({
+      query: id => ({
+        url: `/bookings/${id}/completion-code`,
+        method: 'POST',
+        body: {},
+      }),
+    }),
+    submitBookingSatisfaction: builder.mutation<
+      ApiEnvelope<Booking>,
+      {id: string; status: 'Satisfied' | 'NeedsFollowUp'; note?: string}
+    >({
+      query: ({id, ...body}) => ({
+        url: `/bookings/${id}/satisfaction`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['Bookings'],
+    }),
     createCustomerBooking: builder.mutation<
       ApiEnvelope<Booking>,
       CustomerBookingPayload
@@ -562,7 +607,7 @@ export const customerApi = api.injectEndpoints({
       invalidatesTags: ['Bookings', 'Slots', 'Memberships'],
     }),
     startStripeBookingCheckout: builder.mutation<
-      ApiEnvelope<{ url: string; sessionId: string }>,
+      ApiEnvelope<{ url: string | null; sessionId: string; alreadyPaid?: boolean }>,
       { bookingId: string }
     >({
       query: body => ({
@@ -629,7 +674,7 @@ export const customerApi = api.injectEndpoints({
       invalidatesTags: ['Memberships'],
     }),
     startStripeMembershipCheckout: builder.mutation<
-      ApiEnvelope<{ url: string; sessionId: string }>,
+      ApiEnvelope<{ url: string | null; sessionId: string; alreadyPaid?: boolean }>,
       { membershipId: string }
     >({
       query: body => ({
@@ -684,6 +729,8 @@ export const {
   useCreateCashReceiptLinkMutation,
   useUpdateCustomerBookingMutation,
   useSubmitBookingReviewMutation,
+  useRequestBookingCompletionCodeMutation,
+  useSubmitBookingSatisfactionMutation,
   useCreateCustomerBookingMutation,
   useStartStripeBookingCheckoutMutation,
   useConfirmStripeBookingPaymentMutation,

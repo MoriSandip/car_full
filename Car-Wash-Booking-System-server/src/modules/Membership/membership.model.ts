@@ -51,6 +51,11 @@ const membershipSchema = new Schema<TMembership, MembershipModel>(
             enum: ["Pending", "Paid", "Failed", "Refunded"],
             default: "Pending",
         },
+        paymentReference: {
+            type: String,
+            trim: true,
+            maxlength: 120,
+        },
         status: {
             type: String,
             enum: ["Pending", "Active", "Expired", "Cancelled"],

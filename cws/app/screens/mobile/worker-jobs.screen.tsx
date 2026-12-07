@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Image,
+  Linking,
+  Modal,
   PermissionsAndroid,
   Platform,
   Pressable,
@@ -40,6 +42,7 @@ import {
   useVerifyAssignedVehicleQrMutation,
   useReportAssignedCustomerNoShowMutation,
   useUpdateCleaningProgressMutation,
+  useUpdateAssignedBookingEtaMutation,
 } from '../../store/worker.api';
 import {
   describeImageAsset,
@@ -74,6 +77,61 @@ const statusOptions = [
 
 const statusLabel = (value: string) =>
   statusOptions.find(option => option.value === value)?.label ?? value;
+
+type TVehicleInspectionAnswer = 'Yes' | 'No';
+type TVehicleInspection = NonNullable<Booking['vehicleInspection']>;
+type TVehicleInspectionDraft = {
+  [K in keyof Omit<TVehicleInspection, 'notes'>]: TVehicleInspectionAnswer | '';
+} & {notes: string};
+type TCompleteVehicleInspectionDraft = Omit<
+  TVehicleInspectionDraft,
+  keyof Omit<TVehicleInspection, 'notes'>
+> &
+  Omit<TVehicleInspection, 'notes'>;
+
+const inspectionQuestions: Array<
+  [keyof Omit<TVehicleInspection, 'notes'>, string]
+> = [
+  ['vehicleCategoryMatches', 'Vehicle category matches the registered vehicle'],
+  ['heavyDirt', 'Heavy dirt requiring special cleaning'],
+  ['petHairOrStains', 'Pet hair or stains present'],
+  ['preExistingDamage', 'Pre-existing damage observed'],
+  ['serviceApplicable', 'Selected service is suitable for this vehicle'],
+  ['waterAvailable', 'Water is available at the location'],
+  ['electricityAvailable', 'Electricity is available at the location'],
+  ['additionalServiceRequested', 'Customer requested additional service'],
+];
+
+const inspectionNeedsNotes = (inspection: TVehicleInspectionDraft) =>
+  inspection.vehicleCategoryMatches === 'No' ||
+  inspection.heavyDirt === 'Yes' ||
+  inspection.petHairOrStains === 'Yes' ||
+  inspection.preExistingDamage === 'Yes' ||
+  inspection.serviceApplicable === 'No' ||
+  inspection.waterAvailable === 'No' ||
+  inspection.electricityAvailable === 'No' ||
+  inspection.additionalServiceRequested === 'Yes';
+
+const isCompleteInspection = (
+  inspection: TVehicleInspectionDraft,
+): inspection is TCompleteVehicleInspectionDraft =>
+  inspectionQuestions.every(
+    ([key]) => inspection[key] === 'Yes' || inspection[key] === 'No',
+  );
+
+const getInspectionDraft = (
+  inspection?: TVehicleInspection,
+): TVehicleInspectionDraft => ({
+  vehicleCategoryMatches: inspection?.vehicleCategoryMatches || '',
+  heavyDirt: inspection?.heavyDirt || '',
+  petHairOrStains: inspection?.petHairOrStains || '',
+  preExistingDamage: inspection?.preExistingDamage || '',
+  serviceApplicable: inspection?.serviceApplicable || '',
+  waterAvailable: inspection?.waterAvailable || '',
+  electricityAvailable: inspection?.electricityAvailable || '',
+  additionalServiceRequested: inspection?.additionalServiceRequested || '',
+  notes: inspection?.notes || '',
+});
 
 const noShowGraceElapsed = (booking: Booking, now: number) => {
   const bookingDate = booking.bookingDate.slice(0, 10);
@@ -159,6 +217,8 @@ const WorkerJobsScreen = () => {
     useReportAssignedCustomerNoShowMutation();
   const [updateProgress, progressMutation] =
     useUpdateCleaningProgressMutation();
+  const [updateBookingEta, etaMutation] =
+    useUpdateAssignedBookingEtaMutation();
   const scanHandled = useRef(false);
   const jobs = useMemo(() => data?.data ?? [], [data?.data]);
   const pendingCount = jobs.filter(job =>
@@ -232,6 +292,7 @@ const WorkerJobsScreen = () => {
     booking: Booking,
     action: WorkAction,
     cashReceived?: boolean,
+    completionOtp?: string,
   ) => {
     setActionError('');
     if (!canPerformBookingWorkAction(booking, action, now)) {
@@ -247,6 +308,7 @@ const WorkerJobsScreen = () => {
         bookingId: booking._id,
         action,
         ...(cashReceived === undefined ? {} : { cashReceived }),
+        ...(completionOtp ? {completionOtp} : {}),
       }).unwrap();
     } catch (error) {
       setActionError(errorMessage(error));
@@ -313,12 +375,20 @@ const WorkerJobsScreen = () => {
       ],
     );
   };
+  const shareBookingEta = async (booking: Booking, etaMinutes: number) => {
+    try {
+      await updateBookingEta({bookingId: booking._id, etaMinutes}).unwrap();
+    } catch (error) {
+      setActionError(errorMessage(error));
+    }
+  };
   const saveProgress = async (
     bookingId: string,
     progress: {
       beforePhoto?: string;
       afterPhoto?: string;
       cleaningChecklist?: NonNullable<Booking['cleaningChecklist']>;
+      vehicleInspection?: TVehicleInspection;
       workerNotes?: string;
     },
   ) => {
@@ -385,8 +455,10 @@ const WorkerJobsScreen = () => {
           onScanVehicle={() => beginVehicleScan(job)}
           onReportNoShow={() => reportNoShow(job)}
           noShowDisabled={noShowMutation.isLoading}
+          etaDisabled={etaMutation.isLoading}
+          onUpdateEta={minutes => shareBookingEta(job, minutes)}
           now={now}
-          onAction={(action, cashReceived) => {
+          onAction={(action, cashReceived, completionOtp) => {
             if (action === 'start') {
               if (attendanceLoading || attendanceFetching) {
                 Alert.alert(
@@ -410,7 +482,7 @@ const WorkerJobsScreen = () => {
                 return;
               }
             }
-            runAction(job, action, cashReceived);
+            runAction(job, action, cashReceived, completionOtp);
           }}
           onProgress={progress => saveProgress(job._id, progress)}
           progressDisabled={progressMutation.isLoading}
@@ -710,6 +782,8 @@ const JobCard = ({
   onScanVehicle,
   onReportNoShow,
   noShowDisabled,
+  etaDisabled,
+  onUpdateEta,
   now,
   onAction,
   onProgress,
@@ -724,12 +798,19 @@ const JobCard = ({
   onScanVehicle: () => void;
   onReportNoShow: () => void;
   noShowDisabled: boolean;
+  etaDisabled: boolean;
+  onUpdateEta: (minutes: number) => void;
   now: number;
-  onAction: (action: WorkAction, cashReceived?: boolean) => void;
+  onAction: (
+    action: WorkAction,
+    cashReceived?: boolean,
+    completionOtp?: string,
+  ) => void;
   onProgress: (progress: {
     beforePhoto?: string;
     afterPhoto?: string;
     cleaningChecklist?: NonNullable<Booking['cleaningChecklist']>;
+    vehicleInspection?: TVehicleInspection;
     workerNotes?: string;
   }) => void;
   progressDisabled: boolean;
@@ -737,19 +818,31 @@ const JobCard = ({
 }) => {
   console.log('job', job);
   const [notes, setNotes] = useState(job.workerNotes || '');
+  const [inspectionDraft, setInspectionDraft] = useState<TVehicleInspectionDraft>(
+    () => getInspectionDraft(job.vehicleInspection),
+  );
   const [photoError, setPhotoError] = useState('');
+  const [etaMinutes, setEtaMinutes] = useState('');
   const [photoPreviews, setPhotoPreviews] = useState<{
     beforePhoto?: string;
     afterPhoto?: string;
   }>({});
   const photoPickerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [timelineExpanded, setTimelineExpanded] = useState(false);
+  const [completionModalVisible, setCompletionModalVisible] = useState(false);
+  const [completionOtp, setCompletionOtp] = useState('');
+  const [cashReceivedChoice, setCashReceivedChoice] = useState<boolean | null>(
+    null,
+  );
   useEffect(
     () => () => {
       if (photoPickerTimer.current) clearTimeout(photoPickerTimer.current);
     },
     [],
   );
+  useEffect(() => {
+    setInspectionDraft(getInspectionDraft(job.vehicleInspection));
+  }, [job.vehicleInspectionCompletedForWorker, job.vehicleInspection]);
   const workStatus = job.workStatus || 'NotStarted';
   const isFinal = job.status === 'Completed' || job.status === 'Cancelled';
   const statusText =
@@ -789,6 +882,28 @@ const JobCard = ({
   const location = [label(job.societyId), label(job.flatId)]
     .filter(Boolean)
     .join(' · ');
+  const societyDetails =
+    typeof job.societyId === 'string' ? null : job.societyId;
+  const flatDetails = typeof job.flatId === 'string' ? null : job.flatId;
+  const mapDestination =
+    typeof societyDetails?.latitude === 'number' &&
+    typeof societyDetails.longitude === 'number'
+      ? `${societyDetails.latitude},${societyDetails.longitude}`
+      : [
+          societyDetails?.name,
+          societyDetails?.address,
+          societyDetails?.city,
+          societyDetails?.state,
+          societyDetails?.pincode,
+          `Flat ${flatDetails?.flatNumber || flatDetails?.name || ''}`,
+        ]
+          .filter(Boolean)
+          .join(', ');
+  const openExternalUrl = (url: string) => {
+    Linking.openURL(url).catch(() =>
+      Alert.alert('Could not open link', 'Check that a maps or phone app is available.'),
+    );
+  };
   const startAllowed = canPerformBookingWorkAction(job, 'start', now);
   const otherActionsAllowed = canPerformBookingWorkAction(job, 'stop', now);
   const activeStartedAt = job.currentWorkStartedAt
@@ -840,31 +955,22 @@ const JobCard = ({
   ] as const;
   const canComplete =
     Boolean(job.afterPhoto) && Object.values(checklist).every(Boolean);
+  const inspectionComplete = isCompleteInspection(inspectionDraft);
+  const inspectionNotesRequired = inspectionNeedsNotes(inspectionDraft);
+  const saveInspection = () => {
+    if (isCompleteInspection(inspectionDraft)) {
+      onProgress({vehicleInspection: inspectionDraft});
+    }
+  };
   const removePhoto = (kind: 'beforePhoto' | 'afterPhoto') => {
     if (job[kind]) onProgress({ [kind]: '' });
     setPhotoPreviews(current => ({ ...current, [kind]: undefined }));
     setPhotoError('');
   };
   const completeWork = () => {
-    if (
-      job.paymentType === 'Individual' &&
-      job.paymentMethod === 'Cash' &&
-      job.paymentStatus !== 'Paid'
-    ) {
-      Alert.alert(
-        'Cash collection status',
-        `Was ₹${Number(job.amountPayable || 0).toFixed(
-          2,
-        )} collected from the customer?`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Not received', onPress: () => onAction('done', false) },
-          { text: 'Received', onPress: () => onAction('done', true) },
-        ],
-      );
-      return;
-    }
-    onAction('done');
+    setCompletionOtp('');
+    setCashReceivedChoice(null);
+    setCompletionModalVisible(true);
   };
 
   const capturePhoto = async (
@@ -1102,8 +1208,58 @@ const JobCard = ({
             <Text style={styles.sectionTitle}>Booking details</Text>
           </View>
           <DetailRow title="Location" value={location || '—'} />
+          <ActionButton
+            title="Navigate to service location"
+            variant="secondary"
+            onPress={() =>
+              openExternalUrl(
+                `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
+                  mapDestination,
+                )}`,
+              )
+            }
+          />
           <DetailRow title="Booking status" value={job.status} />
           <DetailRow title="Work status" value={workStatus} />
+          <DetailRow
+            title="Worker arrival estimate"
+            value={
+              job.workerEtaAt &&
+              !Number.isNaN(new Date(job.workerEtaAt).getTime())
+                ? new Date(job.workerEtaAt).toLocaleTimeString('en-IN', {
+                    timeZone: 'Asia/Kolkata',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })
+                : 'Not shared yet'
+            }
+          />
+          {workStatus === 'NotStarted' ? (
+            <View style={styles.etaForm}>
+              <TextField
+                accessibilityLabel="Estimated arrival in minutes"
+                placeholder="Arrival in minutes (1-360)"
+                keyboardType="number-pad"
+                value={etaMinutes}
+                onChangeText={setEtaMinutes}
+                maxLength={3}
+              />
+              <ActionButton
+                title="Share ETA with customer"
+                variant="secondary"
+                disabled={
+                  etaDisabled ||
+                  !/^\d{1,3}$/.test(etaMinutes) ||
+                  Number(etaMinutes) < 1 ||
+                  Number(etaMinutes) > 360
+                }
+                onPress={() => {
+                  onUpdateEta(Number(etaMinutes));
+                  setEtaMinutes('');
+                }}
+              />
+            </View>
+          ) : null}
           <DetailRow title="Payment type" value={job.paymentType || '—'} />
           <DetailRow title="Payment status" value={job.paymentStatus || '—'} />
           {job.paymentMethod === 'Cash' ? (
@@ -1126,7 +1282,7 @@ const JobCard = ({
             />
           ) : null}
           <DetailRow
-            title="Booking note"
+            title="Entry / parking instructions"
             value={job.remarks || 'No booking note'}
           />
           {carDetails?.imageUrl ? (
@@ -1167,6 +1323,15 @@ const JobCard = ({
                 <Text style={styles.title}>{customer.name || 'Customer'}</Text>
               </View>
               <DetailRow title="Phone" value={customer.phone || '—'} />
+              {customer.phone ? (
+                <ActionButton
+                  title="Call customer"
+                  variant="secondary"
+                  onPress={() =>
+                    openExternalUrl(`tel:${customer.phone}`)
+                  }
+                />
+              ) : null}
               <DetailRow title="Email" value={customer.email || '—'} />
               <DetailRow title="Address" value={customer.address || '—'} />
             </>
@@ -1224,6 +1389,29 @@ const JobCard = ({
               )}
             </View>
           </View>
+        </View>
+
+        <View style={styles.detailsSection}>
+          <View style={styles.sectionHeading}>
+            <Feather name="check-square" size={16} color={colors.primary} />
+            <Text style={styles.sectionTitle}>Before-service inspection</Text>
+          </View>
+          {job.vehicleInspection ? (
+            <>
+              {inspectionQuestions.map(([key, title]) => (
+                <DetailRow
+                  key={key}
+                  title={title}
+                  value={job.vehicleInspection?.[key] || '—'}
+                />
+              ))}
+              <Text style={styles.copy}>
+                {job.vehicleInspection.notes || 'No inspection notes'}
+              </Text>
+            </>
+          ) : (
+            <Text style={styles.copy}>Inspection not completed.</Text>
+          )}
         </View>
 
         <View style={styles.detailsSection}>
@@ -1382,8 +1570,7 @@ const JobCard = ({
                 text="Customer no-show was confirmed by an administrator."
                 variant="error"
               />
-            ) : job.assignmentResponseStatus !== 'Pending' &&
-              !job.vehicleQrVerifiedForWorker &&
+            ) : !job.vehicleQrVerifiedForWorker &&
               noShowGraceElapsed(job, now) ? (
               <ActionButton
                 title="Report customer unavailable"
@@ -1419,6 +1606,89 @@ const JobCard = ({
                 variant="secondary"
               />
             )}
+            <View style={styles.inspectionSection}>
+              <Text style={styles.sectionTitle}>
+                Before-service vehicle inspection
+              </Text>
+              <Text style={styles.copy}>
+                Record the condition before work. This does not change the
+                quoted price; do not perform extra services without customer
+                approval.
+              </Text>
+              {inspectionQuestions.map(([key, title]) => (
+                <View key={key} style={styles.inspectionQuestion}>
+                  <Text style={styles.inspectionLabel}>{title}</Text>
+                  <View style={styles.inspectionChoices}>
+                    {(['Yes', 'No'] as const).map(answer => {
+                      const selected = inspectionDraft[key] === answer;
+                      return (
+                        <Pressable
+                          key={answer}
+                          accessibilityRole="radio"
+                          accessibilityState={{
+                            selected,
+                            disabled: progressDisabled || !isBookingDateToday,
+                          }}
+                          disabled={progressDisabled || !isBookingDateToday}
+                          onPress={() =>
+                            setInspectionDraft(current => ({
+                              ...current,
+                              [key]: answer,
+                            }))
+                          }
+                          style={[
+                            styles.inspectionChoice,
+                            selected && styles.inspectionChoiceSelected,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.inspectionChoiceText,
+                              selected && styles.inspectionChoiceTextSelected,
+                            ]}
+                          >
+                            {answer}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ))}
+              <TextField
+                accessibilityLabel="Vehicle inspection notes"
+                placeholder={
+                  inspectionNotesRequired
+                    ? 'Inspection notes required for flagged conditions'
+                    : 'Inspection notes (optional)'
+                }
+                value={inspectionDraft.notes}
+                onChangeText={value =>
+                  setInspectionDraft(current => ({...current, notes: value}))
+                }
+                multiline
+                maxLength={1000}
+                style={styles.notesInput}
+              />
+              <ActionButton
+                title={
+                  job.vehicleInspectionCompletedForWorker
+                    ? 'Update vehicle inspection'
+                    : 'Save vehicle inspection'
+                }
+                variant="secondary"
+                onPress={saveInspection}
+                disabled={
+                  progressDisabled ||
+                  !isBookingDateToday ||
+                  !inspectionComplete ||
+                  (inspectionNotesRequired && !inspectionDraft.notes.trim())
+                }
+              />
+              {job.vehicleInspectionCompletedForWorker ? (
+                <Text style={styles.inspectionSaved}>Inspection saved.</Text>
+              ) : null}
+            </View>
             <ActionButton
               title="Start work"
               onPress={() => onAction('start')}
@@ -1426,9 +1696,24 @@ const JobCard = ({
                 disabled ||
                 !startAllowed ||
                 !job.beforePhoto ||
-                !job.vehicleQrVerifiedForWorker
+                !job.vehicleQrVerifiedForWorker ||
+                !job.vehicleInspectionCompletedForWorker ||
+                job.vehicleInspection?.vehicleCategoryMatches !== 'Yes' ||
+                job.vehicleInspection?.serviceApplicable !== 'Yes'
               }
             />
+            {job.vehicleInspectionCompletedForWorker &&
+            (job.vehicleInspection?.vehicleCategoryMatches !== 'Yes' ||
+              job.vehicleInspection?.serviceApplicable !== 'Yes') ? (
+              <InfoMessage
+                text="Resolve the vehicle category or service mismatch with an administrator before starting."
+                variant="error"
+              />
+            ) : !job.vehicleInspectionCompletedForWorker ? (
+              <Text style={styles.copy}>
+                Save the full inspection before starting this service.
+              </Text>
+            ) : null}
           </>
         ) : workStatus === 'Working' ? (
           <View style={styles.actions}>
@@ -1562,6 +1847,101 @@ const JobCard = ({
         ) : null}
         {isFinal ? <Text style={styles.copy}>This job is closed.</Text> : null}
       </DetailsSheet>
+      <Modal
+        visible={completionModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCompletionModalVisible(false)}
+      >
+        <View
+          style={{
+            flex: 1,
+            justifyContent: 'center',
+            padding: 22,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+          }}
+        >
+          <Card style={{padding: 18, gap: 12}}>
+            <Text style={styles.sectionTitle}>Confirm service completion</Text>
+            <Text style={styles.copy}>
+              Ask the customer to show the one-time code in their booking
+              details, then enter it here.
+            </Text>
+            <TextField
+              accessibilityLabel="Customer service completion code"
+              placeholder="6-digit customer code"
+              value={completionOtp}
+              onChangeText={value =>
+                setCompletionOtp(value.replace(/\D/g, '').slice(0, 6))
+              }
+              keyboardType="number-pad"
+              maxLength={6}
+            />
+            {job.paymentType === 'Individual' &&
+            job.paymentMethod === 'Cash' &&
+            job.paymentStatus !== 'Paid' ? (
+              <>
+                <Text style={styles.copy}>
+                  Was ₹{Number(job.amountPayable || 0).toFixed(2)} collected?
+                </Text>
+                <View style={styles.actions}>
+                  {([false, true] as const).map(received => (
+                    <ActionButton
+                      key={String(received)}
+                      title={received ? 'Cash received' : 'Not received'}
+                      variant={
+                        cashReceivedChoice === received ? 'primary' : 'secondary'
+                      }
+                      onPress={() => setCashReceivedChoice(received)}
+                      style={styles.action}
+                    />
+                  ))}
+                </View>
+              </>
+            ) : null}
+            <View style={styles.actions}>
+              <ActionButton
+                title="Cancel"
+                variant="secondary"
+                onPress={() => setCompletionModalVisible(false)}
+                style={styles.action}
+              />
+              <ActionButton
+                title="Complete service"
+                disabled={
+                  completionOtp.length !== 6 ||
+                  ((job.paymentType === 'Individual' &&
+                    job.paymentMethod === 'Cash' &&
+                    job.paymentStatus !== 'Paid') &&
+                    cashReceivedChoice === null)
+                }
+                onPress={() => {
+                  if (completionOtp.length !== 6) return;
+                  if (
+                    job.paymentType === 'Individual' &&
+                    job.paymentMethod === 'Cash' &&
+                    job.paymentStatus !== 'Paid' &&
+                    cashReceivedChoice === null
+                  ) {
+                    return;
+                  }
+                  onAction(
+                    'done',
+                    job.paymentType === 'Individual' &&
+                      job.paymentMethod === 'Cash' &&
+                      job.paymentStatus !== 'Paid'
+                      ? cashReceivedChoice ?? undefined
+                      : undefined,
+                    completionOtp,
+                  );
+                  setCompletionModalVisible(false);
+                }}
+                style={styles.action}
+              />
+            </View>
+          </Card>
+        </View>
+      </Modal>
     </Card>
   );
 };
@@ -1760,6 +2140,7 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 2,
   },
+  etaForm: {gap: 8},
   sectionHeading: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1842,6 +2223,52 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: colors.ink,
+  },
+  inspectionSection: {
+    gap: 10,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    backgroundColor: '#FBFCFD',
+  },
+  inspectionQuestion: {
+    gap: 6,
+  },
+  inspectionLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.ink,
+  },
+  inspectionChoices: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  inspectionChoice: {
+    minWidth: 68,
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    backgroundColor: colors.canvas,
+  },
+  inspectionChoiceSelected: {
+    borderColor: colors.primary,
+    backgroundColor: colors.paleBlue,
+  },
+  inspectionChoiceText: {
+    color: colors.muted,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  inspectionChoiceTextSelected: {
+    color: colors.primary,
+  },
+  inspectionSaved: {
+    color: colors.success,
+    fontSize: 12,
+    fontWeight: '700',
   },
   notesInput: {
     minHeight: 82,

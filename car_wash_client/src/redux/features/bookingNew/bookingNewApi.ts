@@ -10,6 +10,10 @@ export type BookingReference =
       id?: string;
       name?: string;
       city?: string;
+      state?: string;
+      pincode?: string;
+      latitude?: number | null;
+      longitude?: number | null;
       flatNumber?: string;
       block?: string;
       registrationNumber?: string;
@@ -64,6 +68,8 @@ export type BookingNew = {
   customerNoShowReportedAt?: string | null;
   customerNoShowReviewNote?: string;
   remarks?: string;
+  workerEtaAt?: string | null;
+  workerEtaUpdatedAt?: string | null;
   workStatus?: "NotStarted" | "Working" | "Paused" | "Completed";
   currentWorkStartedAt?: string | null;
   workCompletedAt?: string | null;
@@ -85,6 +91,9 @@ export type BookingNew = {
   workerNotes?: string;
   customerRating?: number;
   customerReview?: string;
+  customerSatisfactionStatus?: "Pending" | "Satisfied" | "NeedsFollowUp";
+  customerSatisfactionNote?: string;
+  customerSatisfactionAt?: string | null;
 };
 
 export type MonthlyBookingReminder = {
@@ -295,6 +304,27 @@ export const bookingNewApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["BookingNew"],
     }),
+    requestBookingCompletionCode: builder.mutation<
+      { data: { code: string; expiresAt: string } },
+      string
+    >({
+      query: (id) => ({
+        url: `/bookings/${id}/completion-code`,
+        method: "POST",
+        body: {},
+      }),
+    }),
+    submitBookingSatisfaction: builder.mutation<
+      { data: BookingNew },
+      { id: string; status: "Satisfied" | "NeedsFollowUp"; note?: string }
+    >({
+      query: ({ id, ...body }) => ({
+        url: `/bookings/${id}/satisfaction`,
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["BookingNew"],
+    }),
 
     changeBookingStatus: builder.mutation<
       { data: BookingNew },
@@ -327,7 +357,7 @@ export const bookingNewApi = baseApi.injectEndpoints({
     }),
 
     startStripeBookingCheckout: builder.mutation<
-      { data: { url: string; sessionId: string } },
+      { data: { url: string | null; sessionId: string; alreadyPaid?: boolean } },
       { bookingId: string }
     >({
       query: (body) => ({
@@ -387,6 +417,8 @@ export const {
   useGrantMembershipWashRecoveryMutation,
   useUpdateBookingMutation,
   useSubmitBookingReviewMutation,
+  useRequestBookingCompletionCodeMutation,
+  useSubmitBookingSatisfactionMutation,
   useChangeBookingStatusMutation,
   useReviewCustomerNoShowMutation,
   useStartStripeBookingCheckoutMutation,

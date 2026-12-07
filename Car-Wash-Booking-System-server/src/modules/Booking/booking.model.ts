@@ -145,6 +145,59 @@ const bookingSchema = new Schema<IBooking>(
       ref: 'User',
       default: null,
     },
+    cashCollectionReportedStatus: {
+      type: String,
+      enum: ['NotRecorded', 'Received', 'NotReceived'],
+    },
+    cashCollectionReportedAt: {
+      type: Date,
+      default: null,
+    },
+    cashCollectionReportedByWorker: {
+      type: Schema.Types.ObjectId,
+      ref: 'Worker',
+      default: null,
+    },
+    cashSettlementStatus: {
+      type: String,
+      enum: ['Verified', 'Disputed'],
+    },
+    cashSettlementUpdatedAt: {
+      type: Date,
+      default: null,
+    },
+    cashSettlementUpdatedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    cashSettlementReference: {
+      type: String,
+      trim: true,
+      maxlength: 120,
+    },
+    cashSettlementNote: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+    },
+    cashSettlementHistory: [
+      {
+        status: {
+          type: String,
+          enum: ['Verified', 'Disputed'],
+          required: true,
+        },
+        actorId: {
+          type: Schema.Types.ObjectId,
+          ref: 'User',
+          required: true,
+        },
+        note: { type: String, trim: true, maxlength: 500, required: true },
+        reference: { type: String, trim: true, maxlength: 120 },
+        createdAt: { type: Date, required: true },
+      },
+    ],
     status: {
       type: String,
       enum: ['Pending', 'Confirmed', 'InProgress', 'Completed', 'Cancelled'],
@@ -241,6 +294,36 @@ const bookingSchema = new Schema<IBooking>(
       tyreDressing: { type: Boolean, default: false },
       vacuumCleaning: { type: Boolean, default: false },
     },
+    vehicleInspection: {
+      type: new Schema(
+        {
+          vehicleCategoryMatches: { type: String, enum: ['Yes', 'No'], required: true },
+          heavyDirt: { type: String, enum: ['Yes', 'No'], required: true },
+          petHairOrStains: { type: String, enum: ['Yes', 'No'], required: true },
+          preExistingDamage: { type: String, enum: ['Yes', 'No'], required: true },
+          serviceApplicable: { type: String, enum: ['Yes', 'No'], required: true },
+          waterAvailable: { type: String, enum: ['Yes', 'No'], required: true },
+          electricityAvailable: { type: String, enum: ['Yes', 'No'], required: true },
+          additionalServiceRequested: { type: String, enum: ['Yes', 'No'], required: true },
+          notes: { type: String, trim: true, maxlength: 1000, default: '' },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
+    vehicleInspectionCompletedAt: { type: Date, default: null },
+    vehicleInspectionCompletedByWorker: {
+      type: Schema.Types.ObjectId,
+      ref: 'Worker',
+      default: null,
+    },
+    workerEtaAt: { type: Date, default: null },
+    workerEtaUpdatedAt: { type: Date, default: null },
+    workerEtaUpdatedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'Worker',
+      default: null,
+    },
     workerNotes: { type: String, trim: true, maxlength: 1000, default: '' },
     vehicleQrVerifiedAt: { type: Date, default: null },
     vehicleQrVerifiedBy: {
@@ -282,6 +365,34 @@ const bookingSchema = new Schema<IBooking>(
     customerRating: { type: Number, min: 1, max: 5 },
     customerReview: { type: String, trim: true, maxlength: 1000, default: '' },
     reviewedAt: { type: Date },
+    customerSatisfactionStatus: {
+      type: String,
+      enum: ['Pending', 'Satisfied', 'NeedsFollowUp'],
+      default: 'Pending',
+    },
+    customerSatisfactionNote: {
+      type: String,
+      trim: true,
+      maxlength: 1000,
+      default: '',
+    },
+    customerSatisfactionAt: { type: Date, default: null },
+    completionOtpHash: { type: String, select: false, default: undefined },
+    completionOtpExpiresAt: {
+      type: Date,
+      select: false,
+      default: undefined,
+    },
+    completionOtpIssuedAt: {
+      type: Date,
+      select: false,
+      default: undefined,
+    },
+    completionOtpAttempts: {
+      type: Number,
+      select: false,
+      default: 0,
+    },
   },
   { timestamps: true },
 );

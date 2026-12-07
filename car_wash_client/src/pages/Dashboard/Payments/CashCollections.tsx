@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/table";
 import {
   useGetCashCollectionsQuery,
+  useReconcileCashSettlementMutation,
   useRecordOfflineBookingPaymentMutation,
 } from "@/redux/features/payment/transactionsApi";
 
@@ -41,6 +42,10 @@ const CashCollections = () => {
     });
   const [recordPayment, paymentState] =
     useRecordOfflineBookingPaymentMutation();
+  const [reconcileSettlement, settlementState] =
+    useReconcileCashSettlementMutation();
+  const [settlementNotes, setSettlementNotes] = useState<Record<string, string>>({});
+  const [settlementReferences, setSettlementReferences] = useState<Record<string, string>>({});
   const summary = data?.meta?.summary;
   const totalPages = Math.max(1, data?.meta?.totalPages ?? 1);
   const recordCashAsAdmin = async (bookingId: string) => {
@@ -53,6 +58,32 @@ const CashCollections = () => {
     } catch (error) {
       const response = error as { data?: { message?: string } };
       toast.error(response.data?.message || "Cash payment could not be recorded.");
+    }
+  };
+  const recordSettlementDecision = async (
+    bookingId: string,
+    status: "Verified" | "Disputed",
+  ) => {
+    const note = settlementNotes[bookingId]?.trim() ?? "";
+    if (note.length < 3) {
+      toast.error("Add a short settlement note before recording a decision.");
+      return;
+    }
+    try {
+      await reconcileSettlement({
+        bookingId,
+        body: {
+          status,
+          note,
+          ...(settlementReferences[bookingId]?.trim()
+            ? { reference: settlementReferences[bookingId].trim() }
+            : {}),
+        },
+      }).unwrap();
+      toast.success(`Cash settlement marked ${status.toLowerCase()}.`);
+    } catch (error) {
+      const response = error as { data?: { message?: string } };
+      toast.error(response.data?.message || "Cash settlement could not be updated.");
     }
   };
 
@@ -70,6 +101,8 @@ const CashCollections = () => {
           ["Outstanding", summary?.outstandingAmount ?? 0],
           ["Received", summary?.receivedCount ?? 0],
           ["Not received", summary?.notReceivedCount ?? 0],
+          ["Verified settlements", summary?.verifiedSettlementCount ?? 0],
+          ["Disputed settlements", summary?.disputedSettlementCount ?? 0],
         ].map(([label, value]) => (
           <Card key={label}>
             <CardHeader className="pb-2">
@@ -167,6 +200,7 @@ const CashCollections = () => {
                       <TableHead>Collector / reporter</TableHead>
                       <TableHead>Amount</TableHead>
                       <TableHead>Collection status</TableHead>
+                      <TableHead>Settlement verification</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -189,6 +223,12 @@ const CashCollections = () => {
                         statusLabel === "NotReceived" &&
                         booking.paymentStatus !== "Paid" &&
                         booking.paymentStatus !== "Refunded";
+                      const canVerifySettlement =
+                        statusLabel === "Received" && booking.paymentStatus === "Paid";
+                      const latestSettlement =
+                        booking.cashSettlementHistory?.[
+                          booking.cashSettlementHistory.length - 1
+                        ];
                       return (
                         <TableRow key={booking._id}>
                           <TableCell className="whitespace-nowrap">
@@ -212,6 +252,11 @@ const CashCollections = () => {
                           <TableCell>{booking.workerId?.name || "Unassigned"}</TableCell>
                           <TableCell>
                             <div>{collector}</div>
+                            {booking.cashCollectionReportedStatus && (
+                              <div className="text-xs text-muted-foreground">
+                                Worker reported: {booking.cashCollectionReportedStatus}
+                              </div>
+                            )}
                             <div className="text-xs text-muted-foreground">
                               {booking.cashCollectionUpdatedAt
                                 ? new Date(
@@ -240,13 +285,83 @@ const CashCollections = () => {
                               </SupportWriteAction>
                             )}
                           </TableCell>
+                          <TableCell className="min-w-64">
+                            <div>
+                              {booking.cashSettlementStatus ?? "Pending review"}
+                            </div>
+                            {latestSettlement && (
+                              <div className="mt-1 text-xs text-muted-foreground">
+                                {latestSettlement.note}
+                                {latestSettlement.reference
+                                  ? ` · Ref: ${latestSettlement.reference}`
+                                  : ""}
+                              </div>
+                            )}
+                            {booking.cashSettlementUpdatedBy?.name && (
+                              <div className="text-xs text-muted-foreground">
+                                Reviewed by {booking.cashSettlementUpdatedBy.name}
+                              </div>
+                            )}
+                            <input
+                              value={settlementNotes[booking._id] ?? ""}
+                              onChange={(event) =>
+                                setSettlementNotes((current) => ({
+                                  ...current,
+                                  [booking._id]: event.target.value,
+                                }))
+                              }
+                              maxLength={500}
+                              placeholder="Settlement note"
+                              aria-label={`Settlement note for booking ${booking._id}`}
+                              className="mt-2 h-9 w-full rounded-md border bg-background px-2 text-sm"
+                            />
+                            <input
+                              value={settlementReferences[booking._id] ?? ""}
+                              onChange={(event) =>
+                                setSettlementReferences((current) => ({
+                                  ...current,
+                                  [booking._id]: event.target.value,
+                                }))
+                              }
+                              maxLength={120}
+                              placeholder="Reference (optional)"
+                              aria-label={`Settlement reference for booking ${booking._id}`}
+                              className="mt-2 h-9 w-full rounded-md border bg-background px-2 text-sm"
+                            />
+                            <SupportWriteAction>
+                              <div className="mt-2 flex flex-wrap gap-2">
+                                {canVerifySettlement && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={settlementState.isLoading}
+                                    onClick={() =>
+                                      recordSettlementDecision(booking._id, "Verified")
+                                    }
+                                  >
+                                    Verify
+                                  </Button>
+                                )}
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={settlementState.isLoading}
+                                  onClick={() =>
+                                    recordSettlementDecision(booking._id, "Disputed")
+                                  }
+                                >
+                                  Flag dispute
+                                </Button>
+                              </div>
+                            </SupportWriteAction>
+                          </TableCell>
                         </TableRow>
                       );
                     })}
                     {!data?.data.length && (
                       <TableRow>
                         <TableCell
-                          colSpan={7}
+                          colSpan={8}
                           className="py-8 text-center text-muted-foreground"
                         >
                           No cash bookings match these filters.

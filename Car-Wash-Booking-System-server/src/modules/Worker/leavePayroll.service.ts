@@ -145,6 +145,7 @@ const reviewLeave = async (
     const replacements = await Worker.find({
       _id: { $in: replacementIds },
       status: "ACTIVE",
+      verificationStatus: { $ne: "Pending" },
     }).select("_id societyIds");
     if (replacements.length !== replacementIds.length) throw new AppError(400, "Replacement worker must be active.");
     for (const assignment of assignments) {

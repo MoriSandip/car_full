@@ -17,12 +17,14 @@ import {
   LoadingSkeleton,
   LoadingMessage,
   Page,
+  TextField,
 } from '../../components/mobile/ui';
 import {
   useCreateCustomerBookingMutation,
   useGetAvailableSlotsQuery,
   useGetMyCarsQuery,
   useGetMyMembershipsQuery,
+  useGetPublicAppSettingsQuery,
   useGetWashServicesQuery,
   useStartStripeBookingCheckoutMutation,
 } from '../../store/customer.api';
@@ -77,6 +79,7 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
   });
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [entryInstructions, setEntryInstructions] = useState('');
   const [selectedSlots, setSelectedSlots] = useState<Record<string, Slot>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -89,7 +92,6 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
     }
   }, [canLoadMembershipData, paymentType]);
 
-  const servicesQuery = useGetWashServicesQuery();
   const carsQuery = useGetMyCarsQuery(undefined, {
     skip: !canLoadSocietyData,
   });
@@ -97,14 +99,21 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
     skip: !canLoadMembershipData,
   });
   const [startCheckout] = useStartStripeBookingCheckoutMutation();
-  const services = (servicesQuery.data?.data ?? []).filter(
-    service => service.status === 'Active',
-  );
   const cars = (carsQuery.data?.data ?? []).filter(
     car => car.status === 'Active' && car.verificationStatus === 'VERIFIED',
   );
   const selectedCar = cars.find(car => car._id === carId);
   const selectedSocietyId = idOf(selectedCar?.societyId);
+  const servicesQuery = useGetWashServicesQuery(
+    selectedSocietyId || undefined,
+  );
+  const publicSettingsQuery = useGetPublicAppSettingsQuery(
+    selectedSocietyId || undefined,
+    { skip: !selectedSocietyId },
+  );
+  const services = (servicesQuery.data?.data ?? []).filter(
+    service => service.status === 'Active',
+  );
   const { from, to } = monthBounds(month);
   const availabilityFrom = startDate || from;
   const availabilityTo = endDate || startDate || to;
@@ -149,6 +158,19 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
     [dateRange, selectedSlots, slots],
   );
   const selectedService = services.find(service => service._id === serviceId);
+  const operations = publicSettingsQuery.data?.data.operations;
+  const operationsNotice = operations?.bookingSuspended
+    ? operations.suspensionReason ||
+      'Bookings are temporarily suspended at this location.'
+    : operations?.weatherPause
+    ? operations.weatherMessage ||
+      'Bookings are paused due to weather at this location.'
+    : operations?.equipmentAvailable === false
+    ? 'Bookings are temporarily unavailable because essential equipment is being serviced.'
+    : operations?.waterAvailable === false &&
+      selectedService?.requiresWater !== false
+    ? 'Water is temporarily unavailable. Choose a waterless service if available.'
+    : '';
   const membershipsForDates = useMemo(() => {
     if (!selectedCar || !startDate) return [];
     const membershipDates =
@@ -287,6 +309,7 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
           ...(paymentType === 'Membership' && selectedMembership
             ? { membershipId: selectedMembership._id }
             : {}),
+          remarks: entryInstructions.trim(),
         }).unwrap();
         createdCount += 1;
         if (
@@ -298,6 +321,10 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
             const checkout = await startCheckout({
               bookingId: created.data._id,
             }).unwrap();
+            if (checkout.data.alreadyPaid) continue;
+            if (!checkout.data.url) {
+              throw new Error('Checkout URL is unavailable.');
+            }
             await savePendingStripePayment({
               sessionId: checkout.data.sessionId,
               kind: 'booking',
@@ -352,6 +379,7 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
       );
       setStartDate('');
       setEndDate('');
+      setEntryInstructions('');
       setSelectedSlots({});
     }
     setIsSubmitting(false);
@@ -429,6 +457,15 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
             }}
           />
         )}
+        {selectedCar ? (
+          <InfoMessage
+            text={`This booking uses the verified service address: ${
+              typeof selectedCar.societyId === 'string'
+                ? 'registered society'
+                : selectedCar.societyId.name || 'registered society'
+            } · ${entityLabel(selectedCar.flatId)}. Ask Support to approve any location change before the booking is updated.`}
+          />
+        ) : null}
       </View>
 
       <View style={styles.section}>
@@ -606,6 +643,7 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
 
       <View style={styles.section}>
         <StepHeading step="04" title="Choose a time for each date" />
+        {operationsNotice ? <InfoMessage text={operationsNotice} /> : null}
         {!startDate ? (
           <InfoMessage text="Select a start and end date in the calendar to view the range schedule." />
         ) : !endDate ? (
@@ -713,7 +751,23 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
       </View>
 
       <View style={styles.section}>
-        <StepHeading step="05" title="Booking type" />
+        <StepHeading step="05" title="Entry and parking instructions" />
+        <Text>
+          Add gate/security instructions, parking access details, or other
+          information the worker needs to find your vehicle.
+        </Text>
+        <TextField
+          accessibilityLabel="Entry and parking instructions"
+          placeholder="Gate, entry, or parking instructions (optional)"
+          value={entryInstructions}
+          onChangeText={setEntryInstructions}
+          multiline
+          maxLength={1000}
+        />
+      </View>
+
+      <View style={styles.section}>
+        <StepHeading step="06" title="Booking type" />
         <SelectField
           label="Payment type"
           placeholder="Choose how to book"
@@ -785,7 +839,7 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
         ) : null}
         {paymentType === 'Individual' ? (
           <>
-            <StepHeading step="06" title="Payment method" />
+            <StepHeading step="07" title="Payment method" />
             <SelectField
               label="How would you like to pay?"
               placeholder="Choose a payment method"

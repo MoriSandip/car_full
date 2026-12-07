@@ -106,6 +106,7 @@ const CustomerPaymentHistory = () => {
       <div className="counter-card-grid">
         {[
           ["Total paid", summary?.paidAmount ?? 0],
+          ["Refunded", summary?.refundedAmount ?? 0],
           ["Online paid", summary?.onlinePaidAmount ?? 0],
           ["Cash paid", summary?.cashPaidAmount ?? 0],
           ["Pending", summary?.pendingAmount ?? 0],
@@ -259,6 +260,11 @@ const CustomerPaymentHistory = () => {
                           </TableCell>
                           <TableCell className="whitespace-nowrap">
                             ₹{Number(transaction.amount).toFixed(2)}
+                            {(transaction.refundedAmount ?? 0) > 0 ? (
+                              <div className="text-xs text-muted-foreground">
+                                Refunded ₹{transaction.refundedAmount?.toFixed(2)}
+                              </div>
+                            ) : null}
                           </TableCell>
                           <TableCell>
                             <div>{transaction.status}</div>

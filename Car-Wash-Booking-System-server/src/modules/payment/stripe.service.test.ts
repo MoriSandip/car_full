@@ -1,10 +1,34 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Types } from "mongoose";
+import Booking from "../Booking/booking.model";
 import { NotificationService } from "../Notification/notification.service";
 import { PaymentTransaction } from "./paymentTransaction.model";
 import { StripePaymentService } from "./stripe.service";
 import { WalletService } from "./wallet.service";
+
+test("refund amount calculations support partial and final refunds", () => {
+  assert.deepEqual(
+    StripePaymentService.calculateRefundAmounts(100, 0, 25),
+    {
+      refundAmount: 25,
+      newRefundedAmount: 25,
+      fullyRefunded: false,
+    },
+  );
+  assert.deepEqual(
+    StripePaymentService.calculateRefundAmounts(100, 75),
+    {
+      refundAmount: 25,
+      newRefundedAmount: 100,
+      fullyRefunded: true,
+    },
+  );
+  assert.throws(
+    () => StripePaymentService.calculateRefundAmounts(100, 80, 21),
+    /Refund amount must be greater than zero/,
+  );
+});
 
 const createRechargeFixture = () => {
   const customerId = new Types.ObjectId();
@@ -112,6 +136,29 @@ test("Stripe wallet recharge webhooks reject mismatched amount, currency, or own
   assert.equal(String(transaction.customerId), String(customerId));
 });
 
+test("replayed Stripe checkout events do not reapply a refunded wallet recharge", async (t) => {
+  const { transaction, session } = createRechargeFixture();
+  transaction.status = "Refunded";
+  let credits = 0;
+  const wallet = { balance: 0 };
+  t.mock.method(
+    PaymentTransaction,
+    "findOne",
+    async () => transaction as never,
+  );
+  t.mock.method(WalletService, "getWallet", async () => wallet as never);
+  t.mock.method(WalletService, "applyWalletRechargePayment", async () => {
+    credits += 1;
+  });
+
+  const result = await StripePaymentService.applyPaidCheckoutSession(
+    session as never,
+  );
+
+  assert.equal(result, wallet);
+  assert.equal(credits, 0);
+});
+
 test("full Stripe wallet top-up refunds reverse the wallet credit once", async (t) => {
   const { customerId, transaction } = createRechargeFixture();
   transaction.status = "Paid";
@@ -157,6 +204,66 @@ test("full Stripe wallet top-up refunds reverse the wallet credit once", async (
 
   assert.equal(walletRefunds, 1);
   assert.equal(notifications, 1);
+});
+
+test("Stripe partial refund webhooks reconcile the cumulative refunded amount", async (t) => {
+  const transaction = {
+    _id: new Types.ObjectId(),
+    customerId: new Types.ObjectId(),
+    amount: 100,
+    provider: "Stripe",
+    purpose: "Booking",
+    status: "Paid",
+    refundedAmount: 0,
+    refundRequestStatus: "Pending",
+  };
+  const event = {
+    type: "charge.refunded",
+    data: {
+      object: {
+        id: "ch_test_partial",
+        payment_intent: "pi_test_partial",
+        amount: 10000,
+        amount_refunded: 2500,
+      },
+    },
+  };
+  let updateFilter: Record<string, unknown> | undefined;
+  let update: Record<string, unknown> | undefined;
+  t.mock.method(
+    PaymentTransaction,
+    "findOne",
+    async () => transaction as never,
+  );
+  t.mock.method(
+    PaymentTransaction,
+    "findOneAndUpdate",
+    async (filter: Record<string, unknown>, payload: Record<string, unknown>) => {
+      updateFilter = filter;
+      update = payload;
+      return {
+        ...transaction,
+        status: "Paid",
+        refundedAmount: 25,
+      } as never;
+    },
+  );
+  t.mock.method(NotificationService, "sendCustomerNotification", async () => {});
+
+  await StripePaymentService.handleStripeWebhookEvent(event as never);
+
+  assert.equal(updateFilter?.status, "Paid");
+  assert.equal(
+    (update?.$set as Record<string, unknown>).refundedAmount,
+    25,
+  );
+  const historyEntry = (
+    update?.$push as { refundHistory: Record<string, unknown> }
+  ).refundHistory;
+  assert.equal(historyEntry.amount, 25);
+  assert.equal(historyEntry.reference, "ch_test_partial");
+  assert.equal(historyEntry.reason, "Refund recorded through Stripe");
+  assert.ok(historyEntry.createdAt instanceof Date);
 });
 
 test("customer refund requests stay pending without changing the paid transaction", async (t) => {
@@ -246,4 +353,76 @@ test("an administrator can reject a pending refund request with a recorded reaso
     "Service was already completed",
   );
   assert.equal(customerNotifications, 1);
+});
+
+test("cash settlement decisions are audited with the administrator and reference", async (t) => {
+  const adminId = new Types.ObjectId();
+  const bookingId = new Types.ObjectId();
+  const booking = {
+    _id: bookingId,
+    paymentType: "Individual",
+    paymentMethod: "Cash",
+    paymentStatus: "Paid",
+    cashCollectionStatus: "Received",
+    isDeleted: false,
+  };
+  let updatePayload: Record<string, unknown> | undefined;
+  t.mock.method(Booking, "findOne", async () => booking as never);
+  t.mock.method(
+    Booking,
+    "findOneAndUpdate",
+    async (_filter: unknown, update: Record<string, unknown>) => {
+      updatePayload = update;
+      return {
+        ...booking,
+        cashSettlementStatus: "Verified",
+        cashSettlementNote: "Matched to the daily handover",
+      } as never;
+    },
+  );
+
+  const result = await StripePaymentService.reconcileCashSettlement(
+    String(adminId),
+    String(bookingId),
+    "Verified",
+    "  Matched to the daily handover  ",
+    "  CASH-042  ",
+  );
+
+  assert.equal(result.cashSettlementStatus, "Verified");
+  assert.equal(result.cashSettlementNote, "Matched to the daily handover");
+  assert.deepEqual(
+    (updatePayload?.$push as { cashSettlementHistory: Record<string, unknown> })
+      .cashSettlementHistory,
+    {
+      status: "Verified",
+      actorId: adminId,
+      note: "Matched to the daily handover",
+      reference: "CASH-042",
+      createdAt: (updatePayload?.$set as { cashSettlementUpdatedAt: Date })
+        .cashSettlementUpdatedAt,
+    },
+  );
+});
+
+test("cash settlement cannot be verified before received cash is recorded as paid", async (t) => {
+  const booking = {
+    _id: new Types.ObjectId(),
+    paymentType: "Individual",
+    paymentMethod: "Cash",
+    paymentStatus: "Pending",
+    cashCollectionStatus: "NotReceived",
+    isDeleted: false,
+  };
+  t.mock.method(Booking, "findOne", async () => booking as never);
+
+  await assert.rejects(
+    StripePaymentService.reconcileCashSettlement(
+      String(new Types.ObjectId()),
+      String(booking._id),
+      "Verified",
+      "Cash amount matched",
+    ),
+    /Only worker-reported cash that is recorded as paid can be verified/,
+  );
 });

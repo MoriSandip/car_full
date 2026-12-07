@@ -19,6 +19,7 @@ export interface IPaymentTransaction {
   currency: 'inr';
   provider: 'Stripe' | 'Cash' | 'UPI' | 'Wallet';
   status: TPaymentTransactionStatus;
+  checkoutLockKey?: string;
   stripeSessionId?: string;
   stripePaymentIntentId?: string;
   reference?: string;
@@ -26,9 +27,26 @@ export interface IPaymentTransaction {
   recordedByWorker?: Types.ObjectId;
   verifiedAt?: Date;
   refundedAt?: Date;
+  refundedAmount?: number;
   refundReference?: string;
   refundReason?: string;
   refundedBy?: Types.ObjectId;
+  refundHistory?: Array<{
+    amount: number;
+    reference: string;
+    reason: string;
+    refundedBy?: Types.ObjectId;
+    createdAt: Date;
+  }>;
+  refundAttempt?: {
+    idempotencyKey: string;
+    amount: number;
+    totalRefundedAmount: number;
+    reason: string;
+    reference?: string;
+    refundedBy: Types.ObjectId;
+    createdAt: Date;
+  };
   refundRequestStatus?: TRefundRequestStatus;
   refundRequestedAt?: Date;
   refundRequestReason?: string;
@@ -74,6 +92,7 @@ const paymentTransactionSchema = new Schema<IPaymentTransaction>(
       default: 'Pending',
       index: true,
     },
+    checkoutLockKey: { type: String, unique: true, sparse: true },
     stripeSessionId: { type: String, sparse: true, unique: true },
     stripePaymentIntentId: { type: String },
     reference: { type: String, trim: true, maxlength: 120 },
@@ -81,9 +100,40 @@ const paymentTransactionSchema = new Schema<IPaymentTransaction>(
     recordedByWorker: { type: Schema.Types.ObjectId, ref: 'Worker' },
     verifiedAt: { type: Date },
     refundedAt: { type: Date },
+    refundedAmount: { type: Number, min: 0, default: 0 },
     refundReference: { type: String, trim: true, maxlength: 120 },
     refundReason: { type: String, trim: true, maxlength: 500 },
     refundedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    refundHistory: {
+      type: [
+        new Schema(
+          {
+            amount: { type: Number, required: true, min: 0.01 },
+            reference: { type: String, required: true, trim: true, maxlength: 120 },
+            reason: { type: String, required: true, trim: true, maxlength: 500 },
+            refundedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+            createdAt: { type: Date, required: true, default: Date.now },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
+    refundAttempt: {
+      type: new Schema(
+        {
+          idempotencyKey: { type: String, required: true },
+          amount: { type: Number, required: true, min: 0.01 },
+          totalRefundedAmount: { type: Number, required: true, min: 0.01 },
+          reason: { type: String, required: true, trim: true, maxlength: 500 },
+          reference: { type: String, trim: true, maxlength: 120 },
+          refundedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+          createdAt: { type: Date, required: true, default: Date.now },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
     refundRequestStatus: {
       type: String,
       enum: ['Pending', 'Approved', 'Rejected'],

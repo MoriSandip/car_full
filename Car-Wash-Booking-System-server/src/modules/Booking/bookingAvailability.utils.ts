@@ -1,4 +1,7 @@
-import { isWorkerAvailableForBooking } from '../Worker/workerShift.utils';
+import {
+  estimateTravelBufferMinutes,
+  isWorkerAvailableForBooking,
+} from '../Worker/workerShift.utils';
 
 export type TAvailableSlot = {
   _id: unknown;
@@ -34,6 +37,11 @@ export type TAvailabilityBooking = {
   serviceDurationSnapshot?: number | null;
 };
 
+export type TAvailabilityLocation = {
+  latitude?: number | null;
+  longitude?: number | null;
+};
+
 const minutesFromClock = (time: string) => {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return null;
   const [hours, minutes] = time.split(':').map(Number);
@@ -49,6 +57,7 @@ export const filterSlotsByWorkerAvailability = ({
   leaves,
   bookings,
   societyId,
+  societyLocations = new Map<string, TAvailabilityLocation>(),
   serviceDurationMinutes,
   bufferMinutes = 15,
 }: {
@@ -58,6 +67,7 @@ export const filterSlotsByWorkerAvailability = ({
   leaves: TAvailabilityLeave[];
   bookings: TAvailabilityBooking[];
   societyId: string;
+  societyLocations?: Map<string, TAvailabilityLocation>;
   serviceDurationMinutes: number;
   bufferMinutes?: number;
 }) => {
@@ -111,13 +121,7 @@ export const filterSlotsByWorkerAvailability = ({
 
       const workerBookings =
         bookingsByWorkerAndDate.get(`${workerId}:${slotDate}`) ?? [];
-      if (
-        workerBookings.some(
-          (booking) => String(booking.societyId) !== societyId,
-        )
-      ) {
-        return false;
-      }
+      const currentLocation = societyLocations.get(societyId);
 
       return isWorkerAvailableForBooking(
         shift,
@@ -129,6 +133,13 @@ export const filterSlotsByWorkerAvailability = ({
         workerBookings.map((booking) => ({
           bookingTime: booking.bookingTime,
           durationMinutes: booking.serviceDurationSnapshot,
+          travelBufferMinutes: estimateTravelBufferMinutes(
+            societyId,
+            booking.societyId,
+            currentLocation,
+            societyLocations.get(String(booking.societyId)),
+            bufferMinutes,
+          ),
         })),
         bufferMinutes,
       );

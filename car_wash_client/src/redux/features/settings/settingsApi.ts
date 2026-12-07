@@ -299,11 +299,28 @@ export type AppSettings = {
     cancellationCutoffHours: number;
     reschedulingCutoffHours: number;
   };
+  operations: {
+    businessHours: Array<{
+      dayOfWeek: number;
+      isOpen: boolean;
+      opensAt: string;
+      closesAt: string;
+    }>;
+    holidays: Array<{ date: string; label: string }>;
+    bookingSuspended: boolean;
+    suspensionReason: string;
+    weatherPause: boolean;
+    weatherMessage: string;
+    waterAvailable: boolean;
+    equipmentAvailable: boolean;
+    servicePriceOverrides: Array<{ serviceId: string; price: number }>;
+  };
 };
 
 export type AppSettingsPatch = {
   general?: Partial<AppSettings["general"]>;
   booking?: Partial<AppSettings["booking"]>;
+  operations?: AppSettings["operations"];
 };
 
 export type AppConfiguration = {
@@ -535,8 +552,11 @@ export const settingsApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["Companies", "PlatformOverview", "AuditLogs"],
     }),
-    getPublicAppSettings: builder.query<ApiResponse<AppSettings>, void>({
-      query: () => ({ url: "/settings/public" }),
+    getPublicAppSettings: builder.query<ApiResponse<AppSettings>, string | void>({
+      query: (societyId) => ({
+        url: "/settings/public",
+        params: societyId ? { societyId } : undefined,
+      }),
     }),
     getAdminRoles: builder.query<ListResponse<AdminRole>, void>({
       query: () => ({ url: "/settings/roles" }),

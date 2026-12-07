@@ -29,6 +29,7 @@ const ensureShiftTarget = async (input: TShiftInput) => {
     Worker.findOne({
       _id: input.workerId,
       status: "ACTIVE",
+      verificationStatus: { $ne: "Pending" },
       societyIds: input.societyId,
     }).select("_id societyIds"),
     Society.findOne({

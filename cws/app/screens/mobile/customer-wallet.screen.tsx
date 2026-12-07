@@ -46,6 +46,14 @@ const CustomerWalletScreen = () => {
     }
     try {
       const result = await startRecharge({amount: rechargeAmount}).unwrap();
+      if (result.data.alreadyPaid) {
+        await refetchWallet();
+        setWalletError('This wallet recharge is already complete.');
+        return;
+      }
+      if (!result.data.url) {
+        throw new Error('Checkout URL is unavailable.');
+      }
       await savePendingStripePayment({
         sessionId: result.data.sessionId,
         kind: 'wallet',

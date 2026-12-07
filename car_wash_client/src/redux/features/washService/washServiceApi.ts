@@ -7,7 +7,16 @@ export type WashService = {
   description?: string;
   price: number;
   durationMinutes: number;
+  requiresWater?: boolean;
   status: "Active" | "Inactive";
+};
+
+export type WashServicePriceAudit = {
+  _id: string;
+  previousPrice: number;
+  newPrice: number;
+  createdAt: string;
+  changedBy?: { name?: string; email?: string };
 };
 
 type ListResponse = {
@@ -25,6 +34,7 @@ type WashServicePayload = {
   description?: string;
   price: number;
   durationMinutes: number;
+  requiresWater: boolean;
   status: "Active" | "Inactive";
 };
 
@@ -37,6 +47,7 @@ export const washServiceApi = baseApi.injectEndpoints({
         page?: number;
         limit?: number;
         status?: string;
+        societyId?: string;
       } | void
     >({
       query: (params) => ({
@@ -55,6 +66,14 @@ export const washServiceApi = baseApi.injectEndpoints({
         url: "/wash-services/stats",
         method: "GET",
       }),
+      providesTags: ["WashService"],
+    }),
+
+    getWashServicePriceHistory: builder.query<
+      { data: WashServicePriceAudit[] },
+      string
+    >({
+      query: (id) => ({ url: `/wash-services/${id}/price-history` }),
       providesTags: ["WashService"],
     }),
 
@@ -99,6 +118,7 @@ export const washServiceApi = baseApi.injectEndpoints({
 export const {
   useGetWashServicesQuery,
   useGetWashServiceStatsQuery,
+  useGetWashServicePriceHistoryQuery,
   useCreateWashServiceMutation,
   useUpdateWashServiceMutation,
   useDeleteWashServiceMutation,

@@ -287,10 +287,33 @@ const getAnalytics = async (filters: TReportFilters) => {
         $group: {
           _id: null,
           collected: {
-            $sum: { $cond: [{ $eq: ["$status", "Paid"] }, "$amount", 0] },
+            $sum: {
+              $cond: [
+                { $eq: ["$status", "Paid"] },
+                {
+                  $subtract: [
+                    "$amount",
+                    { $ifNull: ["$refundedAmount", 0] },
+                  ],
+                },
+                0,
+              ],
+            },
           },
           refunded: {
-            $sum: { $cond: [{ $eq: ["$status", "Refunded"] }, "$amount", 0] },
+            $sum: {
+              $cond: [
+                { $eq: ["$status", "Refunded"] },
+                {
+                  $cond: [
+                    { $gt: [{ $ifNull: ["$refundedAmount", 0] }, 0] },
+                    "$refundedAmount",
+                    "$amount",
+                  ],
+                },
+                { $ifNull: ["$refundedAmount", 0] },
+              ],
+            },
           },
           paidCount: { $sum: { $cond: [{ $eq: ["$status", "Paid"] }, 1, 0] } },
         },
@@ -304,7 +327,11 @@ const getAnalytics = async (filters: TReportFilters) => {
         $group: {
           _id: "$provider",
           transactions: { $sum: 1 },
-          amount: { $sum: "$amount" },
+          amount: {
+            $sum: {
+              $subtract: ["$amount", { $ifNull: ["$refundedAmount", 0] }],
+            },
+          },
         },
       },
       { $sort: { amount: -1, _id: 1 } },
@@ -322,7 +349,11 @@ const getAnalytics = async (filters: TReportFilters) => {
               timezone: "UTC",
             },
           },
-          amount: { $sum: "$amount" },
+          amount: {
+            $sum: {
+              $subtract: ["$amount", { $ifNull: ["$refundedAmount", 0] }],
+            },
+          },
           transactions: { $sum: 1 },
         },
       },
@@ -341,7 +372,11 @@ const getAnalytics = async (filters: TReportFilters) => {
             },
           },
           transactions: { $sum: 1 },
-          amount: { $sum: "$amount" },
+          amount: {
+            $sum: {
+              $subtract: ["$amount", { $ifNull: ["$refundedAmount", 0] }],
+            },
+          },
         },
       },
       { $sort: { amount: -1, _id: 1 } },
@@ -352,7 +387,11 @@ const getAnalytics = async (filters: TReportFilters) => {
       {
         $group: {
           _id: null,
-          amount: { $sum: "$amount" },
+          amount: {
+            $sum: {
+              $subtract: ["$amount", { $ifNull: ["$refundedAmount", 0] }],
+            },
+          },
           transactions: { $sum: 1 },
         },
       },
@@ -369,7 +408,11 @@ const getAnalytics = async (filters: TReportFilters) => {
               timezone: "UTC",
             },
           },
-          amount: { $sum: "$amount" },
+          amount: {
+            $sum: {
+              $subtract: ["$amount", { $ifNull: ["$refundedAmount", 0] }],
+            },
+          },
           transactions: { $sum: 1 },
         },
       },
@@ -381,7 +424,11 @@ const getAnalytics = async (filters: TReportFilters) => {
       {
         $group: {
           _id: null,
-          amount: { $sum: "$amount" },
+          amount: {
+            $sum: {
+              $subtract: ["$amount", { $ifNull: ["$refundedAmount", 0] }],
+            },
+          },
           transactions: { $sum: 1 },
         },
       },

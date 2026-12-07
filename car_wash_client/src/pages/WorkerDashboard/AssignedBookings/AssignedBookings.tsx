@@ -19,11 +19,13 @@ import {
   QrCode,
 } from "lucide-react";
 import { addMonths, endOfMonth, format, startOfMonth } from "date-fns";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import ListImage from "@/components/ListImage";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Card,
   CardContent,
@@ -61,6 +63,7 @@ import {
   useUpdateWorkerBookingWorkActionMutation,
   useVerifyWorkerBookingVehicleMutation,
   useReportWorkerBookingCustomerNoShowMutation,
+  useUpdateWorkerBookingEtaMutation,
 } from "@/redux/features/worker/workerApi";
 import { MAX_IMAGE_UPLOAD_SIZE_BYTES } from "@/utils/imageLimits";
 
@@ -72,10 +75,165 @@ type TCleaningChecklist = {
   tyreDressing: boolean;
   vacuumCleaning: boolean;
 };
+type TVehicleInspectionAnswer = "Yes" | "No";
+type TVehicleInspection = {
+  vehicleCategoryMatches: TVehicleInspectionAnswer;
+  heavyDirt: TVehicleInspectionAnswer;
+  petHairOrStains: TVehicleInspectionAnswer;
+  preExistingDamage: TVehicleInspectionAnswer;
+  serviceApplicable: TVehicleInspectionAnswer;
+  waterAvailable: TVehicleInspectionAnswer;
+  electricityAvailable: TVehicleInspectionAnswer;
+  additionalServiceRequested: TVehicleInspectionAnswer;
+  notes?: string;
+};
+type TVehicleInspectionDraft = {
+  [K in keyof Omit<TVehicleInspection, "notes">]: TVehicleInspectionAnswer | "";
+} & { notes: string };
+type TCompleteVehicleInspectionDraft = Omit<
+  TVehicleInspectionDraft,
+  keyof Omit<TVehicleInspection, "notes">
+> &
+  Omit<TVehicleInspection, "notes">;
 type TWorkSession = {
   startedAt: string;
   endedAt?: string | null;
   durationSeconds?: number;
+};
+
+const inspectionQuestions: Array<
+  [keyof Omit<TVehicleInspection, "notes">, string]
+> = [
+  ["vehicleCategoryMatches", "Vehicle category matches the registered vehicle"],
+  ["heavyDirt", "Heavy dirt requiring special cleaning"],
+  ["petHairOrStains", "Pet hair or stains present"],
+  ["preExistingDamage", "Pre-existing damage observed"],
+  ["serviceApplicable", "Selected service is suitable for this vehicle"],
+  ["waterAvailable", "Water is available at the location"],
+  ["electricityAvailable", "Electricity is available at the location"],
+  ["additionalServiceRequested", "Customer requested additional service"],
+];
+
+const inspectionNeedsNotes = (inspection: TVehicleInspectionDraft) =>
+  inspection.vehicleCategoryMatches === "No" ||
+  inspection.heavyDirt === "Yes" ||
+  inspection.petHairOrStains === "Yes" ||
+  inspection.preExistingDamage === "Yes" ||
+  inspection.serviceApplicable === "No" ||
+  inspection.waterAvailable === "No" ||
+  inspection.electricityAvailable === "No" ||
+  inspection.additionalServiceRequested === "Yes";
+
+const isCompleteInspection = (
+  inspection: TVehicleInspectionDraft,
+): inspection is TCompleteVehicleInspectionDraft =>
+  inspectionQuestions.every(
+    ([key]) => inspection[key] === "Yes" || inspection[key] === "No",
+  );
+
+const getInspectionDraft = (
+  inspection?: TVehicleInspection,
+): TVehicleInspectionDraft => ({
+  vehicleCategoryMatches: inspection?.vehicleCategoryMatches || "",
+  heavyDirt: inspection?.heavyDirt || "",
+  petHairOrStains: inspection?.petHairOrStains || "",
+  preExistingDamage: inspection?.preExistingDamage || "",
+  serviceApplicable: inspection?.serviceApplicable || "",
+  waterAvailable: inspection?.waterAvailable || "",
+  electricityAvailable: inspection?.electricityAvailable || "",
+  additionalServiceRequested: inspection?.additionalServiceRequested || "",
+  notes: inspection?.notes || "",
+});
+
+const VehicleInspectionForm = ({
+  booking,
+  disabled,
+  onSave,
+}: {
+  booking: TBooking;
+  disabled: boolean;
+  onSave: (inspection: TVehicleInspection) => void;
+}) => {
+  const [inspection, setInspection] = useState<TVehicleInspectionDraft>(() =>
+    getInspectionDraft(booking.vehicleInspection),
+  );
+
+  useEffect(() => {
+    setInspection(getInspectionDraft(booking.vehicleInspection));
+  }, [booking.vehicleInspectionCompletedForWorker, booking.vehicleInspection]);
+
+  const complete = isCompleteInspection(inspection);
+  const notesRequired = inspectionNeedsNotes(inspection);
+
+  return (
+    <div className="space-y-3 rounded-md border p-3">
+      <div>
+        <p className="text-sm font-semibold">Before-service vehicle inspection</p>
+        <p className="text-xs text-muted-foreground">
+          Record the condition before work. This does not change the quoted price;
+          do not perform extra services without customer approval.
+        </p>
+      </div>
+      {inspectionQuestions.map(([key, title]) => (
+        <label key={key} className="block space-y-1 text-xs">
+          <span>{title}</span>
+          <select
+            className="w-full rounded-md border bg-background px-2 py-1.5"
+            value={inspection[key]}
+            disabled={disabled}
+            onChange={(event) =>
+              setInspection((current) => ({
+                ...current,
+                [key]: event.target.value as TVehicleInspectionAnswer | "",
+              }))
+            }
+          >
+            <option value="">Select an answer</option>
+            <option value="Yes">Yes</option>
+            <option value="No">No</option>
+          </select>
+        </label>
+      ))}
+      <label className="block space-y-1 text-xs">
+        <span>
+          Inspection notes{notesRequired ? " (required for noted conditions)" : ""}
+        </span>
+        <textarea
+          className="w-full rounded-md border bg-background p-2"
+          value={inspection.notes}
+          maxLength={1000}
+          disabled={disabled}
+          onChange={(event) =>
+            setInspection((current) => ({
+              ...current,
+              notes: event.target.value,
+            }))
+          }
+          placeholder="Describe damage, service mismatch, missing utilities, or requested extras"
+        />
+      </label>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={
+          disabled ||
+          !complete ||
+          (notesRequired && !inspection.notes.trim())
+        }
+        onClick={() => {
+          if (isCompleteInspection(inspection)) onSave(inspection);
+        }}
+      >
+        {booking.vehicleInspectionCompletedForWorker
+          ? "Update inspection"
+          : "Save vehicle inspection"}
+      </Button>
+      {booking.vehicleInspectionCompletedForWorker ? (
+        <p className="text-xs text-green-700">Inspection saved.</p>
+      ) : null}
+    </div>
+  );
 };
 
 type TBooking = {
@@ -105,6 +263,9 @@ type TBooking = {
   beforePhoto?: string;
   afterPhoto?: string;
   cleaningChecklist?: TCleaningChecklist;
+  vehicleInspection?: TVehicleInspection;
+  vehicleInspectionCompletedAt?: string | null;
+  vehicleInspectionCompletedForWorker?: boolean;
   workerNotes?: string;
   customerAttendanceStatus?:
     | "Pending"
@@ -113,10 +274,17 @@ type TBooking = {
     | "NoShowConfirmed";
   customerNoShowReviewNote?: string;
   remarks?: string;
+  workerEtaAt?: string | null;
 
   societyId?: {
     name?: string;
     societyName?: string;
+    address?: string;
+    city?: string;
+    state?: string;
+    pincode?: string;
+    latitude?: number | null;
+    longitude?: number | null;
   } | string;
 
   flatId?: {
@@ -149,10 +317,25 @@ type TBooking = {
   } | string;
 };
 
-const getErrorMessage = (error: any) =>
-  error?.data?.message ||
-  error?.error ||
-  "Unable to process the request. Please try again.";
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+const isBooking = (value: unknown): value is TBooking =>
+  isRecord(value) && typeof value._id === "string";
+
+const getErrorMessage = (error: unknown, fallback?: string) => {
+  const value = error as {
+    data?: { message?: string; error?: string };
+    error?: string;
+  };
+  return (
+    value.data?.message ||
+    value.data?.error ||
+    value.error ||
+    fallback ||
+    "Unable to process the request. Please try again."
+  );
+};
 
 const noShowGraceElapsed = (booking: TBooking, now: number) => {
   if (!booking.bookingDate || !booking.bookingTime) return false;
@@ -182,6 +365,30 @@ const getObjectName = (
     ("serviceName" in value ? value.serviceName : undefined) ||
     "—"
   );
+};
+
+const getNavigationUrl = (booking: TBooking) => {
+  const society =
+    typeof booking.societyId === "string" ? null : booking.societyId;
+  const flat = typeof booking.flatId === "string" ? null : booking.flatId;
+  const hasCoordinates =
+    typeof society?.latitude === "number" &&
+    typeof society.longitude === "number";
+  const destination = hasCoordinates
+    ? `${society.latitude},${society.longitude}`
+    : [
+        society?.name || society?.societyName,
+        society?.address,
+        society?.city,
+        society?.state,
+        society?.pincode,
+        `Flat ${flat?.flatNumber || flat?.name || ""}`,
+      ]
+        .filter(Boolean)
+        .join(", ");
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
+    destination,
+  )}`;
 };
 
 const getFlatName = (value: TBooking["flatId"]) => {
@@ -335,6 +542,7 @@ const AssignedBookings: React.FC = () => {
   const [detailBooking, setDetailBooking] = useState<TBooking | null>(null);
   const [cashCloseoutBooking, setCashCloseoutBooking] =
     useState<TBooking | null>(null);
+  const [completionOtp, setCompletionOtp] = useState("");
   const [scanBooking, setScanBooking] = useState<TBooking | null>(null);
   const scannerVideoRef = useRef<HTMLVideoElement>(null);
   const monthStart = startOfMonth(selectedMonth);
@@ -375,6 +583,9 @@ const AssignedBookings: React.FC = () => {
     useVerifyWorkerBookingVehicleMutation();
   const [reportCustomerNoShow, { isLoading: isReportingNoShow }] =
     useReportWorkerBookingCustomerNoShowMutation();
+  const [updateBookingEta, { isLoading: isUpdatingEta }] =
+    useUpdateWorkerBookingEtaMutation();
+  const [etaDrafts, setEtaDrafts] = useState<Record<string, string>>({});
 
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 1000);
@@ -428,11 +639,15 @@ const AssignedBookings: React.FC = () => {
   }, [scanBooking, verifyWorkerBookingVehicle]);
 
   const bookings: TBooking[] = useMemo(() => {
-    const result = response as any;
-
-    if (Array.isArray(result)) return result;
-    if (Array.isArray(result?.data)) return result.data;
-    if (Array.isArray(result?.data?.data)) return result.data.data;
+    if (Array.isArray(response)) return response.filter(isBooking);
+    if (!isRecord(response)) return [];
+    if (Array.isArray(response.data)) return response.data.filter(isBooking);
+    if (
+      isRecord(response.data) &&
+      Array.isArray(response.data.data)
+    ) {
+      return response.data.data.filter(isBooking);
+    }
 
     return [];
   }, [response]);
@@ -534,7 +749,12 @@ const AssignedBookings: React.FC = () => {
     booking: TBooking,
     action: "start" | "stop" | "resume" | "done",
     cashReceived?: boolean,
+    code = completionOtp,
   ) => {
+    if (action === "done" && !/^\d{6}$/.test(code)) {
+      setActionError("Enter the customer's 6-digit service completion code.");
+      return;
+    }
     setActionError("");
     setProcessingBookingId(booking._id);
 
@@ -543,15 +763,17 @@ const AssignedBookings: React.FC = () => {
         id: booking._id,
         action,
         ...(cashReceived === undefined ? {} : { cashReceived }),
+        ...(action === "done" ? { completionOtp: code } : {}),
       }).unwrap();
 
+      if (action === "done") {
+        setCashCloseoutBooking(null);
+        setCompletionOtp("");
+      }
       await refetch();
-    } catch (err: any) {
+    } catch (err: unknown) {
       setActionError(
-        err?.data?.message ||
-          err?.data?.error ||
-          err?.error ||
-          `Unable to ${action} work. Please try again.`,
+        getErrorMessage(err, `Unable to ${action} work. Please try again.`),
       );
     } finally {
       setProcessingBookingId("");
@@ -608,6 +830,7 @@ const AssignedBookings: React.FC = () => {
       beforePhoto?: string;
       afterPhoto?: string;
       cleaningChecklist?: TCleaningChecklist;
+      vehicleInspection?: TVehicleInspection;
       workerNotes?: string;
     },
   ) => {
@@ -786,6 +1009,19 @@ const AssignedBookings: React.FC = () => {
         </div>
       ) : (
         <div className="space-y-2">
+          {booking.vehicleInspection ? (
+            <div className="space-y-1 rounded border p-2 text-xs">
+              <p className="font-medium">Before-service inspection</p>
+              {inspectionQuestions.map(([key, title]) => (
+                <p key={key}>
+                  {title}: {booking.vehicleInspection?.[key]}
+                </p>
+              ))}
+              {booking.vehicleInspection.notes ? (
+                <p>Notes: {booking.vehicleInspection.notes}</p>
+              ) : null}
+            </div>
+          ) : null}
           <div className="space-y-1">
             {checklistItems.map(([key, title]) => (
               <label key={key} className="flex items-center gap-2 text-xs">
@@ -851,6 +1087,60 @@ const AssignedBookings: React.FC = () => {
     if (workStatus === "NotStarted") {
       return (
         <div className="space-y-2">
+          {booking.workerEtaAt ? (
+            <p className="text-xs text-muted-foreground">
+              ETA shared:{" "}
+              {new Date(booking.workerEtaAt).toLocaleTimeString("en-IN", {
+                timeZone: "Asia/Kolkata",
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </p>
+          ) : null}
+          <div className="flex items-center gap-2">
+            <Input
+              type="number"
+              min={1}
+              max={360}
+              className="w-28"
+              placeholder="Minutes"
+              aria-label="Estimated arrival in minutes"
+              value={etaDrafts[booking._id] || ""}
+              onChange={(event) =>
+                setEtaDrafts((drafts) => ({
+                  ...drafts,
+                  [booking._id]: event.target.value,
+                }))
+              }
+            />
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={
+                isUpdatingEta ||
+                !/^\d+$/.test(etaDrafts[booking._id] || "") ||
+                Number(etaDrafts[booking._id]) < 1 ||
+                Number(etaDrafts[booking._id]) > 360
+              }
+              onClick={async () => {
+                try {
+                  await updateBookingEta({
+                    id: booking._id,
+                    etaMinutes: Number(etaDrafts[booking._id]),
+                  }).unwrap();
+                  setEtaDrafts((drafts) => ({
+                    ...drafts,
+                    [booking._id]: "",
+                  }));
+                  toast.success("Arrival estimate shared with customer.");
+                } catch (error) {
+                  toast.error(getErrorMessage(error));
+                }
+              }}
+            >
+              Share ETA
+            </Button>
+          </div>
         {booking.customerAttendanceStatus === "NoShowReported" ? (
           <span className="text-xs font-medium text-amber-700">
             Customer availability report is awaiting admin review.
@@ -862,7 +1152,6 @@ const AssignedBookings: React.FC = () => {
         ) : null}
         {booking.customerAttendanceStatus !== "NoShowReported" &&
         booking.customerAttendanceStatus !== "NoShowConfirmed" &&
-        booking.assignmentResponseStatus !== "Pending" &&
         !booking.vehicleQrVerifiedForWorker &&
         noShowGraceElapsed(booking, now) ? (
           <Button
@@ -890,6 +1179,13 @@ const AssignedBookings: React.FC = () => {
           </Button>
         )}
           {cleaningDetails}
+        <VehicleInspectionForm
+          booking={booking}
+          disabled={busy || isSavingProgress}
+          onSave={(vehicleInspection) =>
+            void handleProgressUpdate(booking, { vehicleInspection })
+          }
+        />
           <Button
             size="sm"
             disabled={
@@ -899,13 +1195,27 @@ const AssignedBookings: React.FC = () => {
               !booking.status ||
               !["Pending", "Confirmed"].includes(booking.status) ||
               !booking.beforePhoto ||
-              !booking.vehicleQrVerifiedForWorker
+              !booking.vehicleQrVerifiedForWorker ||
+              !booking.vehicleInspectionCompletedForWorker ||
+              booking.vehicleInspection?.vehicleCategoryMatches !== "Yes" ||
+              booking.vehicleInspection?.serviceApplicable !== "Yes"
             }
             onClick={() => handleWorkAction(booking, "start")}
           >
             <Play className="mr-1 h-4 w-4" />
             Start Work
           </Button>
+          {booking.vehicleInspectionCompletedForWorker &&
+          (booking.vehicleInspection?.vehicleCategoryMatches !== "Yes" ||
+            booking.vehicleInspection?.serviceApplicable !== "Yes") ? (
+            <p className="text-xs font-medium text-red-700">
+              Resolve the vehicle category or service mismatch with an administrator before starting.
+            </p>
+          ) : !booking.vehicleInspectionCompletedForWorker ? (
+            <p className="text-xs text-muted-foreground">
+              Save the full inspection before starting this service.
+            </p>
+          ) : null}
         </div>
       );
     }
@@ -932,7 +1242,7 @@ const AssignedBookings: React.FC = () => {
               booking.paymentMethod === "Cash" &&
               booking.paymentStatus !== "Paid"
                 ? setCashCloseoutBooking(booking)
-                : void handleWorkAction(booking, "done")
+                : setCashCloseoutBooking(booking)
             }
           >
             <CheckCircle2 className="mr-1 h-4 w-4" />
@@ -964,7 +1274,7 @@ const AssignedBookings: React.FC = () => {
               booking.paymentMethod === "Cash" &&
               booking.paymentStatus !== "Paid"
                 ? setCashCloseoutBooking(booking)
-                : void handleWorkAction(booking, "done")
+                : setCashCloseoutBooking(booking)
             }
           >
             <CheckCircle2 className="mr-1 h-4 w-4" />
@@ -1111,42 +1421,94 @@ const AssignedBookings: React.FC = () => {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Cash collection status</DialogTitle>
+            <DialogTitle>Confirm service completion</DialogTitle>
             <DialogDescription>
-              Was ₹{Number(cashCloseoutBooking?.amountPayable || 0).toFixed(2)}{" "}
-              collected from this customer? Select one option to complete the job.
+              Ask the customer to show the one-time completion code in their
+              booking details, then enter it to finish this job.
             </DialogDescription>
           </DialogHeader>
+          <div className="space-y-2 py-2">
+            <Label htmlFor="completion-otp">Customer completion code</Label>
+            <Input
+              id="completion-otp"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={completionOtp}
+              onChange={(event) =>
+                setCompletionOtp(event.target.value.replace(/\D/g, "").slice(0, 6))
+              }
+              placeholder="6-digit code"
+            />
+            {cashCloseoutBooking?.paymentType === "Individual" &&
+            cashCloseoutBooking.paymentMethod === "Cash" &&
+            cashCloseoutBooking.paymentStatus !== "Paid" ? (
+              <p className="text-sm text-muted-foreground">
+                Was ₹{Number(cashCloseoutBooking.amountPayable || 0).toFixed(2)}{" "}
+                collected? Choose a cash status to complete the service.
+              </p>
+            ) : null}
+          </div>
           <DialogFooter>
             <Button
               variant="outline"
-              onClick={() => setCashCloseoutBooking(null)}
+              onClick={() => {
+                setCashCloseoutBooking(null);
+                setCompletionOtp("");
+              }}
             >
               Cancel
             </Button>
-            <Button
-              variant="outline"
-              disabled={isUpdating}
-              onClick={() => {
-                if (cashCloseoutBooking) {
-                  void handleWorkAction(cashCloseoutBooking, "done", false);
+            {cashCloseoutBooking?.paymentType === "Individual" &&
+            cashCloseoutBooking.paymentMethod === "Cash" &&
+            cashCloseoutBooking.paymentStatus !== "Paid" ? (
+              <>
+                <Button
+                  variant="outline"
+                  disabled={isUpdating || completionOtp.length !== 6}
+                  onClick={() =>
+                    cashCloseoutBooking &&
+                    void handleWorkAction(
+                      cashCloseoutBooking,
+                      "done",
+                      false,
+                      completionOtp,
+                    )
+                  }
+                >
+                  Not received
+                </Button>
+                <Button
+                  disabled={isUpdating || completionOtp.length !== 6}
+                  onClick={() =>
+                    cashCloseoutBooking &&
+                    void handleWorkAction(
+                      cashCloseoutBooking,
+                      "done",
+                      true,
+                      completionOtp,
+                    )
+                  }
+                >
+                  Received
+                </Button>
+              </>
+            ) : (
+              <Button
+                disabled={isUpdating || completionOtp.length !== 6}
+                onClick={() =>
+                  cashCloseoutBooking &&
+                  void handleWorkAction(
+                    cashCloseoutBooking,
+                    "done",
+                    undefined,
+                    completionOtp,
+                  )
                 }
-                setCashCloseoutBooking(null);
-              }}
-            >
-              Not received
-            </Button>
-            <Button
-              disabled={isUpdating}
-              onClick={() => {
-                if (cashCloseoutBooking) {
-                  void handleWorkAction(cashCloseoutBooking, "done", true);
-                }
-                setCashCloseoutBooking(null);
-              }}
-            >
-              Received
-            </Button>
+              >
+                Complete service
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1449,6 +1811,16 @@ const AssignedBookings: React.FC = () => {
                                     {getObjectName(booking.societyId)} · Flat{" "}
                                     {getFlatName(booking.flatId)}
                                   </p>
+                                  <Button asChild size="sm" variant="outline">
+                                    <a
+                                      href={getNavigationUrl(booking)}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                    >
+                                      <MapPin className="mr-1 h-4 w-4" />
+                                      Navigate
+                                    </a>
+                                  </Button>
                                   {typeof booking.carId !== "string" &&
                                   booking.carId ? (
                                     <p className="text-sm text-muted-foreground">
@@ -1532,7 +1904,14 @@ const AssignedBookings: React.FC = () => {
                                       <div className="grid gap-2 text-sm sm:grid-cols-2">
                                         <p>
                                           <span className="text-muted-foreground">Phone: </span>
-                                          {booking.customerId.phone || "—"}
+                                          {booking.customerId.phone ? (
+                                            <a
+                                              className="text-primary underline"
+                                              href={`tel:${booking.customerId.phone}`}
+                                            >
+                                              {booking.customerId.phone}
+                                            </a>
+                                          ) : "—"}
                                         </p>
                                         <p className="break-all">
                                           <span className="text-muted-foreground">Email: </span>
@@ -1617,7 +1996,9 @@ const AssignedBookings: React.FC = () => {
                                   </p>
                                 </div>
                                 <div>
-                                  <p className="font-medium">Booking note</p>
+                                  <p className="font-medium">
+                                    Entry / parking instructions
+                                  </p>
                                   <p className="whitespace-pre-wrap text-muted-foreground">
                                     {booking.remarks || "No booking note"}
                                   </p>

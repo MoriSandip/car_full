@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
 import {
   Modal,
+  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -8,6 +9,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import {launchImageLibrary} from 'react-native-image-picker';
 import Feather from 'react-native-vector-icons/Feather';
 import {
   ActionButton,
@@ -28,14 +30,21 @@ import {
   useGetPublicAppSettingsQuery,
   useReplyToSupportTicketMutation,
 } from '../../store/customer.api';
+import {
+  imageDataUrl,
+  photoPickerOptions,
+} from '../../utils/mobile-image';
 
 const categories: CustomerSupportTicket['category'][] = [
   'Booking',
   'Booking modification',
+  'Location change',
   'Add-on billing',
   'Customer availability',
   'Payment',
   'Service quality',
+  'Damage claim',
+  'Re-service',
   'Membership',
   'Other',
 ];
@@ -49,6 +58,11 @@ const formatDate = (value: string) =>
 const statusLabel = (status: CustomerSupportTicket['status']) =>
   status === 'InProgress' ? 'In progress' : status;
 
+const errorMessage = (error: unknown) =>
+  (error as {data?: {message?: string}; message?: string})?.data?.message ||
+  (error as {message?: string})?.message ||
+  'Please try again in a moment.';
+
 const CustomerSupportScreen = () => {
   const [selectedId, setSelectedId] = useState('');
   const [createVisible, setCreateVisible] = useState(false);
@@ -57,6 +71,7 @@ const CustomerSupportScreen = () => {
   const [subject, setSubject] = useState('');
   const [initialMessage, setInitialMessage] = useState('');
   const [relatedBookingId, setRelatedBookingId] = useState('');
+  const [evidence, setEvidence] = useState<string[]>([]);
   const [reply, setReply] = useState('');
   const [actionError, setActionError] = useState('');
   const ticketsQuery = useGetMySupportTicketsQuery();
@@ -70,27 +85,69 @@ const CustomerSupportScreen = () => {
   const [replyToTicket, replyState] = useReplyToSupportTicketMutation();
   const tickets = ticketsQuery.data?.data ?? [];
   const bookings = bookingsQuery.data?.data ?? [];
+  const supportBookings = ['Damage claim', 'Re-service'].includes(category)
+    ? bookings.filter(booking => booking.status === 'Completed')
+    : bookings;
   const ticket = ticketQuery.data?.data;
 
   const submitTicket = async () => {
     setActionError('');
+    if (
+      ['Damage claim', 'Re-service'].includes(category) &&
+      !relatedBookingId
+    ) {
+      setActionError('Choose the booking related to this request.');
+      return;
+    }
     try {
       const result = await createTicket({
         category,
         subject: subject.trim(),
         message: initialMessage.trim(),
         ...(relatedBookingId ? {bookingId: relatedBookingId} : {}),
+        ...(evidence.length ? {evidence} : {}),
       }).unwrap();
       setSelectedId(result.data._id);
       setSubject('');
       setInitialMessage('');
       setRelatedBookingId('');
+      setEvidence([]);
       setCreateVisible(false);
     } catch (error) {
       const response = error as {data?: {message?: string}};
       setActionError(
         response.data?.message || 'Could not submit your ticket. Please retry.',
       );
+    }
+  };
+
+  const addDamagePhoto = async () => {
+    if (evidence.length >= 2) {
+      setActionError('Attach no more than two damage photos.');
+      return;
+    }
+    const result = await launchImageLibrary(photoPickerOptions(0.7, 1600));
+    if (result.didCancel) return;
+    const asset = result.assets?.[0];
+    if (!asset) {
+      setActionError('The photo picker returned no image.');
+      return;
+    }
+    if ((asset.fileSize ?? 0) > 5 * 1024 * 1024) {
+      setActionError('Each damage photo must be 5 MB or smaller.');
+      return;
+    }
+    try {
+      const dataUrl = imageDataUrl(asset);
+      const encodedLength = dataUrl.split(',')[1]?.length ?? 0;
+      if (encodedLength * 0.75 > 5 * 1024 * 1024) {
+        setActionError('Each damage photo must be 5 MB or smaller.');
+        return;
+      }
+      setEvidence(current => [...current, dataUrl]);
+      setActionError('');
+    } catch (error) {
+      setActionError(errorMessage(error));
     }
   };
 
@@ -179,6 +236,21 @@ const CustomerSupportScreen = () => {
                       ? ` at ${ticket.bookingId.bookingTime}`
                       : ''}
                   </Text>
+                </Card>
+              ) : null}
+              {ticket.evidenceUrls?.length ? (
+                <Card style={styles.bookingReferenceCard}>
+                  <Text style={styles.sectionTitle}>Damage evidence</Text>
+                  <View style={styles.evidenceList}>
+                    {ticket.evidenceUrls.map((url, index) => (
+                      <Image
+                        key={`${url}-${index}`}
+                        source={{uri: url}}
+                        accessibilityLabel={`Damage evidence ${index + 1}`}
+                        style={styles.evidenceImage}
+                      />
+                    ))}
+                  </View>
                 </Card>
               ) : null}
               {actionError ? (
@@ -362,6 +434,21 @@ const CustomerSupportScreen = () => {
                 Request a package or booking change. The booking stays
                 unchanged until support confirms it.
               </Text>
+            ) : category === 'Location change' ? (
+              <Text style={styles.hint}>
+                Request a service-location change. It will not be changed until
+                support confirms worker coverage and approves it.
+              </Text>
+            ) : category === 'Damage claim' ? (
+              <Text style={styles.hint}>
+                Link the booking and attach up to two photos. Support will
+                review the evidence before deciding next steps.
+              </Text>
+            ) : category === 'Re-service' ? (
+              <Text style={styles.hint}>
+                Link the completed booking and describe what was missed.
+                Support will review before scheduling a re-service.
+              </Text>
             ) : null}
             <Text style={styles.fieldLabel}>Subject</Text>
             <TextField
@@ -371,7 +458,12 @@ const CustomerSupportScreen = () => {
               onChangeText={setSubject}
               maxLength={120}
             />
-            <Text style={styles.fieldLabel}>Related booking (optional)</Text>
+            <Text style={styles.fieldLabel}>
+              Related booking
+              {['Damage claim', 'Re-service'].includes(category)
+                ? ' (required)'
+                : ' (optional)'}
+            </Text>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -392,7 +484,7 @@ const CustomerSupportScreen = () => {
                   None
                 </Text>
               </Pressable>
-              {bookings.slice(0, 20).map(booking => (
+              {supportBookings.slice(0, 20).map(booking => (
                 <Pressable
                   key={booking._id}
                   accessibilityRole="button"
@@ -422,6 +514,38 @@ const CustomerSupportScreen = () => {
               <Text style={styles.bookingError}>
                 Could not load bookings; the ticket can still be submitted.
               </Text>
+            ) : null}
+            {category === 'Damage claim' ? (
+              <>
+                <Text style={styles.fieldLabel}>Damage photos (up to 2)</Text>
+                <ActionButton
+                  title="Add damage photo"
+                  variant="secondary"
+                  onPress={() => void addDamagePhoto()}
+                  disabled={evidence.length >= 2}
+                />
+                <View style={styles.evidenceList}>
+                  {evidence.map((image, index) => (
+                    <View key={`${index}-${image.length}`} style={styles.evidenceItem}>
+                      <Image
+                        source={{uri: image}}
+                        accessibilityLabel={`Selected damage photo ${index + 1}`}
+                        style={styles.evidenceImage}
+                      />
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() =>
+                          setEvidence(current =>
+                            current.filter((_, itemIndex) => itemIndex !== index),
+                          )
+                        }>
+                        <Text style={styles.removeEvidence}>Remove</Text>
+                      </Pressable>
+                    </View>
+                  ))}
+                </View>
+                <Text style={styles.hint}>JPEG, PNG, or WebP; 5 MB per photo.</Text>
+              </>
             ) : null}
             <Text style={styles.fieldLabel}>Message</Text>
             <TextField
@@ -464,6 +588,10 @@ const styles = StyleSheet.create({
   },
   messageList: {gap: 12},
   bookingReferenceCard: {gap: 5},
+  evidenceList: {flexDirection: 'row', flexWrap: 'wrap', gap: 10},
+  evidenceItem: {alignItems: 'center', gap: 4},
+  evidenceImage: {borderRadius: 8, height: 72, width: 96},
+  removeEvidence: {color: colors.danger, fontSize: 11, fontWeight: '600'},
   messageCard: {padding: 14, width: '92%'},
   customerMessage: {alignSelf: 'flex-end', backgroundColor: '#E6F3F4'},
   adminMessage: {alignSelf: 'flex-start'},

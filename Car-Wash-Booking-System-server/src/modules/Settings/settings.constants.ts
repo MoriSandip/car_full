@@ -64,11 +64,28 @@ export type AppSettings = {
     cancellationCutoffHours: number;
     reschedulingCutoffHours: number;
   };
+  operations: {
+    businessHours: Array<{
+      dayOfWeek: number;
+      isOpen: boolean;
+      opensAt: string;
+      closesAt: string;
+    }>;
+    holidays: Array<{ date: string; label: string }>;
+    bookingSuspended: boolean;
+    suspensionReason: string;
+    weatherPause: boolean;
+    weatherMessage: string;
+    waterAvailable: boolean;
+    equipmentAvailable: boolean;
+    servicePriceOverrides: Array<{ serviceId: string; price: number }>;
+  };
 };
 
 export type AppSettingsPatch = {
   general?: Partial<AppSettings["general"]>;
   booking?: Partial<AppSettings["booking"]>;
+  operations?: AppSettings["operations"];
 };
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -82,6 +99,22 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     maxAdvanceDays: 3650,
     cancellationCutoffHours: 0,
     reschedulingCutoffHours: 0,
+  },
+  operations: {
+    businessHours: Array.from({ length: 7 }, (_, dayOfWeek) => ({
+      dayOfWeek,
+      isOpen: true,
+      opensAt: "00:00",
+      closesAt: "23:59",
+    })),
+    holidays: [],
+    bookingSuspended: false,
+    suspensionReason: "",
+    weatherPause: false,
+    weatherMessage: "",
+    waterAvailable: true,
+    equipmentAvailable: true,
+    servicePriceOverrides: [],
   },
 };
 

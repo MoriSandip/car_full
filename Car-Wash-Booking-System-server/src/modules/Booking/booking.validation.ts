@@ -83,6 +83,21 @@ export const bookingReviewValidationSchema = z.object({
   }),
 });
 
+export const customerSatisfactionValidationSchema = z.object({
+  params: z.object({ id: objectId }),
+  body: z
+    .object({
+      status: z.enum(['Satisfied', 'NeedsFollowUp']),
+      note: z.string().trim().max(1000).optional(),
+    })
+    .strict(),
+});
+
+export const customerCompletionCodeValidationSchema = z.object({
+  params: z.object({ id: objectId }),
+  body: z.object({}).strict().optional(),
+});
+
 export const customerNoShowReviewValidationSchema = z.object({
   params: z.object({ id: objectId }),
   body: z

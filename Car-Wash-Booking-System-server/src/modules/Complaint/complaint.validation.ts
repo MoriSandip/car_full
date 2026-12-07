@@ -14,6 +14,33 @@ export const createComplaintSchema = z.object({
     subject: z.string().trim().min(4).max(120),
     message,
     bookingId: objectId.optional(),
+    evidence: z
+      .array(
+        z
+          .string()
+          .max(20_000_000)
+          .regex(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/),
+      )
+      .max(2)
+      .optional(),
+  }).superRefine((body, ctx) => {
+    if (
+      ['Damage claim', 'Re-service'].includes(body.category) &&
+      !body.bookingId
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['bookingId'],
+        message: 'A related booking is required for damage claims and re-service requests.',
+      });
+    }
+    if (body.evidence?.length && body.category !== 'Damage claim') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['evidence'],
+        message: 'Photo evidence is only accepted for damage claims.',
+      });
+    }
   }),
 });
 

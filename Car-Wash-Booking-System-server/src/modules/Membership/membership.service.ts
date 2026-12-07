@@ -588,12 +588,20 @@ async function createCustomerMembership(
     paymentStatus: amount === 0 ? "Paid" : "Pending",
     isDeleted: false,
   });
-  if (offerId && payload.couponCode) {
-    await OfferServices.recordCouponRedemption(
-      customerId,
-      offerId,
-      String(membership._id),
-    );
+  if (offerId) {
+    try {
+      await OfferServices.recordCouponRedemption(
+        customerId,
+        offerId,
+        String(membership._id),
+      );
+    } catch (error) {
+      await Membership.updateOne(
+        { _id: membership._id, paymentStatus: "Pending" },
+        { $set: { status: "Cancelled", isDeleted: true } },
+      );
+      throw error;
+    }
   }
   const referralReward = await OfferServices.applyReferralDiscount(
     customerId,
@@ -605,6 +613,9 @@ async function createCustomerMembership(
     membership.status = referralReward.amount === 0 ? "Active" : "Pending";
     membership.paymentStatus = referralReward.amount === 0 ? "Paid" : "Pending";
     await membership.save();
+  }
+  if (membership.status === "Active" && membership.paymentStatus === "Paid") {
+    await OfferServices.consumeCouponRedemption(String(membership._id));
   }
   if (membership.status === "Active" && membership.paymentStatus === "Paid") {
     await BookingService.ensureMonthlyMembershipSchedule(String(membership._id));
@@ -920,6 +931,9 @@ async function updateMembership(
   if (!updated) {
     throw serviceError("Membership not found", 404);
   }
+  if (updated.status === "Cancelled" && updated.paymentStatus !== "Paid") {
+    await OfferServices.releaseCouponRedemption(String(updated._id));
+  }
   if (updated.status === "Active" && updated.paymentStatus === "Paid") {
     await BookingService.ensureMonthlyMembershipSchedule(String(updated._id));
   }
@@ -954,6 +968,9 @@ async function deleteMembership(id: string) {
 
   membership.isDeleted = true;
   await membership.save();
+  if (membership.paymentStatus !== "Paid") {
+    await OfferServices.releaseCouponRedemption(String(membership._id));
+  }
 
   return membership;
 }

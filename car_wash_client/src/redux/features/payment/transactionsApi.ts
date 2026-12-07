@@ -23,6 +23,7 @@ export type PaymentTransaction = {
   recordedByWorker?: { name?: string };
   customerId?: { name?: string; email?: string; phone?: string };
   amount: number;
+  refundedAmount?: number;
   currency: string;
   provider: "Stripe" | "Cash" | "UPI" | "Wallet";
   status: "Pending" | "Paid" | "Failed" | "Refunded";
@@ -35,6 +36,12 @@ export type PaymentTransaction = {
   createdAt: string;
   verifiedAt?: string;
   refundedAt?: string;
+  refundHistory?: Array<{
+    amount: number;
+    reference: string;
+    reason: string;
+    createdAt: string;
+  }>;
 };
 
 export type WalletTransaction = {
@@ -75,6 +82,7 @@ export type CustomerPaymentHistory = {
     totalPages: number;
     summary?: {
       paidAmount: number;
+      refundedAmount: number;
       pendingAmount: number;
       cashPaidAmount: number;
       onlinePaidAmount: number;
@@ -90,6 +98,20 @@ export type CashCollectionBooking = {
   paymentStatus: string;
   cashCollectionStatus?: "NotRecorded" | "Received" | "NotReceived";
   cashCollectionUpdatedAt?: string;
+  cashCollectionReportedStatus?: "NotRecorded" | "Received" | "NotReceived";
+  cashCollectionReportedAt?: string;
+  cashCollectionReportedByWorker?: { name?: string; email?: string };
+  cashSettlementStatus?: "Verified" | "Disputed";
+  cashSettlementUpdatedAt?: string;
+  cashSettlementUpdatedBy?: { name?: string; email?: string };
+  cashSettlementReference?: string;
+  cashSettlementNote?: string;
+  cashSettlementHistory?: Array<{
+    status: "Verified" | "Disputed";
+    note: string;
+    reference?: string;
+    createdAt: string;
+  }>;
   serviceNameSnapshot: string;
   customerId?: { name?: string; email?: string; phone?: string };
   workerId?: { name?: string; email?: string };
@@ -114,6 +136,8 @@ export type CashCollectionList = {
       outstandingAmount: number;
       receivedCount: number;
       notReceivedCount: number;
+      verifiedSettlementCount: number;
+      disputedSettlementCount: number;
     };
   };
 };
@@ -135,7 +159,7 @@ export const transactionsApi = baseApi.injectEndpoints({
       providesTags: ["Wallet"],
     }),
     createWalletRechargeCheckout: builder.mutation<
-      { url: string; sessionId: string },
+      { url: string | null; sessionId: string; alreadyPaid?: boolean },
       { amount: number }
     >({
       query: (body) => ({
@@ -250,7 +274,12 @@ export const transactionsApi = baseApi.injectEndpoints({
     }),
     refundPaymentTransaction: builder.mutation<
       PaymentTransaction,
-      { transactionId: string; reason: string; refundReference?: string }
+      {
+        transactionId: string;
+        reason: string;
+        refundReference?: string;
+        amount?: number;
+      }
     >({
       query: ({ transactionId, ...body }) => ({
         url: `/payment/transactions/${transactionId}/refund`,
@@ -309,6 +338,26 @@ export const transactionsApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["PaymentTransactions", "BookingNew"],
     }),
+    reconcileCashSettlement: builder.mutation<
+      CashCollectionBooking,
+      {
+        bookingId: string;
+        body: {
+          status: "Verified" | "Disputed";
+          note: string;
+          reference?: string;
+        };
+      }
+    >({
+      query: ({ bookingId, body }) => ({
+        url: `/payment/bookings/${bookingId}/cash-settlement`,
+        method: "POST",
+        body,
+      }),
+      transformResponse: (response: unknown) =>
+        recordOf(response).data as CashCollectionBooking,
+      invalidatesTags: ["PaymentTransactions"],
+    }),
   }),
 });
 
@@ -326,4 +375,5 @@ export const {
   useRejectPaymentRefundRequestMutation,
   useRecordOfflineMembershipPaymentMutation,
   useRecordOfflineBookingPaymentMutation,
+  useReconcileCashSettlementMutation,
 } = transactionsApi;

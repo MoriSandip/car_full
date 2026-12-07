@@ -174,6 +174,14 @@ const CustomerMemberships = () => {
         membershipId: membership._id,
         checkoutMethod,
       }).unwrap();
+      if (checkout.alreadyPaid) {
+        toast.success("This membership is already paid.");
+        await membershipsQuery.refetch();
+        return;
+      }
+      if (!checkout.url) {
+        throw new Error("Checkout URL is unavailable.");
+      }
       window.location.assign(checkout.url);
     } catch (error) {
       const response = error as { data?: { message?: string } };

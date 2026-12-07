@@ -2,6 +2,7 @@
 import { baseApi } from "@/redux/api/baseApi";
 
 export type TWorkerStatus = "ACTIVE" | "INACTIVE";
+export type TWorkerVerificationStatus = "Pending" | "Verified";
 
 export interface TWorker {
   _id: string;
@@ -10,6 +11,9 @@ export interface TWorker {
   phone: string;
   societyIds?: string[];
   status: TWorkerStatus;
+  verificationStatus?: TWorkerVerificationStatus;
+  verifiedAt?: string | null;
+  verifiedBy?: string | null;
   address?: string;
   imageUrl?: string;
   isExperienced?: boolean;
@@ -335,6 +339,19 @@ export const workerApi = baseApi.injectEndpoints({
       ],
     }),
 
+    verifyWorker: builder.mutation<TWorker, string>({
+      query: (id) => ({
+        url: `/workers/${id}/verification`,
+        method: "POST",
+        body: { confirm: true },
+      }),
+      transformResponse: unwrap,
+      invalidatesTags: (_result, _error, id) => [
+        { type: "Worker", id },
+        { type: "Worker", id: "LIST" },
+      ],
+    }),
+
     deleteWorker: builder.mutation<TWorker, string>({
       query: (id) => ({
         url: `/workers/${id}`,
@@ -373,7 +390,7 @@ updateMyProfile: builder.mutation<
       providesTags: ["Worker"],
     }),
      getWorkerAssignedBookings: builder.query<
-      any,
+      unknown,
       {
         page?: number;
         limit?: number;
@@ -411,12 +428,17 @@ updateWorkerBookingWorkAction: builder.mutation<
     id: string;
     action: "start" | "stop" | "resume" | "done";
     cashReceived?: boolean;
+    completionOtp?: string;
   }
 >({
-  query: ({ id, action, cashReceived }) => ({
+  query: ({ id, action, cashReceived, completionOtp }) => ({
     url: `/workers/assigned-bookings/${id}/work-action`,
     method: "PATCH",
-    body: { action, ...(cashReceived === undefined ? {} : { cashReceived }) },
+    body: {
+      action,
+      ...(cashReceived === undefined ? {} : { cashReceived }),
+      ...(completionOtp ? { completionOtp } : {}),
+    },
   }),
   invalidatesTags: ["Worker", "PaymentTransactions"],
 }),
@@ -464,6 +486,17 @@ updateWorkerBookingProgress: builder.mutation<
         tyreDressing: boolean;
         vacuumCleaning: boolean;
       };
+      vehicleInspection?: {
+        vehicleCategoryMatches: "Yes" | "No";
+        heavyDirt: "Yes" | "No";
+        petHairOrStains: "Yes" | "No";
+        preExistingDamage: "Yes" | "No";
+        serviceApplicable: "Yes" | "No";
+        waterAvailable: "Yes" | "No";
+        electricityAvailable: "Yes" | "No";
+        additionalServiceRequested: "Yes" | "No";
+        notes?: string;
+      };
       workerNotes?: string;
     };
   }
@@ -472,6 +505,17 @@ updateWorkerBookingProgress: builder.mutation<
     url: `/workers/assigned-bookings/${id}/progress`,
     method: "PATCH",
     body,
+  }),
+  invalidatesTags: ["Worker"],
+}),
+updateWorkerBookingEta: builder.mutation<
+  unknown,
+  {id: string; etaMinutes: number}
+>({
+  query: ({id, etaMinutes}) => ({
+    url: `/workers/assigned-bookings/${id}/eta`,
+    method: "PATCH",
+    body: {etaMinutes},
   }),
   invalidatesTags: ["Worker"],
 }),
@@ -650,6 +694,7 @@ export const {
   useGetWorkerStatsQuery,
   useCreateWorkerMutation,
   useUpdateWorkerMutation,
+  useVerifyWorkerMutation,
   useDeleteWorkerMutation,
   useWorkerLoginMutation,
   useGetWorkerDashboardQuery,
@@ -660,6 +705,7 @@ export const {
   useRespondToWorkerAssignmentMutation,
   useVerifyWorkerBookingVehicleMutation,
   useReportWorkerBookingCustomerNoShowMutation,
+  useUpdateWorkerBookingEtaMutation,
   useUpdateWorkerBookingProgressMutation,
   useGetMyAttendanceQuery,
   useGetMyShiftQuery,

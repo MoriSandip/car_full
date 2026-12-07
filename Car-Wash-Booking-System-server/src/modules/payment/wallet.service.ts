@@ -333,12 +333,15 @@ const applyWalletRechargePayment = async (
       payment.status = 'Paid';
       payment.stripePaymentIntentId = paymentIntentId;
       payment.verifiedAt = new Date();
+      payment.checkoutLockKey = undefined;
       await payment.save({ session });
     }
   });
 
 const applyWalletRechargeRefund = async (
   paymentTransactionId: Types.ObjectId,
+  refundAmount: number,
+  totalRefundedAmount: number,
   refundReference: string,
 ) =>
   withTransaction(async (session) => {
@@ -351,43 +354,79 @@ const applyWalletRechargeRefund = async (
     if (!payment?.customerId) {
       throw new AppError(409, 'Wallet recharge refund cannot be applied.');
     }
-    if (payment.status === 'Refunded') return null;
+    const alreadyRefundedAmount =
+      payment.refundedAmount ??
+      (payment.status === 'Refunded' ? payment.amount : 0);
+    if (totalRefundedAmount <= alreadyRefundedAmount) return null;
+    if (
+      !Number.isFinite(refundAmount) ||
+      refundAmount <= 0 ||
+      Math.round((alreadyRefundedAmount + refundAmount) * 100) !==
+        Math.round(totalRefundedAmount * 100) ||
+      totalRefundedAmount > payment.amount
+    ) {
+      throw new AppError(400, 'Wallet recharge refund amount is invalid.');
+    }
 
     await mutateWallet(
       payment.customerId,
       {
         type: 'Refund',
-        balanceChange: -payment.amount,
+        balanceChange: -refundAmount,
         pointsChange: 0,
-        description: 'Wallet top-up refund via Stripe.',
-        idempotencyKey: `wallet-recharge-refund:${payment._id}`,
+        description: `Wallet top-up refund of INR ${refundAmount} via Stripe.`,
+        idempotencyKey: `wallet-recharge-refund:${payment._id}:${Math.round(totalRefundedAmount * 100)}`,
         allowNegativeBalance: true,
         paymentTransactionId: payment._id,
       },
       session,
     );
-    payment.status = 'Refunded';
+    const fullyRefunded =
+      Math.round(totalRefundedAmount * 100) >=
+      Math.round(payment.amount * 100);
+    payment.status = fullyRefunded ? 'Refunded' : 'Paid';
     payment.refundedAt = new Date();
+    payment.refundedAmount = totalRefundedAmount;
     payment.refundReference = refundReference;
     payment.refundReason = 'Refund recorded through Stripe';
+    payment.refundHistory ??= [];
+    payment.refundHistory.push({
+      amount: refundAmount,
+      reference: refundReference,
+      reason: payment.refundReason,
+      createdAt: new Date(),
+    });
     await payment.save({ session });
-    return { customerId: payment.customerId, amount: payment.amount };
+    return {
+      customerId: payment.customerId,
+      amount: refundAmount,
+      totalRefundedAmount,
+    };
   });
 
-const refundWalletPayment = async (paymentTransactionId: Types.ObjectId) =>
+const refundWalletPayment = async (
+  paymentTransactionId: Types.ObjectId,
+  refundAmount?: number,
+  cumulativeRefundedAmount?: number,
+) =>
   withTransaction(async (session) => {
     const payment = await PaymentTransaction.findById(paymentTransactionId).session(session);
     if (!payment || payment.provider !== 'Wallet' || !payment.bookingId || !payment.customerId) {
       throw new AppError(400, 'This transaction is not a wallet booking payment.');
     }
+    const amount = refundAmount ?? payment.amount;
+    if (!Number.isFinite(amount) || amount <= 0 || amount > payment.amount) {
+      throw new AppError(400, 'Wallet refund amount is invalid.');
+    }
+    const refundTotal = cumulativeRefundedAmount ?? amount;
     return mutateWallet(
       payment.customerId,
       {
         type: 'Refund',
-        balanceChange: payment.amount,
+        balanceChange: amount,
         pointsChange: 0,
-        description: 'Wallet refund for a booking payment.',
-        idempotencyKey: `wallet-refund:${payment._id}`,
+        description: `Wallet refund of INR ${amount} for a booking payment.`,
+        idempotencyKey: `wallet-refund:${payment._id}:${Math.round(refundTotal * 100)}`,
         bookingId: payment.bookingId,
         paymentTransactionId: payment._id,
       },

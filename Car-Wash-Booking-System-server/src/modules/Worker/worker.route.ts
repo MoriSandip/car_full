@@ -71,6 +71,7 @@ router.patch(
 router.patch(
   "/assigned-bookings/:id/work-action",
   auth("WORKER"),
+  validateRequest(WorkerValidation.workActionValidationSchema),
   WorkerControllers.updateAssignedBookingWork,
 );
 router.post(
@@ -84,6 +85,12 @@ router.post(
   auth('WORKER'),
   validateRequest(WorkerValidation.reportCustomerNoShowValidationSchema),
   WorkerControllers.reportCustomerNoShow,
+);
+router.patch(
+  '/assigned-bookings/:id/eta',
+  auth('WORKER'),
+  validateRequest(WorkerValidation.updateAssignedBookingEtaValidationSchema),
+  WorkerControllers.updateAssignedBookingEta,
 );
 router.patch(
   '/assigned-bookings/:id/progress',
@@ -185,6 +192,13 @@ router.get('/', auth('admin'), WorkerControllers.getAllWorkers);
 router.get('/stats', auth('admin'), WorkerControllers.getWorkerStats);
 
 router.get('/:id', auth('admin'), WorkerControllers.getSingleWorker);
+
+router.post(
+  '/:id/verification',
+  auth('admin'),
+  validateRequest(WorkerValidation.verifyWorkerIdentityValidationSchema),
+  WorkerControllers.verifyWorkerIdentity,
+);
 
 router.patch(
   '/:id',

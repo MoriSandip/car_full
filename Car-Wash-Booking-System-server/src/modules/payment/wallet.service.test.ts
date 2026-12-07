@@ -76,6 +76,68 @@ test("replaying a paid wallet recharge credits the balance only once", async (t)
   assert.equal(paymentSaves, 1);
 });
 
+test("partial Stripe wallet recharge refunds debit only the refunded amount", async (t) => {
+  const customerId = new Types.ObjectId();
+  const paymentTransactionId = new Types.ObjectId();
+  let balance = 300;
+  let refundBalanceChange = 0;
+  const payment = {
+    customerId,
+    amount: 500,
+    status: "Paid",
+    refundedAmount: 0,
+    save: async () => undefined,
+  };
+  const session = {
+    withTransaction: async (callback: () => Promise<void>) => callback(),
+    endSession: async () => undefined,
+  };
+
+  t.mock.method(mongoose, "startSession", async () => session as never);
+  t.mock.method(
+    PaymentTransaction,
+    "findOne",
+    (() => ({ session: async () => payment })) as never,
+  );
+  t.mock.method(
+    WalletTransaction,
+    "findOne",
+    (() => ({ session: async () => null })) as never,
+  );
+  t.mock.method(
+    CustomerWallet,
+    "findOneAndUpdate",
+    (async (_filter: unknown, update: unknown) => {
+      const mutation = update as {
+        $inc?: { balance: number; loyaltyPoints: number };
+      };
+      if (mutation.$inc) balance += mutation.$inc.balance;
+      return { balance, loyaltyPoints: 0 } as never;
+    }) as never,
+  );
+  t.mock.method(
+    WalletTransaction,
+    "create",
+    (async (records: Array<Record<string, unknown>>) => {
+      refundBalanceChange = Number(records[0].balanceChange);
+      return [records[0]] as never;
+    }) as never,
+  );
+
+  const refund = await WalletService.applyWalletRechargeRefund(
+    paymentTransactionId,
+    125,
+    125,
+    "ch_partial_recharge",
+  );
+
+  assert.equal(balance, 175);
+  assert.equal(payment.status, "Paid");
+  assert.equal(payment.refundedAmount, 125);
+  assert.equal(refund?.amount, 125);
+  assert.equal(refundBalanceChange, -125);
+});
+
 test("replaying a wallet booking refund credits the wallet only once", async (t) => {
   const customerId = new Types.ObjectId();
   const paymentTransactionId = new Types.ObjectId();
@@ -145,6 +207,7 @@ test("recharge refunds create wallet debt that later recharges repay", async (t)
     customerId,
     amount: 500,
     status: "Paid",
+    refundedAmount: 0,
     refundedAt: undefined as Date | undefined,
     refundReference: undefined as string | undefined,
     refundReason: undefined as string | undefined,
@@ -193,10 +256,14 @@ test("recharge refunds create wallet debt that later recharges repay", async (t)
 
   const firstRefund = await WalletService.applyWalletRechargeRefund(
     paymentTransactionId,
+    500,
+    500,
     "ch_refund_test",
   );
   const duplicateRefund = await WalletService.applyWalletRechargeRefund(
     paymentTransactionId,
+    500,
+    500,
     "ch_refund_test",
   );
   await WalletService.creditWalletRecharge(
@@ -206,14 +273,20 @@ test("recharge refunds create wallet debt that later recharges repay", async (t)
     session as never,
   );
 
-  assert.deepEqual(firstRefund, { customerId, amount: 500 });
+  assert.deepEqual(firstRefund, {
+    customerId,
+    amount: 500,
+    totalRefundedAmount: 500,
+  });
   assert.equal(duplicateRefund, null);
   assert.equal(payment.status, "Refunded");
   assert.equal(paymentSaves, 1);
   assert.equal(balance, 50);
   assert.equal(ledgerByKey.size, 2);
   assert.equal(
-    ledgerByKey.get(`wallet-recharge-refund:${paymentTransactionId}`)?.balanceAfter,
+    ledgerByKey.get(
+      `wallet-recharge-refund:${paymentTransactionId}:50000`,
+    )?.balanceAfter,
     -350,
   );
 });

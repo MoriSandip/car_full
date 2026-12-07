@@ -73,6 +73,14 @@ export default function CustomerWallet() {
     setError("");
     try {
       const result = await startRecharge({ amount: Number(amount) }).unwrap();
+      if (result.alreadyPaid) {
+        await refetchWallet();
+        setError("This wallet recharge is already complete.");
+        return;
+      }
+      if (!result.url) {
+        throw new Error("Checkout URL is unavailable.");
+      }
       window.location.assign(result.url);
     } catch (cause) {
       setError(errorMessage(cause));

@@ -98,11 +98,21 @@ export const cashCollectionListValidationSchema = z.object({
   ),
 });
 
+export const cashSettlementValidationSchema = z.object({
+  params: z.object({ bookingId: objectId }),
+  body: z.object({
+    status: z.enum(['Verified', 'Disputed']),
+    note: z.string().trim().min(3).max(500),
+    reference: z.string().trim().max(120).optional(),
+  }),
+});
+
 export const refundPaymentValidationSchema = z.object({
   params: z.object({ transactionId: objectId }),
   body: z.object({
     reason: z.string().trim().min(3).max(500),
     refundReference: z.string().trim().max(120).optional(),
+    amount: z.number().finite().positive().optional(),
   }),
 });
 

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   bookingTimesOverlap,
+  estimateTravelBufferMinutes,
   isValidDateKey,
   isWorkerAvailableForBooking,
   minutesFromClock,
@@ -27,6 +28,33 @@ test("assignment rejects overlapping bookings but allows adjacent appointments",
   assert.equal(bookingTimesOverlap("10:00", 60, "11:14", 45, 15), true);
   assert.equal(bookingTimesOverlap("10:00", 60, "11:15", 45, 15), false);
   assert.equal(bookingTimesOverlap("bad", 60, "11:00", 45), true);
+});
+
+test("travel estimates use society pins and retain the minimum handoff buffer", () => {
+  assert.equal(
+    estimateTravelBufferMinutes(
+      'society-a',
+      'society-a',
+      undefined,
+      undefined,
+      15,
+    ),
+    15,
+  );
+  assert.equal(
+    estimateTravelBufferMinutes(
+      'society-a',
+      'society-b',
+      {latitude: 19, longitude: 72},
+      {latitude: 19.07, longitude: 72},
+      15,
+    ),
+    31,
+  );
+  assert.equal(
+    estimateTravelBufferMinutes('society-a', 'society-b', undefined, undefined),
+    null,
+  );
 });
 
 test("auto-assignment respects shift coverage, approved leave, and booking overlap", () => {

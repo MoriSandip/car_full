@@ -25,7 +25,8 @@ import {
 
 const isSettingsEmpty = (settings: AppSettingsPatch) =>
   Object.keys(settings.general ?? {}).length === 0 &&
-  Object.keys(settings.booking ?? {}).length === 0;
+  Object.keys(settings.booking ?? {}).length === 0 &&
+  Object.keys(settings.operations ?? {}).length === 0;
 
 const mergeSettings = (
   base: AppSettings,
@@ -33,6 +34,7 @@ const mergeSettings = (
 ): AppSettings => ({
   general: { ...base.general, ...patch?.general },
   booking: { ...base.booking, ...patch?.booking },
+  operations: { ...base.operations, ...patch?.operations },
 });
 
 const globalSettingsScopeKey = () => {
@@ -97,8 +99,18 @@ const getPublicSettings = async (societyId?: string) => {
 
 const updateConfig = async (
   societyId: string | undefined,
-  settings: AppSettings,
+  settingsInput: Omit<AppSettings, "operations"> & {
+    operations?: AppSettings["operations"];
+  },
 ) => {
+  const global = await getGlobalSettings();
+  const currentSettings = societyId
+    ? (await getConfig(societyId)).effective
+    : global;
+  const settings: AppSettings = {
+    ...settingsInput,
+    operations: settingsInput.operations ?? currentSettings.operations,
+  };
   if (!societyId) {
     const scopeKey = globalSettingsScopeKey();
     await AppSettingsRecord.updateOne(
@@ -118,7 +130,6 @@ const updateConfig = async (
 
   const society = await assertActiveSociety(societyId);
   const scopeKey = `company:${society.companyId}:society:${societyId}`;
-  const global = await getGlobalSettings();
   const override: AppSettingsPatch = {};
   const general: NonNullable<AppSettingsPatch["general"]> = {};
   const booking: NonNullable<AppSettingsPatch["booking"]> = {};
@@ -153,6 +164,11 @@ const updateConfig = async (
   ) {
     booking.reschedulingCutoffHours =
       settings.booking.reschedulingCutoffHours;
+  }
+  if (
+    JSON.stringify(settings.operations) !== JSON.stringify(global.operations)
+  ) {
+    override.operations = settings.operations;
   }
   if (Object.keys(general).length > 0) override.general = general;
   if (Object.keys(booking).length > 0) override.booking = booking;

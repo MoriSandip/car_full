@@ -15,6 +15,7 @@ import AppError from '../../app/errors/AppError';
 import { currentTenantContext } from '../../app/tenancy/tenantContext';
 import { WalletService } from './wallet.service';
 import { isValidRechargeAmount } from './wallet.utils';
+import { OfferServices } from '../Offer/offer.service';
 
 const stripeClient = () => {
   if (!config.stripe_secret_key) {
@@ -44,6 +45,124 @@ const stripeCheckoutMethod = (
     ? ('upi' as unknown as Stripe.Checkout.SessionCreateParams.PaymentMethodType)
     : 'card';
 
+type TCheckoutResult = {
+  url: string | null;
+  sessionId: string;
+  alreadyPaid?: boolean;
+};
+
+const isDuplicateKeyError = (error: unknown) =>
+  typeof error === 'object' &&
+  error !== null &&
+  'code' in error &&
+  error.code === 11000;
+
+const createPendingStripeTransaction = async (
+  payload: Record<string, unknown>,
+) => {
+  try {
+    return await PaymentTransaction.create(payload);
+  } catch (error) {
+    if (isDuplicateKeyError(error)) {
+      throw new AppError(
+        409,
+        'A checkout for this payment is already being prepared. Retry shortly.',
+      );
+    }
+    throw error;
+  }
+};
+
+const resolveExistingCheckout = async (
+  transaction: InstanceType<typeof PaymentTransaction>,
+  stripe: Stripe,
+  customerId: string,
+  checkoutMethod?: 'Stripe' | 'UPI',
+): Promise<TCheckoutResult | null> => {
+  if (!transaction.stripeSessionId) return null;
+  const session = await stripe.checkout.sessions.retrieve(
+    transaction.stripeSessionId,
+  );
+  if (session.status === 'open' && session.url) {
+    if (
+      checkoutMethod &&
+      session.metadata?.checkoutMethod &&
+      session.metadata.checkoutMethod !== checkoutMethod
+    ) {
+      throw new AppError(
+        409,
+        'An open checkout already exists with a different payment method.',
+      );
+    }
+    return { url: session.url, sessionId: session.id };
+  }
+  if (session.status === 'expired') {
+    transaction.status = 'Failed';
+    transaction.checkoutLockKey = undefined;
+    await transaction.save();
+    return null;
+  }
+  if (session.status === 'complete' && session.payment_status === 'paid') {
+    await applyPaidCheckoutSession(session, customerId);
+    return { url: null, sessionId: session.id, alreadyPaid: true };
+  }
+  throw new AppError(
+    409,
+    'Payment is still being confirmed. Do not start another checkout; refresh your booking shortly.',
+  );
+};
+
+const refundDuplicateCheckout = async (
+  transaction: InstanceType<typeof PaymentTransaction>,
+  session: Stripe.Checkout.Session,
+  reason: string,
+) => {
+  const paymentIntentId =
+    typeof session.payment_intent === 'string'
+      ? session.payment_intent
+      : session.payment_intent?.id;
+  if (!paymentIntentId) {
+    throw new Error('Stripe payment intent is unavailable for duplicate refund');
+  }
+  const refund = await stripeClient().refunds.create(
+    {
+      payment_intent: paymentIntentId,
+      reason: 'duplicate',
+      metadata: {
+        paymentTransactionId: String(transaction._id),
+        reason,
+      },
+    },
+    { idempotencyKey: `duplicate-refund-${transaction._id}` },
+  );
+  const updated = await PaymentTransaction.findOneAndUpdate(
+    { _id: transaction._id, status: { $in: ['Pending', 'Failed'] } },
+    {
+      $set: {
+        status: 'Refunded',
+        stripePaymentIntentId: paymentIntentId,
+        verifiedAt: new Date(),
+        refundedAt: new Date(),
+        refundReference: refund.id,
+        refundReason: reason,
+      },
+      $unset: { checkoutLockKey: 1 },
+    },
+    { new: true, runValidators: true },
+  );
+  if (!updated) {
+    const current = await PaymentTransaction.findById(transaction._id);
+    if (current?.status === 'Refunded') return current;
+    throw new AppError(409, 'Duplicate payment changed while being refunded.');
+  }
+  await NotificationService.sendCustomerNotification(
+    transaction.customerId,
+    'Duplicate payment refunded',
+    `A duplicate INR ${transaction.amount} payment was refunded. Reference: ${refund.id}.`,
+  );
+  return updated;
+};
+
 const getSocietyPaymentFilter = async () => {
   const societyIds = currentTenantContext()?.societyIds;
   if (!societyIds) return undefined;
@@ -68,7 +187,10 @@ const getSocietyPaymentFilter = async () => {
   };
 };
 
-const createBookingCheckout = async (customerId: string, bookingId: string) => {
+const createBookingCheckout = async (
+  customerId: string,
+  bookingId: string,
+): Promise<TCheckoutResult> => {
   if (!Types.ObjectId.isValid(customerId) || !Types.ObjectId.isValid(bookingId)) {
     throw new Error('Invalid customer or booking ID');
   }
@@ -92,91 +214,83 @@ const createBookingCheckout = async (customerId: string, bookingId: string) => {
   if (!customer) throw new Error('Customer not found');
 
   const stripe = stripeClient();
+  const checkoutLockKey = `booking:${booking._id}`;
   const pendingTransactions = await PaymentTransaction.find({
     bookingId: booking._id,
     customerId,
     provider: 'Stripe',
-    status: 'Pending',
+    status: { $in: ['Pending', 'Failed'] },
     stripeSessionId: { $exists: true },
   }).sort({ createdAt: -1 });
 
   for (const transaction of pendingTransactions) {
-    const existingSession = await stripe.checkout.sessions.retrieve(
-      transaction.stripeSessionId!,
+    const checkout = await resolveExistingCheckout(
+      transaction,
+      stripe,
+      customerId,
+      checkoutMethod,
     );
-    if (
-      existingSession.status === 'open' &&
-      existingSession.url &&
-      existingSession.metadata?.checkoutMethod === checkoutMethod
-    ) {
-      return { url: existingSession.url, sessionId: existingSession.id };
-    }
-    if (existingSession.status === 'expired') {
-      transaction.status = 'Failed';
-      await transaction.save();
-    }
+    if (checkout) return checkout;
   }
 
-  const transaction = await PaymentTransaction.create({
-    bookingId: booking._id,
-    customerId,
-    amount: booking.amountPayable,
-    currency: 'inr',
-    provider: 'Stripe',
+  let transaction = await PaymentTransaction.findOne({
+    checkoutLockKey,
     status: 'Pending',
   });
+  if (!transaction) {
+    transaction = await createPendingStripeTransaction({
+      bookingId: booking._id,
+      customerId,
+      amount: booking.amountPayable,
+      currency: 'inr',
+      provider: 'Stripe',
+      status: 'Pending',
+      checkoutLockKey,
+    });
+  }
 
-  try {
-    const session = await stripe.checkout.sessions.create(
-      {
-        mode: 'payment',
-        customer_email: customer.email,
-        client_reference_id: String(booking._id),
-        metadata: {
-          paymentTransactionId: String(transaction._id),
-          bookingId: String(booking._id),
-          customerId,
-          checkoutMethod,
-        },
-        payment_method_types: [stripeCheckoutMethod(checkoutMethod)],
-        line_items: [
-          {
-            quantity: 1,
-            price_data: {
-              currency: 'inr',
-              unit_amount: Math.round(booking.amountPayable * 100),
-              product_data: {
-                name: booking.serviceNameSnapshot,
-                description: `Car wash booking ${String(booking._id)}`,
-              },
+  const session = await stripe.checkout.sessions.create(
+    {
+      mode: 'payment',
+      customer_email: customer.email,
+      client_reference_id: String(booking._id),
+      metadata: {
+        paymentTransactionId: String(transaction._id),
+        bookingId: String(booking._id),
+        customerId,
+        checkoutMethod,
+      },
+      payment_method_types: [stripeCheckoutMethod(checkoutMethod)],
+      line_items: [
+        {
+          quantity: 1,
+          price_data: {
+            currency: 'inr',
+            unit_amount: Math.round(booking.amountPayable * 100),
+            product_data: {
+              name: booking.serviceNameSnapshot,
+              description: `Car wash booking ${String(booking._id)}`,
             },
           },
-        ],
-        success_url: `${appUrl()}/customer/bookings?payment=success&session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${appUrl()}/customer/bookings?payment=cancelled`,
-      },
-      { idempotencyKey: `booking-payment-${transaction._id}` },
-    );
+        },
+      ],
+      success_url: `${appUrl()}/customer/bookings?payment=success&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${appUrl()}/customer/bookings?payment=cancelled`,
+    },
+    { idempotencyKey: `booking-payment-${transaction._id}` },
+  );
 
-    if (!session.url) {
-      throw new Error('Stripe did not return a checkout URL');
-    }
-
-    transaction.stripeSessionId = session.id;
-    await transaction.save();
-    return { url: session.url, sessionId: session.id };
-  } catch (error) {
-    transaction.status = 'Failed';
-    await transaction.save();
-    throw error;
-  }
+  transaction.stripeSessionId = session.id;
+  await transaction.save();
+  if (!session.url) throw new Error('Stripe did not return a checkout URL');
+  return { url: session.url, sessionId: session.id };
 };
 
 const createMembershipCheckout = async (
   customerId: string,
   membershipId: string,
   checkoutMethod: 'Stripe' | 'UPI' = 'Stripe',
-) => {
+): Promise<TCheckoutResult> => {
   if (
     !Types.ObjectId.isValid(customerId) ||
     !Types.ObjectId.isValid(membershipId)
@@ -206,90 +320,81 @@ const createMembershipCheckout = async (
   if (!customer) throw new Error('Customer not found');
 
   const stripe = stripeClient();
+  const checkoutLockKey = `membership:${membership._id}`;
   const pendingTransactions = await PaymentTransaction.find({
     membershipId: membership._id,
     customerId,
     provider: 'Stripe',
-    status: 'Pending',
+    status: { $in: ['Pending', 'Failed'] },
     stripeSessionId: { $exists: true },
   }).sort({ createdAt: -1 });
 
   for (const transaction of pendingTransactions) {
-    const existingSession = await stripe.checkout.sessions.retrieve(
-      transaction.stripeSessionId!,
+    const checkout = await resolveExistingCheckout(
+      transaction,
+      stripe,
+      customerId,
+      checkoutMethod,
     );
-    if (
-      existingSession.status === 'open' &&
-      existingSession.url &&
-      existingSession.metadata?.checkoutMethod === checkoutMethod
-    ) {
-      return { url: existingSession.url, sessionId: existingSession.id };
-    }
-    if (existingSession.status === 'expired') {
-      transaction.status = 'Failed';
-      await transaction.save();
-    }
+    if (checkout) return checkout;
   }
 
-  const transaction = await PaymentTransaction.create({
-    membershipId: membership._id,
-    customerId,
-    amount: membership.totalAmount,
-    currency: 'inr',
-    provider: 'Stripe',
+  let transaction = await PaymentTransaction.findOne({
+    checkoutLockKey,
     status: 'Pending',
   });
+  if (!transaction) {
+    transaction = await createPendingStripeTransaction({
+      membershipId: membership._id,
+      customerId,
+      amount: membership.totalAmount,
+      currency: 'inr',
+      provider: 'Stripe',
+      status: 'Pending',
+      checkoutLockKey,
+    });
+  }
 
-  try {
-    const session = await stripe.checkout.sessions.create(
-      {
-        mode: 'payment',
-        customer_email: customer.email,
-        client_reference_id: String(membership._id),
-        metadata: {
-          paymentTransactionId: String(transaction._id),
-          membershipId: String(membership._id),
-          customerId,
-          checkoutMethod,
-        },
-        payment_method_types: [stripeCheckoutMethod(checkoutMethod)],
-        line_items: [
-          {
-            quantity: 1,
-            price_data: {
-              currency: 'inr',
-              unit_amount: Math.round(membership.totalAmount * 100),
-              product_data: {
-                name: `Car wash membership - ${car.registrationNumber}`,
-                description: `Membership ${String(membership._id)}`,
-              },
+  const session = await stripe.checkout.sessions.create(
+    {
+      mode: 'payment',
+      customer_email: customer.email,
+      client_reference_id: String(membership._id),
+      metadata: {
+        paymentTransactionId: String(transaction._id),
+        membershipId: String(membership._id),
+        customerId,
+        checkoutMethod,
+      },
+      payment_method_types: [stripeCheckoutMethod(checkoutMethod)],
+      line_items: [
+        {
+          quantity: 1,
+          price_data: {
+            currency: 'inr',
+            unit_amount: Math.round(membership.totalAmount * 100),
+            product_data: {
+              name: `Car wash membership - ${car.registrationNumber}`,
+              description: `Membership ${String(membership._id)}`,
             },
           },
-        ],
-        success_url: `${appUrl()}/customer/memberships?payment=success&session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${appUrl()}/customer/memberships?payment=cancelled`,
-      },
-      { idempotencyKey: `membership-payment-${transaction._id}` },
-    );
-
-    if (!session.url) {
-      throw new Error('Stripe did not return a checkout URL');
-    }
-
-    transaction.stripeSessionId = session.id;
-    await transaction.save();
-    return { url: session.url, sessionId: session.id };
-  } catch (error) {
-    transaction.status = 'Failed';
-    await transaction.save();
-    throw error;
-  }
+        },
+      ],
+      success_url: `${appUrl()}/customer/memberships?payment=success&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${appUrl()}/customer/memberships?payment=cancelled`,
+    },
+    { idempotencyKey: `membership-payment-${transaction._id}` },
+  );
+  transaction.stripeSessionId = session.id;
+  await transaction.save();
+  if (!session.url) throw new Error('Stripe did not return a checkout URL');
+  return { url: session.url, sessionId: session.id };
 };
 
 const createWalletRechargeCheckout = async (
   customerId: string,
   amount: number,
-) => {
+): Promise<TCheckoutResult> => {
   if (!Types.ObjectId.isValid(customerId)) {
     throw new AppError(400, 'Invalid customer ID');
   }
@@ -303,75 +408,71 @@ const createWalletRechargeCheckout = async (
   if (!customer) throw new AppError(404, 'Customer not found');
 
   const stripe = stripeClient();
+  const checkoutLockKey = `wallet:${customerId}:${amount}`;
   const pendingTransactions = await PaymentTransaction.find({
     customerId,
     purpose: 'WalletRecharge',
     provider: 'Stripe',
     amount,
-    status: 'Pending',
+    status: { $in: ['Pending', 'Failed'] },
     stripeSessionId: { $exists: true },
   }).sort({ createdAt: -1 });
   for (const transaction of pendingTransactions) {
-    const existingSession = await stripe.checkout.sessions.retrieve(
-      transaction.stripeSessionId!,
+    const checkout = await resolveExistingCheckout(
+      transaction,
+      stripe,
+      customerId,
     );
-    if (existingSession.status === 'open' && existingSession.url) {
-      return { url: existingSession.url, sessionId: existingSession.id };
-    }
-    if (existingSession.status === 'expired') {
-      transaction.status = 'Failed';
-      await transaction.save();
-    }
+    if (checkout) return checkout;
   }
 
-  const transaction = await PaymentTransaction.create({
-    customerId,
-    purpose: 'WalletRecharge',
-    amount,
-    currency: 'inr',
-    provider: 'Stripe',
+  let transaction = await PaymentTransaction.findOne({
+    checkoutLockKey,
     status: 'Pending',
   });
-  try {
-    const session = await stripe.checkout.sessions.create(
-      {
-        mode: 'payment',
-        customer_email: customer.email,
-        client_reference_id: customerId,
-        metadata: {
-          paymentTransactionId: String(transaction._id),
-          purpose: 'WalletRecharge',
-          customerId,
-        },
-        line_items: [
-          {
-            quantity: 1,
-            price_data: {
-              currency: 'inr',
-              unit_amount: Math.round(amount * 100),
-              product_data: {
-                name: 'Car wash wallet recharge',
-                description: `Wallet recharge of INR ${amount}`,
-              },
+  if (!transaction) {
+    transaction = await createPendingStripeTransaction({
+      customerId,
+      purpose: 'WalletRecharge',
+      amount,
+      currency: 'inr',
+      provider: 'Stripe',
+      status: 'Pending',
+      checkoutLockKey,
+    });
+  }
+  const session = await stripe.checkout.sessions.create(
+    {
+      mode: 'payment',
+      customer_email: customer.email,
+      client_reference_id: customerId,
+      metadata: {
+        paymentTransactionId: String(transaction._id),
+        purpose: 'WalletRecharge',
+        customerId,
+      },
+      line_items: [
+        {
+          quantity: 1,
+          price_data: {
+            currency: 'inr',
+            unit_amount: Math.round(amount * 100),
+            product_data: {
+              name: 'Car wash wallet recharge',
+              description: `Wallet recharge of INR ${amount}`,
             },
           },
-        ],
-        success_url: `${appUrl()}/customer/wallet?payment=success&session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${appUrl()}/customer/wallet?payment=cancelled`,
-      },
-      { idempotencyKey: `wallet-recharge-${transaction._id}` },
-    );
-    if (!session.url) {
-      throw new Error('Stripe did not return a checkout URL');
-    }
-    transaction.stripeSessionId = session.id;
-    await transaction.save();
-    return { url: session.url, sessionId: session.id };
-  } catch (error) {
-    transaction.status = 'Failed';
-    await transaction.save();
-    throw error;
-  }
+        },
+      ],
+      success_url: `${appUrl()}/customer/wallet?payment=success&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${appUrl()}/customer/wallet?payment=cancelled`,
+    },
+    { idempotencyKey: `wallet-recharge-${transaction._id}` },
+  );
+  transaction.stripeSessionId = session.id;
+  await transaction.save();
+  if (!session.url) throw new Error('Stripe did not return a checkout URL');
+  return { url: session.url, sessionId: session.id };
 };
 
 const applyPaidCheckoutSession = async (
@@ -414,7 +515,7 @@ const applyPaidCheckoutSession = async (
       throw new Error('Stripe payment does not match the wallet recharge amount or owner');
     }
     if (transaction.status === 'Refunded') {
-      throw new Error('A refunded payment cannot be applied again');
+      return WalletService.getWallet(String(transaction.customerId));
     }
     await WalletService.applyWalletRechargePayment(
       transaction.customerId,
@@ -461,15 +562,15 @@ const applyPaidCheckoutSession = async (
       : Booking.findById(transaction.bookingId);
   }
   if (transaction.status === 'Refunded') {
-    throw new Error('A refunded payment cannot be applied again');
+    return transaction.membershipId
+      ? Membership.findById(transaction.membershipId)
+      : Booking.findById(transaction.bookingId);
   }
 
   let booking;
   if (transaction.membershipId) {
     const membership = await Membership.findOne({
       _id: transaction.membershipId,
-      status: { $in: ['Pending', 'Active'] },
-      paymentStatus: { $in: ['Pending', 'Failed', 'Paid'] },
       isDeleted: false,
     });
     const car = membership
@@ -480,11 +581,48 @@ const applyPaidCheckoutSession = async (
           isDeleted: false,
         }).select('_id')
       : null;
-    if (!membership || !car) {
+    if (!membership) {
       throw new Error('Pending membership for this payment was not found');
     }
+    if (!car) {
+      await refundDuplicateCheckout(
+        transaction,
+        session,
+        'The membership is no longer available.',
+      );
+      return membership;
+    }
     if (Math.round(membership.totalAmount * 100) !== Math.round(transaction.amount * 100)) {
-      throw new Error('Membership amount changed after checkout was created');
+      await refundDuplicateCheckout(
+        transaction,
+        session,
+        'The membership amount changed after checkout was created.',
+      );
+      return membership;
+    }
+    const otherPaidTransaction = await PaymentTransaction.exists({
+      membershipId: membership._id,
+      status: 'Paid',
+      _id: { $ne: transaction._id },
+    });
+    if (
+      membership.paymentStatus === 'Refunded' ||
+      otherPaidTransaction ||
+      (membership.paymentStatus === 'Paid' &&
+        membership.paymentReference &&
+        membership.paymentReference !== session.id) ||
+      (membership.status !== 'Pending' &&
+        !(
+          membership.status === 'Active' &&
+          membership.paymentStatus === 'Paid'
+        ))
+    ) {
+      await refundDuplicateCheckout(
+        transaction,
+        session,
+        'The membership already has a successful payment.',
+      );
+      return membership;
     }
     const updatedMembership = await Membership.updateOne(
       {
@@ -493,14 +631,38 @@ const applyPaidCheckoutSession = async (
         paymentStatus: { $in: ['Pending', 'Failed'] },
         isDeleted: false,
       },
-      { $set: { status: 'Active', paymentStatus: 'Paid' } },
+      {
+        $set: {
+          status: 'Active',
+          paymentStatus: 'Paid',
+          paymentReference: session.id,
+        },
+      },
     );
     if (!updatedMembership.modifiedCount) {
       const currentMembership = await Membership.findById(membership._id);
       if (currentMembership?.paymentStatus !== 'Paid') {
         throw new Error('Membership payment could not be activated');
       }
+      const currentPaidTransaction = await PaymentTransaction.exists({
+        membershipId: membership._id,
+        status: 'Paid',
+        _id: { $ne: transaction._id },
+      });
+      if (
+        (currentMembership.paymentReference &&
+          currentMembership.paymentReference !== session.id) ||
+        currentPaidTransaction
+      ) {
+        await refundDuplicateCheckout(
+          transaction,
+          session,
+          'The membership was paid by another transaction.',
+        );
+        return currentMembership;
+      }
     }
+    await OfferServices.consumeCouponRedemption(String(membership._id));
   } else {
     booking = await Booking.findOne({
       _id: transaction.bookingId,
@@ -510,7 +672,24 @@ const applyPaidCheckoutSession = async (
     });
     if (!booking) throw new Error('Booking for this payment was not found');
     if (Math.round(booking.amountPayable * 100) !== Math.round(transaction.amount * 100)) {
-      throw new Error('Booking amount changed after checkout was created');
+      await refundDuplicateCheckout(
+        transaction,
+        session,
+        'The booking amount changed after checkout was created.',
+      );
+      return booking;
+    }
+    if (
+      booking.status === 'Cancelled' ||
+      (booking.paymentStatus === 'Paid' &&
+        booking.paymentReference !== session.id)
+    ) {
+      await refundDuplicateCheckout(
+        transaction,
+        session,
+        'The booking was cancelled or already paid by another method.',
+      );
+      return booking;
     }
 
     if (booking.paymentStatus !== 'Paid') {
@@ -533,6 +712,17 @@ const applyPaidCheckoutSession = async (
       );
       if (!updated) {
         const currentBooking = await Booking.findById(booking._id);
+        if (
+          currentBooking?.paymentStatus === 'Paid' &&
+          currentBooking.paymentReference !== session.id
+        ) {
+          await refundDuplicateCheckout(
+            transaction,
+            session,
+            'The booking was paid by another transaction.',
+          );
+          return currentBooking;
+        }
         if (currentBooking?.paymentStatus !== 'Paid') {
           throw new Error('Booking payment could not be updated');
         }
@@ -546,6 +736,7 @@ const applyPaidCheckoutSession = async (
       ? session.payment_intent
       : session.payment_intent?.id;
   transaction.verifiedAt = new Date();
+  transaction.checkoutLockKey = undefined;
   await transaction.save();
   await WalletService.applyPaymentRewards(transaction._id);
   if (transaction.membershipId) {
@@ -634,7 +825,6 @@ const recordOfflineBookingPayment = async (
                 cashCollectionStatus: 'Received',
                 cashCollectionUpdatedAt: new Date(),
                 cashCollectionUpdatedByAdmin: new Types.ObjectId(adminId),
-                cashCollectionUpdatedByWorker: null,
               }
             : {}),
         },
@@ -706,7 +896,13 @@ const recordOfflineMembershipPayment = async (
         paymentStatus: { $in: ['Pending', 'Failed'] },
         isDeleted: false,
       },
-      { $set: { status: 'Active', paymentStatus: 'Paid' } },
+      {
+        $set: {
+          status: 'Active',
+          paymentStatus: 'Paid',
+          paymentReference: String(transaction._id),
+        },
+      },
       { new: true, runValidators: true },
     );
     if (!updated) {
@@ -716,6 +912,7 @@ const recordOfflineMembershipPayment = async (
     transaction.verifiedAt = new Date();
     await transaction.save();
     await WalletService.applyPaymentRewards(transaction._id);
+    await OfferServices.consumeCouponRedemption(String(membership._id));
     await NotificationService.sendCustomerNotification(
       car.createdBy,
       'CarWash membership payment confirmed',
@@ -821,7 +1018,25 @@ const listCustomerPaymentTransactions = async (
           _id: null,
           paidAmount: {
             $sum: {
-              $cond: [{ $eq: ['$status', 'Paid'] }, '$amount', 0],
+              $cond: [
+                { $eq: ['$status', 'Paid'] },
+                {
+                  $subtract: [
+                    '$amount',
+                    { $ifNull: ['$refundedAmount', 0] },
+                  ],
+                },
+                0,
+              ],
+            },
+          },
+          refundedAmount: {
+            $sum: {
+              $cond: [
+                { $eq: ['$status', 'Refunded'] },
+                '$amount',
+                { $ifNull: ['$refundedAmount', 0] },
+              ],
             },
           },
           pendingAmount: {
@@ -838,7 +1053,12 @@ const listCustomerPaymentTransactions = async (
                     { $eq: ['$status', 'Paid'] },
                   ],
                 },
-                '$amount',
+                {
+                  $subtract: [
+                    '$amount',
+                    { $ifNull: ['$refundedAmount', 0] },
+                  ],
+                },
                 0,
               ],
             },
@@ -852,7 +1072,12 @@ const listCustomerPaymentTransactions = async (
                     { $eq: ['$status', 'Paid'] },
                   ],
                 },
-                '$amount',
+                {
+                  $subtract: [
+                    '$amount',
+                    { $ifNull: ['$refundedAmount', 0] },
+                  ],
+                },
                 0,
               ],
             },
@@ -865,6 +1090,7 @@ const listCustomerPaymentTransactions = async (
     data,
     summary: totals[0] ?? {
       paidAmount: 0,
+      refundedAmount: 0,
       pendingAmount: 0,
       cashPaidAmount: 0,
       onlinePaidAmount: 0,
@@ -923,6 +1149,8 @@ const listCashCollections = async (filters: {
       .populate('workerId', 'name email')
       .populate('cashCollectionUpdatedByWorker', 'name email')
       .populate('cashCollectionUpdatedByAdmin', 'name email')
+      .populate('cashCollectionReportedByWorker', 'name email')
+      .populate('cashSettlementUpdatedBy', 'name email')
       .populate('carId', 'registrationNumber carNumber plateNumber')
       .sort({ bookingDate: -1, createdAt: -1 })
       .skip((page - 1) * limit)
@@ -979,6 +1207,12 @@ const listCashCollections = async (filters: {
           notReceivedCount: {
             $sum: { $cond: [{ $eq: ['$cashCollectionStatus', 'NotReceived'] }, 1, 0] },
           },
+          verifiedSettlementCount: {
+            $sum: { $cond: [{ $eq: ['$cashSettlementStatus', 'Verified'] }, 1, 0] },
+          },
+          disputedSettlementCount: {
+            $sum: { $cond: [{ $eq: ['$cashSettlementStatus', 'Disputed'] }, 1, 0] },
+          },
         },
       },
     ]),
@@ -990,9 +1224,75 @@ const listCashCollections = async (filters: {
       outstandingAmount: 0,
       receivedCount: 0,
       notReceivedCount: 0,
+      verifiedSettlementCount: 0,
+      disputedSettlementCount: 0,
     },
     meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
   };
+};
+
+const reconcileCashSettlement = async (
+  adminId: string,
+  bookingId: string,
+  status: 'Verified' | 'Disputed',
+  note: string,
+  reference?: string,
+) => {
+  if (!Types.ObjectId.isValid(adminId) || !Types.ObjectId.isValid(bookingId)) {
+    throw new AppError(400, 'Invalid administrator or booking ID.');
+  }
+  const booking = await Booking.findOne({
+    _id: bookingId,
+    paymentType: 'Individual',
+    paymentMethod: 'Cash',
+    isDeleted: false,
+  });
+  if (!booking) throw new AppError(404, 'Cash booking not found.');
+  if (
+    status === 'Verified' &&
+    (booking.paymentStatus !== 'Paid' ||
+      booking.cashCollectionStatus !== 'Received')
+  ) {
+    throw new AppError(
+      409,
+      'Only worker-reported cash that is recorded as paid can be verified.',
+    );
+  }
+  const updatedAt = new Date();
+  const updated = await Booking.findOneAndUpdate(
+    {
+      _id: booking._id,
+      paymentStatus: booking.paymentStatus,
+      cashCollectionStatus:
+        booking.cashCollectionStatus === undefined
+          ? { $exists: false }
+          : booking.cashCollectionStatus,
+      isDeleted: false,
+    },
+    {
+      $set: {
+        cashSettlementStatus: status,
+        cashSettlementUpdatedAt: updatedAt,
+        cashSettlementUpdatedBy: new Types.ObjectId(adminId),
+        cashSettlementReference: reference?.trim() || undefined,
+        cashSettlementNote: note.trim(),
+      },
+      $push: {
+        cashSettlementHistory: {
+          status,
+          actorId: new Types.ObjectId(adminId),
+          note: note.trim(),
+          ...(reference?.trim() ? { reference: reference.trim() } : {}),
+          createdAt: updatedAt,
+        },
+      },
+    },
+    { new: true, runValidators: true },
+  );
+  if (!updated) {
+    throw new AppError(409, 'Cash collection changed; refresh and try again.');
+  }
+  return updated;
 };
 
 const createCashReceiptLink = async (customerId: string, bookingId: string) => {
@@ -1118,11 +1418,40 @@ const getCashReceiptPdf = async (token: string) => {
   return { pdf, filename: `cash-receipt-${booking._id}.pdf` };
 };
 
+const calculateRefundAmounts = (
+  transactionAmount: number,
+  alreadyRefundedAmount: number,
+  requestedAmount?: number,
+) => {
+  const totalCents = Math.round(transactionAmount * 100);
+  const refundedCents = Math.round(alreadyRefundedAmount * 100);
+  const remainingCents = totalCents - refundedCents;
+  const refundCents =
+    requestedAmount === undefined
+      ? remainingCents
+      : Math.round(requestedAmount * 100);
+  if (
+    !Number.isSafeInteger(totalCents) ||
+    remainingCents <= 0 ||
+    refundCents <= 0 ||
+    refundCents > remainingCents
+  ) {
+    throw new AppError(400, 'Refund amount must be greater than zero and no more than the remaining paid amount.');
+  }
+  const newRefundedCents = refundedCents + refundCents;
+  return {
+    refundAmount: refundCents / 100,
+    newRefundedAmount: newRefundedCents / 100,
+    fullyRefunded: newRefundedCents === totalCents,
+  };
+};
+
 const refundPayment = async (
   adminId: string,
   transactionId: string,
   reason: string,
   refundReference?: string,
+  requestedAmount?: number,
 ) => {
   if (
     !Types.ObjectId.isValid(transactionId) ||
@@ -1130,7 +1459,7 @@ const refundPayment = async (
   ) {
     throw new Error('Invalid transaction or admin ID');
   }
-  const transaction = await PaymentTransaction.findById(transactionId);
+  let transaction = await PaymentTransaction.findById(transactionId);
   if (!transaction) throw new Error('Payment transaction not found');
   if (currentTenantContext()?.societyIds) {
     const linkedRecord = transaction.bookingId
@@ -1140,12 +1469,33 @@ const refundPayment = async (
         : null;
     if (!linkedRecord) throw new AppError(404, 'Payment transaction not found');
   }
-  if (transaction.status === 'Refunded') return transaction;
+  if (transaction.status === 'Refunded') {
+    if (transaction.refundAttempt) {
+      await PaymentTransaction.updateOne(
+        {
+          _id: transaction._id,
+          'refundAttempt.idempotencyKey':
+            transaction.refundAttempt.idempotencyKey,
+        },
+        { $unset: { refundAttempt: 1 } },
+      );
+    }
+    return transaction;
+  }
   if (transaction.status !== 'Paid') {
     throw new Error('Only paid transactions can be refunded');
   }
   if (transaction.purpose === 'WalletRecharge') {
     throw new AppError(400, 'Wallet recharges cannot be refunded from this screen.');
+  }
+  if (
+    !transaction.refundAttempt &&
+    !['Stripe', 'Wallet'].includes(transaction.provider) &&
+    !refundReference?.trim()
+  ) {
+    throw new Error(
+      'Enter the cash/UPI refund reference before recording a refund',
+    );
   }
 
   let booking;
@@ -1153,12 +1503,12 @@ const refundPayment = async (
   if (transaction.bookingId) {
     booking = await Booking.findOne({
       _id: transaction.bookingId,
-      status: { $nin: ['Completed', 'InProgress'] },
+      status: { $nin: ['Cancelled', 'InProgress'] },
       isDeleted: false,
     });
     if (!booking) {
       throw new Error(
-        'Completed, in-progress, or deleted bookings cannot be refunded',
+        'In-progress, cancelled, or deleted bookings cannot be refunded',
       );
     }
   } else if (transaction.membershipId) {
@@ -1177,6 +1527,72 @@ const refundPayment = async (
     }
   }
 
+  let attempt = transaction.refundAttempt;
+  if (!attempt) {
+    const alreadyRefundedAmount = transaction.refundedAmount ?? 0;
+    const amounts = calculateRefundAmounts(
+      transaction.amount,
+      alreadyRefundedAmount,
+      requestedAmount,
+    );
+    if (membership && !amounts.fullyRefunded) {
+      throw new AppError(400, 'Membership payments must be refunded in full.');
+    }
+    const idempotencyKey = `refund-${transaction._id}-${Math.round(amounts.newRefundedAmount * 100)}`;
+    const refundClaimFilter: Record<string, unknown> = {
+      _id: transaction._id,
+      status: 'Paid',
+      refundAttempt: { $exists: false },
+    };
+    if (alreadyRefundedAmount === 0) {
+      refundClaimFilter.$or = [
+        { refundedAmount: 0 },
+        { refundedAmount: { $exists: false } },
+      ];
+    } else {
+      refundClaimFilter.refundedAmount = alreadyRefundedAmount;
+    }
+    const claimed = await PaymentTransaction.findOneAndUpdate(
+      refundClaimFilter,
+      {
+        $set: {
+          refundAttempt: {
+            idempotencyKey,
+            amount: amounts.refundAmount,
+            totalRefundedAmount: amounts.newRefundedAmount,
+            reason: reason.trim(),
+            reference: refundReference?.trim(),
+            refundedBy: new Types.ObjectId(adminId),
+            createdAt: new Date(),
+          },
+        },
+      },
+      { new: true, runValidators: true },
+    );
+    if (!claimed?.refundAttempt) {
+      const current = await PaymentTransaction.findById(transaction._id);
+      if (current?.status === 'Refunded') return current;
+      if (current?.refundAttempt) {
+        attempt = current.refundAttempt;
+      } else {
+        throw new AppError(409, 'Another refund is already being processed.');
+      }
+    } else {
+      transaction = claimed;
+      attempt = claimed.refundAttempt;
+    }
+  }
+
+  if (membership && attempt.totalRefundedAmount < transaction.amount) {
+    throw new AppError(400, 'Membership payments must be refunded in full.');
+  }
+  const refundAmount = attempt.amount;
+  const newRefundedAmount = attempt.totalRefundedAmount;
+  const fullyRefunded =
+    Math.round(newRefundedAmount * 100) >= Math.round(transaction.amount * 100);
+  const previouslyRefundedAmount = Math.round(
+    (newRefundedAmount - refundAmount) * 100,
+  ) / 100;
   let providerRefundReference = refundReference?.trim();
   if (transaction.provider === 'Stripe') {
     if (!transaction.stripePaymentIntentId) {
@@ -1185,58 +1601,100 @@ const refundPayment = async (
     const refund = await stripeClient().refunds.create(
       {
         payment_intent: transaction.stripePaymentIntentId,
+        amount: Math.round(refundAmount * 100),
         reason: 'requested_by_customer',
-        metadata: { paymentTransactionId: String(transaction._id), reason },
+        metadata: {
+          paymentTransactionId: String(transaction._id),
+          refundTotal: String(newRefundedAmount),
+        },
       },
-      { idempotencyKey: `refund-${transaction._id}` },
+      {
+        idempotencyKey: attempt.idempotencyKey,
+      },
     );
     providerRefundReference = refund.id;
   } else if (transaction.provider === 'Wallet') {
-    await WalletService.refundWalletPayment(transaction._id);
-    providerRefundReference = `WALLET-${transaction._id}`;
-  } else if (!providerRefundReference) {
+    await WalletService.refundWalletPayment(
+      transaction._id,
+      refundAmount,
+      newRefundedAmount,
+    );
+    providerRefundReference = `WALLET-${transaction._id}-${Math.round(newRefundedAmount * 100)}`;
+  } else if (!attempt.reference) {
     throw new Error(
       'Enter the cash/UPI refund reference before recording a refund',
     );
+  } else {
+    providerRefundReference = attempt.reference;
   }
 
+  const refundedAt = new Date();
   const updatedTransaction = await PaymentTransaction.findOneAndUpdate(
-    { _id: transaction._id, status: 'Paid' },
+    {
+      _id: transaction._id,
+      status: 'Paid',
+      'refundAttempt.idempotencyKey': attempt.idempotencyKey,
+      ...(previouslyRefundedAmount > 0
+        ? { refundedAmount: previouslyRefundedAmount }
+        : {
+            $or: [
+              { refundedAmount: 0 },
+              { refundedAmount: { $exists: false } },
+            ],
+          }),
+    },
     {
       $set: {
-        status: 'Refunded',
-        refundedAt: new Date(),
+        status: fullyRefunded ? 'Refunded' : 'Paid',
+        refundedAt,
+        refundedAmount: newRefundedAmount,
         refundReference: providerRefundReference,
-        refundReason: reason.trim(),
-        refundedBy: new Types.ObjectId(adminId),
+        refundReason: attempt.reason,
+        refundedBy: attempt.refundedBy,
         ...(transaction.refundRequestStatus === 'Pending'
           ? {
               refundRequestStatus: 'Approved',
-              refundRequestDecisionReason: reason.trim(),
+              refundRequestDecisionReason: attempt.reason,
               refundRequestReviewedAt: new Date(),
-              refundRequestReviewedBy: new Types.ObjectId(adminId),
+              refundRequestReviewedBy: attempt.refundedBy,
             }
           : {}),
       },
+      $push: {
+        refundHistory: {
+          amount: refundAmount,
+          reference: providerRefundReference,
+          reason: attempt.reason,
+          refundedBy: attempt.refundedBy,
+          createdAt: refundedAt,
+        },
+      },
+      $unset: { checkoutLockKey: 1, refundAttempt: 1 },
     },
     { new: true },
   );
   if (!updatedTransaction) {
-    const alreadyRefunded = await PaymentTransaction.findOne({
-      _id: transaction._id,
-      status: 'Refunded',
-    });
-    if (alreadyRefunded) return alreadyRefunded;
+    const current = await PaymentTransaction.findById(transaction._id);
+    if (current && (current.refundedAmount ?? 0) >= newRefundedAmount) {
+      await PaymentTransaction.updateOne(
+        {
+          _id: transaction._id,
+          'refundAttempt.idempotencyKey': attempt.idempotencyKey,
+        },
+        { $unset: { refundAttempt: 1 } },
+      );
+      return current;
+    }
     throw new Error('Payment was refunded by another request');
   }
 
-  if (booking) {
+  if (fullyRefunded && booking) {
     await Booking.updateOne(
       { _id: booking._id, paymentStatus: 'Paid' },
       { $set: { paymentStatus: 'Refunded', status: 'Cancelled' } },
     );
     await releaseBookingSlot(booking.slotId);
-  } else if (membership) {
+  } else if (fullyRefunded && membership) {
     await Membership.updateOne(
       { _id: membership._id, paymentStatus: 'Paid' },
       { $set: { paymentStatus: 'Refunded', status: 'Cancelled' } },
@@ -1244,8 +1702,8 @@ const refundPayment = async (
   }
   await NotificationService.sendCustomerNotification(
     transaction.customerId,
-    'CarWash payment refunded',
-    `Your INR ${transaction.amount} payment has been refunded. Reference: ${providerRefundReference}.`,
+    fullyRefunded ? 'CarWash payment refunded' : 'CarWash partial refund issued',
+    `INR ${refundAmount} was refunded. Total refunded: INR ${newRefundedAmount} of INR ${transaction.amount}. Reference: ${providerRefundReference}.`,
   );
   return updatedTransaction;
 };
@@ -1359,7 +1817,10 @@ const handleStripeWebhookEvent = async (event: Stripe.Event) => {
     const session = event.data.object as Stripe.Checkout.Session;
     const transaction = await PaymentTransaction.findOneAndUpdate(
       { stripeSessionId: session.id, status: 'Pending' },
-      { $set: { status: 'Failed' } },
+      {
+        $set: { status: 'Failed' },
+        $unset: { checkoutLockKey: 1 },
+      },
       { new: true },
     );
     if (transaction?.membershipId) {
@@ -1377,7 +1838,10 @@ const handleStripeWebhookEvent = async (event: Stripe.Event) => {
     const session = event.data.object as Stripe.Checkout.Session;
     const transaction = await PaymentTransaction.findOneAndUpdate(
       { stripeSessionId: session.id, status: 'Pending' },
-      { $set: { status: 'Failed' } },
+      {
+        $set: { status: 'Failed' },
+        $unset: { checkoutLockKey: 1 },
+      },
       { new: true },
     );
     if (transaction?.membershipId) {
@@ -1397,74 +1861,128 @@ const handleStripeWebhookEvent = async (event: Stripe.Event) => {
       typeof charge.payment_intent === 'string'
         ? charge.payment_intent
         : charge.payment_intent?.id;
-    if (
-      paymentIntentId &&
-      charge.amount_refunded >= charge.amount
-    ) {
-      const walletRecharge = await PaymentTransaction.findOne({
+    if (paymentIntentId && charge.amount_refunded > 0) {
+      const payment = await PaymentTransaction.findOne({
         stripePaymentIntentId: paymentIntentId,
-        purpose: 'WalletRecharge',
         provider: 'Stripe',
         status: { $in: ['Paid', 'Refunded'] },
       });
-      if (walletRecharge) {
+      if (!payment) return;
+      if (Math.round(payment.amount * 100) !== charge.amount) {
+        throw new AppError(409, 'Stripe refund amount does not match the payment.');
+      }
+      const totalRefundedAmount = Math.min(
+        payment.amount,
+        charge.amount_refunded / 100,
+      );
+      const alreadyRefundedAmount =
+        payment.refundedAmount ??
+        (payment.status === 'Refunded' ? payment.amount : 0);
+      if (totalRefundedAmount <= alreadyRefundedAmount) return;
+
+      if (payment.purpose === 'WalletRecharge') {
+        const refundAmount = totalRefundedAmount - alreadyRefundedAmount;
         const refund = await WalletService.applyWalletRechargeRefund(
-          walletRecharge._id,
+          payment._id,
+          refundAmount,
+          totalRefundedAmount,
           charge.id,
         );
         if (refund) {
           await NotificationService.sendCustomerNotification(
             refund.customerId,
-            'CarWash wallet top-up refunded',
-            `Your INR ${refund.amount} wallet top-up was refunded. Reference: ${charge.id}.`,
+            'CarWash wallet top-up refund',
+            `INR ${refund.amount} of your wallet top-up was refunded. Total refunded: INR ${refund.totalRefundedAmount}. Reference: ${charge.id}.`,
           );
         }
         return;
       }
 
-      const transaction = await PaymentTransaction.findOneAndUpdate(
-        { stripePaymentIntentId: paymentIntentId, status: 'Paid' },
-        {
-          $set: {
-            status: 'Refunded',
-            refundedAt: new Date(),
-            refundReference: charge.id,
-            refundReason: 'Refund recorded through Stripe',
-          },
-        },
-        { new: true },
-      );
-      if (transaction?.refundRequestStatus === 'Pending') {
-        await PaymentTransaction.updateOne(
-          { _id: transaction._id, refundRequestStatus: 'Pending' },
+      const fullyRefunded =
+        Math.round(totalRefundedAmount * 100) >=
+        Math.round(payment.amount * 100);
+      let reconciliationPayment = payment;
+      let refundAmount = 0;
+      let transaction: typeof payment | null = null;
+      for (let retry = 0; retry < 3 && !transaction; retry += 1) {
+        const previousRefundedAmount =
+          reconciliationPayment.refundedAmount ??
+          (reconciliationPayment.status === 'Refunded'
+            ? reconciliationPayment.amount
+            : 0);
+        if (totalRefundedAmount <= previousRefundedAmount) return;
+        refundAmount = totalRefundedAmount - previousRefundedAmount;
+        const refundUpdate: Record<string, unknown> = {
+          status: fullyRefunded ? 'Refunded' : 'Paid',
+          refundedAt: new Date(),
+          refundedAmount: totalRefundedAmount,
+          refundReference: charge.id,
+          refundReason: 'Refund recorded through Stripe',
+          ...(reconciliationPayment.refundRequestStatus === 'Pending'
+            ? {
+                refundRequestStatus: 'Approved',
+                refundRequestDecisionReason: 'Refund recorded through Stripe',
+                refundRequestReviewedAt: new Date(),
+                refundRequestReviewedBy: null,
+              }
+            : {}),
+        };
+        transaction = await PaymentTransaction.findOneAndUpdate(
           {
-            $set: {
-              refundRequestStatus: 'Approved',
-              refundRequestDecisionReason: 'Refund recorded through Stripe',
-              refundRequestReviewedAt: new Date(),
-              refundRequestReviewedBy: null,
-            },
+            _id: reconciliationPayment._id,
+            status: reconciliationPayment.status,
+            ...(previousRefundedAmount > 0
+              ? { refundedAmount: previousRefundedAmount }
+              : {
+                  $or: [
+                    { refundedAmount: 0 },
+                    { refundedAmount: { $exists: false } },
+                  ],
+                }),
           },
+          {
+            $set: refundUpdate,
+            $push: {
+              refundHistory: {
+                amount: refundAmount,
+                reference: charge.id,
+                reason: 'Refund recorded through Stripe',
+                createdAt: new Date(),
+              },
+            },
+            $unset: { checkoutLockKey: 1 },
+          },
+          { new: true },
         );
+        if (!transaction) {
+          const current = await PaymentTransaction.findById(payment._id);
+          if (!current) return;
+          reconciliationPayment = current;
+        }
       }
-      if (transaction?.bookingId) {
+      if (!transaction) {
+        throw new AppError(409, 'Stripe refund reconciliation is being retried.');
+      }
+      if (fullyRefunded && transaction.bookingId) {
         await Booking.updateOne(
           { _id: transaction.bookingId, paymentStatus: 'Paid' },
           { $set: { paymentStatus: 'Refunded', status: 'Cancelled' } },
         );
         const booking = await Booking.findById(transaction.bookingId).select('slotId');
         await releaseBookingSlot(booking?.slotId);
-      } else if (transaction?.membershipId) {
+      } else if (fullyRefunded && transaction.membershipId) {
         await Membership.updateOne(
           { _id: transaction.membershipId, paymentStatus: 'Paid' },
           { $set: { paymentStatus: 'Refunded', status: 'Cancelled' } },
         );
       }
-      if (transaction?.customerId) {
+      if (transaction.customerId) {
         await NotificationService.sendCustomerNotification(
           transaction.customerId,
-          'CarWash payment refunded',
-          `Your INR ${transaction.amount} payment has been refunded.`,
+          fullyRefunded
+            ? 'CarWash payment refunded'
+            : 'CarWash partial refund issued',
+          `INR ${refundAmount} was refunded. Total refunded: INR ${totalRefundedAmount} of INR ${transaction.amount}. Reference: ${charge.id}.`,
         );
       }
     }
@@ -1493,11 +2011,13 @@ export const StripePaymentService = {
   listPaymentTransactions,
   listCustomerPaymentTransactions,
   listCashCollections,
+  reconcileCashSettlement,
   createCashReceiptLink,
   getCashReceiptPdf,
   refundPayment,
   requestPaymentRefund,
   rejectPaymentRefundRequest,
+  calculateRefundAmounts,
   handleStripeWebhookEvent,
   applyPaidCheckoutSession,
 };

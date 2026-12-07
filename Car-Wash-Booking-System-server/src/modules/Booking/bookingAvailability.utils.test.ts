@@ -119,3 +119,29 @@ test('respects service duration and the configured handoff buffer', () => {
   assert.equal(withinBuffer.length, 0);
   assert.equal(enoughBuffer.length, 1);
 });
+
+test('reserves estimated travel time between society locations', () => {
+  const locations = new Map([
+    ['society-1', {latitude: 19, longitude: 72}],
+    ['society-2', {latitude: 19.07, longitude: 72}],
+  ]);
+  const available = filterSlotsByWorkerAvailability({
+    ...input,
+    bookings: [
+      {
+        workerId: worker._id,
+        societyId: 'society-2',
+        bookingDate: new Date('2030-07-12T00:00:00.000Z'),
+        bookingTime: '10:00',
+        serviceDurationSnapshot: 60,
+      },
+    ],
+    societyLocations: locations,
+    slots: [slot('11:30', '12:30'), slot('11:45', '12:45')],
+  });
+
+  assert.deepEqual(
+    available.map(({startTime}) => startTime),
+    ['11:45'],
+  );
+});

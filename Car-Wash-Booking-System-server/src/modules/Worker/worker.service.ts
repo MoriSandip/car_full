@@ -1,5 +1,6 @@
 
 import mongoose, { Types } from 'mongoose';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import QueryBuilder from '../../app/builder/QueryBuilder';
 import { WorkerSearchableFields, WORKER_STATUS } from './worker.constant';
 import { TWorker } from './worker.interface';
@@ -69,6 +70,9 @@ const createWorkerIntoDB = async (payload: TWorker) => {
     ...payload,
     email,
     status: payload.status || WORKER_STATUS.ACTIVE,
+    verificationStatus: 'Pending',
+    verifiedAt: null,
+    verifiedBy: null,
   });
 };
 
@@ -204,6 +208,29 @@ const updateWorkerInDB = async (
   return result;
 };
 
+const verifyWorkerIdentity = async (id: string, adminId: string) => {
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    throw new AppError(400, 'Invalid worker ID');
+  }
+  if (!mongoose.Types.ObjectId.isValid(adminId)) {
+    throw new AppError(401, 'Authenticated administrator not found');
+  }
+
+  const worker = await Worker.findByIdAndUpdate(
+    id,
+    {
+      $set: {
+        verificationStatus: 'Verified',
+        verifiedAt: new Date(),
+        verifiedBy: new mongoose.Types.ObjectId(adminId),
+      },
+    },
+    { new: true, runValidators: true },
+  ).select('-password');
+  if (!worker) throw new AppError(404, 'Worker not found');
+  return worker;
+};
+
 const updateMyProfile = async (
   id: string,
   payload: Partial<Pick<TWorker, 'name' | 'email' | 'phone' | 'address' | 'imageUrl'>>,
@@ -224,6 +251,12 @@ const workerLoginFromDB = async (email: string, password: string) => {
 
   if (worker.status !== WORKER_STATUS.ACTIVE) {
     throw new Error('Worker account is inactive');
+  }
+  if (worker.verificationStatus === 'Pending') {
+    throw new AppError(
+      403,
+      'Worker identity and uniform must be verified before access is enabled.',
+    );
   }
   const company = await Company.findOne({
     _id: worker.companyId,
@@ -404,6 +437,7 @@ const getAssignedBookingsFromDB = async (
     },
     data: data.map(booking => {
       const verifiedAt = booking.vehicleQrVerifiedAt;
+      const inspectionCompletedAt = booking.vehicleInspectionCompletedAt;
       return {
         ...booking,
         vehicleQrVerifiedForWorker: Boolean(
@@ -412,6 +446,12 @@ const getAssignedBookingsFromDB = async (
             String(booking.vehicleQrVerifiedBy) === workerId &&
             getReferenceId(booking.vehicleQrVerifiedCarId) ===
               getReferenceId(booking.carId),
+        ),
+        vehicleInspectionCompletedForWorker: Boolean(
+          inspectionCompletedAt &&
+            getIndiaDateKey(inspectionCompletedAt) ===
+              getIndiaDateKey(new Date()) &&
+            String(booking.vehicleInspectionCompletedByWorker) === workerId,
         ),
       };
     }),
@@ -511,6 +551,17 @@ type TCleaningProgress = {
     tyreDressing: boolean;
     vacuumCleaning: boolean;
   };
+  vehicleInspection?: {
+    vehicleCategoryMatches: 'Yes' | 'No';
+    heavyDirt: 'Yes' | 'No';
+    petHairOrStains: 'Yes' | 'No';
+    preExistingDamage: 'Yes' | 'No';
+    serviceApplicable: 'Yes' | 'No';
+    waterAvailable: 'Yes' | 'No';
+    electricityAvailable: 'Yes' | 'No';
+    additionalServiceRequested: 'Yes' | 'No';
+    notes?: string;
+  };
   workerNotes?: string;
 };
 
@@ -541,7 +592,18 @@ const updateAssignedBookingProgress = async (
   const isWorkStarted = ['Working', 'Paused'].includes(
     booking.workStatus || 'NotStarted',
   );
-  if (!isWorkStarted && Object.keys(progress).some(key => key !== 'beforePhoto')) {
+  if (
+    progress.vehicleInspection &&
+    (isWorkStarted || booking.workStatus === 'Completed')
+  ) {
+    throw new AppError(409, 'Vehicle inspection cannot be changed after work starts');
+  }
+  if (
+    !isWorkStarted &&
+    Object.keys(progress).some(
+      key => key !== 'beforePhoto' && key !== 'vehicleInspection',
+    )
+  ) {
     throw new AppError(400, 'Start work before updating cleaning details');
   }
 
@@ -553,17 +615,40 @@ const updateAssignedBookingProgress = async (
       ? ImageUploadService.uploadDataUrl(progress.afterPhoto, publicApiOrigin)
       : undefined,
   ]);
+  const updates: Record<string, unknown> = {};
   if (progress.beforePhoto !== undefined) {
-    booking.beforePhoto = beforePhoto?.url ?? progress.beforePhoto;
+    updates.beforePhoto = beforePhoto?.url ?? progress.beforePhoto;
   }
   if (progress.afterPhoto !== undefined) {
-    booking.afterPhoto = afterPhoto?.url ?? progress.afterPhoto;
+    updates.afterPhoto = afterPhoto?.url ?? progress.afterPhoto;
   }
-  if (progress.cleaningChecklist) {
-    booking.cleaningChecklist = progress.cleaningChecklist;
+  if (progress.cleaningChecklist) updates.cleaningChecklist = progress.cleaningChecklist;
+  if (progress.workerNotes !== undefined) updates.workerNotes = progress.workerNotes;
+  if (progress.vehicleInspection) {
+    updates.vehicleInspection = progress.vehicleInspection;
+    updates.vehicleInspectionCompletedAt = new Date();
+    updates.vehicleInspectionCompletedByWorker = new Types.ObjectId(workerId);
   }
-  if (progress.workerNotes !== undefined) booking.workerNotes = progress.workerNotes;
 
+  if (!isWorkStarted && Object.keys(updates).length) {
+    const updatedBooking = await Booking.findOneAndUpdate(
+      {
+        _id: booking._id,
+        workerId: new Types.ObjectId(workerId),
+        status: { $in: ['Pending', 'Confirmed'] },
+        workStatus: 'NotStarted',
+        isDeleted: false,
+      },
+      { $set: updates },
+      { new: true, runValidators: true },
+    );
+    if (!updatedBooking) {
+      throw new AppError(409, 'Booking work state changed; refresh before saving');
+    }
+    return updatedBooking;
+  }
+
+  Object.assign(booking, updates);
   await booking.save();
   return booking;
 };
@@ -656,6 +741,7 @@ const updateAssignedBookingWork = async (
   bookingId: string,
   action: TWorkAction,
   cashReceived?: boolean,
+  completionOtp?: string,
 ) => {
   if (!Types.ObjectId.isValid(workerId)) {
     throw new Error("Invalid worker ID");
@@ -674,7 +760,7 @@ const updateAssignedBookingWork = async (
     _id: bookingId,
     workerId: new Types.ObjectId(workerId),
     isDeleted: false,
-  });
+  }).select('+completionOtpHash +completionOtpExpiresAt +completionOtpAttempts');
 
   if (!booking) {
     throw new Error("Assigned booking not found");
@@ -685,6 +771,38 @@ const updateAssignedBookingWork = async (
 
   const now = new Date();
   const currentStatus = booking.workStatus || "NotStarted";
+  if (action === 'done') {
+    const storedHash = booking.completionOtpHash;
+    const expiresAt = booking.completionOtpExpiresAt;
+    const actualHash = completionOtp
+      ? createHash('sha256').update(completionOtp).digest()
+      : null;
+    const expectedHash = storedHash ? Buffer.from(storedHash, 'hex') : null;
+    const isValidOtp =
+      actualHash !== null &&
+      expectedHash !== null &&
+      expectedHash.length === actualHash.length &&
+      timingSafeEqual(expectedHash, actualHash);
+    if (
+      !isValidOtp ||
+      !expiresAt ||
+      expiresAt.getTime() <= now.getTime() ||
+      (booking.completionOtpAttempts ?? 0) >= 5
+    ) {
+      if (storedHash && !isValidOtp) {
+        await Booking.updateOne(
+          {
+            _id: booking._id,
+            workerId: new Types.ObjectId(workerId),
+            completionOtpHash: storedHash,
+            completionOtpAttempts: { $lt: 5 },
+          },
+          { $inc: { completionOtpAttempts: 1 } },
+        );
+      }
+      throw new AppError(400, 'A valid, unexpired customer completion OTP is required.');
+    }
+  }
   const isUnpaidCashBooking =
     booking.paymentType === 'Individual' &&
     booking.paymentMethod === 'Cash' &&
@@ -780,6 +898,24 @@ const updateAssignedBookingWork = async (
 
     if (!booking.beforePhoto) {
       throw new AppError(400, 'Add a before-cleaning photo before starting work');
+    }
+    if (
+      !booking.vehicleInspection ||
+      !booking.vehicleInspectionCompletedAt ||
+      getIndiaDateKey(booking.vehicleInspectionCompletedAt) !==
+        getIndiaDateKey(now) ||
+      String(booking.vehicleInspectionCompletedByWorker) !== workerId
+    ) {
+      throw new AppError(400, 'Complete the vehicle inspection before starting work');
+    }
+    if (
+      booking.vehicleInspection.vehicleCategoryMatches !== 'Yes' ||
+      booking.vehicleInspection.serviceApplicable !== 'Yes'
+    ) {
+      throw new AppError(
+        409,
+        'The vehicle category or selected service does not match this booking. Contact an administrator before starting.',
+      );
     }
 
     booking.status = "InProgress";
@@ -903,6 +1039,11 @@ const updateAssignedBookingWork = async (
               : 'NotReceived',
             cashCollectionUpdatedAt: now,
             cashCollectionUpdatedByWorker: new Types.ObjectId(workerId),
+            cashCollectionReportedStatus: cashReceived
+              ? 'Received'
+              : 'NotReceived',
+            cashCollectionReportedAt: now,
+            cashCollectionReportedByWorker: new Types.ObjectId(workerId),
             ...(cashReceived && cashTransaction
               ? {
                   paymentStatus: 'Paid',
@@ -920,6 +1061,9 @@ const updateAssignedBookingWork = async (
         workStatus: currentStatus,
         paymentStatus: booking.paymentStatus,
         paymentMethod: booking.paymentMethod,
+        completionOtpHash: booking.completionOtpHash,
+        completionOtpExpiresAt: { $gt: now },
+        completionOtpAttempts: { $lt: 5 },
       },
       {
         $set: {
@@ -933,7 +1077,14 @@ const updateAssignedBookingWork = async (
           })),
           totalWorkingSeconds: booking.totalWorkingSeconds,
           workCompletedAt: now,
+          customerSatisfactionStatus: 'Pending',
           ...cashCollectionUpdate,
+        },
+        $unset: {
+          completionOtpHash: 1,
+          completionOtpExpiresAt: 1,
+          completionOtpIssuedAt: 1,
+          completionOtpAttempts: 1,
         },
       },
       { new: true, runValidators: true },
@@ -1016,6 +1167,14 @@ const updateAssignedBookingWork = async (
         isDeleted: false,
         status: originalWorkState.status,
         workStatus: originalWorkState.workStatus,
+        ...(action === 'start'
+          ? {
+              vehicleInspectionCompletedAt: booking.vehicleInspectionCompletedAt,
+              vehicleInspectionCompletedByWorker: new Types.ObjectId(workerId),
+              'vehicleInspection.vehicleCategoryMatches': 'Yes',
+              'vehicleInspection.serviceApplicable': 'Yes',
+            }
+          : {}),
       },
       {
         $set: {
@@ -1133,12 +1292,96 @@ const reportCustomerNoShow = async (workerId: string, bookingId: string) => {
   return reported;
 };
 
+const updateAssignedBookingEta = async (
+  workerId: string,
+  bookingId: string,
+  etaMinutes: number,
+) => {
+  if (!Types.ObjectId.isValid(workerId) || !Types.ObjectId.isValid(bookingId)) {
+    throw new AppError(400, 'Invalid worker or booking ID');
+  }
+  const attendance = await AttendanceServices.getMyAttendance(workerId);
+  if (!attendance || attendance.punchOutAt) {
+    throw new AppError(400, 'Punch in before sharing an arrival estimate');
+  }
+
+  const booking = await Booking.findOne({
+    _id: bookingId,
+    workerId: new Types.ObjectId(workerId),
+    isDeleted: false,
+  });
+  if (!booking) throw new AppError(404, 'Assigned booking not found');
+  if (booking.assignmentResponseStatus === 'Pending') {
+    throw new AppError(409, 'Accept this assignment before sharing an ETA');
+  }
+  if (
+    !['Pending', 'Confirmed'].includes(booking.status) ||
+    booking.workStatus !== 'NotStarted' ||
+    booking.customerAttendanceStatus === 'NoShowReported' ||
+    booking.customerAttendanceStatus === 'NoShowConfirmed'
+  ) {
+    throw new AppError(409, 'An ETA can only be shared before service starts');
+  }
+
+  const now = new Date();
+  const scheduledAt = getScheduledDateTime(
+    booking.bookingDate,
+    booking.bookingTime,
+  );
+  if (getIndiaDateKey(scheduledAt) !== getIndiaDateKey(now)) {
+    throw new AppError(400, 'Arrival estimates can only be shared on the booking date');
+  }
+
+  const etaAt = new Date(now.getTime() + etaMinutes * 60_000);
+  const updatedBooking = await Booking.findOneAndUpdate(
+    {
+      _id: booking._id,
+      workerId: new Types.ObjectId(workerId),
+      status: { $in: ['Pending', 'Confirmed'] },
+      workStatus: 'NotStarted',
+      assignmentResponseStatus: { $ne: 'Pending' },
+      customerAttendanceStatus: { $nin: ['NoShowReported', 'NoShowConfirmed'] },
+      isDeleted: false,
+    },
+    {
+      $set: {
+        workerEtaAt: etaAt,
+        workerEtaUpdatedAt: now,
+        workerEtaUpdatedBy: new Types.ObjectId(workerId),
+      },
+    },
+    { new: true, runValidators: true },
+  );
+  if (!updatedBooking) {
+    throw new AppError(409, 'Booking changed before the ETA was saved. Refresh and retry.');
+  }
+
+  if (booking.customerId) {
+    await NotificationService.sendCustomerNotification(
+      booking.customerId,
+      'Worker arrival estimate updated',
+      `Your worker shared a manual arrival estimate of ${etaMinutes} minutes (${etaAt.toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+      })} India time). Traffic changes may affect arrival.`,
+    );
+  }
+
+  return {
+    bookingId: String(updatedBooking._id),
+    workerEtaAt: updatedBooking.workerEtaAt,
+    workerEtaUpdatedAt: updatedBooking.workerEtaUpdatedAt,
+  };
+};
+
 export const WorkerServices = {
   createWorkerIntoDB,
   getAllWorkersFromDB,
   getWorkerStatsFromDB,
   getSingleWorkerFromDB,
   updateWorkerInDB,
+  verifyWorkerIdentity,
   updateMyProfile,
   deleteWorkerFromDB,
   workerLoginFromDB,
@@ -1149,4 +1392,5 @@ export const WorkerServices = {
   updateAssignedBookingProgress,
   updateAssignedBookingWork,
   reportCustomerNoShow,
+  updateAssignedBookingEta,
 };

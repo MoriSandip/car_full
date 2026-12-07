@@ -149,6 +149,13 @@ const CustomerMembershipsScreen = () => {
       const checkout = await startCheckout({
         membershipId: membership._id,
       }).unwrap();
+      if (checkout.data.alreadyPaid) {
+        await membershipsQuery.refetch();
+        return true;
+      }
+      if (!checkout.data.url) {
+        throw new Error('Checkout URL is unavailable.');
+      }
       await savePendingStripePayment({
         sessionId: checkout.data.sessionId,
         kind: 'membership',

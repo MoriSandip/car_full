@@ -43,6 +43,7 @@ const PaymentTransactions = () => {
   const [selected, setSelected] = useState<PaymentTransaction | null>(null);
   const [reason, setReason] = useState("");
   const [refundReference, setRefundReference] = useState("");
+  const [refundAmount, setRefundAmount] = useState("");
   const { data, isLoading, isFetching, isError, refetch } =
     useGetPaymentTransactionsQuery({
       page,
@@ -68,10 +69,28 @@ const PaymentTransactions = () => {
       toast.error("Enter the cash/UPI refund reference.");
       return;
     }
+    const requestedAmount = Number(refundAmount);
+    const remainingAmount = selected.amount - (selected.refundedAmount ?? 0);
+    if (
+      !Number.isFinite(requestedAmount) ||
+      requestedAmount <= 0 ||
+      requestedAmount > remainingAmount
+    ) {
+      toast.error(`Refund amount must be between ₹0.01 and ₹${remainingAmount.toFixed(2)}.`);
+      return;
+    }
+    if (
+      selected.membershipId &&
+      Math.round(requestedAmount * 100) !== Math.round(remainingAmount * 100)
+    ) {
+      toast.error("Membership payments must be refunded in full.");
+      return;
+    }
     try {
       await refund({
         transactionId: selected._id,
         reason: reason.trim(),
+        amount: requestedAmount,
         ...(refundReference.trim()
           ? { refundReference: refundReference.trim() }
           : {}),
@@ -193,7 +212,14 @@ const PaymentTransactions = () => {
                               ? "Wallet recharge"
                             : "—"}
                       </TableCell>
-                      <TableCell>₹{transaction.amount}</TableCell>
+                      <TableCell>
+                        <div>₹{transaction.amount}</div>
+                        {(transaction.refundedAmount ?? 0) > 0 ? (
+                          <div className="text-xs text-muted-foreground">
+                            Refunded ₹{transaction.refundedAmount?.toFixed(2)}
+                          </div>
+                        ) : null}
+                      </TableCell>
                       <TableCell>{transaction.provider}</TableCell>
                       <TableCell>
                         <div>{transaction.status}</div>
@@ -216,6 +242,13 @@ const PaymentTransactions = () => {
                               onClick={() => {
                                 setSelected(transaction);
                                 setReason(transaction.refundRequestReason || "");
+                                setRefundAmount(
+                                  Math.max(
+                                    0,
+                                    transaction.amount -
+                                      (transaction.refundedAmount ?? 0),
+                                  ).toFixed(2),
+                                );
                               }}
                             >
                               <RotateCcw className="mr-1 h-4 w-4" />
@@ -230,6 +263,13 @@ const PaymentTransactions = () => {
                                 onClick={() => {
                                   setSelected(transaction);
                                   setReason("");
+                                  setRefundAmount(
+                                    Math.max(
+                                      0,
+                                      transaction.amount -
+                                        (transaction.refundedAmount ?? 0),
+                                    ).toFixed(2),
+                                  );
                                 }}
                               >
                                 Reject
@@ -284,7 +324,35 @@ const PaymentTransactions = () => {
           <div className="space-y-4">
             <p className="text-sm">
               {selected?.provider} · ₹{selected?.amount}
+              {selected && (selected.refundedAmount ?? 0) > 0
+                ? ` · Refunded ₹${selected.refundedAmount?.toFixed(2)}`
+                : ""}
             </p>
+            <div className="space-y-2">
+              <Label htmlFor="refund-amount">Refund amount (INR)</Label>
+              <Input
+                id="refund-amount"
+                type="number"
+                min="0.01"
+                max={
+                  selected
+                    ? selected.amount - (selected.refundedAmount ?? 0)
+                    : undefined
+                }
+                step="0.01"
+                value={refundAmount}
+                onChange={(event) => setRefundAmount(event.target.value)}
+              />
+              {selected ? (
+                <p className="text-xs text-muted-foreground">
+                  Remaining refundable balance: ₹
+                  {(selected.amount - (selected.refundedAmount ?? 0)).toFixed(2)}.
+                  {selected.membershipId
+                    ? " Memberships must be refunded in full."
+                    : ""}
+                </p>
+              ) : null}
+            </div>
             <div className="space-y-2">
               <Label htmlFor="refund-reason">Reason</Label>
               <Textarea
@@ -318,7 +386,22 @@ const PaymentTransactions = () => {
                 {rejectRequestState.isLoading ? "Rejecting..." : "Reject request"}
               </Button>
             ) : null}
-            <Button onClick={submitRefund} disabled={refundState.isLoading}>
+            <Button
+              onClick={submitRefund}
+              disabled={
+                refundState.isLoading ||
+                !refundAmount ||
+                Number(refundAmount) >
+                  (selected?.amount ?? 0) - (selected?.refundedAmount ?? 0) ||
+                Boolean(
+                  selected?.membershipId &&
+                    Math.round(Number(refundAmount) * 100) !==
+                      Math.round(
+                        (selected.amount - (selected.refundedAmount ?? 0)) * 100,
+                      ),
+                )
+              }
+            >
               {refundState.isLoading
                 ? "Processing..."
                 : selected?.refundRequestStatus === "Pending"

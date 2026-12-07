@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -52,6 +53,7 @@ import {
   useUpdateAdminRoleMutation,
   useUpdateAppConfigurationMutation,
 } from "@/redux/features/settings/settingsApi";
+import { useGetWashServicesQuery } from "@/redux/features/washService/washServiceApi";
 
 type RoleDraft = {
   id?: string;
@@ -80,6 +82,7 @@ const moduleLabels: Record<(typeof permissionModules)[number], string> = {
   users: "Admin accounts",
   settings: "Application settings",
 };
+const dayLabels = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 const blankPermissions = (): AdminPermissions =>
   Object.fromEntries(
@@ -156,9 +159,21 @@ const SettingsPermissions = () => {
   const adminUsers = usersQuery.data?.data ?? [];
   const companies = companiesQuery.data?.data ?? [];
   const configuration = configQuery.data?.data;
+  const serviceQuery = useGetWashServicesQuery({
+    status: "Active",
+    page: 1,
+    limit: 100,
+  });
+  const services = serviceQuery.data?.data ?? [];
+  const [holidayDraft, setHolidayDraft] = useState("");
 
   useEffect(() => {
     setConfigForm(configuration?.effective ?? null);
+    setHolidayDraft(
+      configuration?.effective.operations.holidays
+        .map((holiday) => `${holiday.date}, ${holiday.label}`)
+        .join("\n") ?? "",
+    );
   }, [configuration, selectedSocietyId]);
 
   const openNewRole = () => {
@@ -247,10 +262,30 @@ const SettingsPermissions = () => {
   const saveSettings = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!configForm || !configuration) return;
+    const holidays = holidayDraft
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const [date = "", ...labelParts] = line.split(",");
+        return { date: date.trim(), label: labelParts.join(",").trim() };
+      });
+    if (
+      holidays.some(
+        ({ date, label }) =>
+          !/^\d{4}-\d{2}-\d{2}$/.test(date) || !label,
+      )
+    ) {
+      toast.error("Enter holidays as YYYY-MM-DD, Holiday name (one per line).");
+      return;
+    }
     try {
       await saveConfiguration({
         ...(selectedSocietyId ? { societyId: selectedSocietyId } : {}),
-        settings: configForm,
+        settings: {
+          ...configForm,
+          operations: { ...configForm.operations, holidays },
+        },
       }).unwrap();
       toast.success(
         selectedSocietyId
@@ -482,6 +517,249 @@ const SettingsPermissions = () => {
                 <Label htmlFor="same-day-bookings">
                   Allow same-day bookings
                 </Label>
+              </div>
+            </section>
+
+            <section className="space-y-4 border-t pt-6">
+              <div>
+                <h3 className="font-semibold text-slate-900">
+                  Location operations
+                </h3>
+                <p className="text-sm text-slate-500">
+                  Configure the selected service location. Weather pauses are
+                  manager-controlled; no customer location is sent to a weather
+                  provider.
+                </p>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                {configForm.operations.businessHours
+                  .slice()
+                  .sort((left, right) => left.dayOfWeek - right.dayOfWeek)
+                  .map((hours) => (
+                    <div
+                      key={hours.dayOfWeek}
+                      className="grid grid-cols-[auto_1fr_1fr_1fr] items-center gap-2 rounded-md border p-3"
+                    >
+                      <Checkbox
+                        id={`business-open-${hours.dayOfWeek}`}
+                        checked={hours.isOpen}
+                        disabled={!canManageSettings}
+                        onCheckedChange={(checked) =>
+                          setConfigForm({
+                            ...configForm,
+                            operations: {
+                              ...configForm.operations,
+                              businessHours:
+                                configForm.operations.businessHours.map((day) =>
+                                  day.dayOfWeek === hours.dayOfWeek
+                                    ? { ...day, isOpen: checked === true }
+                                    : day,
+                                ),
+                            },
+                          })
+                        }
+                      />
+                      <Label htmlFor={`business-open-${hours.dayOfWeek}`}>
+                        {dayLabels[hours.dayOfWeek]}
+                      </Label>
+                      <Input
+                        aria-label={`${dayLabels[hours.dayOfWeek]} opening time`}
+                        type="time"
+                        value={hours.opensAt}
+                        disabled={!canManageSettings || !hours.isOpen}
+                        onChange={(event) =>
+                          setConfigForm({
+                            ...configForm,
+                            operations: {
+                              ...configForm.operations,
+                              businessHours:
+                                configForm.operations.businessHours.map((day) =>
+                                  day.dayOfWeek === hours.dayOfWeek
+                                    ? { ...day, opensAt: event.target.value }
+                                    : day,
+                                ),
+                            },
+                          })
+                        }
+                      />
+                      <Input
+                        aria-label={`${dayLabels[hours.dayOfWeek]} closing time`}
+                        type="time"
+                        value={hours.closesAt}
+                        disabled={!canManageSettings || !hours.isOpen}
+                        onChange={(event) =>
+                          setConfigForm({
+                            ...configForm,
+                            operations: {
+                              ...configForm.operations,
+                              businessHours:
+                                configForm.operations.businessHours.map((day) =>
+                                  day.dayOfWeek === hours.dayOfWeek
+                                    ? { ...day, closesAt: event.target.value }
+                                    : day,
+                                ),
+                            },
+                          })
+                        }
+                      />
+                    </div>
+                  ))}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="business-holidays">
+                  Public holidays (YYYY-MM-DD, name; one per line)
+                </Label>
+                <Textarea
+                  id="business-holidays"
+                  value={holidayDraft}
+                  disabled={!canManageSettings}
+                  onChange={(event) => setHolidayDraft(event.target.value)}
+                  placeholder={"2026-12-25, Christmas"}
+                  rows={5}
+                />
+              </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                {[
+                  {
+                    key: "bookingSuspended" as const,
+                    id: "booking-suspended",
+                    label: "Temporarily suspend all new bookings",
+                  },
+                  {
+                    key: "weatherPause" as const,
+                    id: "weather-pause",
+                    label: "Pause bookings due to adverse weather",
+                  },
+                  {
+                    key: "waterAvailable" as const,
+                    id: "water-available",
+                    label: "Water supply available",
+                  },
+                  {
+                    key: "equipmentAvailable" as const,
+                    id: "equipment-available",
+                    label: "Essential equipment operational",
+                  },
+                ].map((control) => (
+                  <div key={control.key} className="flex items-start gap-3">
+                    <Checkbox
+                      id={control.id}
+                      checked={configForm.operations[control.key]}
+                      disabled={!canManageSettings}
+                      onCheckedChange={(checked) =>
+                        setConfigForm({
+                          ...configForm,
+                          operations: {
+                            ...configForm.operations,
+                            [control.key]: checked === true,
+                          },
+                        })
+                      }
+                    />
+                    <Label htmlFor={control.id}>{control.label}</Label>
+                  </div>
+                ))}
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="suspension-reason">
+                    Closure reason or customer notice
+                  </Label>
+                  <Input
+                    id="suspension-reason"
+                    value={configForm.operations.suspensionReason}
+                    maxLength={250}
+                    disabled={!canManageSettings}
+                    onChange={(event) =>
+                      setConfigForm({
+                        ...configForm,
+                        operations: {
+                          ...configForm.operations,
+                          suspensionReason: event.target.value,
+                        },
+                      })
+                    }
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="weather-message">
+                    Weather pause message
+                  </Label>
+                  <Input
+                    id="weather-message"
+                    value={configForm.operations.weatherMessage}
+                    maxLength={250}
+                    disabled={!canManageSettings}
+                    onChange={(event) =>
+                      setConfigForm({
+                        ...configForm,
+                        operations: {
+                          ...configForm.operations,
+                          weatherMessage: event.target.value,
+                        },
+                      })
+                    }
+                  />
+                </div>
+              </div>
+              <div className="space-y-3">
+                <div>
+                  <h4 className="text-sm font-semibold">Location pricing</h4>
+                  <p className="text-xs text-slate-500">
+                    Leave a price blank to use the company-wide service price.
+                    Changes apply to new bookings only.
+                  </p>
+                </div>
+                <div className="grid gap-3 md:grid-cols-2">
+                  {services.map((service) => {
+                    const override =
+                      configForm.operations.servicePriceOverrides.find(
+                        (item) => item.serviceId === service._id,
+                      );
+                    return (
+                      <div
+                        key={service._id}
+                        className="grid grid-cols-[1fr_auto] items-center gap-3 rounded-md border p-3"
+                      >
+                        <Label htmlFor={`location-price-${service._id}`}>
+                          {service.name} (base ₹{service.price})
+                        </Label>
+                        <Input
+                          id={`location-price-${service._id}`}
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          placeholder="Base price"
+                          value={override ? String(override.price) : ""}
+                          disabled={!canManageSettings}
+                          onChange={(event) => {
+                            const raw = event.target.value;
+                            const existing =
+                              configForm.operations.servicePriceOverrides.filter(
+                                (item) => item.serviceId !== service._id,
+                              );
+                            const price = Number(raw);
+                            setConfigForm({
+                              ...configForm,
+                              operations: {
+                                ...configForm.operations,
+                                servicePriceOverrides:
+                                  raw !== "" &&
+                                  Number.isFinite(price) &&
+                                  price >= 0
+                                    ? [
+                                        ...existing,
+                                        { serviceId: service._id, price },
+                                      ]
+                                    : existing,
+                              },
+                            });
+                          }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </section>
 

@@ -69,6 +69,19 @@ const updateWorker = catchAsync(async (req, res) => {
   });
 });
 
+const verifyWorkerIdentity = catchAsync(async (req, res) => {
+  const worker = await WorkerServices.verifyWorkerIdentity(
+    req.params.id,
+    String(req.user?.sub ?? req.user?.userId ?? ''),
+  );
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: 'Worker identity and uniform verified',
+    data: worker,
+  });
+});
+
 const deleteWorker = catchAsync(async (req, res) => {
   const worker = await WorkerServices.deleteWorkerFromDB(req.params.id);
 
@@ -264,34 +277,15 @@ const getMyCashTransactions = catchAsync(async (req, res) => {
 const updateAssignedBookingWork = catchAsync(async (req, res) => {
   const workerId = (req as any).worker?._id;
 
-  const action = String(req.body.action || "");
+  const action = req.body.action;
   const cashReceived = req.body.cashReceived;
-
-  if (!["start", "stop", "resume", "done"].includes(action)) {
-    return sendResponse(res, {
-      statusCode: httpStatus.BAD_REQUEST,
-      success: false,
-      message: "Action must be start, stop, resume, or done",
-      data: null,
-    });
-  }
-  if (
-    (cashReceived !== undefined && typeof cashReceived !== 'boolean') ||
-    (cashReceived !== undefined && action !== 'done')
-  ) {
-    return sendResponse(res, {
-      statusCode: httpStatus.BAD_REQUEST,
-      success: false,
-      message: 'cashReceived must be a boolean provided only when completing work',
-      data: null,
-    });
-  }
 
   const result = await WorkerServices.updateAssignedBookingWork(
     String(workerId || ""),
     req.params.id,
-    action as "start" | "stop" | "resume" | "done",
+    action,
     cashReceived,
+    req.body.completionOtp,
   );
 
   sendResponse(res, {
@@ -332,6 +326,21 @@ const reportCustomerNoShow = catchAsync(async (req, res) => {
   });
 });
 
+const updateAssignedBookingEta = catchAsync(async (req, res) => {
+  const workerId = (req as any).worker?._id ?? (req as any).user?.sub;
+  const result = await WorkerServices.updateAssignedBookingEta(
+    String(workerId || ''),
+    req.params.id,
+    req.body.etaMinutes,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Arrival estimate shared with the customer',
+    data: result,
+  });
+});
+
 const updateAssignedBookingProgress = catchAsync(async (req, res) => {
   const workerId = (req as any).worker?._id;
   const result = await WorkerServices.updateAssignedBookingProgress(
@@ -355,6 +364,7 @@ export const WorkerControllers = {
   getWorkerStats,
   getSingleWorker,
   updateWorker,
+  verifyWorkerIdentity,
   deleteWorker,
   workerLogin,
   getMyProfile,
@@ -365,6 +375,7 @@ export const WorkerControllers = {
   getMyCashTransactions,
   verifyAssignedVehicleQr,
   reportCustomerNoShow,
+  updateAssignedBookingEta,
   updateAssignedBookingWork,
   updateAssignedBookingProgress,
 };

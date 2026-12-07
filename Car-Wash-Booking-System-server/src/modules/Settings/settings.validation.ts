@@ -54,10 +54,75 @@ const bookingSettings = z
   })
   .strict();
 
+const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const businessHour = z
+  .object({
+    dayOfWeek: z.number().int().min(0).max(6),
+    isOpen: z.boolean(),
+    opensAt: clockTime,
+    closesAt: clockTime,
+  })
+  .strict()
+  .refine(
+    (hours) => !hours.isOpen || hours.opensAt < hours.closesAt,
+    "Closing time must be after opening time.",
+  );
+const operationsSettings = z
+  .object({
+    businessHours: z
+      .array(businessHour)
+      .length(7)
+      .refine(
+        (hours) =>
+          new Set(hours.map((day) => day.dayOfWeek)).size === 7,
+        "Business hours must configure each weekday exactly once.",
+      ),
+    holidays: z
+      .array(
+        z
+          .object({
+            date: dateKey,
+            label: z.string().trim().min(1).max(120),
+          })
+          .strict(),
+      )
+      .max(100)
+      .refine(
+        (holidays) =>
+          new Set(holidays.map((holiday) => holiday.date)).size ===
+          holidays.length,
+        "Holiday dates must be unique.",
+      ),
+    bookingSuspended: z.boolean(),
+    suspensionReason: z.string().trim().max(250),
+    weatherPause: z.boolean(),
+    weatherMessage: z.string().trim().max(250),
+    waterAvailable: z.boolean(),
+    equipmentAvailable: z.boolean(),
+    servicePriceOverrides: z
+      .array(
+        z
+          .object({
+            serviceId: objectId,
+            price: z.number().finite().min(0).max(10_000_000),
+          })
+          .strict(),
+      )
+      .max(100)
+      .refine(
+        (overrides) =>
+          new Set(overrides.map((override) => override.serviceId)).size ===
+          overrides.length,
+        "A service can have only one location-specific price.",
+      ),
+  })
+  .strict();
+
 const appSettingsSchema = z
   .object({
     general: generalSettings,
     booking: bookingSettings,
+    operations: operationsSettings.optional(),
   })
   .strict();
 

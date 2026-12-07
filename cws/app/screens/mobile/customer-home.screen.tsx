@@ -36,6 +36,8 @@ import {
   usePayBookingWithWalletMutation,
   useStartStripeBookingCheckoutMutation,
   useSubmitBookingReviewMutation,
+  useRequestBookingCompletionCodeMutation,
+  useSubmitBookingSatisfactionMutation,
   useUpdateCustomerBookingMutation,
 } from '../../store/customer.api';
 import { useAppSelector } from '../../store/hooks';
@@ -48,6 +50,11 @@ import { NavigatorParamList } from '../../navigators/navigation-route';
 import { savePendingStripePayment } from '../../store/pending-payment';
 
 type Props = BottomTabScreenProps<NavigatorParamList, 'CustomerDashboard'>;
+
+const errorMessage = (error: unknown) =>
+  (error as {data?: {message?: string}; message?: string})?.data?.message ||
+  (error as {message?: string})?.message ||
+  'Please try again in a moment.';
 
 const CustomerHomeScreen = ({ navigation }: Props) => {
   const user = useAppSelector(state => state.auth.user);
@@ -322,6 +329,8 @@ export const BookingPreview = ({
   const [rating, setRating] = useState(0);
   const [review, setReview] = useState('');
   const [reviewError, setReviewError] = useState('');
+  const [completionCode, setCompletionCode] = useState('');
+  const [satisfactionError, setSatisfactionError] = useState('');
   const [detailsVisible, setDetailsVisible] = useState(false);
   const dateStyles = useDefaultStyles();
   const [startCheckout, checkoutState] =
@@ -330,6 +339,10 @@ export const BookingPreview = ({
   const [payWithWallet, walletPaymentState] = usePayBookingWithWalletMutation();
   const [updateBooking, updateState] = useUpdateCustomerBookingMutation();
   const [submitReview, reviewState] = useSubmitBookingReviewMutation();
+  const [requestCompletionCode, completionCodeState] =
+    useRequestBookingCompletionCodeMutation();
+  const [submitSatisfaction, satisfactionState] =
+    useSubmitBookingSatisfactionMutation();
   const serviceId =
     typeof booking.serviceId === 'string'
       ? booking.serviceId
@@ -389,6 +402,13 @@ export const BookingPreview = ({
   const payOnline = async () => {
     try {
       const checkout = await startCheckout({ bookingId: booking._id }).unwrap();
+      if (checkout.data.alreadyPaid) {
+        Alert.alert('Payment complete', 'This booking is already paid.');
+        return;
+      }
+      if (!checkout.data.url) {
+        throw new Error('Checkout URL is unavailable.');
+      }
       await savePendingStripePayment({
         sessionId: checkout.data.sessionId,
         kind: 'booking',
@@ -470,6 +490,24 @@ export const BookingPreview = ({
         (error as { data?: { message?: string } }).data?.message ||
           'Could not submit your review.',
       );
+    }
+  };
+  const requestCompletionOtp = async () => {
+    try {
+      const response = await requestCompletionCode(booking._id).unwrap();
+      setCompletionCode(response.data.code);
+    } catch (error) {
+      setSatisfactionError(errorMessage(error));
+    }
+  };
+  const saveSatisfaction = async (
+    status: 'Satisfied' | 'NeedsFollowUp',
+  ) => {
+    try {
+      setSatisfactionError('');
+      await submitSatisfaction({id: booking._id, status}).unwrap();
+    } catch (error) {
+      setSatisfactionError(errorMessage(error));
     }
   };
 
@@ -628,6 +666,19 @@ export const BookingPreview = ({
             />
           ) : null}
           <DetailRow title="Work status" value={workStatusLabel} />
+          <DetailRow
+            title="Worker arrival estimate"
+            value={
+              booking.workerEtaAt &&
+              !Number.isNaN(new Date(booking.workerEtaAt).getTime())
+                ? new Date(booking.workerEtaAt).toLocaleTimeString('en-IN', {
+                    timeZone: 'Asia/Kolkata',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })
+                : 'Not shared yet'
+            }
+          />
           <DetailRow
             title="Payment"
             value={`${booking.paymentType} · ${
@@ -883,6 +934,75 @@ export const BookingPreview = ({
             />
           ) : null}
         </View>
+        {booking.status === 'InProgress' ? (
+          <View style={styles.bookingDetailsSection}>
+            <View style={styles.bookingSectionHeading}>
+              <Feather name="shield" size={16} color={colors.primary} />
+              <Text style={styles.bookingDetailsHeading}>
+                Service completion code
+              </Text>
+            </View>
+            <ActionButton
+              title={
+                completionCodeState.isLoading
+                  ? 'Generating code...'
+                  : 'Show one-time code'
+              }
+              variant="secondary"
+              onPress={requestCompletionOtp}
+              disabled={completionCodeState.isLoading}
+            />
+            {completionCode ? (
+              <InfoMessage
+                text={`Give this code to your worker: ${completionCode}. It expires in 10 minutes.`}
+                variant="success"
+              />
+            ) : null}
+            {satisfactionError ? (
+              <InfoMessage text={satisfactionError} variant="error" />
+            ) : null}
+          </View>
+        ) : null}
+        {booking.status === 'Completed' ? (
+          <View style={styles.bookingDetailsSection}>
+            <View style={styles.bookingSectionHeading}>
+              <Feather name="check-circle" size={16} color={colors.primary} />
+              <Text style={styles.bookingDetailsHeading}>
+                Service confirmation
+              </Text>
+            </View>
+            {booking.customerSatisfactionStatus &&
+            booking.customerSatisfactionStatus !== 'Pending' ? (
+              <Text style={styles.body}>
+                {booking.customerSatisfactionStatus === 'Satisfied'
+                  ? 'You confirmed that you are satisfied.'
+                  : 'You requested follow-up. Contact support to arrange a re-service or report damage.'}
+              </Text>
+            ) : (
+              <>
+                <Text style={styles.body}>Are you satisfied with this service?</Text>
+                <View style={styles.satisfactionActions}>
+                  <ActionButton
+                    title="Satisfied"
+                    onPress={() => saveSatisfaction('Satisfied')}
+                    disabled={satisfactionState.isLoading}
+                    style={styles.satisfactionAction}
+                  />
+                  <ActionButton
+                    title="Needs follow-up"
+                    variant="secondary"
+                    onPress={() => saveSatisfaction('NeedsFollowUp')}
+                    disabled={satisfactionState.isLoading}
+                    style={styles.satisfactionAction}
+                  />
+                </View>
+              </>
+            )}
+            {satisfactionError ? (
+              <InfoMessage text={satisfactionError} variant="error" />
+            ) : null}
+          </View>
+        ) : null}
         {booking.status === 'Completed' ? (
           booking.customerRating ? (
             <View style={styles.bookingDetailsSection}>
@@ -1694,6 +1814,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: '#DDE6EC',
   },
+  satisfactionActions: {flexDirection: 'row', gap: 10},
+  satisfactionAction: {flex: 1},
   bookingDetailsHeading: { fontSize: 14, fontWeight: '800', color: colors.ink },
   vehicleDetailImage: {
     width: '100%',

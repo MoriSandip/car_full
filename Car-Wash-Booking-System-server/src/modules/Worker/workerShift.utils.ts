@@ -62,6 +62,64 @@ export const bookingTimesOverlap = (
   );
 };
 
+export type TGeoPoint = {
+  latitude: number;
+  longitude: number;
+};
+
+export type TGeoLocation = {
+  latitude?: number | null;
+  longitude?: number | null;
+};
+
+const isGeoPoint = (
+  value: TGeoLocation | null | undefined,
+): value is TGeoPoint =>
+  value !== null &&
+  value !== undefined &&
+  typeof value.latitude === "number" &&
+  Number.isFinite(value.latitude) &&
+  value.latitude >= -90 &&
+  value.latitude <= 90 &&
+  typeof value.longitude === "number" &&
+  Number.isFinite(value.longitude) &&
+  value.longitude >= -180 &&
+  value.longitude <= 180;
+
+export const estimateTravelBufferMinutes = (
+  fromSocietyId: unknown,
+  toSocietyId: unknown,
+  from: TGeoLocation | null | undefined,
+  to: TGeoLocation | null | undefined,
+  minimumBufferMinutes = 15,
+) => {
+  if (
+    !Number.isInteger(minimumBufferMinutes) ||
+    minimumBufferMinutes < 0
+  ) {
+    return null;
+  }
+  if (String(fromSocietyId) === String(toSocietyId)) {
+    return minimumBufferMinutes;
+  }
+  if (!isGeoPoint(from) || !isGeoPoint(to)) return null;
+
+  const radians = (degrees: number) => (degrees * Math.PI) / 180;
+  const latitudeDifference = radians(to.latitude - from.latitude);
+  const longitudeDifference = radians(to.longitude - from.longitude);
+  const haversine =
+    Math.sin(latitudeDifference / 2) ** 2 +
+    Math.cos(radians(from.latitude)) *
+      Math.cos(radians(to.latitude)) *
+      Math.sin(longitudeDifference / 2) ** 2;
+  const distanceKilometres =
+    6371 * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+  const estimatedRoadKilometres = distanceKilometres * 1.3;
+  const estimatedTravelMinutes = Math.ceil((estimatedRoadKilometres / 20) * 60);
+
+  return Math.max(minimumBufferMinutes, estimatedTravelMinutes);
+};
+
 export const isWorkerAvailableForBooking = (
   shift: { startTime: string; endTime: string },
   booking: { bookingTime: string; durationMinutes: number },
@@ -69,6 +127,7 @@ export const isWorkerAvailableForBooking = (
   existingBookings: Array<{
     bookingTime: string;
     durationMinutes?: number | null;
+    travelBufferMinutes?: number | null;
   }>,
   bufferMinutes = 0,
 ) => {
@@ -84,7 +143,8 @@ export const isWorkerAvailableForBooking = (
     return false;
   }
 
-  return existingBookings.every(({ bookingTime, durationMinutes }) => {
+  return existingBookings.every(
+    ({ bookingTime, durationMinutes, travelBufferMinutes }) => {
     if (
       typeof durationMinutes !== "number" ||
       !Number.isInteger(durationMinutes) ||
@@ -93,12 +153,16 @@ export const isWorkerAvailableForBooking = (
       return false;
     }
 
+    if (travelBufferMinutes === null) return false;
+    const requiredBuffer = travelBufferMinutes ?? bufferMinutes;
+
     return !bookingTimesOverlap(
       booking.bookingTime,
       booking.durationMinutes,
       bookingTime,
       durationMinutes,
-      bufferMinutes,
+      requiredBuffer,
     );
-  });
+    },
+  );
 };

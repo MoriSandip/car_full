@@ -3,10 +3,13 @@ import { baseApi } from "@/redux/api/baseApi";
 export const complaintCategories = [
   "Booking",
   "Booking modification",
+  "Location change",
   "Add-on billing",
   "Customer availability",
   "Payment",
   "Service quality",
+  "Damage claim",
+  "Re-service",
   "Membership",
   "Other",
 ] as const;
@@ -57,6 +60,7 @@ export type ComplaintTicket = {
   status: ComplaintStatus;
   priority: ComplaintPriority;
   messages: ComplaintMessage[];
+  evidenceUrls?: string[];
   lastMessageAt: string;
   lastCustomerMessageAt?: string;
   adminLastViewedAt?: string | null;
@@ -92,6 +96,7 @@ export type CreateComplaintPayload = {
   subject: string;
   message: string;
   bookingId?: string;
+  evidence?: string[];
 };
 
 export const complaintApi = baseApi.injectEndpoints({

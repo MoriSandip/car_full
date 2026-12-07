@@ -294,12 +294,17 @@ export const workerApi = api.injectEndpoints({
         bookingId: string;
         action: 'start' | 'stop' | 'resume' | 'done';
         cashReceived?: boolean;
+        completionOtp?: string;
       }
     >({
-      query: ({bookingId, action, cashReceived}) => ({
+      query: ({bookingId, action, cashReceived, completionOtp}) => ({
         url: `/workers/assigned-bookings/${bookingId}/work-action`,
         method: 'PATCH',
-        body: {action, ...(cashReceived === undefined ? {} : {cashReceived})},
+        body: {
+          action,
+          ...(cashReceived === undefined ? {} : {cashReceived}),
+          ...(completionOtp ? {completionOtp} : {}),
+        },
       }),
       invalidatesTags: ['Bookings'],
     }),
@@ -340,6 +345,17 @@ export const workerApi = api.injectEndpoints({
       }),
       invalidatesTags: ['Bookings'],
     }),
+    updateAssignedBookingEta: builder.mutation<
+      ApiResponse<Pick<Booking, 'workerEtaAt' | 'workerEtaUpdatedAt'>>,
+      {bookingId: string; etaMinutes: number}
+    >({
+      query: ({bookingId, etaMinutes}) => ({
+        url: `/workers/assigned-bookings/${bookingId}/eta`,
+        method: 'PATCH',
+        body: {etaMinutes},
+      }),
+      invalidatesTags: ['Bookings'],
+    }),
     updateCleaningProgress: builder.mutation<
       ApiResponse<Booking>,
       {
@@ -354,6 +370,7 @@ export const workerApi = api.injectEndpoints({
             tyreDressing: boolean;
             vacuumCleaning: boolean;
           };
+          vehicleInspection?: NonNullable<Booking['vehicleInspection']>;
           workerNotes?: string;
         };
       }
@@ -386,6 +403,7 @@ export const {
   useRespondToAssignmentMutation,
   useVerifyAssignedVehicleQrMutation,
   useReportAssignedCustomerNoShowMutation,
+  useUpdateAssignedBookingEtaMutation,
   useUpdateCleaningProgressMutation,
   useGetWorkerProfileQuery,
   useUpdateWorkerProfileMutation,

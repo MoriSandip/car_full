@@ -4,10 +4,13 @@ import { applyTenantScope } from "../../app/tenancy/tenantContext";
 export const COMPLAINT_CATEGORIES = [
   "Booking",
   "Booking modification",
+  "Location change",
   "Add-on billing",
   "Customer availability",
   "Payment",
   "Service quality",
+  "Damage claim",
+  "Re-service",
   "Membership",
   "Other",
 ] as const;
@@ -63,6 +66,10 @@ const complaintSchema = new Schema(
       default: "Normal",
     },
     messages: { type: [complaintMessageSchema], default: [] },
+    evidenceUrls: {
+      type: [{ type: String, trim: true, maxlength: 2048 }],
+      default: [],
+    },
     lastMessageAt: { type: Date, default: Date.now, index: true },
     lastCustomerMessageAt: { type: Date, default: Date.now, index: true },
     adminLastViewedAt: { type: Date, default: null },

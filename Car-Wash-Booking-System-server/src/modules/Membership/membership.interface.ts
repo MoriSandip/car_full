@@ -23,6 +23,7 @@ export interface TMembership {
   endDate: Date;
   totalAmount: number;
   paymentStatus: TPaymentStatus;
+  paymentReference?: string;
   status: TMembershipStatus;
   remarks?: string;
   isDeleted: boolean;

@@ -8,6 +8,8 @@ import {
   autoAssignBookingsValidationSchema,
   assignWorkerValidationSchema,
   bookingReviewValidationSchema,
+  customerCompletionCodeValidationSchema,
+  customerSatisfactionValidationSchema,
   createMonthlyBookingReminderValidationSchema,
   createBookingValidationSchema,
   customerAvailabilityValidationSchema,
@@ -113,6 +115,20 @@ route.post(
   auth("CUSTOMER"),
   validateRequest(bookingReviewValidationSchema),
   BookingController.submitReview,
+);
+
+route.post(
+  '/:id/completion-code',
+  auth('CUSTOMER'),
+  validateRequest(customerCompletionCodeValidationSchema),
+  BookingController.requestCustomerCompletionCode,
+);
+
+route.post(
+  '/:id/satisfaction',
+  auth('CUSTOMER'),
+  validateRequest(customerSatisfactionValidationSchema),
+  BookingController.submitCustomerSatisfaction,
 );
 
 route.put(

@@ -17,6 +17,20 @@ export interface ICleaningChecklist {
   vacuumCleaning: boolean;
 }
 
+export type TVehicleInspectionAnswer = 'Yes' | 'No';
+
+export interface IVehicleInspection {
+  vehicleCategoryMatches: TVehicleInspectionAnswer;
+  heavyDirt: TVehicleInspectionAnswer;
+  petHairOrStains: TVehicleInspectionAnswer;
+  preExistingDamage: TVehicleInspectionAnswer;
+  serviceApplicable: TVehicleInspectionAnswer;
+  waterAvailable: TVehicleInspectionAnswer;
+  electricityAvailable: TVehicleInspectionAnswer;
+  additionalServiceRequested: TVehicleInspectionAnswer;
+  notes?: string;
+}
+
 export interface IServiceRecoveryRecord {
   originalBookingDate: Date;
   originalBookingTime: string;
@@ -40,6 +54,7 @@ export type TBookingStatus =
 export type TBookingPaymentStatus = 'Pending' | 'Paid' | 'Failed' | 'Refunded';
 export type TBookingPaymentMethod = 'Stripe' | 'Cash' | 'UPI' | 'Wallet';
 export type TCashCollectionStatus = 'NotRecorded' | 'Received' | 'NotReceived';
+export type TCashSettlementStatus = 'Verified' | 'Disputed';
 export type TAssignmentResponseStatus = 'Pending' | 'Accepted' | 'Declined';
 export type TCustomerAttendanceStatus =
   | 'Pending'
@@ -76,6 +91,21 @@ export interface IBooking {
   cashCollectionUpdatedAt?: Date | null;
   cashCollectionUpdatedByWorker?: Types.ObjectId | null;
   cashCollectionUpdatedByAdmin?: Types.ObjectId | null;
+  cashCollectionReportedStatus?: TCashCollectionStatus;
+  cashCollectionReportedAt?: Date | null;
+  cashCollectionReportedByWorker?: Types.ObjectId | null;
+  cashSettlementStatus?: TCashSettlementStatus;
+  cashSettlementUpdatedAt?: Date | null;
+  cashSettlementUpdatedBy?: Types.ObjectId | null;
+  cashSettlementReference?: string;
+  cashSettlementNote?: string;
+  cashSettlementHistory?: Array<{
+    status: TCashSettlementStatus;
+    actorId: Types.ObjectId;
+    note: string;
+    reference?: string;
+    createdAt: Date;
+  }>;
   status: TBookingStatus;
   remarks?: string;
   isDeleted?: boolean;
@@ -97,6 +127,12 @@ export interface IBooking {
   beforePhoto?: string;
   afterPhoto?: string;
   cleaningChecklist?: ICleaningChecklist;
+  vehicleInspection?: IVehicleInspection;
+  vehicleInspectionCompletedAt?: Date | null;
+  vehicleInspectionCompletedByWorker?: Types.ObjectId | null;
+  workerEtaAt?: Date | null;
+  workerEtaUpdatedAt?: Date | null;
+  workerEtaUpdatedBy?: Types.ObjectId | null;
   workerNotes?: string;
   vehicleQrVerifiedAt?: Date | null;
   vehicleQrVerifiedBy?: Types.ObjectId | null;
@@ -112,4 +148,11 @@ export interface IBooking {
   customerRating?: number;
   customerReview?: string;
   reviewedAt?: Date;
+  customerSatisfactionStatus?: 'Pending' | 'Satisfied' | 'NeedsFollowUp';
+  customerSatisfactionNote?: string;
+  customerSatisfactionAt?: Date | null;
+  completionOtpHash?: string;
+  completionOtpExpiresAt?: Date | null;
+  completionOtpIssuedAt?: Date | null;
+  completionOtpAttempts?: number;
 }

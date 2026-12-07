@@ -210,7 +210,7 @@ export const membershipApi = baseApi.injectEndpoints({
     }),
 
     startStripeMembershipCheckout: builder.mutation<
-      { url: string; sessionId: string },
+      { url: string | null; sessionId: string; alreadyPaid?: boolean },
       { membershipId: string; checkoutMethod?: "Stripe" | "UPI" }
     >({
       query: (body) => ({
@@ -219,7 +219,7 @@ export const membershipApi = baseApi.injectEndpoints({
         body,
       }),
       transformResponse: (response: unknown) =>
-        getData<{ url: string; sessionId: string }>(response),
+        getData<{ url: string | null; sessionId: string; alreadyPaid?: boolean }>(response),
     }),
 
     confirmStripeMembershipPayment: builder.mutation<

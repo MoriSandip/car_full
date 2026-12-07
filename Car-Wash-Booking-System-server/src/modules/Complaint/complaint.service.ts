@@ -10,12 +10,14 @@ import {
   Complaint,
 } from "./complaint.model";
 import { isComplaintUnreadByAdmin } from "./complaint.utils";
+import { ImageUploadService } from "../Upload/imageUpload.service";
 
 type TCreateComplaint = {
   category: string;
   subject: string;
   message: string;
   bookingId?: string;
+  evidence?: string[];
 };
 
 type TComplaintStatus = (typeof COMPLAINT_STATUSES)[number];
@@ -105,6 +107,7 @@ const assertAdminComplaintAccess = async (
 const createCustomerComplaint = async (
   customerId: string,
   payload: TCreateComplaint,
+  publicApiOrigin?: string,
 ) => {
   if (!Types.ObjectId.isValid(customerId)) {
     throw new AppError(401, "Customer authentication is required.");
@@ -114,11 +117,28 @@ const createCustomerComplaint = async (
       _id: payload.bookingId,
       customerId,
       isDeleted: { $ne: true },
-    }).select("_id");
+    }).select("_id status");
     if (!booking) {
       throw new AppError(404, "Booking not found for this customer.");
     }
+    if (
+      ['Damage claim', 'Re-service'].includes(payload.category) &&
+      booking.status !== 'Completed'
+    ) {
+      throw new AppError(
+        409,
+        'Damage claims and re-service requests are available after service completion.',
+      );
+    }
   }
+  const evidenceUrls = await Promise.all(
+    (payload.evidence ?? []).map(async (image) => {
+      if (!publicApiOrigin) {
+        throw new AppError(500, "The public image upload address is not configured.");
+      }
+      return (await ImageUploadService.uploadDataUrl(image, publicApiOrigin)).url;
+    }),
+  );
   const id = new Types.ObjectId();
   return Complaint.create({
     _id: id,
@@ -137,6 +157,7 @@ const createCustomerComplaint = async (
         createdAt: new Date(),
       },
     ],
+    evidenceUrls,
     lastMessageAt: new Date(),
     lastCustomerMessageAt: new Date(),
   });

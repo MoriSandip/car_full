@@ -375,6 +375,27 @@ const ComplaintManagement = () => {
                     </div>
                   </div>
                 ) : null}
+                {ticket.evidenceUrls?.length ? (
+                  <div className="rounded-lg border bg-slate-50 p-4">
+                    <p className="text-sm font-semibold">Customer damage evidence</p>
+                    <div className="mt-2 flex flex-wrap gap-3">
+                      {ticket.evidenceUrls.map((url, index) => (
+                        <a
+                          key={`${url}-${index}`}
+                          href={url}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <img
+                            src={url}
+                            alt={`Customer damage evidence ${index + 1}`}
+                            className="h-24 w-32 rounded object-cover"
+                          />
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
                 <div className="max-h-[420px] space-y-3 overflow-y-auto pr-1">
                   {ticket.messages.map((item) => (
                     <div

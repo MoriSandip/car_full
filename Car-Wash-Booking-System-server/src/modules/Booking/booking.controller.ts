@@ -185,6 +185,38 @@ const submitReview = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+const requestCustomerCompletionCode = catchAsync(
+  async (req: Request, res: Response) => {
+    const result = await BookingService.requestCustomerCompletionCode(
+      req.params.id,
+      String(req.user?.sub ?? ''),
+    );
+    sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: 'Service completion code generated successfully',
+      data: result,
+    });
+  },
+);
+
+const submitCustomerSatisfaction = catchAsync(
+  async (req: Request, res: Response) => {
+    const result = await BookingService.submitCustomerSatisfaction(
+      req.params.id,
+      String(req.user?.sub ?? ''),
+      req.body.status,
+      req.body.note,
+    );
+    sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: 'Service satisfaction submitted successfully',
+      data: result,
+    });
+  },
+);
+
 const createMonthlyReminder = catchAsync(
   async (req: Request, res: Response) => {
     const result = await BookingReminderService.createMonthlyBookingReminder(
@@ -400,6 +432,8 @@ export const BookingController = {
   getOne,
   update,
   submitReview,
+  requestCustomerCompletionCode,
+  submitCustomerSatisfaction,
   createMonthlyReminder,
   listMonthlyReminders,
   cancelMonthlyReminder,

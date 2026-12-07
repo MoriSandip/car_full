@@ -1,4 +1,4 @@
-import { Types } from "mongoose";
+import mongoose, { Types } from "mongoose";
 import Plan from "../PlanCharges/plan.model";
 import { TOffer } from "./offer.interface";
 import Offer from "./offer.model";
@@ -9,6 +9,7 @@ import { currentTenantContext } from "../../app/tenancy/tenantContext";
 import { Car } from "../Car/car.model";
 import AppError from "../../app/errors/AppError";
 import Booking from "../Booking/booking.model";
+import { CouponCustomerUsage } from "./couponCustomerUsage.model";
 
 type TOfferPayload = {
   planId?: string;
@@ -218,6 +219,7 @@ const validateCoupon = async (
     const customerUses = await CouponRedemption.countDocuments({
       offerId: offer._id,
       customerId,
+      status: { $ne: "Released" },
     });
     if (customerUses >= offer.perCustomerLimit) {
       throw new Error("You have already used this coupon");
@@ -243,8 +245,133 @@ const recordCouponRedemption = async (
   offerId: string,
   membershipId: string,
 ) => {
-  await CouponRedemption.create({ customerId, offerId, membershipId });
-  await Offer.findByIdAndUpdate(offerId, { $inc: { redeemedCount: 1 } });
+  if (
+    !Types.ObjectId.isValid(customerId) ||
+    !Types.ObjectId.isValid(offerId) ||
+    !Types.ObjectId.isValid(membershipId)
+  ) {
+    throw new AppError(400, "Invalid coupon redemption reference.");
+  }
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const existing = await CouponRedemption.findOne({ membershipId }).session(
+        session,
+      );
+      if (existing) return;
+      const now = new Date();
+      const offer = await Offer.findOneAndUpdate(
+        {
+          _id: offerId,
+          status: "Active",
+          isDeleted: false,
+          startDate: { $lte: now },
+          endDate: { $gte: now },
+          $expr: {
+            $or: [
+              { $eq: [{ $ifNull: ["$usageLimit", null] }, null] },
+              { $lt: ["$redeemedCount", "$usageLimit"] },
+            ],
+          },
+        },
+        { $inc: { redeemedCount: 1 } },
+        { new: true, session, runValidators: true },
+      );
+      if (!offer) {
+        throw new AppError(409, "Coupon usage limit has been reached.");
+      }
+
+      const perCustomerLimit = offer.perCustomerLimit ?? 1;
+      const usage = await CouponCustomerUsage.findOneAndUpdate(
+        {
+          offerId: offer._id,
+          customerId: new Types.ObjectId(customerId),
+          usageCount: { $lt: perCustomerLimit },
+        },
+        { $inc: { usageCount: 1 } },
+        { new: true, session, runValidators: true },
+      );
+      if (!usage) {
+        const existingUses = await CouponRedemption.countDocuments({
+          offerId: offer._id,
+          customerId,
+          status: { $ne: "Released" },
+        }).session(session);
+        if (existingUses >= perCustomerLimit) {
+          throw new AppError(409, "You have already used this coupon.");
+        }
+        await CouponCustomerUsage.create(
+          [
+            {
+              offerId: offer._id,
+              customerId: new Types.ObjectId(customerId),
+              usageCount: existingUses + 1,
+            },
+          ],
+          { session },
+        );
+      }
+      await CouponRedemption.create(
+        [
+          {
+            customerId,
+            offerId: offer._id,
+            membershipId,
+            status: "Reserved",
+          },
+        ],
+        { session },
+      );
+    });
+  } finally {
+    await session.endSession();
+  }
+};
+
+const consumeCouponRedemption = async (membershipId: string) => {
+  if (!Types.ObjectId.isValid(membershipId)) {
+    throw new AppError(400, "Invalid membership ID.");
+  }
+  await CouponRedemption.updateOne(
+    { membershipId, status: "Reserved" },
+    { $set: { status: "Consumed" } },
+  );
+};
+
+const releaseCouponRedemption = async (membershipId: string) => {
+  if (!Types.ObjectId.isValid(membershipId)) {
+    throw new AppError(400, "Invalid membership ID.");
+  }
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const redemption = await CouponRedemption.findOneAndUpdate(
+        { membershipId, status: "Reserved" },
+        { $set: { status: "Released" } },
+        { new: true, session },
+      );
+      if (!redemption) return;
+      const offerUpdate = await Offer.updateOne(
+        { _id: redemption.offerId, redeemedCount: { $gt: 0 } },
+        { $inc: { redeemedCount: -1 } },
+        { session },
+      );
+      const customerUsageUpdate = await CouponCustomerUsage.updateOne(
+        {
+          offerId: redemption.offerId,
+          customerId: redemption.customerId,
+          usageCount: { $gt: 0 },
+        },
+        { $inc: { usageCount: -1 } },
+        { session },
+      );
+      if (!offerUpdate.modifiedCount || !customerUsageUpdate.modifiedCount) {
+        throw new AppError(409, "Coupon usage counters could not be released.");
+      }
+    });
+  } finally {
+    await session.endSession();
+  }
 };
 
 const generateReferralCode = async (customerId: string) => {
@@ -365,6 +492,8 @@ export const OfferServices = {
   deleteOffer,
   validateCoupon,
   recordCouponRedemption,
+  consumeCouponRedemption,
+  releaseCouponRedemption,
   getReferralSummary,
   getReferralList,
   redeemReferralCode,
