@@ -1,5 +1,5 @@
-import {api} from './api';
-import type {AppUser} from './auth.slice';
+import { api } from './api';
+import type { AppUser } from './auth.slice';
 import type {
   Booking,
   Car,
@@ -15,7 +15,7 @@ import type {
 type ListEnvelope<T> = {
   success: boolean;
   data: T[];
-  meta?: {page: number; limit: number; total: number; totalPage: number};
+  meta?: { page: number; limit: number; total: number; totalPage: number };
 };
 type ApiEnvelope<T> = {
   success: boolean;
@@ -40,7 +40,7 @@ type RawListResponse<T> = {
 export type CustomerSupportMessage = {
   _id: string;
   senderRole: 'CUSTOMER' | 'ADMIN';
-  senderId: string | {name?: string};
+  senderId: string | { name?: string };
   message: string;
   createdAt: string;
 };
@@ -102,7 +102,7 @@ export type CustomerPaymentTransaction = {
   provider: 'Stripe' | 'Cash' | 'UPI' | 'Wallet';
   status: 'Pending' | 'Paid' | 'Failed' | 'Refunded';
   reference?: string;
-  recordedByWorker?: {name?: string};
+  recordedByWorker?: { name?: string };
   createdAt: string;
 };
 
@@ -144,12 +144,16 @@ export type CustomerWallet = {
   balance: number;
   loyaltyPoints: number;
   transactions: CustomerWalletTransaction[];
-  meta: {page: number; limit: number; total: number; totalPages: number};
+  meta: { page: number; limit: number; total: number; totalPages: number };
 };
 
-const normalizeList = <T,>(response: RawListResponse<T>): ListEnvelope<T> => {
+const normalizeList = <T>(response: RawListResponse<T>): ListEnvelope<T> => {
   if (Array.isArray(response.data)) {
-    return {success: response.success, data: response.data, meta: response.meta};
+    return {
+      success: response.success,
+      data: response.data,
+      meta: response.meta,
+    };
   }
   const nested = response.data;
   const rows =
@@ -255,7 +259,7 @@ export const customerApi = api.injectEndpoints({
       ApiEnvelope<AppUser>,
       Partial<Pick<AppUser, 'name' | 'email' | 'phone' | 'address'>>
     >({
-      query: body => ({url: '/customers/me', method: 'PATCH', body}),
+      query: body => ({ url: '/customers/me', method: 'PATCH', body }),
       invalidatesTags: ['Profile'],
     }),
     getMyCars: builder.query<ListEnvelope<Car>, void>({
@@ -265,33 +269,30 @@ export const customerApi = api.injectEndpoints({
       providesTags: ['Cars'],
     }),
     getMyCarQr: builder.query<
-      ApiEnvelope<{registrationNumber: string; qrCodeImage: string}>,
+      ApiEnvelope<{ registrationNumber: string; qrCodeImage: string }>,
       string
     >({
       query: id => `/cars/${id}/qr`,
     }),
     uploadImage: builder.mutation<
-      ApiEnvelope<{url: string}>,
-      {image: string; mimeType: string}
+      ApiEnvelope<{ url: string }>,
+      { image: string; mimeType: string }
     >({
-      query: body => ({url: '/uploads/images', method: 'POST', body}),
+      query: body => ({ url: '/uploads/images', method: 'POST', body }),
     }),
     createCustomerCar: builder.mutation<ApiEnvelope<Car>, CarPayload>({
-      query: body => ({url: '/cars', method: 'POST', body}),
+      query: body => ({ url: '/cars', method: 'POST', body }),
       invalidatesTags: ['Cars'],
     }),
     updateCustomerCar: builder.mutation<
       ApiEnvelope<Car>,
-      {id: string; body: Partial<CarPayload>}
+      { id: string; body: Partial<CarPayload> }
     >({
-      query: ({id, body}) => ({url: `/cars/${id}`, method: 'PUT', body}),
+      query: ({ id, body }) => ({ url: `/cars/${id}`, method: 'PUT', body }),
       invalidatesTags: ['Cars'],
     }),
-    deleteCustomerCar: builder.mutation<
-      ApiEnvelope<unknown>,
-      string
-    >({
-      query: id => ({url: `/cars/${id}`, method: 'DELETE'}),
+    deleteCustomerCar: builder.mutation<ApiEnvelope<unknown>, string>({
+      query: id => ({ url: `/cars/${id}`, method: 'DELETE' }),
       invalidatesTags: ['Cars'],
     }),
     getMySocieties: builder.query<ListEnvelope<Society>, void>({
@@ -304,7 +305,7 @@ export const customerApi = api.injectEndpoints({
       ApiEnvelope<Society>,
       SocietyPayload
     >({
-      query: body => ({url: '/societies', method: 'POST', body}),
+      query: body => ({ url: '/societies', method: 'POST', body }),
       invalidatesTags: ['Societies'],
     }),
     getMyFlats: builder.query<ListEnvelope<Flat>, void>({
@@ -314,67 +315,76 @@ export const customerApi = api.injectEndpoints({
       providesTags: ['Flats'],
     }),
     createCustomerFlat: builder.mutation<ApiEnvelope<Flat>, FlatPayload>({
-      query: body => ({url: '/flats', method: 'POST', body}),
+      query: body => ({ url: '/flats', method: 'POST', body }),
       invalidatesTags: ['Flats'],
     }),
     updateCustomerFlat: builder.mutation<
       ApiEnvelope<Flat>,
-      {id: string; body: Partial<FlatPayload>}
+      { id: string; body: Partial<FlatPayload> }
     >({
-      query: ({id, body}) => ({url: `/flats/${id}`, method: 'PUT', body}),
+      query: ({ id, body }) => ({ url: `/flats/${id}`, method: 'PUT', body }),
       invalidatesTags: ['Flats'],
     }),
     deleteCustomerFlat: builder.mutation<ApiEnvelope<unknown>, string>({
-      query: id => ({url: `/flats/${id}`, method: 'DELETE'}),
+      query: id => ({ url: `/flats/${id}`, method: 'DELETE' }),
       invalidatesTags: ['Flats'],
     }),
     getWashServices: builder.query<ListEnvelope<WashService>, void>({
-      query: () => ({url: '/wash-services', params: {status: 'Active', page: 1, limit: 100}}),
+      query: () => ({
+        url: '/wash-services',
+        params: { status: 'Active', page: 1, limit: 100 },
+      }),
       transformResponse: (response: RawListResponse<WashService>) =>
         normalizeList(response),
       providesTags: ['Services'],
     }),
     getAvailableSlots: builder.query<
       ListEnvelope<Slot>,
-      {serviceId: string; from: string; to: string}
+      { serviceId: string; societyId: string; from: string; to: string }
     >({
-      query: params => ({url: '/slots/availability', params}),
+      query: params => ({ url: '/bookings/availability', params }),
       transformResponse: (response: RawListResponse<Slot>) =>
         normalizeList(response),
       providesTags: ['Slots'],
     }),
     getMyBookings: builder.query<ListEnvelope<Booking>, void>({
-      query: () => ({url: '/bookings/mine', params: {page: 1, limit: 100}}),
+      query: () => ({ url: '/bookings/mine', params: { page: 1, limit: 100 } }),
       transformResponse: (response: RawListResponse<Booking>) =>
         normalizeList(response),
       providesTags: ['Bookings'],
     }),
-    getMySupportTickets: builder.query<ListEnvelope<CustomerSupportTicket>, void>({
-      query: () => ({url: '/complaints/mine', params: {page: 1, limit: 100}}),
+    getMySupportTickets: builder.query<
+      ListEnvelope<CustomerSupportTicket>,
+      void
+    >({
+      query: () => ({
+        url: '/complaints/mine',
+        params: { page: 1, limit: 100 },
+      }),
       transformResponse: (response: RawListResponse<CustomerSupportTicket>) =>
         normalizeList(response),
       providesTags: result =>
         result
           ? [
-              ...result.data.map(({_id}) => ({
+              ...result.data.map(({ _id }) => ({
                 type: 'Complaints' as const,
                 id: _id,
               })),
-              {type: 'Complaints' as const, id: 'CUSTOMER_LIST'},
+              { type: 'Complaints' as const, id: 'CUSTOMER_LIST' },
             ]
-          : [{type: 'Complaints' as const, id: 'CUSTOMER_LIST'}],
+          : [{ type: 'Complaints' as const, id: 'CUSTOMER_LIST' }],
     }),
-    getPublicAppSettings: builder.query<ApiEnvelope<CustomerAppSettings>, void>({
-      query: () => ({url: '/settings/public'}),
-    }),
+    getPublicAppSettings: builder.query<ApiEnvelope<CustomerAppSettings>, void>(
+      {
+        query: () => ({ url: '/settings/public' }),
+      },
+    ),
     getMySupportTicket: builder.query<
       ApiEnvelope<CustomerSupportTicket>,
       string
     >({
       query: id => `/complaints/mine/${id}`,
-      providesTags: (_result, _error, id) => [
-        {type: 'Complaints', id},
-      ],
+      providesTags: (_result, _error, id) => [{ type: 'Complaints', id }],
     }),
     createSupportTicket: builder.mutation<
       ApiEnvelope<CustomerSupportTicket>,
@@ -384,21 +394,21 @@ export const customerApi = api.injectEndpoints({
         message: string;
       }
     >({
-      query: body => ({url: '/complaints', method: 'POST', body}),
-      invalidatesTags: [{type: 'Complaints', id: 'CUSTOMER_LIST'}],
+      query: body => ({ url: '/complaints', method: 'POST', body }),
+      invalidatesTags: [{ type: 'Complaints', id: 'CUSTOMER_LIST' }],
     }),
     replyToSupportTicket: builder.mutation<
       ApiEnvelope<CustomerSupportTicket>,
-      {id: string; message: string}
+      { id: string; message: string }
     >({
-      query: ({id, message}) => ({
+      query: ({ id, message }) => ({
         url: `/complaints/mine/${id}/replies`,
         method: 'POST',
-        body: {message},
+        body: { message },
       }),
-      invalidatesTags: (_result, _error, {id}) => [
-        {type: 'Complaints', id},
-        {type: 'Complaints', id: 'CUSTOMER_LIST'},
+      invalidatesTags: (_result, _error, { id }) => [
+        { type: 'Complaints', id },
+        { type: 'Complaints', id: 'CUSTOMER_LIST' },
       ],
     }),
     getMyPaymentTransactions: builder.query<
@@ -420,8 +430,8 @@ export const customerApi = api.injectEndpoints({
       providesTags: ['Wallet'],
     }),
     createWalletRechargeCheckout: builder.mutation<
-      ApiEnvelope<{url: string; sessionId: string}>,
-      {amount: number}
+      ApiEnvelope<{ url: string; sessionId: string }>,
+      { amount: number }
     >({
       query: body => ({
         url: '/payment/wallet/recharge-checkout',
@@ -431,7 +441,7 @@ export const customerApi = api.injectEndpoints({
     }),
     redeemWalletLoyaltyPoints: builder.mutation<
       ApiEnvelope<CustomerWalletTransaction>,
-      {points: number; requestId: string}
+      { points: number; requestId: string }
     >({
       query: body => ({
         url: '/payment/wallet/redeem-points',
@@ -442,7 +452,7 @@ export const customerApi = api.injectEndpoints({
     }),
     payBookingWithWallet: builder.mutation<
       ApiEnvelope<Booking>,
-      {bookingId: string}
+      { bookingId: string }
     >({
       query: body => ({
         url: '/payment/wallet/pay-booking',
@@ -462,7 +472,7 @@ export const customerApi = api.injectEndpoints({
     }),
     createMonthlyBookingReminder: builder.mutation<
       ApiEnvelope<MonthlyBookingReminder>,
-      {bookingId: string; endDate: string}
+      { bookingId: string; endDate: string }
     >({
       query: body => ({
         url: '/bookings/recurring-reminders',
@@ -482,7 +492,7 @@ export const customerApi = api.injectEndpoints({
       invalidatesTags: ['Bookings'],
     }),
     createCashReceiptLink: builder.mutation<
-      ApiEnvelope<{url: string; expiresInSeconds: number}>,
+      ApiEnvelope<{ url: string; expiresInSeconds: number }>,
       string
     >({
       query: bookingId => ({
@@ -494,10 +504,10 @@ export const customerApi = api.injectEndpoints({
       ApiEnvelope<Booking>,
       {
         id: string;
-        body: {bookingDate: string; bookingTime: string; slotId: string};
+        body: { bookingDate: string; bookingTime: string; slotId: string };
       }
     >({
-      query: ({id, body}) => ({
+      query: ({ id, body }) => ({
         url: `/bookings/${id}`,
         method: 'PATCH',
         body,
@@ -506,9 +516,9 @@ export const customerApi = api.injectEndpoints({
     }),
     submitBookingReview: builder.mutation<
       ApiEnvelope<Booking>,
-      {id: string; rating: number; review?: string}
+      { id: string; rating: number; review?: string }
     >({
-      query: ({id, ...body}) => ({
+      query: ({ id, ...body }) => ({
         url: `/bookings/${id}/review`,
         method: 'POST',
         body,
@@ -519,12 +529,12 @@ export const customerApi = api.injectEndpoints({
       ApiEnvelope<Booking>,
       CustomerBookingPayload
     >({
-      query: body => ({url: '/bookings', method: 'POST', body}),
+      query: body => ({ url: '/bookings', method: 'POST', body }),
       invalidatesTags: ['Bookings', 'Slots', 'Memberships'],
     }),
     startStripeBookingCheckout: builder.mutation<
-      ApiEnvelope<{url: string; sessionId: string}>,
-      {bookingId: string}
+      ApiEnvelope<{ url: string; sessionId: string }>,
+      { bookingId: string }
     >({
       query: body => ({
         url: '/payment/stripe/booking-checkout',
@@ -534,9 +544,9 @@ export const customerApi = api.injectEndpoints({
     }),
     confirmStripeBookingPayment: builder.mutation<
       ApiEnvelope<Booking>,
-      {sessionId: string}
+      { sessionId: string }
     >({
-      query: body => ({url: '/payment/stripe/confirm', method: 'POST', body}),
+      query: body => ({ url: '/payment/stripe/confirm', method: 'POST', body }),
       invalidatesTags: ['Bookings'],
     }),
     getMyMemberships: builder.query<ListEnvelope<Membership>, void>({
@@ -547,23 +557,20 @@ export const customerApi = api.injectEndpoints({
     }),
     getMembershipPlans: builder.query<
       ListEnvelope<MembershipPlan>,
-      {carId: string}
+      { carId: string }
     >({
-      query: ({carId}) => ({
+      query: ({ carId }) => ({
         url: '/memberships/plans',
-        params: {carId},
+        params: { carId },
       }),
       transformResponse: (response: RawListResponse<MembershipPlan>) =>
         normalizeList(response),
       providesTags: ['Plans'],
     }),
-    getMembershipOffers: builder.query<
-      ListEnvelope<MembershipOffer>,
-      string
-    >({
+    getMembershipOffers: builder.query<ListEnvelope<MembershipOffer>, string>({
       query: planId => ({
         url: '/offers',
-        params: {planId, status: 'Active'},
+        params: { planId, status: 'Active' },
       }),
       transformResponse: (response: RawListResponse<MembershipOffer>) => {
         const now = Date.now();
@@ -580,14 +587,21 @@ export const customerApi = api.injectEndpoints({
     }),
     purchaseMembership: builder.mutation<
       ApiEnvelope<Membership>,
-      {carId: string; planId: string; offerId?: string; couponCode?: string; referralCode?: string; startDate?: string}
+      {
+        carId: string;
+        planId: string;
+        offerId?: string;
+        couponCode?: string;
+        referralCode?: string;
+        startDate?: string;
+      }
     >({
-      query: body => ({url: '/memberships/purchase', method: 'POST', body}),
+      query: body => ({ url: '/memberships/purchase', method: 'POST', body }),
       invalidatesTags: ['Memberships'],
     }),
     startStripeMembershipCheckout: builder.mutation<
-      ApiEnvelope<{url: string; sessionId: string}>,
-      {membershipId: string}
+      ApiEnvelope<{ url: string; sessionId: string }>,
+      { membershipId: string }
     >({
       query: body => ({
         url: '/payment/stripe/membership-checkout',
@@ -597,9 +611,9 @@ export const customerApi = api.injectEndpoints({
     }),
     confirmStripeMembershipPayment: builder.mutation<
       ApiEnvelope<Membership>,
-      {sessionId: string}
+      { sessionId: string }
     >({
-      query: body => ({url: '/payment/stripe/confirm', method: 'POST', body}),
+      query: body => ({ url: '/payment/stripe/confirm', method: 'POST', body }),
       invalidatesTags: ['Memberships'],
     }),
   }),

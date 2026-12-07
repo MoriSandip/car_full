@@ -97,28 +97,52 @@ export const assignWorkerValidationSchema = z.object({
 });
 
 export const createComplimentaryBookingValidationSchema = z.object({
-  body: z.object({
-    membershipId: objectId,
-    serviceId: objectId,
-    bookingDate: z.coerce.date(),
-    bookingTime: z
-      .string()
-      .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be HH:mm'),
-    remarks: z.string().trim().max(1000).optional(),
-  }).strict(),
+  body: z
+    .object({
+      membershipId: objectId,
+      serviceId: objectId,
+      bookingDate: z.coerce.date(),
+      bookingTime: z
+        .string()
+        .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be HH:mm'),
+      remarks: z.string().trim().max(1000).optional(),
+    })
+    .strict(),
 });
 
 export const grantMembershipWashRecoveryValidationSchema = z.object({
-  body: z.object({
-    bookingDate: z.coerce.date(),
-    bookingTime: z
-      .string()
-      .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be HH:mm'),
-    reason: z.string().trim().min(3).max(500),
-  }).strict(),
+  body: z
+    .object({
+      bookingDate: z.coerce.date(),
+      bookingTime: z
+        .string()
+        .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be HH:mm'),
+      reason: z.string().trim().min(3).max(500),
+    })
+    .strict(),
 });
 
-const dateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must use YYYY-MM-DD.");
+const dateKey = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must use YYYY-MM-DD.');
+
+export const customerAvailabilityValidationSchema = z.object({
+  query: z
+    .object({
+      societyId: objectId,
+      serviceId: objectId,
+      from: dateKey,
+      to: dateKey,
+    })
+    .refine(
+      ({ from, to }) =>
+        new Date(`${from}T00:00:00.000Z`) <= new Date(`${to}T00:00:00.000Z`) &&
+        new Date(`${to}T00:00:00.000Z`).getTime() -
+          new Date(`${from}T00:00:00.000Z`).getTime() <=
+          30 * 86_400_000,
+      { message: 'Choose a date range of at most 31 days.' },
+    ),
+});
 
 export const autoAssignBookingsValidationSchema = z.object({
   body: z
@@ -129,11 +153,10 @@ export const autoAssignBookingsValidationSchema = z.object({
     })
     .refine(
       ({ from, to }) =>
-        new Date(`${from}T00:00:00.000Z`) <=
-          new Date(`${to}T00:00:00.000Z`) &&
+        new Date(`${from}T00:00:00.000Z`) <= new Date(`${to}T00:00:00.000Z`) &&
         new Date(`${to}T00:00:00.000Z`).getTime() -
           new Date(`${from}T00:00:00.000Z`).getTime() <=
           30 * 86_400_000,
-      { message: "Choose a date range of at most 31 days." },
+      { message: 'Choose a date range of at most 31 days.' },
     ),
 });

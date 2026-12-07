@@ -1,12 +1,7 @@
 import { baseApi } from "@/redux/api/baseApi";
 
- 
 export type BookingStatus =
-  | "Pending"
-  | "Confirmed"
-  | "InProgress"
-  | "Completed"
-  | "Cancelled";
+  "Pending" | "Confirmed" | "InProgress" | "Completed" | "Cancelled";
 
 export type BookingReference =
   | string
@@ -110,6 +105,14 @@ export type BookingPayload = {
   remarks?: string;
 };
 
+export type CustomerAvailableSlot = {
+  _id: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  isBooked: "available" | "booked" | "canceled";
+};
+
 export type BookingStats = {
   total?: number;
   pending?: number;
@@ -141,6 +144,18 @@ type BookingListApiResponse = {
 
 export const bookingNewApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
+    getCustomerAvailableSlots: builder.query<
+      { data: CustomerAvailableSlot[] },
+      { societyId: string; serviceId: string; from: string; to: string }
+    >({
+      query: (params) => ({
+        url: "/bookings/availability",
+        method: "GET",
+        params,
+      }),
+      providesTags: ["Slot"],
+    }),
+
     getMonthlyBookingReminders: builder.query<
       { data: MonthlyBookingReminder[] },
       void
@@ -193,10 +208,7 @@ export const bookingNewApi = baseApi.injectEndpoints({
       providesTags: ["BookingNew"],
     }),
 
-    getBookingStats: builder.query<
-      { data: BookingStats },
-      void
-    >({
+    getBookingStats: builder.query<{ data: BookingStats }, void>({
       query: () => ({
         url: "/bookings/stats",
         method: "GET",
@@ -204,10 +216,7 @@ export const bookingNewApi = baseApi.injectEndpoints({
       providesTags: ["BookingNew"],
     }),
 
-    createBooking: builder.mutation<
-      { data: BookingNew },
-      BookingPayload
-    >({
+    createBooking: builder.mutation<{ data: BookingNew }, BookingPayload>({
       query: (body) => ({
         url: "/bookings",
         method: "POST",
@@ -265,7 +274,7 @@ export const bookingNewApi = baseApi.injectEndpoints({
         method: "PATCH",
         body,
       }),
-      invalidatesTags: ["BookingNew"],
+      invalidatesTags: ["BookingNew", "Slot"],
     }),
 
     submitBookingReview: builder.mutation<
@@ -349,6 +358,7 @@ export const bookingNewApi = baseApi.injectEndpoints({
 });
 
 export const {
+  useGetCustomerAvailableSlotsQuery,
   useGetMonthlyBookingRemindersQuery,
   useCreateMonthlyBookingReminderMutation,
   useCancelMonthlyBookingReminderMutation,

@@ -1,7 +1,9 @@
 export const isValidDateKey = (dateKey: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return false;
   const date = new Date(`${dateKey}T00:00:00.000Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === dateKey;
+  return (
+    !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === dateKey
+  );
 };
 
 export const minutesFromClock = (time: string) => {
@@ -28,7 +30,9 @@ export const shiftCoversBooking = (
   ) {
     return false;
   }
-  return shiftStart <= bookingStart && bookingStart + durationMinutes <= shiftEnd;
+  return (
+    shiftStart <= bookingStart && bookingStart + durationMinutes <= shiftEnd
+  );
 };
 
 export const bookingTimesOverlap = (
@@ -36,6 +40,7 @@ export const bookingTimesOverlap = (
   durationA: number,
   startB: string,
   durationB: number,
+  bufferMinutes = 0,
 ) => {
   const startMinutesA = minutesFromClock(startA);
   const startMinutesB = minutesFromClock(startB);
@@ -45,13 +50,15 @@ export const bookingTimesOverlap = (
     !Number.isInteger(durationA) ||
     !Number.isInteger(durationB) ||
     durationA < 1 ||
-    durationB < 1
+    durationB < 1 ||
+    !Number.isInteger(bufferMinutes) ||
+    bufferMinutes < 0
   ) {
     return true;
   }
   return (
-    startMinutesA < startMinutesB + durationB &&
-    startMinutesB < startMinutesA + durationA
+    startMinutesA < startMinutesB + durationB + bufferMinutes &&
+    startMinutesB < startMinutesA + durationA + bufferMinutes
   );
 };
 
@@ -63,6 +70,7 @@ export const isWorkerAvailableForBooking = (
     bookingTime: string;
     durationMinutes?: number | null;
   }>,
+  bufferMinutes = 0,
 ) => {
   if (
     hasApprovedLeave ||
@@ -90,6 +98,7 @@ export const isWorkerAvailableForBooking = (
       booking.durationMinutes,
       bookingTime,
       durationMinutes,
+      bufferMinutes,
     );
   });
 };

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  customerAvailabilityValidationSchema,
   createBookingValidationSchema,
   createComplimentaryBookingValidationSchema,
   grantMembershipWashRecoveryValidationSchema,
@@ -19,6 +20,28 @@ const individualBooking = {
 test('accepts a customer-selected booking time without an admin-created slot', () => {
   const parsed = createBookingValidationSchema.parse({
     body: individualBooking,
+  });
+
+  test('validates customer availability queries and caps the date window at 31 days', () => {
+    const parsed = customerAvailabilityValidationSchema.parse({
+      query: {
+        societyId: individualBooking.societyId,
+        serviceId: individualBooking.serviceId,
+        from: '2030-07-12',
+        to: '2030-08-11',
+      },
+    });
+    assert.equal(parsed.query.from, '2030-07-12');
+    assert.throws(() =>
+      customerAvailabilityValidationSchema.parse({
+        query: {
+          societyId: individualBooking.societyId,
+          serviceId: individualBooking.serviceId,
+          from: '2030-07-12',
+          to: '2030-08-12',
+        },
+      }),
+    );
   });
 
   assert.equal(parsed.body.bookingTime, '13:45');

@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -26,46 +26,47 @@ import {
   useGetWashServicesQuery,
   useStartStripeBookingCheckoutMutation,
 } from '../../store/customer.api';
-import {useGetMyCompanyFeaturesQuery} from '../../store/company.api';
-import {Car, Membership, Slot} from '../../store/types';
-import {BottomTabScreenProps} from '@react-navigation/bottom-tabs';
-import {NavigatorParamList} from '../../navigators/navigation-route';
-import {savePendingStripePayment} from '../../store/pending-payment';
-import {inclusiveBookingDates} from '../../utils/booking-date-range';
+import { useGetMyCompanyFeaturesQuery } from '../../store/company.api';
+import { Car, Membership, Slot } from '../../store/types';
+import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
+import { NavigatorParamList } from '../../navigators/navigation-route';
+import { savePendingStripePayment } from '../../store/pending-payment';
+import { inclusiveBookingDates } from '../../utils/booking-date-range';
 
 type Props = BottomTabScreenProps<NavigatorParamList, 'CustomerBooking'>;
 
 const localDate = (date: Date) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
-    date.getDate(),
-  ).padStart(2, '0')}`;
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(
+    2,
+    '0',
+  )}-${String(date.getDate()).padStart(2, '0')}`;
 
 const monthLabel = (date: Date) =>
-  date.toLocaleDateString(undefined, {month: 'long', year: 'numeric'});
+  date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 
 const monthBounds = (date: Date) => ({
   from: localDate(new Date(date.getFullYear(), date.getMonth(), 1)),
-  to: localDate(new Date(date.getFullYear(), date.getMonth() + 1, 1)),
+  to: localDate(new Date(date.getFullYear(), date.getMonth() + 1, 0)),
 });
 
-const idOf = (value: string | {_id?: string} | undefined) =>
+const idOf = (value: string | { _id?: string } | undefined) =>
   typeof value === 'string' ? value : value?._id ?? '';
 
 const errorText = (error: unknown) => {
-  const value = error as {data?: {message?: string}; message?: string};
+  const value = error as { data?: { message?: string }; message?: string };
   return value.data?.message || value.message || 'Could not create booking.';
 };
 
-const CustomerBookingScreen = ({navigation}: Props) => {
-  const {data: featureResponse} = useGetMyCompanyFeaturesQuery();
+const CustomerBookingScreen = ({ navigation }: Props) => {
+  const { data: featureResponse } = useGetMyCompanyFeaturesQuery();
   const canLoadSocietyData = featureResponse?.data.features.societies === true;
   const canLoadMembershipData =
     featureResponse?.data.features.memberships === true;
   const [serviceId, setServiceId] = useState('');
   const [carId, setCarId] = useState('');
-  const [paymentType, setPaymentType] = useState<
-    'Individual' | 'Membership'
-  >('Individual');
+  const [paymentType, setPaymentType] = useState<'Individual' | 'Membership'>(
+    'Individual',
+  );
   const [paymentMethod, setPaymentMethod] = useState<'Stripe' | 'Cash'>(
     'Stripe',
   );
@@ -100,15 +101,21 @@ const CustomerBookingScreen = ({navigation}: Props) => {
     service => service.status === 'Active',
   );
   const cars = (carsQuery.data?.data ?? []).filter(
-    car =>
-      car.status === 'Active' && car.verificationStatus === 'VERIFIED',
+    car => car.status === 'Active' && car.verificationStatus === 'VERIFIED',
   );
-  const {from, to} = monthBounds(month);
+  const selectedCar = cars.find(car => car._id === carId);
+  const selectedSocietyId = idOf(selectedCar?.societyId);
+  const { from, to } = monthBounds(month);
   const availabilityFrom = startDate || from;
   const availabilityTo = endDate || startDate || to;
   const slotsQuery = useGetAvailableSlotsQuery(
-    {serviceId, from: availabilityFrom, to: availabilityTo},
-    {skip: !serviceId},
+    {
+      serviceId,
+      societyId: selectedSocietyId,
+      from: availabilityFrom,
+      to: availabilityTo,
+    },
+    { skip: !serviceId || !selectedSocietyId },
   );
   const slots = useMemo(
     () => slotsQuery.currentData?.data ?? [],
@@ -137,11 +144,10 @@ const CustomerBookingScreen = ({navigation}: Props) => {
             slot.date.slice(0, 10) === date &&
             slot.isBooked === 'available',
         );
-        return selected && available ? [{date, slot: selected}] : [];
+        return selected && available ? [{ date, slot: selected }] : [];
       }),
     [dateRange, selectedSlots, slots],
   );
-  const selectedCar = cars.find(car => car._id === carId);
   const selectedService = services.find(service => service._id === serviceId);
   const membershipsForDates = useMemo(() => {
     if (!selectedCar || !startDate) return [];
@@ -149,8 +155,8 @@ const CustomerBookingScreen = ({navigation}: Props) => {
       chosenBookings.length > 0
         ? chosenBookings.map(booking => booking.date)
         : dateRange.length > 0
-          ? dateRange
-          : [startDate];
+        ? dateRange
+        : [startDate];
 
     return (membershipsQuery.data?.data ?? []).filter(
       (membership: Membership) => {
@@ -192,8 +198,8 @@ const CustomerBookingScreen = ({navigation}: Props) => {
     const dayCount = new Date(year, monthIndex + 1, 0).getDate();
     const offset = (new Date(year, monthIndex, 1).getDay() + 6) % 7;
     return [
-      ...Array.from({length: offset}, () => null),
-      ...Array.from({length: dayCount}, (_, index) => index + 1),
+      ...Array.from({ length: offset }, () => null),
+      ...Array.from({ length: dayCount }, (_, index) => index + 1),
     ];
   }, [month]);
   const today = localDate(new Date());
@@ -212,6 +218,10 @@ const CustomerBookingScreen = ({navigation}: Props) => {
       setError('Choose an active car, service, and a start and end date.');
       return;
     }
+    if (dateRange.length > 31) {
+      setError('Choose a date range of at most 31 days.');
+      return;
+    }
     if (slotsQuery.isFetching) {
       setError('Wait for date-range availability to finish loading.');
       return;
@@ -221,7 +231,9 @@ const CustomerBookingScreen = ({navigation}: Props) => {
       return;
     }
     if (paymentType === 'Membership' && !selectedMembership) {
-      setError('Choose an eligible purchased membership for all selected dates.');
+      setError(
+        'Choose an eligible purchased membership for all selected dates.',
+      );
       return;
     }
     const remainingWashes = selectedMembership
@@ -237,7 +249,9 @@ const CustomerBookingScreen = ({navigation}: Props) => {
         `This membership has ${Math.max(
           0,
           remainingWashes,
-        )} washes remaining, but ${chosenBookings.length} dates are selected. Reduce the selected dates or choose another membership.`,
+        )} washes remaining, but ${
+          chosenBookings.length
+        } dates are selected. Reduce the selected dates or choose another membership.`,
       );
       return;
     }
@@ -258,7 +272,7 @@ const CustomerBookingScreen = ({navigation}: Props) => {
     let createdCount = 0;
     const bookingFailures: string[] = [];
     const checkoutFailures: string[] = [];
-    for (const {date, slot} of chosenBookings) {
+    for (const { date, slot } of chosenBookings) {
       try {
         const created = await createBooking({
           societyId,
@@ -269,9 +283,9 @@ const CustomerBookingScreen = ({navigation}: Props) => {
           bookingDate: date,
           bookingTime: slot.startTime,
           paymentType,
-          ...(paymentType === 'Individual' ? {paymentMethod} : {}),
+          ...(paymentType === 'Individual' ? { paymentMethod } : {}),
           ...(paymentType === 'Membership' && selectedMembership
-            ? {membershipId: selectedMembership._id}
+            ? { membershipId: selectedMembership._id }
             : {}),
         }).unwrap();
         createdCount += 1;
@@ -312,10 +326,14 @@ const CustomerBookingScreen = ({navigation}: Props) => {
       setError(
         [
           bookingFailures.length
-            ? `${bookingFailures.length} booking(s) failed: ${bookingFailures.join('; ')}`
+            ? `${
+                bookingFailures.length
+              } booking(s) failed: ${bookingFailures.join('; ')}`
             : '',
           checkoutFailures.length
-            ? `Checkout could not be opened for ${checkoutFailures.join(', ')}. Retry payment from My Bookings.`
+            ? `Checkout could not be opened for ${checkoutFailures.join(
+                ', ',
+              )}. Retry payment from My Bookings.`
             : '',
         ]
           .filter(Boolean)
@@ -349,7 +367,8 @@ const CustomerBookingScreen = ({navigation}: Props) => {
           <Text style={styles.introEyebrow}>MADE FOR YOUR SCHEDULE</Text>
           <Text style={styles.introTitle}>A cleaner car, your way</Text>
           <Text style={styles.introDescription}>
-            Pick a verified car, choose a wash, and book the time that suits you.
+            Pick a verified car, choose a wash, and book the time that suits
+            you.
           </Text>
         </View>
       </View>
@@ -358,7 +377,10 @@ const CustomerBookingScreen = ({navigation}: Props) => {
         <LoadingSkeleton rows={3} />
       ) : servicesQuery.isError || carsQuery.isError ? (
         <>
-          <InfoMessage text="Could not load cars or services. Check your connection and retry." variant="error" />
+          <InfoMessage
+            text="Could not load cars or services. Check your connection and retry."
+            variant="error"
+          />
           <ActionButton
             title="Retry loading"
             variant="secondary"
@@ -453,7 +475,8 @@ const CustomerBookingScreen = ({navigation}: Props) => {
               accessibilityRole="button"
               accessibilityLabel="Previous month"
               onPress={() => changeMonth(-1)}
-              style={styles.monthArrow}>
+              style={styles.monthArrow}
+            >
               <Feather name="chevron-left" size={20} color={colors.ink} />
             </Pressable>
             <Text style={styles.monthTitle}>{monthLabel(month)}</Text>
@@ -461,7 +484,8 @@ const CustomerBookingScreen = ({navigation}: Props) => {
               accessibilityRole="button"
               accessibilityLabel="Next month"
               onPress={() => changeMonth(1)}
-              style={styles.monthArrow}>
+              style={styles.monthArrow}
+            >
               <Feather name="chevron-right" size={20} color={colors.ink} />
             </Pressable>
           </View>
@@ -473,7 +497,9 @@ const CustomerBookingScreen = ({navigation}: Props) => {
             ))}
             {calendarCells.map((day, index) => {
               if (!day) {
-                return <View key={`empty-${index}`} style={styles.emptyDayCell} />;
+                return (
+                  <View key={`empty-${index}`} style={styles.emptyDayCell} />
+                );
               }
               const date = localDate(
                 new Date(month.getFullYear(), month.getMonth(), day),
@@ -489,7 +515,9 @@ const CustomerBookingScreen = ({navigation}: Props) => {
                   key={date}
                   disabled={!enabled}
                   accessibilityRole="button"
-                  accessibilityLabel={`${date}${hasSlots ? ', slots available' : ''}`}
+                  accessibilityLabel={`${date}${
+                    hasSlots ? ', slots available' : ''
+                  }`}
                   accessibilityState={{
                     selected: isRangeEndpoint || isInRange,
                     disabled: !enabled,
@@ -512,14 +540,16 @@ const CustomerBookingScreen = ({navigation}: Props) => {
                     isInRange && styles.dayInRange,
                     isRangeEndpoint && styles.daySelected,
                     !enabled && styles.dayDisabled,
-                  ]}>
+                  ]}
+                >
                   <Text
                     style={[
                       styles.dayText,
                       isInRange && styles.dayTextInRange,
                       isRangeEndpoint && styles.dayTextSelected,
                       !enabled && styles.dayTextDisabled,
-                    ]}>
+                    ]}
+                  >
                     {day}
                   </Text>
                   {hasSlots && !isRangeEndpoint && !isInRange ? (
@@ -530,15 +560,16 @@ const CustomerBookingScreen = ({navigation}: Props) => {
             })}
           </View>
           <Text style={styles.legend}>
-            Tap a start date, then an end date. Green dots indicate available slots.
+            Tap a start date, then an end date. Green dots indicate available
+            slots.
           </Text>
           {startDate ? (
             <View style={styles.rangeLabel}>
               <Feather name="calendar" size={15} color={colors.primaryDark} />
               <Text style={styles.rangeLabelText}>
-              {endDate
-                ? `Selected: ${startDate} – ${endDate}`
-                : `Start: ${startDate} · Choose an end date`}
+                {endDate
+                  ? `Selected: ${startDate} – ${endDate}`
+                  : `Start: ${startDate} · Choose an end date`}
               </Text>
             </View>
           ) : null}
@@ -550,7 +581,8 @@ const CustomerBookingScreen = ({navigation}: Props) => {
                 setEndDate('');
                 setSelectedSlots({});
                 setMembershipId('');
-              }}>
+              }}
+            >
               <Text style={styles.clearRange}>Clear date range</Text>
             </Pressable>
           ) : null}
@@ -559,8 +591,15 @@ const CustomerBookingScreen = ({navigation}: Props) => {
           <InfoMessage text="Choose a service first to load this month's schedule." />
         ) : slotsQuery.isError ? (
           <>
-            <InfoMessage text="Could not load availability. Please retry your connection." variant="error" />
-            <ActionButton title="Retry availability" variant="secondary" onPress={() => slotsQuery.refetch()} />
+            <InfoMessage
+              text="Could not load availability. Please retry your connection."
+              variant="error"
+            />
+            <ActionButton
+              title="Retry availability"
+              variant="secondary"
+              onPress={() => slotsQuery.refetch()}
+            />
           </>
         ) : null}
       </View>
@@ -597,7 +636,7 @@ const CustomerBookingScreen = ({navigation}: Props) => {
                       <Text style={styles.dateSlotTitle}>
                         {new Date(`${date}T00:00:00`).toLocaleDateString(
                           undefined,
-                          {weekday: 'short', month: 'short', day: 'numeric'},
+                          { weekday: 'short', month: 'short', day: 'numeric' },
                         )}
                       </Text>
                     </View>
@@ -615,37 +654,39 @@ const CustomerBookingScreen = ({navigation}: Props) => {
                   ) : (
                     <View style={styles.slotGrid}>
                       {availableSlots.map(slot => {
-                        const selected =
-                          selectedSlots[date]?._id === slot._id;
+                        const selected = selectedSlots[date]?._id === slot._id;
                         return (
                           <Pressable
                             key={slot._id}
                             accessibilityRole="button"
                             accessibilityLabel={`${slot.startTime} to ${slot.endTime}`}
-                            accessibilityState={{selected}}
+                            accessibilityState={{ selected }}
                             onPress={() =>
                               setSelectedSlots(current => ({
                                 ...current,
                                 [date]: slot,
                               }))
                             }
-                            style={({pressed}) => [
+                            style={({ pressed }) => [
                               styles.slot,
                               selected && styles.slotSelected,
                               pressed && styles.slotPressed,
-                            ]}>
+                            ]}
+                          >
                             <Text
                               style={[
                                 styles.slotText,
                                 selected && styles.slotTextSelected,
-                              ]}>
+                              ]}
+                            >
                               {slot.startTime}
                             </Text>
                             <Text
                               style={[
                                 styles.slotEnd,
                                 selected && styles.slotTextSelected,
-                              ]}>
+                              ]}
+                            >
                               {slot.endTime}
                             </Text>
                           </Pressable>
@@ -684,11 +725,15 @@ const CustomerBookingScreen = ({navigation}: Props) => {
               label: 'Pay for each wash',
               description: 'Book only the dates you selected.',
             },
-            ...(canLoadMembershipData ? [{
-              value: 'Membership',
-              label: 'Use a purchased membership',
-              description: 'Reserve one wash for each selected date.',
-            }] : []),
+            ...(canLoadMembershipData
+              ? [
+                  {
+                    value: 'Membership',
+                    label: 'Use a purchased membership',
+                    description: 'Reserve one wash for each selected date.',
+                  },
+                ]
+              : []),
           ]}
           onChange={value => {
             if (value === 'Individual') {
@@ -783,7 +828,9 @@ const CustomerBookingScreen = ({navigation}: Props) => {
           <SummaryRow label="Wash" value={selectedService.name} />
           <SummaryRow
             label="Selected dates"
-            value={`${chosenBookings.length} wash${chosenBookings.length === 1 ? '' : 'es'} · ${dateRange.length - chosenBookings.length} skipped`}
+            value={`${chosenBookings.length} wash${
+              chosenBookings.length === 1 ? '' : 'es'
+            } · ${dateRange.length - chosenBookings.length} skipped`}
           />
           <SummaryRow
             label="Payment"
@@ -793,8 +840,8 @@ const CustomerBookingScreen = ({navigation}: Props) => {
                   ? 'Purchased membership'
                   : 'Choose a membership'
                 : paymentMethod === 'Stripe'
-                  ? 'Pay online'
-                  : 'Cash to the worker'
+                ? 'Pay online'
+                : 'Cash to the worker'
             }
             last
           />
@@ -852,16 +899,22 @@ const SelectField = ({
         <Text style={styles.selectLabel}>{label}</Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${label}: ${selectedOption?.label ?? placeholder}`}
-          accessibilityState={{expanded: visible, disabled: options.length === 0}}
+          accessibilityLabel={`${label}: ${
+            selectedOption?.label ?? placeholder
+          }`}
+          accessibilityState={{
+            expanded: visible,
+            disabled: options.length === 0,
+          }}
           disabled={options.length === 0}
           onPress={() => setVisible(true)}
-          style={({pressed}) => [
+          style={({ pressed }) => [
             styles.selectControl,
             visible && styles.selectControlOpen,
             pressed && styles.selectControlPressed,
             options.length === 0 && styles.selectControlDisabled,
-          ]}>
+          ]}
+        >
           <View style={styles.selectIcon}>
             <Feather name={icon} size={18} color={colors.primary} />
           </View>
@@ -871,7 +924,8 @@ const SelectField = ({
               style={[
                 styles.selectValue,
                 !selectedOption && styles.selectPlaceholder,
-              ]}>
+              ]}
+            >
               {selectedOption?.label ?? placeholder}
             </Text>
             {selectedOption?.description ? (
@@ -894,7 +948,8 @@ const SelectField = ({
         visible={visible}
         transparent
         animationType="fade"
-        onRequestClose={() => setVisible(false)}>
+        onRequestClose={() => setVisible(false)}
+      >
         <View style={styles.selectOverlay}>
           <Pressable
             accessibilityRole="button"
@@ -914,21 +969,23 @@ const SelectField = ({
                 accessibilityRole="button"
                 accessibilityLabel="Close options"
                 onPress={() => setVisible(false)}
-                style={styles.selectClose}>
+                style={styles.selectClose}
+              >
                 <Feather name="x" size={19} color={colors.ink} />
               </Pressable>
             </View>
             <ScrollView
               style={styles.selectOptions}
               contentContainerStyle={styles.selectOptionsContent}
-              showsVerticalScrollIndicator={false}>
+              showsVerticalScrollIndicator={false}
+            >
               {options.map(option => {
                 const selected = option.value === value;
                 return (
                   <Pressable
                     key={option.value}
                     accessibilityRole="button"
-                    accessibilityState={{selected}}
+                    accessibilityState={{ selected }}
                     onPress={() => {
                       onChange(option.value);
                       setVisible(false);
@@ -936,7 +993,8 @@ const SelectField = ({
                     style={[
                       styles.selectOption,
                       selected && styles.selectOptionSelected,
-                    ]}>
+                    ]}
+                  >
                     <View style={styles.selectOptionCopy}>
                       <Text style={styles.selectOptionTitle}>
                         {option.label}
@@ -963,7 +1021,7 @@ const SelectField = ({
   );
 };
 
-const StepHeading = ({step, title}: {step: string; title: string}) => (
+const StepHeading = ({ step, title }: { step: string; title: string }) => (
   <View style={styles.stepHeading}>
     <Text style={styles.stepNumber}>{step}</Text>
     <Text style={styles.sectionTitle}>{title}</Text>
@@ -994,13 +1052,13 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     backgroundColor: colors.white,
     shadowColor: '#173044',
-    shadowOffset: {width: 0, height: 3},
+    shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.06,
     shadowRadius: 9,
     elevation: 2,
   },
-  sectionTitle: {fontSize: 16, fontWeight: '800', color: colors.ink},
-  stepHeading: {flexDirection: 'row', alignItems: 'center', gap: 10},
+  sectionTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
+  stepHeading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   stepNumber: {
     width: 30,
     height: 30,
@@ -1029,21 +1087,21 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: 'rgba(255,255,255,0.16)',
   },
-  introCopy: {flex: 1, gap: 3},
+  introCopy: { flex: 1, gap: 3 },
   introEyebrow: {
     color: 'rgba(255,255,255,0.7)',
     fontSize: 9,
     fontWeight: '800',
     letterSpacing: 1,
   },
-  introTitle: {color: colors.white, fontSize: 17, fontWeight: '800'},
+  introTitle: { color: colors.white, fontSize: 17, fontWeight: '800' },
   introDescription: {
     marginTop: 2,
     color: 'rgba(255,255,255,0.8)',
     fontSize: 12,
     lineHeight: 17,
   },
-  selectField: {gap: 7},
+  selectField: { gap: 7 },
   selectLabel: {
     fontSize: 13,
     fontWeight: '700',
@@ -1061,14 +1119,14 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     backgroundColor: colors.white,
     shadowColor: '#18364A',
-    shadowOffset: {width: 0, height: 2},
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.07,
     shadowRadius: 6,
     elevation: 2,
   },
-  selectControlOpen: {borderColor: colors.primary},
-  selectControlPressed: {opacity: 0.82},
-  selectControlDisabled: {opacity: 0.55},
+  selectControlOpen: { borderColor: colors.primary },
+  selectControlPressed: { opacity: 0.82 },
+  selectControlDisabled: { opacity: 0.55 },
   selectIcon: {
     width: 40,
     height: 40,
@@ -1077,10 +1135,10 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
-  selectCopy: {flex: 1, gap: 3},
-  selectValue: {fontSize: 14, fontWeight: '700', color: colors.ink},
-  selectPlaceholder: {fontWeight: '600', color: colors.muted},
-  selectDescription: {fontSize: 11, color: colors.muted},
+  selectCopy: { flex: 1, gap: 3 },
+  selectValue: { fontSize: 14, fontWeight: '700', color: colors.ink },
+  selectPlaceholder: { fontWeight: '600', color: colors.muted },
+  selectDescription: { fontSize: 11, color: colors.muted },
   selectArrow: {
     width: 32,
     height: 32,
@@ -1118,9 +1176,9 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 4,
   },
-  selectSheetHeading: {flex: 1, gap: 4},
-  selectSheetTitle: {fontSize: 19, fontWeight: '800', color: colors.ink},
-  selectSheetSubtitle: {fontSize: 13, color: colors.muted},
+  selectSheetHeading: { flex: 1, gap: 4 },
+  selectSheetTitle: { fontSize: 19, fontWeight: '800', color: colors.ink },
+  selectSheetSubtitle: { fontSize: 13, color: colors.muted },
   selectClose: {
     width: 38,
     height: 38,
@@ -1129,8 +1187,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: colors.canvas,
   },
-  selectOptions: {marginTop: 12},
-  selectOptionsContent: {gap: 9, paddingBottom: 4},
+  selectOptions: { marginTop: 12 },
+  selectOptionsContent: { gap: 9, paddingBottom: 4 },
   selectOption: {
     minHeight: 66,
     flexDirection: 'row',
@@ -1147,9 +1205,13 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
     backgroundColor: '#EFF9F8',
   },
-  selectOptionCopy: {flex: 1, gap: 4},
-  selectOptionTitle: {fontSize: 14, fontWeight: '700', color: colors.ink},
-  selectOptionDescription: {fontSize: 12, lineHeight: 17, color: colors.muted},
+  selectOptionCopy: { flex: 1, gap: 4 },
+  selectOptionTitle: { fontSize: 14, fontWeight: '700', color: colors.ink },
+  selectOptionDescription: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: colors.muted,
+  },
   fieldLabelRow: {
     minHeight: 20,
     flexDirection: 'row',
@@ -1162,7 +1224,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.9,
     color: colors.muted,
   },
-  fieldHint: {fontSize: 11, fontWeight: '700', color: colors.primary},
+  fieldHint: { fontSize: 11, fontWeight: '700', color: colors.primary },
   stepHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1184,8 +1246,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: colors.canvas,
   },
-  monthTitle: {fontSize: 17, fontWeight: '800', color: colors.ink},
-  calendarGrid: {flexDirection: 'row', flexWrap: 'wrap'},
+  monthTitle: { fontSize: 17, fontWeight: '800', color: colors.ink },
+  calendarGrid: { flexDirection: 'row', flexWrap: 'wrap' },
   weekday: {
     width: '14.2857%',
     height: 32,
@@ -1206,7 +1268,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'transparent',
   },
-  emptyDayCell: {width: '14.2857%', height: 42},
+  emptyDayCell: { width: '14.2857%', height: 42 },
   dayInRange: {
     backgroundColor: '#D9F0EF',
     borderColor: '#C4E8E5',
@@ -1219,11 +1281,11 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
-  dayDisabled: {opacity: 0.36},
-  dayText: {fontSize: 14, color: colors.ink, fontWeight: '600'},
-  dayTextInRange: {color: colors.primary, fontWeight: '700'},
-  dayTextSelected: {color: colors.white, fontWeight: '800'},
-  dayTextDisabled: {color: colors.muted},
+  dayDisabled: { opacity: 0.36 },
+  dayText: { fontSize: 14, color: colors.ink, fontWeight: '600' },
+  dayTextInRange: { color: colors.primary, fontWeight: '700' },
+  dayTextSelected: { color: colors.white, fontWeight: '800' },
+  dayTextDisabled: { color: colors.muted },
   availableDot: {
     position: 'absolute',
     width: 5,
@@ -1261,7 +1323,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingVertical: 4,
   },
-  dateSlotList: {gap: 10},
+  dateSlotList: { gap: 10 },
   dateSlotCard: {
     gap: 8,
     padding: 14,
@@ -1270,7 +1332,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#DFE8ED',
     shadowColor: '#18364A',
-    shadowOffset: {width: 0, height: 2},
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
     shadowRadius: 7,
     elevation: 1,
@@ -1282,24 +1344,24 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 10,
   },
-  dateSlotLabel: {flexDirection: 'row', alignItems: 'center', gap: 8},
-  dateSlotTitle: {fontSize: 14, fontWeight: '800', color: colors.ink},
+  dateSlotLabel: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  dateSlotTitle: { fontSize: 14, fontWeight: '800', color: colors.ink },
   slotCountBadge: {
     paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: 10,
     backgroundColor: colors.paleBlue,
   },
-  slotCountText: {fontSize: 10, fontWeight: '800', color: colors.primaryDark},
-  noSlots: {fontSize: 12, color: colors.muted},
-  selectedSlotLabel: {fontSize: 11, color: colors.primary, fontWeight: '700'},
+  slotCountText: { fontSize: 10, fontWeight: '800', color: colors.primaryDark },
+  noSlots: { fontSize: 12, color: colors.muted },
+  selectedSlotLabel: { fontSize: 11, color: colors.primary, fontWeight: '700' },
   rangeSummary: {
     fontSize: 12,
     color: colors.ink,
     textAlign: 'right',
     fontWeight: '700',
   },
-  slotGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
+  slotGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   slot: {
     width: '31%',
     minHeight: 62,
@@ -1311,7 +1373,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAFB',
     gap: 2,
     shadowColor: '#18364A',
-    shadowOffset: {width: 0, height: 1},
+    shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.06,
     shadowRadius: 4,
     elevation: 1,
@@ -1324,12 +1386,12 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     elevation: 3,
   },
-  slotPressed: {opacity: 0.78},
-  slotDisabled: {backgroundColor: '#EEF1F3'},
-  slotText: {fontSize: 14, fontWeight: '800', color: colors.ink},
-  slotEnd: {fontSize: 10, color: colors.muted},
-  slotTextSelected: {color: colors.white},
-  slotTextDisabled: {color: '#8797A5'},
+  slotPressed: { opacity: 0.78 },
+  slotDisabled: { backgroundColor: '#EEF1F3' },
+  slotText: { fontSize: 14, fontWeight: '800', color: colors.ink },
+  slotEnd: { fontSize: 10, color: colors.muted },
+  slotTextSelected: { color: colors.white },
+  slotTextDisabled: { color: '#8797A5' },
   summaryCard: {
     paddingHorizontal: 16,
     paddingVertical: 14,
@@ -1352,7 +1414,7 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     backgroundColor: colors.paleBlue,
   },
-  summaryTitle: {fontSize: 15, fontWeight: '800', color: colors.ink},
+  summaryTitle: { fontSize: 15, fontWeight: '800', color: colors.ink },
   summaryRow: {
     minHeight: 42,
     flexDirection: 'row',
@@ -1362,8 +1424,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
-  summaryRowLast: {borderBottomWidth: 0},
-  summaryLabel: {fontSize: 12, fontWeight: '600', color: colors.muted},
+  summaryRowLast: { borderBottomWidth: 0 },
+  summaryLabel: { fontSize: 12, fontWeight: '600', color: colors.muted },
   summaryValue: {
     flex: 1,
     fontSize: 12,

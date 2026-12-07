@@ -26,18 +26,9 @@ import {
   selectLeastLoadedWorker,
   selectMonthlyWorkerAssignments,
 } from './bookingAssignment.utils';
+import { filterSlotsByWorkerAvailability } from './bookingAvailability.utils';
 
-const getBookingDateKey = (date: Date) => {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(date);
-  const value = (type: 'year' | 'month' | 'day') =>
-    parts.find((part) => part.type === type)?.value;
-  return `${value('year')}-${value('month')}-${value('day')}`;
-};
+const getBookingDateKey = (date: Date) => date.toISOString().slice(0, 10);
 
 type ListParams = {
   searchTerm?: string;
@@ -60,6 +51,7 @@ type TCustomerSlotRequest = {
   slotId?: string;
   serviceId: string;
   bookingTime: string;
+  serviceDurationMinutes?: number;
 };
 
 const reserveCustomerSlot = async (
@@ -92,6 +84,19 @@ const reserveCustomerSlot = async (
   if (!slot) {
     throw new Error(
       'This time slot is no longer available. Choose another slot',
+    );
+  }
+  const slotStart = minutesFromClock(slot.startTime);
+  const slotEnd = minutesFromClock(slot.endTime);
+  if (
+    slotStart === null ||
+    slotEnd === null ||
+    slotEnd - slotStart < (data.serviceDurationMinutes ?? 1)
+  ) {
+    await releaseSlot(slot._id);
+    throw new AppError(
+      409,
+      'This slot is shorter than the selected service duration. Choose another slot.',
     );
   }
   return slot;
@@ -150,6 +155,112 @@ const validateConfiguredBookingWindow = async (
   return settings;
 };
 
+const getCustomerAvailableSlots = async (query: {
+  societyId: string;
+  serviceId: string;
+  from: string;
+  to: string;
+}) => {
+  const { societyId, serviceId, from, to } = query;
+  if (
+    !Types.ObjectId.isValid(societyId) ||
+    !Types.ObjectId.isValid(serviceId) ||
+    !isValidDateKey(from) ||
+    !isValidDateKey(to)
+  ) {
+    throw new AppError(400, 'Choose a valid society, service, and date range.');
+  }
+
+  const start = new Date(`${from}T00:00:00.000Z`);
+  const end = new Date(`${to}T00:00:00.000Z`);
+  if (start > end || (end.getTime() - start.getTime()) / 86_400_000 > 30) {
+    throw new AppError(400, 'Choose a date range of at most 31 days.');
+  }
+  const endExclusive = new Date(end);
+  endExclusive.setUTCDate(endExclusive.getUTCDate() + 1);
+
+  const service = await WashService.findOne({
+    _id: serviceId,
+    status: 'Active',
+    isDeleted: false,
+  })
+    .select('durationMinutes')
+    .lean();
+  if (!service) throw new AppError(404, 'Active wash service not found.');
+
+  const [workers, slots] = await Promise.all([
+    Worker.find({ societyIds: societyId, status: 'ACTIVE' })
+      .select('_id')
+      .lean(),
+    Slot.find({
+      washServiceId: serviceId,
+      date: { $gte: start, $lt: endExclusive },
+      isBooked: 'available',
+      isDeleted: { $ne: true },
+    })
+      .select('_id date startTime endTime isBooked isDeleted')
+      .sort({ date: 1, startTime: 1 })
+      .lean(),
+  ]);
+  if (!workers.length || !slots.length) return [];
+
+  const workerIds = workers.map((worker) => worker._id);
+  const [shifts, leaves, bookings] = await Promise.all([
+    WorkerShift.find({
+      workerId: { $in: workerIds },
+      societyId,
+      shiftDate: { $gte: from, $lte: to },
+    })
+      .select('workerId shiftDate startTime endTime')
+      .lean(),
+    LeaveRequest.find({
+      workerId: { $in: workerIds },
+      status: 'Approved',
+      startDate: { $lte: to },
+      endDate: { $gte: from },
+    })
+      .select('workerId startDate endDate')
+      .lean(),
+    Booking.find({
+      workerId: { $in: workerIds },
+      bookingDate: { $gte: start, $lt: endExclusive },
+      status: { $in: ['Pending', 'Confirmed', 'InProgress'] },
+      isDeleted: { $ne: true },
+    })
+      .select(
+        'workerId societyId bookingDate bookingTime serviceDurationSnapshot',
+      )
+      .lean(),
+  ]);
+
+  const workerAvailableSlots = filterSlotsByWorkerAvailability({
+    slots,
+    workers,
+    shifts,
+    leaves,
+    bookings,
+    societyId,
+    serviceDurationMinutes: Number(service.durationMinutes),
+    bufferMinutes: 15,
+  });
+  const settings = await SettingsService.getPublicSettings(societyId);
+  const todayKey = indiaDateKey(new Date());
+  return workerAvailableSlots.filter((slot) => {
+    const slotDate = slot.date.toISOString().slice(0, 10);
+    const daysAhead =
+      (Date.parse(`${slotDate}T00:00:00.000Z`) -
+        Date.parse(`${todayKey}T00:00:00.000Z`)) /
+      86_400_000;
+    return (
+      Number.isFinite(daysAhead) &&
+      getScheduledDateTime(slot.date, slot.startTime).getTime() > Date.now() &&
+      daysAhead >= 0 &&
+      (daysAhead !== 0 || settings.booking.allowSameDayBookings) &&
+      daysAhead <= settings.booking.maxAdvanceDays
+    );
+  });
+};
+
 const validateConfiguredCancellationWindow = async (
   societyId: Types.ObjectId | string,
   bookingDate: Date,
@@ -183,42 +294,42 @@ const getBookingWorkerAvailability = async <
   const workerIds = workers.map((worker) => worker._id);
   const [shifts, approvedLeaves, existingBookings, otherSocietyBookings] =
     await Promise.all([
-    WorkerShift.find({
-      workerId: { $in: workerIds },
-      societyId: booking.societyId,
-      shiftDate,
-    })
-      .select('workerId startTime endTime')
-      .lean(),
-    LeaveRequest.find({
-      workerId: { $in: workerIds },
-      status: 'Approved',
-      startDate: { $lte: shiftDate },
-      endDate: { $gte: shiftDate },
-    })
-      .select('workerId')
-      .lean(),
-    Booking.find({
-      _id: { $ne: booking._id },
-      societyId: booking.societyId,
-      workerId: { $in: workerIds },
-      bookingDate: { $gte: dayStart, $lt: dayEnd },
-      status: { $in: ['Pending', 'Confirmed', 'InProgress'] },
-      isDeleted: { $ne: true },
-    })
-      .select('workerId bookingTime serviceDurationSnapshot')
-      .lean(),
-    Booking.find({
-      _id: { $ne: booking._id },
-      societyId: { $ne: booking.societyId },
-      workerId: { $in: workerIds },
-      bookingDate: { $gte: dayStart, $lt: dayEnd },
-      status: { $in: ['Pending', 'Confirmed', 'InProgress'] },
-      isDeleted: { $ne: true },
-    })
-      .select('workerId')
-      .lean(),
-  ]);
+      WorkerShift.find({
+        workerId: { $in: workerIds },
+        societyId: booking.societyId,
+        shiftDate,
+      })
+        .select('workerId startTime endTime')
+        .lean(),
+      LeaveRequest.find({
+        workerId: { $in: workerIds },
+        status: 'Approved',
+        startDate: { $lte: shiftDate },
+        endDate: { $gte: shiftDate },
+      })
+        .select('workerId')
+        .lean(),
+      Booking.find({
+        _id: { $ne: booking._id },
+        societyId: booking.societyId,
+        workerId: { $in: workerIds },
+        bookingDate: { $gte: dayStart, $lt: dayEnd },
+        status: { $in: ['Pending', 'Confirmed', 'InProgress'] },
+        isDeleted: { $ne: true },
+      })
+        .select('workerId bookingTime serviceDurationSnapshot')
+        .lean(),
+      Booking.find({
+        _id: { $ne: booking._id },
+        societyId: { $ne: booking.societyId },
+        workerId: { $in: workerIds },
+        bookingDate: { $gte: dayStart, $lt: dayEnd },
+        status: { $in: ['Pending', 'Confirmed', 'InProgress'] },
+        isDeleted: { $ne: true },
+      })
+        .select('workerId')
+        .lean(),
+    ]);
   const shiftByWorker = new Map(
     shifts.map((shift) => [String(shift.workerId), shift]),
   );
@@ -245,8 +356,7 @@ const getBookingWorkerAvailability = async <
     const workerId = String(worker._id);
     if (
       workersAssignedToOtherSocieties.has(workerId) ||
-      (booking.bookingKind === 'Complimentary' &&
-        !worker.isExperienced)
+      (booking.bookingKind === 'Complimentary' && !worker.isExperienced)
     ) {
       return false;
     }
@@ -261,6 +371,7 @@ const getBookingWorkerAvailability = async <
           },
           workersOnLeave.has(workerId),
           bookingsByWorker.get(workerId) ?? [],
+          15,
         ),
     );
   });
@@ -364,7 +475,9 @@ const autoAssignUnassignedBookings = async (filters: {
   };
   let scanned = 0;
   let assigned = 0;
-  const cursor = Booking.find(query).sort({ bookingDate: 1, bookingTime: 1 }).cursor();
+  const cursor = Booking.find(query)
+    .sort({ bookingDate: 1, bookingTime: 1 })
+    .cursor();
   for await (const booking of cursor) {
     scanned += 1;
     if (await autoAssignBooking(booking)) assigned += 1;
@@ -472,7 +585,9 @@ const getDailyMembershipWorkerOptions = async (
       start += 15
     ) {
       const bookingTime = timeFromMinutes(start);
-      if (getScheduledDateTime(bookingDate, bookingTime).getTime() <= Date.now()) {
+      if (
+        getScheduledDateTime(bookingDate, bookingTime).getTime() <= Date.now()
+      ) {
         continue;
       }
       if (
@@ -605,7 +720,10 @@ const ensureMonthlyMembershipSchedule = async (membershipId: string) => {
       const bookingDate = new Date(`${dateKey}T00:00:00.000Z`);
       const existing = await Booking.findOne({
         membershipId: membership._id,
-        bookingDate: { $gte: bookingDate, $lt: new Date(bookingDate.getTime() + 86_400_000) },
+        bookingDate: {
+          $gte: bookingDate,
+          $lt: new Date(bookingDate.getTime() + 86_400_000),
+        },
         isDeleted: false,
       }).select('_id');
       if (existing) {
@@ -697,14 +815,18 @@ const ensureMonthlyMembershipSchedule = async (membershipId: string) => {
             'reservedBookingDates usedBookingDates monthlySchedulePendingDates',
           ),
         ]);
-        if (dateBooking || latest?.usedBookingDates?.includes(dateKey)) continue;
+        if (dateBooking || latest?.usedBookingDates?.includes(dateKey))
+          continue;
         if (latest?.reservedBookingDates?.includes(dateKey)) {
           throw new AppError(
             409,
             `A wash booking for ${dateKey} is already being created.`,
           );
         }
-        throw new AppError(409, 'No membership washes remain for the full daily schedule.');
+        throw new AppError(
+          409,
+          'No membership washes remain for the full daily schedule.',
+        );
       }
 
       try {
@@ -884,11 +1006,11 @@ const ensureMonthlyMembershipSchedule = async (membershipId: string) => {
       },
     );
 
-    const needsCoverage = finalBookings.filter((booking) => !booking.workerId).length;
+    const needsCoverage = finalBookings.filter(
+      (booking) => !booking.workerId,
+    ).length;
     const workerSummaries = societyWorkers
-      .filter((worker) =>
-        finalWorkerIds.includes(String(worker._id)),
-      )
+      .filter((worker) => finalWorkerIds.includes(String(worker._id)))
       .map((worker) => ({
         worker,
         count: finalBookings.filter(
@@ -997,10 +1119,13 @@ const createBooking = async (data: any) => {
     throw new Error('Invalid booking date');
   }
   validateFutureSchedule(bookingDate, data.bookingTime);
-  await validateConfiguredBookingWindow(
-    data.societyId,
-    bookingDate,
-  );
+  if (data.customerId && !data.slotId) {
+    throw new AppError(
+      400,
+      'Choose an available time slot before creating a customer booking.',
+    );
+  }
+  await validateConfiguredBookingWindow(data.societyId, bookingDate);
 
   const baseBooking = {
     ...data,
@@ -1051,7 +1176,9 @@ const createBooking = async (data: any) => {
       membership.usedBookingDates?.includes(bookingDateKey) ||
       membership.reservedBookingDates?.includes(bookingDateKey)
     ) {
-      throw new Error('This membership already has a wash booked for this date');
+      throw new Error(
+        'This membership already has a wash booked for this date',
+      );
     }
 
     const reservedMembership = await Membership.findOneAndUpdate(
@@ -1085,9 +1212,12 @@ const createBooking = async (data: any) => {
     }
 
     let reservedSlot: Awaited<ReturnType<typeof reserveCustomerSlot>> = null;
-    let booking: HydratedDocument<IBooking>;
+    let booking: HydratedDocument<IBooking> | null = null;
     try {
-      reservedSlot = await reserveCustomerSlot(data, bookingDate);
+      reservedSlot = await reserveCustomerSlot(
+        { ...data, serviceDurationMinutes: service.durationMinutes },
+        bookingDate,
+      );
       booking = await Booking.create({
         ...baseBooking,
         ...(reservedSlot ? { slotId: reservedSlot._id } : {}),
@@ -1096,7 +1226,17 @@ const createBooking = async (data: any) => {
         paymentStatus: 'Paid',
         status: 'Confirmed',
       });
+      const assignedBooking = await autoAssignBooking(booking);
+      if (data.customerId && !assignedBooking) {
+        await Booking.deleteOne({ _id: booking._id });
+        throw new AppError(
+          409,
+          'No worker is available for this service time. Choose another slot.',
+        );
+      }
+      return assignedBooking ?? booking;
     } catch (error) {
+      if (booking) await Booking.deleteOne({ _id: booking._id });
       await releaseSlot(reservedSlot?._id);
       await Membership.updateOne(
         {
@@ -1111,11 +1251,13 @@ const createBooking = async (data: any) => {
 
       throw error;
     }
-    return (await autoAssignBooking(booking)) ?? booking;
   }
 
-  const reservedSlot = await reserveCustomerSlot(data, bookingDate);
-  let booking: HydratedDocument<IBooking>;
+  const reservedSlot = await reserveCustomerSlot(
+    { ...data, serviceDurationMinutes: service.durationMinutes },
+    bookingDate,
+  );
+  let booking: HydratedDocument<IBooking> | null = null;
   try {
     booking = await Booking.create({
       ...baseBooking,
@@ -1130,11 +1272,20 @@ const createBooking = async (data: any) => {
       paymentStatus: 'Pending',
       status: 'Pending',
     });
+    const assignedBooking = await autoAssignBooking(booking);
+    if (data.customerId && !assignedBooking) {
+      await Booking.deleteOne({ _id: booking._id });
+      throw new AppError(
+        409,
+        'No worker is available for this service time. Choose another slot.',
+      );
+    }
+    return assignedBooking ?? booking;
   } catch (error) {
+    if (booking) await Booking.deleteOne({ _id: booking._id });
     await releaseSlot(reservedSlot?._id);
     throw error;
   }
-  return (await autoAssignBooking(booking)) ?? booking;
 };
 
 const createComplimentaryBooking = async (data: {
@@ -1154,7 +1305,10 @@ const createComplimentaryBooking = async (data: {
     throw new AppError(400, 'Invalid booking date');
   }
   if (![0, 6].includes(bookingDate.getUTCDay())) {
-    throw new AppError(400, 'Complimentary services can only be scheduled on Saturday or Sunday.');
+    throw new AppError(
+      400,
+      'Complimentary services can only be scheduled on Saturday or Sunday.',
+    );
   }
 
   const membership = await Membership.findOne({
@@ -1166,7 +1320,10 @@ const createComplimentaryBooking = async (data: {
     endDate: { $gte: bookingDate },
   });
   if (!membership) {
-    throw new AppError(404, 'An active, paid membership covering this date was not found.');
+    throw new AppError(
+      404,
+      'An active, paid membership covering this date was not found.',
+    );
   }
   const plan = await Plan.findOne({
     _id: membership.planId,
@@ -1216,7 +1373,10 @@ const createComplimentaryBooking = async (data: {
     isDeleted: false,
   });
   if (existingBonus) {
-    throw new AppError(409, 'This membership already has its complimentary service allocated.');
+    throw new AppError(
+      409,
+      'This membership already has its complimentary service allocated.',
+    );
   }
 
   const existingCarBooking = await Booking.exists({
@@ -1226,7 +1386,10 @@ const createComplimentaryBooking = async (data: {
     isDeleted: false,
   });
   if (existingCarBooking) {
-    throw new AppError(409, 'This car already has a service booking on the selected date.');
+    throw new AppError(
+      409,
+      'This car already has a service booking on the selected date.',
+    );
   }
 
   const booking = await Booking.create({
@@ -1253,7 +1416,9 @@ const createComplimentaryBooking = async (data: {
     workCompletedAt: null,
     complimentaryAllocatedBy: new Types.ObjectId(data.adminId),
     complimentaryAllocatedAt: new Date(),
-    remarks: data.remarks?.trim() || 'Complimentary service included with monthly membership.',
+    remarks:
+      data.remarks?.trim() ||
+      'Complimentary service included with monthly membership.',
     isDeleted: false,
   });
 
@@ -1420,7 +1585,10 @@ const grantMembershipWashRecovery = async (
         );
       }
       if (!booking.membershipId) {
-        throw new AppError(409, 'This membership booking has no linked membership.');
+        throw new AppError(
+          409,
+          'This membership booking has no linked membership.',
+        );
       }
 
       const membership = await Membership.findOne({
@@ -1431,16 +1599,25 @@ const grantMembershipWashRecovery = async (
         isDeleted: false,
       }).session(session);
       if (!membership) {
-        throw new AppError(409, 'The paid membership is no longer eligible for recovery.');
+        throw new AppError(
+          409,
+          'The paid membership is no longer eligible for recovery.',
+        );
       }
 
       const currentSchedule = getScheduledDateTime(
         new Date(booking.bookingDate),
         booking.bookingTime,
       );
-      const recoverySchedule = getScheduledDateTime(nextDate, payload.bookingTime);
+      const recoverySchedule = getScheduledDateTime(
+        nextDate,
+        payload.bookingTime,
+      );
       if (recoverySchedule.getTime() <= currentSchedule.getTime()) {
-        throw new AppError(400, 'A make-up wash must be scheduled after the original booking.');
+        throw new AppError(
+          400,
+          'A make-up wash must be scheduled after the original booking.',
+        );
       }
       await validateConfiguredBookingWindow(booking.societyId, nextDate);
 
@@ -1449,10 +1626,16 @@ const grantMembershipWashRecovery = async (
         .slice(0, 10);
       const recoveryDateKey = nextDate.toISOString().slice(0, 10);
       if (originalDateKey === recoveryDateKey) {
-        throw new AppError(400, 'Choose a different date for the make-up wash.');
+        throw new AppError(
+          400,
+          'Choose a different date for the make-up wash.',
+        );
       }
       if (nextDate < membership.startDate) {
-        throw new AppError(400, 'A make-up wash cannot be scheduled before the membership starts.');
+        throw new AppError(
+          400,
+          'A make-up wash cannot be scheduled before the membership starts.',
+        );
       }
 
       const recoveryDayStart = new Date(nextDate);
@@ -1478,9 +1661,7 @@ const grantMembershipWashRecovery = async (
 
       const recoveryDayEndOfDay = new Date(recoveryDayEnd.getTime() - 1);
       const membershipExtendedUntil =
-        recoveryDayEndOfDay > membership.endDate
-          ? recoveryDayEndOfDay
-          : null;
+        recoveryDayEndOfDay > membership.endDate ? recoveryDayEndOfDay : null;
       const membershipUpdate = await Membership.updateOne(
         {
           _id: membership._id,
@@ -1504,7 +1685,10 @@ const grantMembershipWashRecovery = async (
         { session },
       );
       if (!membershipUpdate.matchedCount) {
-        throw new AppError(409, 'The membership wash reservation could not be moved.');
+        throw new AppError(
+          409,
+          'The membership wash reservation could not be moved.',
+        );
       }
 
       const updatedBooking = await Booking.findOneAndUpdate(
@@ -1572,11 +1756,7 @@ const grantMembershipWashRecovery = async (
   return recoveredBooking;
 };
 
-const updateBooking = async (
-  id: string,
-  payload: any,
-  customerId?: string,
-) => {
+const updateBooking = async (id: string, payload: any, customerId?: string) => {
   const booking = await Booking.findOne({
     _id: id,
     isDeleted: false,
@@ -1601,11 +1781,24 @@ const updateBooking = async (
   if (!scheduleChanged) {
     const updated = await Booking.findOneAndUpdate(
       { _id: id, isDeleted: false, ...(customerId ? { customerId } : {}) },
-      { $set: { ...(payload.remarks !== undefined ? { remarks: payload.remarks } : {}) } },
+      {
+        $set: {
+          ...(payload.remarks !== undefined
+            ? { remarks: payload.remarks }
+            : {}),
+        },
+      },
       { new: true, runValidators: true },
     );
     if (!updated) throw new Error('Booking not found');
     return updated;
+  }
+
+  if (customerId && !payload.slotId) {
+    throw new AppError(
+      400,
+      'Choose an available time slot before rescheduling this booking.',
+    );
   }
 
   if (booking.status === 'InProgress' || booking.workStatus !== 'NotStarted') {
@@ -1637,10 +1830,7 @@ const updateBooking = async (
   let membershipDateChange:
     | { membershipId: Types.ObjectId; oldDateKey: string; nextDateKey: string }
     | undefined;
-  if (
-    booking.paymentType === 'Membership' &&
-    booking.membershipId
-  ) {
+  if (booking.paymentType === 'Membership' && booking.membershipId) {
     const oldDateKey = new Date(booking.bookingDate).toISOString().slice(0, 10);
     const nextDateKey = nextDate.toISOString().slice(0, 10);
     const membership = await Membership.findOne({
@@ -1653,7 +1843,9 @@ const updateBooking = async (
       endDate: { $gte: nextDate },
     });
     if (!membership) {
-      throw new Error('Rescheduled date is outside the active membership period');
+      throw new Error(
+        'Rescheduled date is outside the active membership period',
+      );
     }
     if (oldDateKey !== nextDateKey) {
       const nextDayStart = new Date(nextDate);
@@ -1672,7 +1864,9 @@ const updateBooking = async (
         membership.usedBookingDates?.includes(nextDateKey) ||
         membership.reservedBookingDates?.includes(nextDateKey)
       ) {
-        throw new Error('This membership already has a wash booked for this date');
+        throw new Error(
+          'This membership already has a wash booked for this date',
+        );
       }
 
       const movedReservation = await Membership.updateOne(
@@ -1734,6 +1928,58 @@ const updateBooking = async (
       await restoreMembershipDate();
       throw new Error('The requested reschedule time is no longer available');
     }
+    const slotDuration =
+      (minutesFromClock(nextSlot.endTime) ?? 0) -
+      (minutesFromClock(nextSlot.startTime) ?? 0);
+    if (
+      slotDuration < Number(booking.serviceDurationSnapshot ?? 1) ||
+      nextSlot.startTime !== nextTime
+    ) {
+      await releaseSlot(nextSlot._id);
+      await restoreMembershipDate();
+      throw new AppError(
+        409,
+        'The selected slot does not fit this service duration.',
+      );
+    }
+  }
+
+  let replacementWorker: { _id: Types.ObjectId; email?: string } | undefined;
+  try {
+    if (customerId || booking.workerId) {
+      const societyWorkers = await Worker.find({
+        societyIds: booking.societyId,
+        status: 'ACTIVE',
+      })
+        .select('_id name email societyIds isExperienced')
+        .lean();
+      const candidateBooking = Booking.hydrate({
+        ...booking.toObject(),
+        bookingDate: nextDate,
+        bookingTime: nextTime,
+        ...(nextSlot ? { slotId: nextSlot._id } : {}),
+      });
+      const { workers, loads } = await getBookingWorkerAvailability(
+        candidateBooking,
+        societyWorkers,
+      );
+      replacementWorker =
+        workers.find(
+          (worker) => String(worker._id) === String(booking.workerId),
+        ) ??
+        selectLeastLoadedWorker(workers, loads) ??
+        undefined;
+      if (!replacementWorker) {
+        throw new AppError(
+          409,
+          'No worker is available for this service time. Choose another slot.',
+        );
+      }
+    }
+  } catch (error) {
+    await releaseSlot(nextSlot?._id);
+    await restoreMembershipDate();
+    throw error;
   }
 
   let updated: IBooking | null;
@@ -1751,9 +1997,20 @@ const updateBooking = async (
           bookingDate: nextDate,
           bookingTime: nextTime,
           ...(nextSlot ? { slotId: nextSlot._id } : {}),
+          ...(replacementWorker &&
+          String(replacementWorker._id) !== String(booking.workerId)
+            ? {
+                workerId: replacementWorker._id,
+                assignedAt: new Date(),
+                assignedBy: null,
+                assignmentSource: 'Automatic',
+              }
+            : {}),
           reminder24hSentAt: null,
           reminder24hClaimedAt: null,
-          ...(payload.remarks !== undefined ? { remarks: payload.remarks } : {}),
+          ...(payload.remarks !== undefined
+            ? { remarks: payload.remarks }
+            : {}),
         },
         ...(nextSlot ? {} : { $unset: { slotId: 1 } }),
       },
@@ -1771,6 +2028,17 @@ const updateBooking = async (
       booking.customerId,
       'CarWash booking rescheduled',
       `Your booking is now scheduled for ${nextDate.toLocaleDateString()} at ${nextTime}.`,
+    );
+  }
+  if (
+    replacementWorker &&
+    String(replacementWorker._id) !== String(booking.workerId) &&
+    replacementWorker.email
+  ) {
+    void NotificationService.sendNotificationEmail(
+      replacementWorker.email,
+      'New CarWash job assigned',
+      `You have been assigned a ${booking.serviceNameSnapshot} booking on ${nextDate.toLocaleDateString()} at ${nextTime}.`,
     );
   }
   return updated;
@@ -1795,7 +2063,11 @@ const submitBookingReview = async (
       customerRating: { $exists: false },
     },
     {
-      $set: { customerRating: rating, customerReview: review, reviewedAt: new Date() },
+      $set: {
+        customerRating: rating,
+        customerReview: review,
+        reviewedAt: new Date(),
+      },
     },
     { new: true, runValidators: true },
   );
@@ -1827,7 +2099,11 @@ const changeBookingStatus = async (id: string, payload: any) => {
 
   const nextStatus = payload.status;
 
-  if (!['Pending', 'Confirmed', 'InProgress', 'Completed', 'Cancelled'].includes(nextStatus)) {
+  if (
+    !['Pending', 'Confirmed', 'InProgress', 'Completed', 'Cancelled'].includes(
+      nextStatus,
+    )
+  ) {
     throw new Error('Invalid booking status');
   }
 
@@ -1883,10 +2159,7 @@ const changeBookingStatus = async (id: string, payload: any) => {
   }
 
   if (nextStatus === 'Cancelled') {
-    if (
-      booking.paymentType === 'Membership' &&
-      booking.membershipId
-    ) {
+    if (booking.paymentType === 'Membership' && booking.membershipId) {
       const reservation = await Membership.updateOne(
         {
           _id: booking.membershipId,
@@ -2107,7 +2380,9 @@ const assignWorkerToBooking = async (
   }
 
   if (['Completed', 'Cancelled', 'InProgress'].includes(booking.status)) {
-    throw new Error('Started, completed, or cancelled bookings cannot be reassigned');
+    throw new Error(
+      'Started, completed, or cancelled bookings cannot be reassigned',
+    );
   }
 
   // Worker documents are stored in the separate Worker collection.
@@ -2129,10 +2404,7 @@ const assignWorkerToBooking = async (
   ) {
     throw new Error('Worker is not assigned to this booking society');
   }
-  if (
-    booking.bookingKind === 'Complimentary' &&
-    !worker.isExperienced
-  ) {
+  if (booking.bookingKind === 'Complimentary' && !worker.isExperienced) {
     throw new AppError(
       400,
       'Complimentary membership services must be assigned to an experienced worker.',
@@ -2498,6 +2770,7 @@ const unassignWorkerFromBooking = async (bookingId: string) => {
 
 export const BookingService = {
   createBooking,
+  getCustomerAvailableSlots,
   ensureMonthlyMembershipSchedule,
   createComplimentaryBooking,
   grantMembershipWashRecovery,

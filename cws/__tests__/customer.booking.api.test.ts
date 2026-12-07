@@ -82,6 +82,34 @@ describe('customer booking API', () => {
     expect(result.data).toEqual([{ _id: 'booking-1', status: 'Pending' }]);
   });
 
+  it('loads slots using worker-checked booking availability', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: [{ _id: 'slot-1', startTime: '09:00', isBooked: 'available' }],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+
+    const request = store.dispatch(
+      customerApi.endpoints.getAvailableSlots.initiate({
+        serviceId: '507f1f77bcf86cd799439014',
+        societyId: '507f1f77bcf86cd799439011',
+        from: '2026-10-31',
+        to: '2026-10-31',
+      }),
+    );
+    const result = await request.unwrap();
+    request.unsubscribe();
+
+    const fetchRequest = fetchMock.mock.calls[0][0] as Request;
+    expect(fetchRequest.url).toContain('/api/v1/bookings/availability');
+    expect(fetchRequest.url).toContain('societyId=507f1f77bcf86cd799439011');
+    expect(result.data[0]._id).toBe('slot-1');
+  });
+
   it('does not block the app while a screen data query is pending', async () => {
     let resolveFetch: ((response: Response) => void) | undefined;
     fetchMock.mockImplementationOnce(
@@ -182,17 +210,24 @@ describe('customer booking API', () => {
     };
     fetchMock.mockResolvedValueOnce(
       new Response(
-        JSON.stringify({ success: true, data: { _id: 'leave-1', ...payload, status: 'Pending' } }),
+        JSON.stringify({
+          success: true,
+          data: { _id: 'leave-1', ...payload, status: 'Pending' },
+        }),
         { status: 201, headers: { 'content-type': 'application/json' } },
       ),
     );
 
-    await store.dispatch(workerApi.endpoints.requestLeave.initiate(payload)).unwrap();
+    await store
+      .dispatch(workerApi.endpoints.requestLeave.initiate(payload))
+      .unwrap();
     const fetchRequest = fetchMock.mock.calls[0][0] as Request;
     expect(fetchRequest.url).toContain('/api/v1/workers/leaves');
     expect(fetchRequest.method).toBe('POST');
     expect(await fetchRequest.clone().json()).toEqual(payload);
-    expect(fetchRequest.headers.get('authorization')).toBe('Bearer worker-test-token');
+    expect(fetchRequest.headers.get('authorization')).toBe(
+      'Bearer worker-test-token',
+    );
   });
 
   it('loads a worker payslip from the private payroll endpoint', async () => {
@@ -211,16 +246,28 @@ describe('customer booking API', () => {
       new Response(
         JSON.stringify({
           success: true,
-          data: [{ _id: 'payroll-1', periodStart: '2026-10-01', periodEnd: '2026-10-31', netPay: 25000, status: 'Paid' }],
+          data: [
+            {
+              _id: 'payroll-1',
+              periodStart: '2026-10-01',
+              periodEnd: '2026-10-31',
+              netPay: 25000,
+              status: 'Paid',
+            },
+          ],
         }),
         { status: 200, headers: { 'content-type': 'application/json' } },
       ),
     );
 
-    const response = await store.dispatch(workerApi.endpoints.getMyPayroll.initiate()).unwrap();
+    const response = await store
+      .dispatch(workerApi.endpoints.getMyPayroll.initiate())
+      .unwrap();
     const fetchRequest = fetchMock.mock.calls[0][0] as Request;
     expect(fetchRequest.url).toContain('/api/v1/workers/payroll/mine');
-    expect(fetchRequest.headers.get('authorization')).toBe('Bearer worker-test-token');
+    expect(fetchRequest.headers.get('authorization')).toBe(
+      'Bearer worker-test-token',
+    );
     expect(response.data[0].netPay).toBe(25000);
   });
 
@@ -424,9 +471,7 @@ describe('customer booking API', () => {
     );
     await new Promise<void>(resolve => setImmediate(resolve));
 
-    const confirmationRequested = Boolean(
-      getRequestUiSnapshot().confirmation,
-    );
+    const confirmationRequested = Boolean(getRequestUiSnapshot().confirmation);
     if (confirmationRequested) resolveApiConfirmation(true);
     await request.unwrap();
 

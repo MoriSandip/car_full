@@ -41,6 +41,7 @@ import {
 import { useGetMyCarsQuery, type TCar } from "@/redux/features/car/carApi";
 import {
   useCreateBookingMutation,
+  useGetCustomerAvailableSlotsQuery,
   useGetBookingsQuery,
   useUpdateBookingMutation,
   useSubmitBookingReviewMutation,
@@ -268,6 +269,13 @@ const toLocalDateInput = (date: Date) =>
     date.getDate(),
   ).padStart(2, "0")}`;
 
+const maxBookingEndDate = (startDate: string) => {
+  if (!startDate) return undefined;
+  const maxDate = new Date(`${startDate}T12:00:00`);
+  maxDate.setDate(maxDate.getDate() + 30);
+  return toLocalDateInput(maxDate);
+};
+
 const getDateRange = (startDate: string, endDate: string) => {
   if (!startDate || !endDate || startDate > endDate) return [];
 
@@ -361,6 +369,7 @@ const CustomerBookings = ({
     useState<CustomerBooking | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState("");
   const [rescheduleTime, setRescheduleTime] = useState("");
+  const [rescheduleSlotId, setRescheduleSlotId] = useState("");
   const [detailBooking, setDetailBooking] = useState<CustomerBooking | null>(
     null,
   );
@@ -391,8 +400,7 @@ const CustomerBookings = ({
   } = useGetBookingsQuery({ page: 1, limit: 100 }, { pollingInterval: 30_000 });
   const [startCheckout, checkoutState] =
     useStartStripeBookingCheckoutMutation();
-  const [createReceiptLink, receiptState] =
-    useCreateCashReceiptLinkMutation();
+  const [createReceiptLink, receiptState] = useCreateCashReceiptLinkMutation();
   const [payWithWallet, walletPaymentState] = usePayBookingWithWalletMutation();
   const [confirmCheckout] = useConfirmStripeBookingPaymentMutation();
   const {
@@ -467,7 +475,9 @@ const CustomerBookings = ({
       await refetchBookings();
     } catch (error) {
       const response = error as { data?: { message?: string } };
-      toast.error(response.data?.message || "Wallet payment could not be completed.");
+      toast.error(
+        response.data?.message || "Wallet payment could not be completed.",
+      );
     }
   };
 
@@ -477,13 +487,28 @@ const CustomerBookings = ({
       window.location.assign(result.url);
     } catch (error) {
       const response = error as { data?: { message?: string } };
-      toast.error(response.data?.message || "Cash receipt could not be opened.");
+      toast.error(
+        response.data?.message || "Cash receipt could not be opened.",
+      );
     }
   };
 
   const saveReschedule = async () => {
-    if (!rescheduleBooking || !rescheduleDate || !rescheduleTime) {
-      toast.error("Choose a date and time.");
+    if (
+      !rescheduleBooking ||
+      !rescheduleDate ||
+      !rescheduleTime ||
+      !rescheduleSlotId
+    ) {
+      toast.error("Choose an available worker-checked time slot.");
+      return;
+    }
+    if (rescheduleSlotsQuery.isFetching) {
+      toast.error("Wait for worker availability to finish loading.");
+      return;
+    }
+    if (rescheduleSlotsQuery.isError) {
+      toast.error("Could not check availability. Retry before rescheduling.");
       return;
     }
     try {
@@ -492,6 +517,7 @@ const CustomerBookings = ({
         body: {
           bookingDate: rescheduleDate,
           bookingTime: rescheduleTime,
+          slotId: rescheduleSlotId,
         },
       }).unwrap();
       toast.success("Booking rescheduled.");
@@ -518,9 +544,7 @@ const CustomerBookings = ({
       setMonthlyReminderEndDate("");
     } catch (error) {
       const response = error as { data?: { message?: string } };
-      toast.error(
-        response.data?.message || "Unable to set monthly reminders.",
-      );
+      toast.error(response.data?.message || "Unable to set monthly reminders.");
     }
   };
 
@@ -571,12 +595,82 @@ const CustomerBookings = ({
     () => getDateRange(form.startDate, form.endDate),
     [form.startDate, form.endDate],
   );
+  const availableSlotsQuery = useGetCustomerAvailableSlotsQuery(
+    {
+      societyId: idOf(selectedCar?.societyId),
+      serviceId: form.serviceId,
+      from: form.startDate,
+      to: form.endDate,
+    },
+    {
+      skip:
+        !dialogOpen ||
+        !selectedCar ||
+        !form.serviceId ||
+        !form.startDate ||
+        !form.endDate ||
+        form.startDate > form.endDate,
+    },
+  );
+  const availableSlots = useMemo(
+    () => availableSlotsQuery.currentData?.data ?? [],
+    [availableSlotsQuery.currentData],
+  );
+  const availableBookingTimes = useMemo(
+    () =>
+      [
+        ...new Set(
+          availableSlots
+            .filter(
+              (slot) =>
+                rangeDates.includes(slot.date.slice(0, 10)) &&
+                getIndiaBookingTimestamp(
+                  slot.date.slice(0, 10),
+                  slot.startTime,
+                ) > Date.now(),
+            )
+            .map((slot) => slot.startTime),
+        ),
+      ].sort(),
+    [availableSlots, rangeDates],
+  );
+  const bookingSlotForDate = (date: string, time = form.bookingTime) =>
+    availableSlots.find(
+      (slot) =>
+        slot.date.slice(0, 10) === date &&
+        slot.startTime === time &&
+        slot.isBooked === "available",
+    );
+  const rescheduleSocietyId = idOf(rescheduleBooking?.societyId);
+  const rescheduleServiceId = idOf(rescheduleBooking?.serviceId);
+  const rescheduleSlotsQuery = useGetCustomerAvailableSlotsQuery(
+    {
+      societyId: rescheduleSocietyId,
+      serviceId: rescheduleServiceId,
+      from: rescheduleDate,
+      to: rescheduleDate,
+    },
+    {
+      skip:
+        !rescheduleBooking ||
+        !rescheduleSocietyId ||
+        !rescheduleServiceId ||
+        !rescheduleDate,
+    },
+  );
+  const rescheduleSlots = rescheduleSlotsQuery.currentData?.data ?? [];
+  const rescheduleTimes = [
+    ...new Set(
+      rescheduleSlots
+        .filter((slot) => slot.date.slice(0, 10) === rescheduleDate)
+        .map((slot) => slot.startTime),
+    ),
+  ].sort();
   const hasPastSelectedSchedule = Boolean(
     form.bookingTime &&
-      rangeDates.some(
-        (date) =>
-          getIndiaBookingTimestamp(date, form.bookingTime) <= Date.now(),
-      ),
+    rangeDates.some(
+      (date) => getIndiaBookingTimestamp(date, form.bookingTime) <= Date.now(),
+    ),
   );
   const eligibleMemberships = useMemo(() => {
     if (!selectedCar || rangeDates.length === 0) return [];
@@ -662,6 +756,16 @@ const CustomerBookings = ({
       setFormError("Select a service, date range, and time.");
       return;
     }
+    if (availableSlotsQuery.isFetching) {
+      setFormError("Wait for worker availability to finish loading.");
+      return;
+    }
+    if (availableSlotsQuery.isError) {
+      setFormError(
+        "Could not check worker availability. Retry before booking.",
+      );
+      return;
+    }
     if (form.startDate > form.endDate) {
       setFormError("The end date must be on or after the start date.");
       return;
@@ -674,12 +778,15 @@ const CustomerBookings = ({
     const pastDates = rangeDates.filter(
       (date) => getIndiaBookingTimestamp(date, form.bookingTime) <= now,
     );
-    const bookableDates = rangeDates.filter(
+    const futureDates = rangeDates.filter(
       (date) => getIndiaBookingTimestamp(date, form.bookingTime) > now,
+    );
+    const bookableDates = futureDates.filter((date) =>
+      bookingSlotForDate(date),
     );
     if (bookableDates.length === 0) {
       setFormError(
-        "The selected time has already passed in India Standard Time. Choose a future time or date.",
+        "No worker-available slot matches this time and date range. Choose another available time or date.",
       );
       return;
     }
@@ -714,12 +821,22 @@ const CustomerBookings = ({
     let quotaSkippedCount = 0;
     for (let index = 0; index < bookableDates.length; index += 1) {
       const date = bookableDates[index];
+      const slot = bookingSlotForDate(date);
+      if (!slot) {
+        failures.push({
+          date,
+          message: "The selected time slot is no longer available.",
+          kind: "booking",
+        });
+        continue;
+      }
       try {
         const created = await createBooking({
           societyId: idOf(selectedCar.societyId),
           flatId: idOf(selectedCar.flatId),
           carId: selectedCar._id,
           serviceId: form.serviceId,
+          slotId: slot._id,
           bookingDate: date,
           bookingTime: form.bookingTime,
           paymentType: form.paymentType,
@@ -798,7 +915,15 @@ const CustomerBookings = ({
       return;
     }
 
-    if (failures.length > 0 || planLimitMessage || pastDates.length > 0) {
+    const unavailableDates = futureDates.filter(
+      (date) => !bookingSlotForDate(date),
+    );
+    if (
+      failures.length > 0 ||
+      planLimitMessage ||
+      pastDates.length > 0 ||
+      unavailableDates.length > 0
+    ) {
       const bookingFailureCount = failures.filter(
         (failure) => failure.kind === "booking",
       ).length;
@@ -814,6 +939,11 @@ const CustomerBookings = ({
           `Skipped ${pastDates.length} date(s) because the selected time had passed in India Standard Time: ${pastDates
             .map(formatDateOnly)
             .join(", ")}.`,
+        );
+      }
+      if (unavailableDates.length > 0) {
+        summaryParts.push(
+          `Skipped ${unavailableDates.length} date(s) because no worker-available slot matched the selected time.`,
         );
       }
       if (planLimitMessage) {
@@ -840,9 +970,7 @@ const CustomerBookings = ({
         toast.warning(summaryParts.join(" "));
       }
     } else {
-      toast.success(
-        `Created ${createdBookings.length} booking(s).`,
-      );
+      toast.success(`Created ${createdBookings.length} booking(s).`);
     }
   };
 
@@ -999,7 +1127,8 @@ const CustomerBookings = ({
                 <div>
                   <CardTitle>Booking history</CardTitle>
                   <CardDescription>
-                    Select a car to see its cleaning status, photos and wash history.
+                    Select a car to see its cleaning status, photos and wash
+                    history.
                   </CardDescription>
                 </div>
               }
@@ -1112,7 +1241,7 @@ const CustomerBookings = ({
                           ? "bg-fuchsia-50 hover:bg-fuchsia-100"
                           : booking.serviceRecoveryHistory?.length
                             ? "bg-cyan-50 hover:bg-cyan-100"
-                          : undefined
+                            : undefined
                       }
                     >
                       <TableCell className="whitespace-nowrap">
@@ -1128,7 +1257,8 @@ const CustomerBookings = ({
                               FREE PLAN
                             </span>
                           )}
-                          {(booking.serviceRecoveryHistory?.length ?? 0) > 0 && (
+                          {(booking.serviceRecoveryHistory?.length ?? 0) >
+                            0 && (
                             <span className="rounded-full bg-cyan-100 px-2 py-0.5 text-xs font-semibold text-cyan-900">
                               MAKE-UP WASH
                             </span>
@@ -1185,7 +1315,8 @@ const CustomerBookings = ({
                         <div>{booking.paymentStatus}</div>
                         {booking.paymentMethod === "Cash" && (
                           <div className="text-xs text-muted-foreground">
-                            Cash: {booking.cashCollectionStatus ||
+                            Cash:{" "}
+                            {booking.cashCollectionStatus ||
                               (booking.paymentStatus === "Paid"
                                 ? "Received"
                                 : "NotRecorded")}
@@ -1246,14 +1377,18 @@ const CustomerBookings = ({
                           {booking.paymentType === "Individual" &&
                             booking.paymentStatus !== "Paid" &&
                             booking.paymentMethod !== "Cash" &&
-                            !["Cancelled", "Completed"].includes(booking.status) && (
+                            !["Cancelled", "Completed"].includes(
+                              booking.status,
+                            ) && (
                               <Button
                                 size="sm"
                                 variant="outline"
                                 disabled={walletPaymentState.isLoading}
                                 onClick={() => startWalletPayment(booking._id)}
                               >
-                                {walletPaymentState.isLoading ? "Paying…" : "Wallet"}
+                                {walletPaymentState.isLoading
+                                  ? "Paying…"
+                                  : "Wallet"}
                               </Button>
                             )}
                           {booking.paymentMethod === "Cash" &&
@@ -1267,7 +1402,9 @@ const CustomerBookings = ({
                                 disabled={receiptState.isLoading}
                                 onClick={() => downloadCashReceipt(booking._id)}
                               >
-                                {receiptState.isLoading ? "Preparing…" : "Receipt PDF"}
+                                {receiptState.isLoading
+                                  ? "Preparing…"
+                                  : "Receipt PDF"}
                               </Button>
                             )}
                           {!["Cancelled", "Completed", "InProgress"].includes(
@@ -1279,7 +1416,8 @@ const CustomerBookings = ({
                               onClick={() => {
                                 setRescheduleBooking(booking);
                                 setRescheduleDate(today());
-                                setRescheduleTime(booking.bookingTime);
+                                setRescheduleTime("");
+                                setRescheduleSlotId("");
                               }}
                             >
                               Reschedule
@@ -1309,17 +1447,21 @@ const CustomerBookings = ({
           <DialogHeader>
             <DialogTitle>Set monthly rebooking reminders</DialogTitle>
             <DialogDescription>
-              We’ll email you 24 hours before each monthly date to remind you
-              to book this service. No booking or payment will be created.
+              We’ll email you 24 hours before each monthly date to remind you to
+              book this service. No booking or payment will be created.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
-            <Label htmlFor="monthly-reminder-end-date">Last reminder date</Label>
+            <Label htmlFor="monthly-reminder-end-date">
+              Last reminder date
+            </Label>
             <input
               id="monthly-reminder-end-date"
               type="date"
               value={monthlyReminderEndDate}
-              onChange={(event) => setMonthlyReminderEndDate(event.target.value)}
+              onChange={(event) =>
+                setMonthlyReminderEndDate(event.target.value)
+              }
               className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
             />
           </div>
@@ -1334,8 +1476,7 @@ const CustomerBookings = ({
             <Button
               onClick={saveMonthlyReminder}
               disabled={
-                !monthlyReminderEndDate ||
-                createMonthlyReminderState.isLoading
+                !monthlyReminderEndDate || createMonthlyReminderState.isLoading
               }
             >
               {createMonthlyReminderState.isLoading
@@ -1386,13 +1527,15 @@ const CustomerBookings = ({
                     `${detailBooking.paymentType} · ${detailBooking.paymentStatus}`,
                   ],
                   ...(detailBooking.paymentMethod === "Cash"
-                    ? [[
-                        "Cash collection",
-                        detailBooking.cashCollectionStatus ||
-                          (detailBooking.paymentStatus === "Paid"
-                            ? "Received"
-                            : "NotRecorded"),
-                      ]]
+                    ? [
+                        [
+                          "Cash collection",
+                          detailBooking.cashCollectionStatus ||
+                            (detailBooking.paymentStatus === "Paid"
+                              ? "Received"
+                              : "NotRecorded"),
+                        ],
+                      ]
                     : []),
                   [
                     "Amount",
@@ -1433,7 +1576,9 @@ const CustomerBookings = ({
                     ].map(([label, value]) => (
                       <div key={label}>
                         <dt className="text-slate-500">{label}</dt>
-                        <dd className="font-medium text-slate-900">{value || "—"}</dd>
+                        <dd className="font-medium text-slate-900">
+                          {value || "—"}
+                        </dd>
                       </div>
                     ))}
                   </dl>
@@ -1626,7 +1771,7 @@ const CustomerBookings = ({
           <DialogHeader>
             <DialogTitle>Reschedule your wash</DialogTitle>
             <DialogDescription>
-              Choose the date and time that works for you.
+              Choose a date and an available time with worker capacity.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
@@ -1637,19 +1782,61 @@ const CustomerBookings = ({
                 type="date"
                 min={today()}
                 value={rescheduleDate}
-                onChange={(event) => setRescheduleDate(event.target.value)}
+                onChange={(event) => {
+                  setRescheduleDate(event.target.value);
+                  setRescheduleTime("");
+                  setRescheduleSlotId("");
+                }}
                 className="h-10 w-full rounded-md border bg-background px-3"
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="customer-reschedule-time">Time</Label>
-              <input
-                id="customer-reschedule-time"
-                type="time"
-                value={rescheduleTime}
-                onChange={(event) => setRescheduleTime(event.target.value)}
-                className="h-10 w-full rounded-md border bg-background px-3"
-              />
+              <Label htmlFor="customer-reschedule-time">Available time</Label>
+              <Select
+                value={rescheduleSlotId}
+                onValueChange={(slotId) => {
+                  const slot = rescheduleSlots.find(
+                    (availableSlot) => availableSlot._id === slotId,
+                  );
+                  setRescheduleSlotId(slotId);
+                  setRescheduleTime(slot?.startTime ?? "");
+                }}
+                disabled={
+                  rescheduleSlotsQuery.isFetching ||
+                  rescheduleTimes.length === 0
+                }
+              >
+                <SelectTrigger id="customer-reschedule-time">
+                  <SelectValue
+                    placeholder={
+                      rescheduleSlotsQuery.isFetching
+                        ? "Checking worker availability..."
+                        : "Choose an available time"
+                    }
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {rescheduleSlots
+                    .filter((slot) => slot.date.slice(0, 10) === rescheduleDate)
+                    .map((slot) => (
+                      <SelectItem key={slot._id} value={slot._id}>
+                        {slot.startTime} – {slot.endTime}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+              {rescheduleSlotsQuery.isError ? (
+                <p className="text-xs text-red-700" role="alert">
+                  Availability could not be loaded. Close and retry.
+                </p>
+              ) : null}
+              {!rescheduleSlotsQuery.isFetching &&
+              !rescheduleSlotsQuery.isError &&
+              rescheduleTimes.length === 0 ? (
+                <p className="text-xs text-amber-700" role="status">
+                  No worker-available slots for this date.
+                </p>
+              ) : null}
             </div>
           </div>
           <DialogFooter>
@@ -1662,7 +1849,11 @@ const CustomerBookings = ({
             </Button>
             <Button
               onClick={saveReschedule}
-              disabled={!rescheduleDate || !rescheduleTime || updateBookingState.isLoading}
+              disabled={
+                !rescheduleDate ||
+                !rescheduleSlotId ||
+                updateBookingState.isLoading
+              }
             >
               {updateBookingState.isLoading ? "Saving..." : "Save schedule"}
             </Button>
@@ -1701,184 +1892,196 @@ const CustomerBookings = ({
                 Vehicle and wash details
               </h3>
               <div className="form-fields-grid grid gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="booking-car">Car *</Label>
-              <Select
-                value={form.carId}
-                onValueChange={(carId) =>
-                  setForm((current) => ({
-                    ...current,
-                    carId,
-                    paymentType: "Individual",
-                    membershipId: "",
-                  }))
-                }
-              >
-                <SelectTrigger id="booking-car">
-                  <SelectValue placeholder="Choose your verified car" />
-                </SelectTrigger>
-                <SelectContent>
-                  {verifiedCars.map((car) => (
-                    <SelectItem key={car._id} value={car._id}>
-                      {[car.registrationNumber, car.make, car.model]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {form.carId && (
-                <div className="flex items-center gap-3 text-xs text-slate-500">
-                  {selectedCar?.imageUrl ? (
-                    <img
-                      src={selectedCar.imageUrl}
-                      alt={`${selectedCar.registrationNumber} car`}
-                      className="h-16 w-24 rounded object-cover"
-                    />
-                  ) : null}
-                  <span>
-                    {labelOf(selectedCar?.societyId)} ·{" "}
-                    {labelOf(selectedCar?.flatId)}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="booking-service">Wash service *</Label>
-              <Select
-                value={form.serviceId}
-                onValueChange={(serviceId) =>
-                  setForm((current) => ({
-                    ...current,
-                    serviceId,
-                    paymentType: "Individual",
-                    membershipId: "",
-                  }))
-                }
-              >
-                <SelectTrigger id="booking-service">
-                  <SelectValue placeholder="Choose a wash service" />
-                </SelectTrigger>
-                <SelectContent>
-                  {services.map((service) => (
-                    <SelectItem key={service._id} value={service._id}>
-                      {service.name} · ₹{service.price}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {form.serviceId && (
-                <p className="text-xs text-slate-500">
-                  {
-                    services.find((service) => service._id === form.serviceId)
-                      ?.description
-                  }
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="booking-payment-type">Booking type *</Label>
-              <Select
-                value={form.paymentType}
-                onValueChange={(paymentType: "Individual" | "Membership") =>
-                  setForm((current) => ({
-                    ...current,
-                    paymentType,
-                    membershipId:
-                      paymentType === "Membership" ? current.membershipId : "",
-                  }))
-                }
-              >
-                <SelectTrigger id="booking-payment-type">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Individual">Pay individually</SelectItem>
-                  {eligibleMemberships.length > 0 && (
-                    <SelectItem value="Membership">
-                      Use purchased membership
-                    </SelectItem>
+                <div className="space-y-2">
+                  <Label htmlFor="booking-car">Car *</Label>
+                  <Select
+                    value={form.carId}
+                    onValueChange={(carId) =>
+                      setForm((current) => ({
+                        ...current,
+                        carId,
+                        bookingTime: "",
+                        paymentType: "Individual",
+                        membershipId: "",
+                      }))
+                    }
+                  >
+                    <SelectTrigger id="booking-car">
+                      <SelectValue placeholder="Choose your verified car" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {verifiedCars.map((car) => (
+                        <SelectItem key={car._id} value={car._id}>
+                          {[car.registrationNumber, car.make, car.model]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {form.carId && (
+                    <div className="flex items-center gap-3 text-xs text-slate-500">
+                      {selectedCar?.imageUrl ? (
+                        <img
+                          src={selectedCar.imageUrl}
+                          alt={`${selectedCar.registrationNumber} car`}
+                          className="h-16 w-24 rounded object-cover"
+                        />
+                      ) : null}
+                      <span>
+                        {labelOf(selectedCar?.societyId)} ·{" "}
+                        {labelOf(selectedCar?.flatId)}
+                      </span>
+                    </div>
                   )}
-                </SelectContent>
-              </Select>
-              {eligibleMemberships.length > 0 ? (
-                form.paymentType === "Membership" && (
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="booking-service">Wash service *</Label>
+                  <Select
+                    value={form.serviceId}
+                    onValueChange={(serviceId) =>
+                      setForm((current) => ({
+                        ...current,
+                        serviceId,
+                        bookingTime: "",
+                        paymentType: "Individual",
+                        membershipId: "",
+                      }))
+                    }
+                  >
+                    <SelectTrigger id="booking-service">
+                      <SelectValue placeholder="Choose a wash service" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {services.map((service) => (
+                        <SelectItem key={service._id} value={service._id}>
+                          {service.name} · ₹{service.price}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {form.serviceId && (
+                    <p className="text-xs text-slate-500">
+                      {
+                        services.find(
+                          (service) => service._id === form.serviceId,
+                        )?.description
+                      }
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="booking-payment-type">Booking type *</Label>
+                  <Select
+                    value={form.paymentType}
+                    onValueChange={(paymentType: "Individual" | "Membership") =>
+                      setForm((current) => ({
+                        ...current,
+                        paymentType,
+                        membershipId:
+                          paymentType === "Membership"
+                            ? current.membershipId
+                            : "",
+                      }))
+                    }
+                  >
+                    <SelectTrigger id="booking-payment-type">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Individual">
+                        Pay individually
+                      </SelectItem>
+                      {eligibleMemberships.length > 0 && (
+                        <SelectItem value="Membership">
+                          Use purchased membership
+                        </SelectItem>
+                      )}
+                    </SelectContent>
+                  </Select>
+                  {eligibleMemberships.length > 0 ? (
+                    form.paymentType === "Membership" && (
+                      <div className="space-y-2">
+                        <Label htmlFor="booking-membership">
+                          Eligible membership *
+                        </Label>
+                        <Select
+                          value={form.membershipId}
+                          onValueChange={(membershipId) =>
+                            setForm((current) => ({ ...current, membershipId }))
+                          }
+                        >
+                          <SelectTrigger id="booking-membership">
+                            <SelectValue placeholder="Choose a purchased membership" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {eligibleMemberships.map((membership) => {
+                              const plan = membership.planId;
+                              const planName =
+                                typeof plan === "object" && plan.name
+                                  ? plan.name
+                                  : "Purchased membership";
+                              const remainingWashes =
+                                Number(membership.includedWashes ?? 0) -
+                                Number(membership.usedWashes ?? 0) -
+                                Number(membership.reservedWashes ?? 0);
+
+                              return (
+                                <SelectItem
+                                  key={membership._id}
+                                  value={membership._id}
+                                >
+                                  {planName} · {remainingWashes} washes
+                                  remaining
+                                </SelectItem>
+                              );
+                            })}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )
+                  ) : (
+                    <p className="text-xs text-slate-500">
+                      {membershipsLoading
+                        ? "Loading your purchased memberships…"
+                        : membershipsError
+                          ? "Could not load memberships. Try refreshing before booking."
+                          : rangeDates.length === 0
+                            ? "Choose dates first to check membership eligibility."
+                            : "No active, paid membership with enough washes for the selected dates matches this car."}
+                    </p>
+                  )}
+                </div>
+                {form.paymentType === "Individual" && (
                   <div className="space-y-2">
-                    <Label htmlFor="booking-membership">
-                      Eligible membership *
+                    <Label htmlFor="booking-individual-payment">
+                      Payment method *
                     </Label>
                     <Select
-                      value={form.membershipId}
-                      onValueChange={(membershipId) =>
-                        setForm((current) => ({ ...current, membershipId }))
+                      value={form.paymentMethod}
+                      onValueChange={(
+                        paymentMethod: "Stripe" | "Cash" | "UPI",
+                      ) =>
+                        setForm((current) => ({ ...current, paymentMethod }))
                       }
                     >
-                      <SelectTrigger id="booking-membership">
-                        <SelectValue placeholder="Choose a purchased membership" />
+                      <SelectTrigger id="booking-individual-payment">
+                        <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {eligibleMemberships.map((membership) => {
-                          const plan = membership.planId;
-                          const planName =
-                            typeof plan === "object" && plan.name
-                              ? plan.name
-                              : "Purchased membership";
-                          const remainingWashes =
-                            Number(membership.includedWashes ?? 0) -
-                            Number(membership.usedWashes ?? 0) -
-                            Number(membership.reservedWashes ?? 0);
-
-                          return (
-                            <SelectItem
-                              key={membership._id}
-                              value={membership._id}
-                            >
-                              {planName} · {remainingWashes} washes remaining
-                            </SelectItem>
-                          );
-                        })}
+                        <SelectItem value="UPI">Pay online with UPI</SelectItem>
+                        <SelectItem value="Stripe">
+                          Pay online by card
+                        </SelectItem>
+                        <SelectItem value="Cash">
+                          Pay offline (cash or UPI)
+                        </SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
-                )
-              ) : (
-                <p className="text-xs text-slate-500">
-                  {membershipsLoading
-                    ? "Loading your purchased memberships…"
-                    : membershipsError
-                      ? "Could not load memberships. Try refreshing before booking."
-                      : rangeDates.length === 0
-                        ? "Choose dates first to check membership eligibility."
-                        : "No active, paid membership with enough washes for the selected dates matches this car."}
-                </p>
-              )}
-            </div>
-            {form.paymentType === "Individual" && (
-              <div className="space-y-2">
-                <Label htmlFor="booking-individual-payment">
-                  Payment method *
-                </Label>
-                <Select
-                  value={form.paymentMethod}
-                  onValueChange={(paymentMethod: "Stripe" | "Cash" | "UPI") =>
-                    setForm((current) => ({ ...current, paymentMethod }))
-                  }
-                >
-                  <SelectTrigger id="booking-individual-payment">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="UPI">Pay online with UPI</SelectItem>
-                    <SelectItem value="Stripe">Pay online by card</SelectItem>
-                    <SelectItem value="Cash">
-                      Pay offline (cash or UPI)
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
+                )}
               </div>
             </section>
 
@@ -1886,8 +2089,8 @@ const CustomerBookings = ({
               <div className="border-b pb-2">
                 <Label>Date range and time *</Label>
                 <p className="mt-1 text-xs text-slate-500">
-                  Choose the dates and the time you prefer. Every date in the
-                  range will be booked at that time.
+                  Choose a time that has worker capacity. Only dates with an
+                  available matching slot will be booked.
                 </p>
               </div>
               <div className="form-fields-grid grid gap-3 sm:grid-cols-2">
@@ -1899,17 +2102,24 @@ const CustomerBookings = ({
                     min={today()}
                     value={form.startDate}
                     onChange={(event) =>
-                      setForm((current) => ({
-                        ...current,
-                        startDate: event.target.value,
-                        endDate:
-                          current.endDate &&
-                          current.endDate < event.target.value
-                            ? event.target.value
-                            : current.endDate,
-                        paymentType: "Individual",
-                        membershipId: "",
-                      }))
+                      setForm((current) => {
+                        const maxEndDate = maxBookingEndDate(
+                          event.target.value,
+                        );
+                        return {
+                          ...current,
+                          startDate: event.target.value,
+                          endDate:
+                            current.endDate &&
+                            (current.endDate < event.target.value ||
+                              (maxEndDate && current.endDate > maxEndDate))
+                              ? maxEndDate || event.target.value
+                              : current.endDate,
+                          bookingTime: "",
+                          paymentType: "Individual",
+                          membershipId: "",
+                        };
+                      })
                     }
                     className="h-10 w-full rounded-md border bg-background px-3"
                   />
@@ -1921,10 +2131,12 @@ const CustomerBookings = ({
                     type="date"
                     min={form.startDate || today()}
                     value={form.endDate}
+                    max={maxBookingEndDate(form.startDate)}
                     onChange={(event) =>
                       setForm((current) => ({
                         ...current,
                         endDate: event.target.value,
+                        bookingTime: "",
                         paymentType: "Individual",
                         membershipId: "",
                       }))
@@ -1933,20 +2145,55 @@ const CustomerBookings = ({
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="booking-time">Preferred time *</Label>
-                  <input
-                    id="booking-time"
-                    type="time"
+                  <Label htmlFor="booking-time">Available time *</Label>
+                  <Select
                     value={form.bookingTime}
-                    onChange={(event) =>
-                      setForm((current) => ({
-                        ...current,
-                        bookingTime: event.target.value,
-                      }))
+                    onValueChange={(bookingTime) =>
+                      setForm((current) => ({ ...current, bookingTime }))
                     }
-                    className="h-10 w-full rounded-md border bg-background px-3"
-                    required
-                  />
+                    disabled={
+                      availableSlotsQuery.isFetching ||
+                      availableBookingTimes.length === 0
+                    }
+                  >
+                    <SelectTrigger id="booking-time">
+                      <SelectValue
+                        placeholder={
+                          availableSlotsQuery.isFetching
+                            ? "Checking worker availability..."
+                            : "Choose an available time"
+                        }
+                      />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {availableBookingTimes.map((time) => (
+                        <SelectItem key={time} value={time}>
+                          {time} ·{" "}
+                          {
+                            rangeDates.filter((date) =>
+                              bookingSlotForDate(date, time),
+                            ).length
+                          }{" "}
+                          available date(s)
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {availableSlotsQuery.isError ? (
+                    <p className="text-xs text-red-700" role="alert">
+                      Worker availability could not be loaded. Change the dates
+                      or retry before booking.
+                    </p>
+                  ) : null}
+                  {!availableSlotsQuery.isFetching &&
+                  !availableSlotsQuery.isError &&
+                  rangeDates.length > 0 &&
+                  availableBookingTimes.length === 0 ? (
+                    <p className="text-xs text-amber-700" role="status">
+                      No worker-available service slots in this date range.
+                      Choose a different date range.
+                    </p>
+                  ) : null}
                   {hasPastSelectedSchedule ? (
                     <p className="text-xs text-amber-700" role="status">
                       The selected time has passed for today in India Standard

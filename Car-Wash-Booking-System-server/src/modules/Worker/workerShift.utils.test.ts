@@ -24,6 +24,8 @@ test("a shift must cover the entire booking duration", () => {
 test("assignment rejects overlapping bookings but allows adjacent appointments", () => {
   assert.equal(bookingTimesOverlap("10:00", 60, "10:30", 60), true);
   assert.equal(bookingTimesOverlap("10:00", 60, "11:00", 45), false);
+  assert.equal(bookingTimesOverlap("10:00", 60, "11:14", 45, 15), true);
+  assert.equal(bookingTimesOverlap("10:00", 60, "11:15", 45, 15), false);
   assert.equal(bookingTimesOverlap("bad", 60, "11:00", 45), true);
 });
 
@@ -32,6 +34,16 @@ test("auto-assignment respects shift coverage, approved leave, and booking overl
   const booking = { bookingTime: "10:00", durationMinutes: 60 };
 
   assert.equal(isWorkerAvailableForBooking(shift, booking, false, []), true);
+  assert.equal(
+    isWorkerAvailableForBooking(
+      shift,
+      booking,
+      false,
+      [{ bookingTime: "08:46", durationMinutes: 60 }],
+      15,
+    ),
+    false,
+  );
   assert.equal(
     isWorkerAvailableForBooking(
       shift,
