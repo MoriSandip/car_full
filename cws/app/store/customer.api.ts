@@ -204,13 +204,18 @@ export type CustomerBookingPayload = {
   flatId: string;
   carId: string;
   serviceId: string;
-  slotId: string;
+  slotId?: string;
   bookingDate: string;
   bookingTime: string;
   paymentType: 'Individual' | 'Membership';
   paymentMethod?: 'Stripe' | 'Cash';
   membershipId?: string;
   remarks?: string;
+};
+
+export type CustomerBookingBatchResult = {
+  created: Booking[];
+  failures: { bookingDate: string; message: string }[];
 };
 
 export type MonthlyBookingReminder = {
@@ -606,6 +611,13 @@ export const customerApi = api.injectEndpoints({
       query: body => ({ url: '/bookings', method: 'POST', body }),
       invalidatesTags: ['Bookings', 'Slots', 'Memberships'],
     }),
+    createCustomerBookingsBatch: builder.mutation<
+      ApiEnvelope<CustomerBookingBatchResult>,
+      {bookings: CustomerBookingPayload[]}
+    >({
+      query: body => ({url: '/bookings/batch', method: 'POST', body}),
+      invalidatesTags: ['Bookings', 'Slots', 'Memberships'],
+    }),
     startStripeBookingCheckout: builder.mutation<
       ApiEnvelope<{ url: string | null; sessionId: string; alreadyPaid?: boolean }>,
       { bookingId: string }
@@ -732,6 +744,7 @@ export const {
   useRequestBookingCompletionCodeMutation,
   useSubmitBookingSatisfactionMutation,
   useCreateCustomerBookingMutation,
+  useCreateCustomerBookingsBatchMutation,
   useStartStripeBookingCheckoutMutation,
   useConfirmStripeBookingPaymentMutation,
   useGetMyMembershipsQuery,

@@ -121,12 +121,18 @@ export type BookingPayload = {
   remarks?: string;
 };
 
+export type BookingBatchResult = {
+  created: BookingNew[];
+  failures: { bookingDate: string; message: string }[];
+};
+
 export type CustomerAvailableSlot = {
   _id: string;
   date: string;
   startTime: string;
   endTime: string;
   isBooked: "available" | "booked" | "canceled";
+  isVirtual?: boolean;
 };
 
 export type BookingStats = {
@@ -241,6 +247,18 @@ export const bookingNewApi = baseApi.injectEndpoints({
       invalidatesTags: ["BookingNew", "Slot"],
     }),
 
+    createBookingsBatch: builder.mutation<
+      { data: BookingBatchResult },
+      { bookings: BookingPayload[] }
+    >({
+      query: (body) => ({
+        url: "/bookings/batch",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["BookingNew", "Slot"],
+    }),
+
     createComplimentaryBooking: builder.mutation<
       { data: BookingNew },
       {
@@ -280,7 +298,7 @@ export const bookingNewApi = baseApi.injectEndpoints({
         id: string;
         body: Partial<
           Pick<BookingNew, "bookingDate" | "bookingTime" | "remarks"> & {
-            slotId: string;
+            slotId?: string;
           }
         >;
       }
@@ -413,6 +431,7 @@ export const {
   useGetBookingsQuery,
   useGetBookingStatsQuery,
   useCreateBookingMutation,
+  useCreateBookingsBatchMutation,
   useCreateComplimentaryBookingMutation,
   useGrantMembershipWashRecoveryMutation,
   useUpdateBookingMutation,

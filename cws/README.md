@@ -76,14 +76,17 @@ can be updated through authenticated `PATCH /customers/me` and
 `PATCH /workers/me` requests; status, salary, and credentials remain
 administrator-managed. The mobile endpoints cover `/customers/login`,
 `/customers/register`, `/customers/me`, `/societies/my`,
-`/flats/my`, `/cars/my`, `/wash-services`, `/slots/availability`, `/bookings`,
-`/workers/login`, `/workers/me`, `/workers/dashboard`, and
+`/flats/my`, `/cars/my`, `/wash-services`, `/bookings/availability`,
+`/bookings`, and `/bookings/batch` for date-range booking submission. Worker endpoints
+include `/workers/login`, `/workers/me`, `/workers/dashboard`, and
 `/workers/assigned-bookings` (including work actions).
 
 Customers need a verified society before registering a flat, a verified flat
-before registering a car, and an active verified car plus available slots
-created by the administrator before submitting a booking. Customer
-verification and any server-side validation errors are shown in the app.
+before registering a car, and an active verified car before submitting a
+booking. Customer booking times are generated from the society's configured
+operating hours; a worker or pre-created slot is not required to accept the
+booking. Worker assignment can happen later. Customer verification and any
+server-side validation errors are shown in the app.
 
 Membership checkout uses the server's Stripe configuration and returns to the
 customer web app. After returning to the mobile app, refresh My Memberships or

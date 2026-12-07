@@ -82,7 +82,11 @@ const ApiRequestUi = () => {
       transparent
       animationType="fade"
       statusBarTranslucent
-      onRequestClose={() => resolveApiConfirmation(false)}
+      onRequestClose={() => {
+        if (confirmation) {
+          resolveApiConfirmation(confirmation.id, false);
+        }
+      }}
     >
       <View style={styles.backdrop}>
         <View style={styles.dialog}>
@@ -91,14 +95,24 @@ const ApiRequestUi = () => {
           <View style={styles.actions}>
             <Pressable
               accessibilityRole="button"
-              onPress={() => resolveApiConfirmation(false)}
+              accessibilityLabel="Cancel confirmation"
+              onPress={() => {
+                if (confirmation) {
+                  resolveApiConfirmation(confirmation.id, false);
+                }
+              }}
               style={[styles.button, styles.cancelButton]}
             >
               <Text style={styles.cancelText}>Cancel</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              onPress={() => resolveApiConfirmation(true)}
+              accessibilityLabel="Confirm action"
+              onPress={() => {
+                if (confirmation) {
+                  resolveApiConfirmation(confirmation.id, true);
+                }
+              }}
               style={[styles.button, styles.confirmButton]}
             >
               <Text style={styles.confirmText}>

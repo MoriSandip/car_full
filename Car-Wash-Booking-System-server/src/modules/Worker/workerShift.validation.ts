@@ -4,31 +4,64 @@ import { isValidDateKey, minutesFromClock } from "./workerShift.utils";
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, "Invalid ID.");
 const dateKey = z.string().refine(isValidDateKey, "Date must be a valid YYYY-MM-DD date.");
 const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Time must use 24-hour HH:mm format.");
+const shiftAssignment = {
+  workerId: objectId,
+  societyId: objectId,
+  startTime: clockTime,
+  endTime: clockTime,
+};
 
-const shiftBody = z
-  .object({
-    workerId: objectId,
-    societyId: objectId,
-    shiftDate: dateKey,
-    startTime: clockTime,
-    endTime: clockTime,
-  })
-  .refine(
-    ({ startTime, endTime }) =>
-      (minutesFromClock(startTime) ?? 1440) <
-      (minutesFromClock(endTime) ?? -1),
-    {
+const validateShiftTimes = (
+  { startTime, endTime }: { startTime: string; endTime: string },
+  ctx: z.RefinementCtx,
+) => {
+  if (
+    (minutesFromClock(startTime) ?? 1440) >=
+    (minutesFromClock(endTime) ?? -1)
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
       message: "Shift end time must be after its start time; overnight shifts are not supported.",
       path: ["endTime"],
-    },
-  );
+    });
+  }
+};
+
+const shiftBody = z.object({
+  ...shiftAssignment,
+  shiftDate: dateKey,
+}).superRefine(validateShiftTimes);
+
+const shiftRangeBody = z
+  .object({
+    ...shiftAssignment,
+    startDate: dateKey,
+    endDate: dateKey,
+  })
+  .refine(({ startDate, endDate }) => endDate >= startDate, {
+    message: "End date must be on or after start date.",
+    path: ["endDate"],
+  })
+  .superRefine(validateShiftTimes);
 
 export const listWorkerShiftsValidation = z.object({
-  query: z.object({ date: dateKey }),
+  query: z
+    .object({
+      date: dateKey.optional(),
+      month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
+    })
+    .strict()
+    .refine(({ date, month }) => Boolean(date) !== Boolean(month), {
+      message: "Choose exactly one shift date or month.",
+    }),
 });
 
 export const workerShiftValidation = z.object({
   body: shiftBody,
+});
+
+export const workerShiftRangeValidation = z.object({
+  body: shiftRangeBody,
 });
 
 export const workerShiftIdValidation = z.object({

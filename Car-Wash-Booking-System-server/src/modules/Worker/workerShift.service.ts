@@ -5,7 +5,11 @@ import { Society } from "../Society/society.model";
 import { Attendance } from "../Attendance/attendance.model";
 import { Worker } from "./worker.model";
 import { WorkerShift } from "./workerShift.model";
-import { isValidDateKey, minutesFromClock } from "./workerShift.utils";
+import {
+  getMonthDateRange,
+  isValidDateKey,
+  minutesFromClock,
+} from "./workerShift.utils";
 import { LeaveRequest } from "./leaveRequest.model";
 
 type TShiftInput = {
@@ -82,14 +86,39 @@ const duplicateShiftError = (error: unknown) => {
   }
 };
 
-const listShifts = async (date: string) => {
-  if (!isValidDateKey(date)) {
+const listShifts = async ({
+  date,
+  month,
+}: {
+  date?: string;
+  month?: string;
+}) => {
+  if (date && !isValidDateKey(date)) {
     throw new AppError(httpStatus.BAD_REQUEST, "Date must be a valid YYYY-MM-DD date.");
   }
-  return WorkerShift.find({ shiftDate: date })
+  const monthRange = month ? getMonthDateRange(month) : null;
+  if (month && !monthRange) {
+    throw new AppError(httpStatus.BAD_REQUEST, "Month must use YYYY-MM format.");
+  }
+  if (!date && !monthRange) {
+    throw new AppError(httpStatus.BAD_REQUEST, "Choose a shift date or month.");
+  }
+
+  let shiftDateFilter: string | { $gte: string; $lte: string };
+  if (date) {
+    shiftDateFilter = date;
+  } else if (monthRange) {
+    shiftDateFilter = {
+      $gte: monthRange.startDate,
+      $lte: monthRange.endDate,
+    };
+  } else {
+    throw new AppError(httpStatus.BAD_REQUEST, "Choose a shift date or month.");
+  }
+  return WorkerShift.find({ shiftDate: shiftDateFilter })
     .populate("workerId", "name email phone status")
     .populate("societyId", "name address city")
-    .sort({ startTime: 1, _id: 1 })
+    .sort({ shiftDate: 1, startTime: 1, _id: 1 })
     .lean();
 };
 
@@ -121,6 +150,48 @@ const createShift = async (payload: TShiftInput, adminId: string) => {
     duplicateShiftError(error);
     throw error;
   }
+};
+
+const createShiftsInRange = async (
+  payload: Omit<TShiftInput, "shiftDate"> & {
+    startDate: string;
+    endDate: string;
+  },
+  adminId: string,
+) => {
+  const created: Awaited<ReturnType<typeof createShift>>[] = [];
+  const failures: { date: string; message: string }[] = [];
+  const date = new Date(`${payload.startDate}T00:00:00.000Z`);
+  const endDate = new Date(`${payload.endDate}T00:00:00.000Z`);
+
+  while (date <= endDate) {
+    const shiftDate = date.toISOString().slice(0, 10);
+    try {
+      created.push(
+        await createShift(
+          {
+            workerId: payload.workerId,
+            societyId: payload.societyId,
+            shiftDate,
+            startTime: payload.startTime,
+            endTime: payload.endTime,
+          },
+          adminId,
+        ),
+      );
+    } catch (error) {
+      failures.push({
+        date: shiftDate,
+        message:
+          error instanceof Error
+            ? error.message
+            : "The request could not be completed.",
+      });
+    }
+    date.setUTCDate(date.getUTCDate() + 1);
+  }
+
+  return { created, failures };
 };
 
 const updateShift = async (
@@ -182,6 +253,7 @@ export const WorkerShiftService = {
   listShifts,
   getMyShift,
   createShift,
+  createShiftsInRange,
   updateShift,
   deleteShift,
 };

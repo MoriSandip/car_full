@@ -40,7 +40,7 @@ import {
 } from "@/components/ui/table";
 import { useGetMyCarsQuery, type TCar } from "@/redux/features/car/carApi";
 import {
-  useCreateBookingMutation,
+  useCreateBookingsBatchMutation,
   useGetCustomerAvailableSlotsQuery,
   useGetBookingsQuery,
   useUpdateBookingMutation,
@@ -53,6 +53,7 @@ import {
   useCreateMonthlyBookingReminderMutation,
   useCancelMonthlyBookingReminderMutation,
   type BookingNew,
+  type BookingPayload,
   type MonthlyBookingReminder,
 } from "@/redux/features/bookingNew/bookingNewApi";
 import {
@@ -507,7 +508,8 @@ const CustomerBookings = ({
   } = useGetCustomerMembershipsQuery(undefined, {
     skip: !canLoadMemberships,
   });
-  const [createBooking, createState] = useCreateBookingMutation();
+  const [createBookingsBatch, createBatchState] =
+    useCreateBookingsBatchMutation();
   const [updateBooking, updateBookingState] = useUpdateBookingMutation();
   const {
     data: monthlyRemindersResponse,
@@ -592,11 +594,11 @@ const CustomerBookings = ({
       !rescheduleTime ||
       !rescheduleSlotId
     ) {
-      toast.error("Choose an available worker-checked time slot.");
+      toast.error("Choose an available service time.");
       return;
     }
     if (rescheduleSlotsQuery.isFetching) {
-      toast.error("Wait for worker availability to finish loading.");
+      toast.error("Wait for service times to finish loading.");
       return;
     }
     if (rescheduleSlotsQuery.isError) {
@@ -604,12 +606,19 @@ const CustomerBookings = ({
       return;
     }
     try {
+      const selectedSlot = rescheduleSlots.find(
+        (slot) => slot._id === rescheduleSlotId,
+      );
+      if (!selectedSlot) {
+        toast.error("The selected service time is no longer available.");
+        return;
+      }
       await updateBooking({
         id: rescheduleBooking._id,
         body: {
           bookingDate: rescheduleDate,
           bookingTime: rescheduleTime,
-          slotId: rescheduleSlotId,
+          ...(!selectedSlot.isVirtual ? { slotId: rescheduleSlotId } : {}),
         },
       }).unwrap();
       toast.success("Booking rescheduled.");
@@ -849,7 +858,7 @@ const CustomerBookings = ({
   };
 
   const closeForm = () => {
-    if (createState.isLoading) return;
+    if (createBatchState.isLoading) return;
     setDialogOpen(false);
     setFormError("");
   };
@@ -878,12 +887,12 @@ const CustomerBookings = ({
       return;
     }
     if (availableSlotsQuery.isFetching) {
-      setFormError("Wait for worker availability to finish loading.");
+      setFormError("Wait for available service times to finish loading.");
       return;
     }
     if (availableSlotsQuery.isError) {
       setFormError(
-        "Could not check worker availability. Retry before booking.",
+        "Could not load available service times. Retry before booking.",
       );
       return;
     }
@@ -907,7 +916,7 @@ const CustomerBookings = ({
     );
     if (bookableDates.length === 0) {
       setFormError(
-        "No worker-available slot matches this time and date range. Choose another available time or date.",
+        "No service time matches this date range. Choose another time or date.",
       );
       return;
     }
@@ -918,30 +927,14 @@ const CustomerBookings = ({
       return;
     }
 
-    if (form.paymentType === "Membership" && selectedMembership) {
-      const remainingWashes =
-        Number(selectedMembership.includedWashes ?? 0) -
-        Number(selectedMembership.usedWashes ?? 0) -
-        Number(selectedMembership.reservedWashes ?? 0);
-      if (remainingWashes < bookableDates.length) {
-        setFormError(
-          `This membership has ${remainingWashes} washes remaining, but ${bookableDates.length} future dates are selected. No bookings were sent.`,
-        );
-        return;
-      }
-    }
-
     const createdBookings: BookingNew[] = [];
     const failures: {
       date: string;
       message: string;
       kind: "booking" | "checkout";
     }[] = [];
-    let planLimitMessage = "";
-    let planLimitDate = "";
-    let quotaSkippedCount = 0;
-    for (let index = 0; index < bookableDates.length; index += 1) {
-      const date = bookableDates[index];
+    const bookingsToCreate: BookingPayload[] = [];
+    for (const date of bookableDates) {
       const slot = bookingSlotForDate(date);
       if (!slot) {
         failures.push({
@@ -951,48 +944,57 @@ const CustomerBookings = ({
         });
         continue;
       }
+      bookingsToCreate.push({
+        societyId: idOf(selectedCar.societyId),
+        flatId: idOf(selectedCar.flatId),
+        carId: selectedCar._id,
+        serviceId: form.serviceId,
+        ...(!slot.isVirtual ? { slotId: slot._id } : {}),
+        bookingDate: date,
+        bookingTime: form.bookingTime,
+        paymentType: form.paymentType,
+        ...(form.paymentType === "Individual"
+          ? { paymentMethod: form.paymentMethod }
+          : {}),
+        ...(form.paymentType === "Membership" && selectedMembership
+          ? { membershipId: selectedMembership._id }
+          : {}),
+        remarks: form.remarks.trim(),
+      });
+    }
+
+    if (bookingsToCreate.length > 0) {
       try {
-        const created = await createBooking({
-          societyId: idOf(selectedCar.societyId),
-          flatId: idOf(selectedCar.flatId),
-          carId: selectedCar._id,
-          serviceId: form.serviceId,
-          slotId: slot._id,
-          bookingDate: date,
-          bookingTime: form.bookingTime,
-          paymentType: form.paymentType,
-          ...(form.paymentType === "Individual"
-            ? { paymentMethod: form.paymentMethod }
-            : {}),
-          ...(form.paymentType === "Membership" && selectedMembership
-            ? { membershipId: selectedMembership._id }
-            : {}),
-          remarks: form.remarks.trim(),
+        const result = await createBookingsBatch({
+          bookings: bookingsToCreate,
         }).unwrap();
-        createdBookings.push(created.data);
+        createdBookings.push(...result.data.created);
+        failures.push(
+          ...result.data.failures.map(({ bookingDate, message }) => ({
+            date: bookingDate,
+            message: /monthly booking plan limit/i.test(message)
+              ? "Booking could not be created. Please try again or contact support."
+              : message,
+            kind: "booking" as const,
+          })),
+        );
       } catch (error) {
         const response = error as {
-          status?: number;
           data?: { message?: string; error?: { message?: string } };
         };
         const message =
           response.data?.message ||
           response.data?.error?.message ||
           "Booking could not be created.";
-        if (
-          response.status === 409 &&
-          /monthly booking plan limit/i.test(message)
-        ) {
-          planLimitMessage = message;
-          planLimitDate = date;
-          quotaSkippedCount = bookableDates.length - index - 1;
-          break;
+        for (const booking of bookingsToCreate) {
+          failures.push({
+            date: booking.bookingDate,
+            message: /monthly booking plan limit/i.test(message)
+              ? "Booking could not be created. Please try again or contact support."
+              : message,
+            kind: "booking",
+          });
         }
-        failures.push({
-          date,
-          message,
-          kind: "booking",
-        });
       }
     }
 
@@ -1034,7 +1036,6 @@ const CustomerBookings = ({
         : "";
       setFormError(
         failureMessage ||
-          planLimitMessage ||
           "All selected booking times have passed. Choose a future time or date.",
       );
       return;
@@ -1045,7 +1046,6 @@ const CustomerBookings = ({
     );
     if (
       failures.length > 0 ||
-      planLimitMessage ||
       pastDates.length > 0 ||
       unavailableDates.length > 0
     ) {
@@ -1068,16 +1068,7 @@ const CustomerBookings = ({
       }
       if (unavailableDates.length > 0) {
         summaryParts.push(
-          `Skipped ${unavailableDates.length} date(s) because no worker-available slot matched the selected time.`,
-        );
-      }
-      if (planLimitMessage) {
-        summaryParts.push(
-          `${formatDateOnly(planLimitDate)}: ${planLimitMessage}${
-            quotaSkippedCount > 0
-              ? ` ${quotaSkippedCount} remaining selected date(s) were not attempted.`
-              : ""
-          }`,
+          `Skipped ${unavailableDates.length} date(s) because the selected service time was unavailable.`,
         );
       }
       if (bookingFailureCount > 0) {
@@ -1089,7 +1080,7 @@ const CustomerBookings = ({
         );
       }
       if (failureDetails) summaryParts.push(failureDetails);
-      if (failures.length > 0 || planLimitMessage) {
+      if (failures.length > 0) {
         toast.error(summaryParts.join(" "));
       } else {
         toast.warning(summaryParts.join(" "));
@@ -1243,9 +1234,9 @@ const CustomerBookings = ({
         </CardContent>
       </Card>
 
-      <Card>
-        <CardContent>
-          <div className="mb-5 space-y-3">
+      <Card className="overflow-hidden border-border/70 shadow-sm">
+        <CardContent className="space-y-5">
+          <div className="space-y-3">
             <CollapsibleFilterPanel
               className="max-w-none"
               title={
@@ -1280,18 +1271,22 @@ const CustomerBookings = ({
               </div>
             </CollapsibleFilterPanel>
             {selectedHistoryCar ? (
-              <div className="grid gap-3 rounded-lg bg-slate-50 p-4 text-sm sm:grid-cols-4">
+              <div className="grid gap-3 rounded-xl border border-border/70 bg-muted/30 p-4 text-sm sm:grid-cols-4">
                 <p>
-                  <span className="text-slate-500">Car:</span>{" "}
-                  <strong>{labelOf(selectedHistoryCar)}</strong>
+                  <span className="text-muted-foreground">Car:</span>{" "}
+                  <strong className="text-foreground">
+                    {labelOf(selectedHistoryCar)}
+                  </strong>
                 </p>
                 <p>
-                  <span className="text-slate-500">Total washes:</span>{" "}
-                  <strong>{historyBookings.length}</strong>
+                  <span className="text-muted-foreground">Total washes:</span>{" "}
+                  <strong className="text-foreground">
+                    {historyBookings.length}
+                  </strong>
                 </p>
                 <p>
-                  <span className="text-slate-500">In progress:</span>{" "}
-                  <strong>
+                  <span className="text-muted-foreground">In progress:</span>{" "}
+                  <strong className="text-foreground">
                     {
                       historyBookings.filter(
                         (booking) =>
@@ -1303,8 +1298,8 @@ const CustomerBookings = ({
                   </strong>
                 </p>
                 <p>
-                  <span className="text-slate-500">Completed:</span>{" "}
-                  <strong>
+                  <span className="text-muted-foreground">Completed:</span>{" "}
+                  <strong className="text-foreground">
                     {
                       historyBookings.filter(
                         (booking) =>
@@ -1318,16 +1313,16 @@ const CustomerBookings = ({
             ) : null}
           </div>
           {bookingsLoading ? (
-            <p className="py-10 text-center text-sm text-slate-500">
+            <p className="py-10 text-center text-sm text-muted-foreground">
               Loading your bookings…
             </p>
           ) : bookings.length === 0 ? (
             <div className="flex flex-col items-center py-10 text-center">
-              <CalendarDays className="h-10 w-10 text-slate-300" />
-              <h2 className="mt-3 font-semibold text-slate-800">
+              <CalendarDays className="h-10 w-10 text-primary/40" />
+              <h2 className="mt-3 font-semibold text-foreground">
                 No bookings yet
               </h2>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-muted-foreground">
                 Schedule your first car wash to see it here.
               </p>
               <Button
@@ -1339,22 +1334,22 @@ const CustomerBookings = ({
               </Button>
             </div>
           ) : historyBookings.length === 0 ? (
-            <p className="py-10 text-center text-sm text-slate-500">
+            <p className="rounded-xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
               No wash history found for this car yet.
             </p>
           ) : (
-            <div className="overflow-x-auto rounded-md border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date / Time</TableHead>
-                    <TableHead>Service</TableHead>
-                    <TableHead>Car / Location</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Amount</TableHead>
-                    <TableHead>Payment</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
+            <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm [&>div]:rounded-xl [&>div]:border-0 [&>div]:bg-transparent [&>div]:shadow-none">
+              <Table className="min-w-[1120px] [&_td]:text-foreground [&_th]:text-muted-foreground">
+                <TableHeader className="bg-muted/40 [&_tr]:border-border">
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="h-12">Date / Time</TableHead>
+                    <TableHead className="h-12">Service</TableHead>
+                    <TableHead className="h-12">Car / Location</TableHead>
+                    <TableHead className="h-12">Type</TableHead>
+                    <TableHead className="h-12">Amount</TableHead>
+                    <TableHead className="h-12">Payment</TableHead>
+                    <TableHead className="h-12">Status</TableHead>
+                    <TableHead className="h-12 text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1363,28 +1358,30 @@ const CustomerBookings = ({
                       key={booking._id}
                       className={
                         booking.bookingKind === "Complimentary"
-                          ? "bg-fuchsia-50 hover:bg-fuchsia-100"
+                          ? "bg-primary/5 hover:bg-primary/10"
                           : booking.serviceRecoveryHistory?.length
-                            ? "bg-cyan-50 hover:bg-cyan-100"
-                            : undefined
+                            ? "bg-accent/40 hover:bg-accent/70"
+                            : "hover:bg-muted/40"
                       }
                     >
                       <TableCell className="whitespace-nowrap">
-                        {formatDate(booking.bookingDate)}
-                        <div className="text-xs text-muted-foreground">
+                        <div className="font-medium text-foreground">
+                          {formatDate(booking.bookingDate)}
+                        </div>
+                        <div className="mt-1 text-xs text-muted-foreground">
                           {booking.bookingTime}
                         </div>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="min-w-[220px]">
                         <div className="flex flex-wrap items-center gap-2 font-medium">
                           {booking.bookingKind === "Complimentary" && (
-                            <span className="rounded-full bg-fuchsia-200 px-2 py-0.5 text-xs font-semibold text-fuchsia-900">
+                            <span className="rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
                               FREE PLAN
                             </span>
                           )}
                           {(booking.serviceRecoveryHistory?.length ?? 0) >
                             0 && (
-                            <span className="rounded-full bg-cyan-100 px-2 py-0.5 text-xs font-semibold text-cyan-900">
+                            <span className="rounded-full border border-accent-foreground/10 bg-accent px-2 py-0.5 text-xs font-semibold text-accent-foreground">
                               MAKE-UP WASH
                             </span>
                           )}
@@ -1393,7 +1390,7 @@ const CustomerBookings = ({
                               labelOf(booking.serviceId)}
                           </span>
                         </div>
-                        <div className="text-xs text-muted-foreground">
+                        <div className="mt-1 text-xs text-muted-foreground">
                           Cleaning:{" "}
                           {
                             {
@@ -1411,38 +1408,50 @@ const CustomerBookings = ({
                           <BookingCompletionCode booking={booking} />
                         )}
                       </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
+                      <TableCell className="min-w-[210px]">
+                        <div className="flex items-center gap-3">
                           {typeof booking.carId !== "string" ? (
                             <ListImage
                               source={booking.carId?.imageUrl}
                               alt={`${labelOf(booking.carId)} car`}
-                              className="h-12 w-16"
+                              className="h-11 w-14 rounded-md border border-border"
                             />
                           ) : null}
                           <div>
                             <div className="font-medium">
                               {labelOf(booking.carId)}
                             </div>
-                            <div className="text-xs text-muted-foreground">
+                            <div className="mt-1 text-xs text-muted-foreground">
                               {labelOf(booking.societyId)} ·{" "}
                               {labelOf(booking.flatId)}
                             </div>
                           </div>
                         </div>
                       </TableCell>
-                      <TableCell>{booking.paymentType}</TableCell>
-                      <TableCell className="whitespace-nowrap font-medium">
+                      <TableCell>
+                        <span className="inline-flex rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
+                          {booking.paymentType}
+                        </span>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap font-semibold">
                         {booking.bookingKind === "Complimentary"
                           ? "Free plan service"
                           : booking.amountPayable === 0
                             ? "Covered by membership"
-                            : `₹${booking.amountPayable}`}
+                            : `₹${Number(booking.amountPayable).toLocaleString("en-IN")}`}
                       </TableCell>
                       <TableCell>
-                        <div>{booking.paymentStatus}</div>
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
+                            booking.paymentStatus === "Paid"
+                              ? "bg-emerald-500/10 text-emerald-700"
+                              : "bg-muted text-muted-foreground"
+                          }`}
+                        >
+                          {booking.paymentStatus}
+                        </span>
                         {booking.paymentMethod === "Cash" && (
-                          <div className="text-xs text-muted-foreground">
+                          <div className="mt-1 text-xs text-muted-foreground">
                             Cash:{" "}
                             {booking.cashCollectionStatus ||
                               (booking.paymentStatus === "Paid"
@@ -1925,7 +1934,8 @@ const CustomerBookings = ({
           <DialogHeader>
             <DialogTitle>Reschedule your wash</DialogTitle>
             <DialogDescription>
-              Choose a date and an available time with worker capacity.
+              Choose a date and a service time within the location's operating
+              hours. Worker assignment can happen after the booking is placed.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
@@ -1964,7 +1974,7 @@ const CustomerBookings = ({
                   <SelectValue
                     placeholder={
                       rescheduleSlotsQuery.isFetching
-                        ? "Checking worker availability..."
+                        ? "Loading service times..."
                         : "Choose an available time"
                     }
                   />
@@ -1988,7 +1998,7 @@ const CustomerBookings = ({
               !rescheduleSlotsQuery.isError &&
               rescheduleTimes.length === 0 ? (
                 <p className="text-xs text-amber-700" role="status">
-                  No worker-available slots for this date.
+                  No service times are available for this date.
                 </p>
               ) : null}
             </div>
@@ -2250,8 +2260,9 @@ const CustomerBookings = ({
               <div className="border-b pb-2">
                 <Label>Date range and time *</Label>
                 <p className="mt-1 text-xs text-slate-500">
-                  Choose a time that has worker capacity. Only dates with an
-                  available matching slot will be booked.
+                  Choose a service time within the location's operating hours.
+                  Bookings can be placed even when a worker is not yet
+                  available.
                 </p>
               </div>
               <div className="form-fields-grid grid gap-3 sm:grid-cols-2">
@@ -2321,7 +2332,7 @@ const CustomerBookings = ({
                       <SelectValue
                         placeholder={
                           availableSlotsQuery.isFetching
-                            ? "Checking worker availability..."
+                            ? "Loading service times..."
                             : "Choose an available time"
                         }
                       />
@@ -2342,8 +2353,8 @@ const CustomerBookings = ({
                   </Select>
                   {availableSlotsQuery.isError ? (
                     <p className="text-xs text-red-700" role="alert">
-                      Worker availability could not be loaded. Change the dates
-                      or retry before booking.
+                      Service times could not be loaded. Change the dates or
+                      retry before booking.
                     </p>
                   ) : null}
                   {operationsNotice ? (
@@ -2356,7 +2367,7 @@ const CustomerBookings = ({
                   rangeDates.length > 0 &&
                   availableBookingTimes.length === 0 ? (
                     <p className="text-xs text-amber-700" role="status">
-                      No worker-available service slots in this date range.
+                      No service times fit within the selected date range.
                       Choose a different date range.
                     </p>
                   ) : null}
@@ -2407,19 +2418,19 @@ const CustomerBookings = ({
                 type="button"
                 variant="outline"
                 onClick={closeForm}
-                disabled={createState.isLoading}
+                disabled={createBatchState.isLoading}
               >
                 Cancel
               </Button>
               <Button
                 type="submit"
                 disabled={
-                  createState.isLoading ||
+                  createBatchState.isLoading ||
                   verifiedCars.length === 0 ||
                   services.length === 0
                 }
               >
-                {createState.isLoading ? "Booking…" : "Confirm booking"}
+                {createBatchState.isLoading ? "Booking…" : "Confirm booking"}
               </Button>
             </DialogFooter>
           </form>

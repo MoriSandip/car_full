@@ -149,6 +149,16 @@ export type WorkerShiftPayload = {
   endTime: string;
 };
 
+export type WorkerShiftRangePayload = Omit<WorkerShiftPayload, "shiftDate"> & {
+  startDate: string;
+  endDate: string;
+};
+
+export type WorkerShiftRangeResult = {
+  created: WorkerShift[];
+  failures: { date: string; message: string }[];
+};
+
 export type DailyAttendanceReport = {
   date: string;
   summary: {
@@ -541,13 +551,24 @@ updateWorkerBookingEta: builder.mutation<
       transformResponse: (response) => unwrapNullable<WorkerShift>(response),
       providesTags: ["WorkerShifts"],
     }),
-    getWorkerShifts: builder.query<WorkerShift[], { date: string }>({
+    getWorkerShifts: builder.query<
+      WorkerShift[],
+      { date: string } | { month: string }
+    >({
       query: (params) => ({ url: "/workers/shifts", params }),
       transformResponse: unwrap,
       providesTags: ["WorkerShifts"],
     }),
     createWorkerShift: builder.mutation<WorkerShift, WorkerShiftPayload>({
       query: (body) => ({ url: "/workers/shifts", method: "POST", body }),
+      transformResponse: unwrap,
+      invalidatesTags: ["WorkerShifts", "Attendance"],
+    }),
+    createWorkerShiftsInRange: builder.mutation<
+      WorkerShiftRangeResult,
+      WorkerShiftRangePayload
+    >({
+      query: (body) => ({ url: "/workers/shifts/range", method: "POST", body }),
       transformResponse: unwrap,
       invalidatesTags: ["WorkerShifts", "Attendance"],
     }),
@@ -711,6 +732,7 @@ export const {
   useGetMyShiftQuery,
   useGetWorkerShiftsQuery,
   useCreateWorkerShiftMutation,
+  useCreateWorkerShiftsInRangeMutation,
   useUpdateWorkerShiftMutation,
   useDeleteWorkerShiftMutation,
   useGetMyAttendanceHistoryQuery,

@@ -6,6 +6,50 @@ import { NotificationService } from '../Notification/notification.service';
 import { RecurringBookingReminder } from './recurringBookingReminder.model';
 import { BookingReminderService } from './bookingReminder.service';
 
+test('creates or re-enables a monthly reminder from a date-only string', async (t) => {
+  const booking = {
+    _id: '64b64c0f1f3a5b1d6e7c8a90',
+    societyId: '64b64c0f1f3a5b1d6e7c8a91',
+    bookingDate: new Date('2030-01-31T00:00:00.000Z'),
+    bookingTime: '09:15',
+    serviceNameSnapshot: 'Exterior wash',
+  };
+  let update: Record<string, unknown> | undefined;
+  let options: Record<string, unknown> | undefined;
+
+  t.mock.method(Booking, 'findOne', async () => booking as never);
+  t.mock.method(
+    RecurringBookingReminder,
+    'findOneAndUpdate',
+    async (
+      _filter: unknown,
+      reminderUpdate: unknown,
+      reminderOptions: unknown,
+    ) => {
+      update = reminderUpdate as Record<string, unknown>;
+      options = reminderOptions as Record<string, unknown>;
+      return { _id: 'reminder-id' } as never;
+    },
+  );
+
+  await BookingReminderService.createMonthlyBookingReminder(
+    '64b64c0f1f3a5b1d6e7c8a92',
+    '64b64c0f1f3a5b1d6e7c8a90',
+    '2030-04-30',
+  );
+
+  assert.equal(options?.upsert, true);
+  assert.equal(
+    (update?.$set as Record<string, unknown>).endDate instanceof Date,
+    true,
+  );
+  assert.equal(
+    ((update?.$set as Record<string, unknown>).endDate as Date).toISOString(),
+    '2030-04-30T00:00:00.000Z',
+  );
+  assert.equal((update?.$set as Record<string, unknown>).status, 'Active');
+});
+
 test('a failed booking reminder email releases its claim for the next run', async (t) => {
   const booking = {
     _id: 'booking-id',

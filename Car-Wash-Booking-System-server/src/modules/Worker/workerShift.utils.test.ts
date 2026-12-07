@@ -3,17 +3,73 @@ import test from "node:test";
 import {
   bookingTimesOverlap,
   estimateTravelBufferMinutes,
+  getMonthDateRange,
   isValidDateKey,
   isWorkerAvailableForBooking,
   minutesFromClock,
   shiftCoversBooking,
 } from "./workerShift.utils";
+import {
+  listWorkerShiftsValidation,
+  workerShiftRangeValidation,
+} from "./workerShift.validation";
 
 test("worker shift date and clock helpers validate calendar values", () => {
   assert.equal(isValidDateKey("2026-12-02"), true);
   assert.equal(isValidDateKey("2026-02-31"), false);
   assert.equal(minutesFromClock("23:45"), 1425);
   assert.equal(minutesFromClock("24:00"), null);
+});
+
+test("worker shift month ranges include every calendar day", () => {
+  assert.deepEqual(getMonthDateRange("2026-12"), {
+    startDate: "2026-12-01",
+    endDate: "2026-12-31",
+  });
+  assert.deepEqual(getMonthDateRange("2024-02"), {
+    startDate: "2024-02-01",
+    endDate: "2024-02-29",
+  });
+  assert.equal(getMonthDateRange("2026-13"), null);
+});
+
+test("worker shift listing accepts a month while retaining date queries", () => {
+  assert.equal(
+    listWorkerShiftsValidation.safeParse({
+      query: { month: "2026-12" },
+    }).success,
+    true,
+  );
+  assert.equal(
+    listWorkerShiftsValidation.safeParse({
+      query: { date: "2026-12-07" },
+    }).success,
+    true,
+  );
+  assert.equal(
+    listWorkerShiftsValidation.safeParse({
+      query: { date: "2026-12-07", month: "2026-12" },
+    }).success,
+    false,
+  );
+});
+
+test("worker shift range accepts inclusive valid dates and rejects reversed ranges", () => {
+  const body = {
+    workerId: "64b64c0f1f3a5b1d6e7c8a90",
+    societyId: "64b64c0f1f3a5b1d6e7c8a91",
+    startDate: "2026-12-01",
+    endDate: "2026-12-20",
+    startTime: "09:00",
+    endTime: "17:00",
+  };
+  assert.equal(workerShiftRangeValidation.safeParse({ body }).success, true);
+  assert.equal(
+    workerShiftRangeValidation.safeParse({
+      body: { ...body, endDate: "2026-11-30" },
+    }).success,
+    false,
+  );
 });
 
 test("a shift must cover the entire booking duration", () => {

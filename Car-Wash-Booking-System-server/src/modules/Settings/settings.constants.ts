@@ -70,6 +70,7 @@ export type AppSettings = {
       isOpen: boolean;
       opensAt: string;
       closesAt: string;
+      secondShift: { opensAt: string; closesAt: string } | null;
     }>;
     holidays: Array<{ date: string; label: string }>;
     bookingSuspended: boolean;
@@ -104,8 +105,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     businessHours: Array.from({ length: 7 }, (_, dayOfWeek) => ({
       dayOfWeek,
       isOpen: true,
-      opensAt: "00:00",
-      closesAt: "23:59",
+      opensAt: "10:00",
+      closesAt: "17:00",
+      secondShift: null,
     })),
     holidays: [],
     bookingSuspended: false,

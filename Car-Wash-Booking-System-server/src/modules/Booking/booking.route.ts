@@ -14,6 +14,7 @@ import {
   createBookingValidationSchema,
   customerAvailabilityValidationSchema,
   createComplimentaryBookingValidationSchema,
+  createBookingsBatchValidationSchema,
   customerNoShowReviewValidationSchema,
   grantMembershipWashRecoveryValidationSchema,
   updateBookingStatusValidationSchema,
@@ -76,6 +77,14 @@ route.post(
   auth(USER_ROLE.admin),
   validateRequest(grantMembershipWashRecoveryValidationSchema),
   BookingController.grantMembershipWashRecovery,
+);
+
+route.post(
+  "/batch",
+  auth(USER_ROLE.admin, "CUSTOMER"),
+  enforceCompanyQuota("bookings"),
+  validateRequest(createBookingsBatchValidationSchema),
+  BookingController.createBatch,
 );
 
 // POST — Admin and customer

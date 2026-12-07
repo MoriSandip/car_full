@@ -2,9 +2,76 @@ import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import { Modal } from 'react-native';
 import ApiRequestUi from '../app/components/mobile/api-request-ui';
-import { beginApiRequest, getRequestUiSnapshot } from '../app/store/request-ui';
+import {
+  beginApiRequest,
+  getRequestUiSnapshot,
+  requestApiConfirmation,
+} from '../app/store/request-ui';
 
 describe('API request progress UI', () => {
+  it('closes the confirmation modal after one cancel click', async () => {
+    const confirmation = requestApiConfirmation('deleteCustomerCarMutation');
+    let renderer: ReturnType<typeof ReactTestRenderer.create> | undefined;
+
+    ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(<ApiRequestUi />);
+    });
+
+    expect(renderer?.root.findAllByType(Modal)).toHaveLength(1);
+    const cancelButton = renderer?.root.findByProps({
+      accessibilityLabel: 'Cancel confirmation',
+    });
+
+    ReactTestRenderer.act(() => {
+      cancelButton?.props.onPress();
+    });
+
+    await expect(confirmation).resolves.toBe(false);
+    expect(renderer?.root.findAllByType(Modal)).toHaveLength(0);
+    expect(getRequestUiSnapshot().confirmation).toBeNull();
+
+    ReactTestRenderer.act(() => {
+      renderer?.unmount();
+    });
+  });
+
+  it('closes the confirmation modal after confirm even when the action fails', async () => {
+    const confirmation = requestApiConfirmation('deleteCustomerCarMutation');
+    let renderer: ReturnType<typeof ReactTestRenderer.create> | undefined;
+
+    ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(<ApiRequestUi />);
+    });
+
+    const confirmButton = renderer?.root.findByProps({
+      accessibilityLabel: 'Confirm action',
+    });
+    ReactTestRenderer.act(() => {
+      confirmButton?.props.onPress();
+    });
+
+    await expect(confirmation).resolves.toBe(true);
+    let finishRequest: ReturnType<typeof beginApiRequest> = () => {};
+    ReactTestRenderer.act(() => {
+      finishRequest = beginApiRequest();
+      finishRequest({
+        success: false,
+        title: 'Action failed',
+        message: 'The action could not be completed.',
+      });
+    });
+
+    expect(renderer?.root.findAllByType(Modal)).toHaveLength(0);
+    expect(getRequestUiSnapshot()).toMatchObject({
+      confirmation: null,
+      outcome: { success: false, title: 'Action failed' },
+    });
+
+    ReactTestRenderer.act(() => {
+      renderer?.unmount();
+    });
+  });
+
   it('does not block navigation while a request is pending', () => {
     const finishRequest = beginApiRequest();
     let renderer: ReturnType<typeof ReactTestRenderer.create> | undefined;

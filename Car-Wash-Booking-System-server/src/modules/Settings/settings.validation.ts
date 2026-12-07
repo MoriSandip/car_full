@@ -55,18 +55,45 @@ const bookingSettings = z
   .strict();
 
 const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const shiftHours = z
+  .object({ opensAt: clockTime, closesAt: clockTime })
+  .strict()
+  .refine((hours) => hours.opensAt < hours.closesAt, {
+    message: "Closing time must be after opening time.",
+    path: ["closesAt"],
+  });
 const businessHour = z
   .object({
     dayOfWeek: z.number().int().min(0).max(6),
     isOpen: z.boolean(),
     opensAt: clockTime,
     closesAt: clockTime,
+    secondShift: shiftHours.nullable().optional(),
   })
   .strict()
-  .refine(
-    (hours) => !hours.isOpen || hours.opensAt < hours.closesAt,
-    "Closing time must be after opening time.",
-  );
+  .superRefine((hours, ctx) => {
+    if (hours.isOpen && hours.opensAt >= hours.closesAt) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Closing time must be after opening time.",
+        path: ["closesAt"],
+      });
+    }
+
+    const secondShift = hours.secondShift;
+    if (
+      hours.isOpen &&
+      secondShift &&
+      hours.opensAt < secondShift.closesAt &&
+      secondShift.opensAt < hours.closesAt
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Operating-hour shifts must not overlap.",
+        path: ["secondShift"],
+      });
+    }
+  });
 const operationsSettings = z
   .object({
     businessHours: z

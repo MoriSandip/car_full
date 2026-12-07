@@ -46,8 +46,16 @@ const createBody = z
     }
   });
 
+export type CreateBookingPayload = z.infer<typeof createBody>;
+
 export const createBookingValidationSchema = z.object({
   body: createBody,
+});
+
+export const createBookingsBatchValidationSchema = z.object({
+  body: z.object({
+    bookings: z.array(createBody).min(1),
+  }),
 });
 
 export const updateBookingStatusValidationSchema = z.object({

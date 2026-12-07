@@ -1,147 +1,98 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { filterSlotsByWorkerAvailability } from './bookingAvailability.utils';
+import {
+  filterBookableSlots,
+  generateOperatingTimeSlots,
+} from './bookingAvailability.utils';
+import { DEFAULT_APP_SETTINGS } from '../Settings/settings.constants';
 
-const slot = (startTime: string, endTime = '11:00') => ({
+const slot = (
+  startTime: string,
+  endTime = '11:00',
+  overrides: { isBooked?: string; isDeleted?: boolean } = {},
+) => ({
   _id: startTime,
   date: new Date('2030-07-12T00:00:00.000Z'),
   startTime,
   endTime,
-  isBooked: 'available',
+  isBooked: overrides.isBooked ?? 'available',
+  isDeleted: overrides.isDeleted,
 });
 
-const worker = { _id: 'worker-1' };
-const shift = {
-  workerId: worker._id,
-  shiftDate: '2030-07-12',
-  startTime: '09:00',
-  endTime: '17:00',
-};
-const input = {
-  workers: [worker],
-  shifts: [shift],
-  leaves: [],
-  bookings: [],
-  societyId: 'society-1',
-  serviceDurationMinutes: 60,
-};
-
-test('only returns slots covered by an available worker shift', () => {
-  const available = filterSlotsByWorkerAvailability({
-    ...input,
-    slots: [slot('10:00'), slot('16:30')],
-  });
+test('bookable slots do not require a scheduled or available worker', () => {
+  const slots = filterBookableSlots(
+    [slot('10:00'), slot('16:30', '17:30')],
+    60,
+  );
 
   assert.deepEqual(
-    available.map(({ startTime }) => startTime),
-    ['10:00'],
+    slots.map(({ startTime }) => startTime),
+    ['10:00', '16:30'],
   );
 });
 
-test('excludes workers on leave, occupied by an overlapping job, or booked at another society', () => {
-  const onLeave = filterSlotsByWorkerAvailability({
-    ...input,
-    leaves: [
-      {
-        workerId: worker._id,
-        startDate: '2030-07-12',
-        endDate: '2030-07-12',
-      },
+test('bookable slots must be available and long enough for the service', () => {
+  const slots = filterBookableSlots(
+    [
+      slot('10:00', '10:30'),
+      slot('11:00', '12:00', { isBooked: 'booked' }),
+      slot('12:00', '13:00', { isDeleted: true }),
+      slot('13:00', '14:00'),
     ],
-    slots: [slot('09:59')],
-  });
-  const overlapping = filterSlotsByWorkerAvailability({
-    ...input,
-    bookings: [
-      {
-        workerId: worker._id,
-        societyId: input.societyId,
-        bookingDate: new Date('2030-07-12T00:00:00.000Z'),
-        bookingTime: '09:00',
-        serviceDurationSnapshot: 60,
-      },
-    ],
-    slots: [slot('09:59')],
-  });
-  const otherSociety = filterSlotsByWorkerAvailability({
-    ...input,
-    bookings: [
-      {
-        workerId: worker._id,
-        societyId: 'society-2',
-        bookingDate: new Date('2030-07-12T00:00:00.000Z'),
-        bookingTime: '09:00',
-        serviceDurationSnapshot: 60,
-      },
-    ],
-    slots: [slot('09:59')],
-  });
-
-  assert.equal(onLeave.length, 0);
-  assert.equal(overlapping.length, 0);
-  assert.equal(otherSociety.length, 0);
-});
-
-test('respects service duration and the configured handoff buffer', () => {
-  const tooShort = filterSlotsByWorkerAvailability({
-    ...input,
-    slots: [slot('10:00', '10:30')],
-  });
-  const withinBuffer = filterSlotsByWorkerAvailability({
-    ...input,
-    bookings: [
-      {
-        workerId: worker._id,
-        societyId: input.societyId,
-        bookingDate: new Date('2030-07-12T00:00:00.000Z'),
-        bookingTime: '09:00',
-        serviceDurationSnapshot: 45,
-      },
-    ],
-    slots: [slot('09:59')],
-  });
-  const enoughBuffer = filterSlotsByWorkerAvailability({
-    ...input,
-    bookings: [
-      {
-        workerId: worker._id,
-        societyId: input.societyId,
-        bookingDate: new Date('2030-07-12T00:00:00.000Z'),
-        bookingTime: '09:00',
-        serviceDurationSnapshot: 45,
-      },
-    ],
-    slots: [slot('10:00')],
-    bufferMinutes: 14,
-  });
-
-  assert.equal(tooShort.length, 0);
-  assert.equal(withinBuffer.length, 0);
-  assert.equal(enoughBuffer.length, 1);
-});
-
-test('reserves estimated travel time between society locations', () => {
-  const locations = new Map([
-    ['society-1', {latitude: 19, longitude: 72}],
-    ['society-2', {latitude: 19.07, longitude: 72}],
-  ]);
-  const available = filterSlotsByWorkerAvailability({
-    ...input,
-    bookings: [
-      {
-        workerId: worker._id,
-        societyId: 'society-2',
-        bookingDate: new Date('2030-07-12T00:00:00.000Z'),
-        bookingTime: '10:00',
-        serviceDurationSnapshot: 60,
-      },
-    ],
-    societyLocations: locations,
-    slots: [slot('11:30', '12:30'), slot('11:45', '12:45')],
-  });
+    60,
+  );
 
   assert.deepEqual(
-    available.map(({startTime}) => startTime),
-    ['11:45'],
+    slots.map(({ startTime }) => startTime),
+    ['13:00'],
+  );
+});
+
+test('operating-time choices are generated without worker or slot records', () => {
+  const operations = {
+    ...DEFAULT_APP_SETTINGS.operations,
+    businessHours: DEFAULT_APP_SETTINGS.operations.businessHours.map((hours) =>
+      hours.dayOfWeek === 1
+        ? {
+            ...hours,
+            opensAt: '10:00',
+            closesAt: '12:00',
+            secondShift: { opensAt: '14:00', closesAt: '16:00' },
+          }
+        : hours,
+    ),
+  };
+
+  assert.deepEqual(
+    generateOperatingTimeSlots(operations, ['2030-07-08'], 60).map(
+      ({ startTime, endTime }) => [startTime, endTime],
+    ),
+    [
+      ['10:00', '11:00'],
+      ['11:00', '12:00'],
+      ['14:00', '15:00'],
+      ['15:00', '16:00'],
+    ],
+  );
+});
+
+test('operating-time choices omit closed days, holidays, and short service windows', () => {
+  const operations = {
+    ...DEFAULT_APP_SETTINGS.operations,
+    businessHours: DEFAULT_APP_SETTINGS.operations.businessHours.map((hours) =>
+      hours.dayOfWeek === 1
+        ? { ...hours, opensAt: '10:00', closesAt: '10:30' }
+        : { ...hours, isOpen: false },
+    ),
+    holidays: [{ date: '2030-07-08', label: 'Holiday' }],
+  };
+
+  assert.deepEqual(
+    generateOperatingTimeSlots(
+      operations,
+      ['2030-07-08', '2030-07-09'],
+      60,
+    ),
+    [],
   );
 });

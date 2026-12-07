@@ -10,6 +10,7 @@ import Booking from "../Booking/booking.model";
 import { BookingService } from "../Booking/booking.service";
 import WashService from "../WashService/washService.model";
 import { OfferServices } from "../Offer/offer.service";
+import { chooseDailyWashService } from "./membership.utils";
 
 type MembershipFilters = {
   search?: string;
@@ -59,6 +60,20 @@ type MembershipProgressSource = {
 
 function serviceError(message: string, statusCode: number): Error {
   return Object.assign(new Error(message), { statusCode });
+}
+
+function scheduleCustomerMembershipWithoutBlocking(membershipId: string) {
+  void BookingService.ensureMonthlyMembershipSchedule(membershipId).catch(
+    (error: unknown) => {
+      console.error(
+        "Membership was created, but its monthly wash schedule could not be generated.",
+        {
+          membershipId,
+          error: error instanceof Error ? error.message : String(error),
+        },
+      );
+    },
+  );
 }
 
 function validId(id: string): void {
@@ -319,7 +334,7 @@ async function validateRelations(
   const includedWashes = Number(planData.includedWashes ?? 0);
   const planValidityDays = Number(planData.validityDays ?? 0);
   const planBillingCycle = String(planData.billingCycle ?? "");
-  const dailyWashServiceId = planData.dailyWashServiceId
+  let dailyWashServiceId = planData.dailyWashServiceId
     ? String(planData.dailyWashServiceId)
     : undefined;
 
@@ -339,19 +354,44 @@ async function validateRelations(
         400
       );
     }
-    if (!dailyWashServiceId || !mongoose.isValidObjectId(dailyWashServiceId)) {
-      throw serviceError(
-        "Daily WashService is required for a monthly plan",
-        400
+    const hasActiveDailyService = Boolean(
+      dailyWashServiceId &&
+        mongoose.isValidObjectId(dailyWashServiceId) &&
+        (await WashService.exists({
+          _id: dailyWashServiceId,
+          status: "Active",
+          isDeleted: false,
+        })),
+    );
+    if (!hasActiveDailyService) {
+      const activeServices = await WashService.find({
+        status: "Active",
+        isDeleted: false,
+      })
+        .select("_id name")
+        .sort({ name: 1, _id: 1 })
+        .lean();
+      const fallbackService = chooseDailyWashService(
+        activeServices,
+        Array.isArray(planData.services) ? planData.services : [],
       );
-    }
-    const dailyService = await WashService.findOne({
-      _id: dailyWashServiceId,
-      status: "Active",
-      isDeleted: false,
-    }).select("_id");
-    if (!dailyService) {
-      throw serviceError("Active daily WashService not found", 404);
+      dailyWashServiceId = fallbackService
+        ? String(fallbackService._id)
+        : undefined;
+      if (fallbackService) {
+        void Plan.updateOne(
+          { _id: planData._id, isDeleted: false },
+          { $set: { dailyWashServiceId: fallbackService._id } },
+        ).catch((error: unknown) => {
+          console.error(
+            "Could not save the automatically selected daily wash service.",
+            {
+              planId: String(planData._id),
+              error: error instanceof Error ? error.message : String(error),
+            },
+          );
+        });
+      }
     }
   }
 
@@ -618,7 +658,7 @@ async function createCustomerMembership(
     await OfferServices.consumeCouponRedemption(String(membership._id));
   }
   if (membership.status === "Active" && membership.paymentStatus === "Paid") {
-    await BookingService.ensureMonthlyMembershipSchedule(String(membership._id));
+    scheduleCustomerMembershipWithoutBlocking(String(membership._id));
   }
 
   return populateMembership(Membership.findById(membership._id));

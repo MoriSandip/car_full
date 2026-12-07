@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   adminUserRoleSchema,
+  updateConfigSchema,
   updateAdminAccountSchema,
 } from "./settings.validation";
+import { DEFAULT_APP_SETTINGS } from "./settings.constants";
 
 const id = "0123456789abcdef01234567";
 
@@ -49,5 +51,50 @@ test("administrator edits accept profile fields and require company and role tog
       body: { companyId: id, adminRoleId: id },
     }).success,
     true,
+  );
+});
+
+test("location operating hours accept non-overlapping day and night windows", () => {
+  const settings = {
+    ...DEFAULT_APP_SETTINGS,
+    operations: {
+      ...DEFAULT_APP_SETTINGS.operations,
+      businessHours: DEFAULT_APP_SETTINGS.operations.businessHours.map((day) =>
+        day.dayOfWeek === 1
+          ? {
+              ...day,
+              opensAt: "10:00",
+              closesAt: "17:00",
+              secondShift: { opensAt: "21:00", closesAt: "23:00" },
+            }
+          : day,
+      ),
+    },
+  };
+
+  assert.equal(
+    updateConfigSchema.safeParse({ body: { settings } }).success,
+    true,
+  );
+  assert.equal(
+    updateConfigSchema.safeParse({
+      body: {
+        settings: {
+          ...settings,
+          operations: {
+            ...settings.operations,
+            businessHours: settings.operations.businessHours.map((day) =>
+              day.dayOfWeek === 1
+                ? {
+                    ...day,
+                    secondShift: { opensAt: "16:00", closesAt: "20:00" },
+                  }
+                : day,
+            ),
+          },
+        },
+      },
+    }).success,
+    false,
   );
 });

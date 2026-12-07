@@ -3,10 +3,12 @@ import test from 'node:test';
 import {
   customerAvailabilityValidationSchema,
   createBookingValidationSchema,
+  createBookingsBatchValidationSchema,
   createComplimentaryBookingValidationSchema,
   customerNoShowReviewValidationSchema,
   grantMembershipWashRecoveryValidationSchema,
 } from './booking.validation';
+import { normalizeBatchBookingDate } from './bookingBatch.utils';
 
 const individualBooking = {
   societyId: '64b64c0f1f3a5b1d6e7c8a90',
@@ -75,6 +77,18 @@ test('continues validating a legacy slot reference when one is supplied', () => 
   );
 });
 
+test('validates all booking entries in a date-range request', () => {
+  const parsed = createBookingsBatchValidationSchema.parse({
+    body: { bookings: [individualBooking, { ...individualBooking, bookingDate: '2030-07-13' }] },
+  });
+  assert.equal(parsed.body.bookings.length, 2);
+  assert.throws(() =>
+    createBookingsBatchValidationSchema.parse({
+      body: { bookings: [] },
+    }),
+  );
+});
+
 test('accepts UPI as an individual booking payment method', () => {
   const parsed = createBookingValidationSchema.parse({
     body: { ...individualBooking, paymentMethod: 'UPI' },
@@ -125,4 +139,11 @@ test('validates make-up wash date, time, and reason', () => {
       },
     }),
   );
+});
+
+test('normalizes serialized booking dates used by batch requests', () => {
+  const { date, dateKey } = normalizeBatchBookingDate('2030-07-12');
+
+  assert.equal(date.toISOString(), '2030-07-12T00:00:00.000Z');
+  assert.equal(dateKey, '2030-07-12');
 });

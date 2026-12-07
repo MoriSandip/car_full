@@ -6,6 +6,34 @@ export const isValidDateKey = (dateKey: string) => {
   );
 };
 
+export const getMonthDateRange = (month: string) => {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const monthNumber = Number(match[2]);
+  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [
+    31,
+    leapYear ? 29 : 28,
+    31,
+    30,
+    31,
+    30,
+    31,
+    31,
+    30,
+    31,
+    30,
+    31,
+  ];
+
+  return {
+    startDate: `${month}-01`,
+    endDate: `${month}-${String(daysInMonth[monthNumber - 1] ?? 31).padStart(2, "0")}`,
+  };
+};
+
 export const minutesFromClock = (time: string) => {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return null;
   const [hours, minutes] = time.split(":").map(Number);

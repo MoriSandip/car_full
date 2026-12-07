@@ -228,6 +228,12 @@ and requested start date. A membership becomes active only after successful
 payment; zero-price memberships activate immediately. Customer endpoints are
 `GET /api/v1/memberships/mine` and
 `POST /api/v1/memberships/purchase`.
+If a monthly plan has no configured Daily WashService, purchase selects an
+active service matching the plan's listed services, or the first active service
+alphabetically if there is no match, and saves it on the plan. If no active wash
+service is configured, purchase still succeeds; monthly wash scheduling can be
+completed after the service is configured. Generating the monthly schedule or
+assigning workers does not undo a successful membership purchase.
 Stripe membership checkout starts at
 `POST /api/v1/payment/stripe/membership-checkout`; payment verification uses
 the same authenticated `/api/v1/payment/stripe/confirm` endpoint as bookings.
@@ -269,10 +275,12 @@ revenue to avoid counting the same funds again when spent on a booking.
 
 ## Membership wash booking and worker assignment
 
-Each membership wash is booked for its own date and available time slot; a
-20-wash membership does not create 20 appointments without customer-selected
-dates. Admins can assign a worker once from a membership booking in the booking
-assignment screen using `PATCH
+Monthly membership washes are automatically scheduled across the plan validity
+dates after the membership is active. Other membership bookings use dates
+selected by the customer. Customer booking and monthly schedule creation do not
+require an available worker or a pre-created slot; unassigned bookings remain
+available for later admin assignment. Admins can assign a worker once from a
+membership booking in the booking assignment screen using `PATCH
 /api/v1/bookings/memberships/:membershipId/assign-worker`. This assigns all
 upcoming, not-yet-started washes already booked for that membership and saves
 the worker on the membership, so future washes booked against it are assigned
@@ -286,8 +294,11 @@ dated task.
 
 Customers and admins can reschedule a booking with `PATCH
 /api/v1/bookings/:id`, supplying `bookingDate`, `bookingTime`, and an available
-`slotId`. The server reserves the replacement slot before changing the booking,
-then releases the previous slot only after the update succeeds. Started,
+time. A legacy `slotId` remains optional; customer booking times are generated
+from the society's configured operating hours, so a worker or pre-created slot
+is not required. The server validates hours and date restrictions, then
+automatically assigns a suitable worker when possible. Bookings without a
+matching worker remain unassigned for later admin assignment. Started,
 completed, cancelled, and membership-out-of-period bookings cannot be
 rescheduled. Configure SMTP to email customers about payment, booking status,
 assignment, and reschedule events; active workers also receive assignment
@@ -380,6 +391,11 @@ time in India Standard Time. The API rejects early starts with HTTP 400 and
 leaves the booking unchanged.
 
 New individual bookings are automatically assigned to an eligible worker.
+Date-range booking screens submit multiple dates through one
+`POST /api/v1/bookings/batch` request. Its `bookings` array uses the same
+fields as `POST /api/v1/bookings`; the response separates created bookings from
+per-date failures. The company booking quota is applied to admin-created
+bookings, while customer bookings are not blocked by that quota.
 Admins can also run automatic assignment for unassigned individual bookings in
 a date range of up to 31 days with
 `POST /api/v1/bookings/auto-assign` and a request body such as:
@@ -397,9 +413,13 @@ no assigned worker are not batch auto-assigned.
 Admins schedule one shift per worker/date in the Worker Shifts screen. A
 verified society must have both latitude and longitude configured in its admin
 form, and each scheduled worker must be assigned to that society. Admin APIs
-are `GET /api/v1/workers/shifts?date=YYYY-MM-DD`,
-`POST /api/v1/workers/shifts`, `PATCH /api/v1/workers/shifts/:id`, and
-`DELETE /api/v1/workers/shifts/:id`; workers can view their date-specific shift
+are `GET /api/v1/workers/shifts?month=YYYY-MM` for a full month or
+`GET /api/v1/workers/shifts?date=YYYY-MM-DD` for one date,
+`POST /api/v1/workers/shifts`, and `POST /api/v1/workers/shifts/range` for an
+inclusive date range in one request. The range endpoint returns `created` and
+per-date `failures` arrays. Single-shift updates and deletions remain
+`PATCH /api/v1/workers/shifts/:id` and `DELETE /api/v1/workers/shifts/:id`;
+workers can view their date-specific shift
 with `GET /api/v1/workers/shifts/mine`. Shift times use Asia/Kolkata time and
 must end on the same day.
 
@@ -505,7 +525,13 @@ explicitly different; saving a value back to its global value removes that
 override. The configuration includes the application name, support email and
 phone, same-day booking availability, maximum advance booking days, and
 cancellation/rescheduling cutoffs. A cutoff of zero disables the cutoff.
-Booking policy settings are enforced server-side. The public endpoint
+Each location can configure up to two non-overlapping same-day operating
+windows per weekday; customer slots follow these windows. New configurations
+default to 10:00–17:00 with an optional second window. Worker shifts are used
+for automatic assignment, but a customer booking remains confirmed/pending and
+unassigned if no worker is available; an admin can assign a worker later.
+Worker shifts remain one per worker per date and do not cross midnight. Booking
+policy settings are enforced server-side. The public endpoint
 `GET /api/v1/settings/public?societyId=...` returns the effective, non-secret
 settings for customer applications.
 

@@ -39,14 +39,21 @@ export const getBookingOperationsBlockReason = (
   if (!hours?.isOpen || start === null) {
     return "The selected location is closed at this time.";
   }
-  const opensAt = minutesFromClock(hours.opensAt);
-  const closesAt = minutesFromClock(hours.closesAt);
-  if (
-    opensAt === null ||
-    closesAt === null ||
-    start < opensAt ||
-    start + serviceDurationMinutes > closesAt
-  ) {
+  const shifts = [
+    { opensAt: hours.opensAt, closesAt: hours.closesAt },
+    ...(hours.secondShift ? [hours.secondShift] : []),
+  ];
+  const fitsOperatingShift = shifts.some((shift) => {
+    const opensAt = minutesFromClock(shift.opensAt);
+    const closesAt = minutesFromClock(shift.closesAt);
+    return (
+      opensAt !== null &&
+      closesAt !== null &&
+      start >= opensAt &&
+      start + serviceDurationMinutes <= closesAt
+    );
+  });
+  if (!fitsOperatingShift) {
     return "The service must fit within this location's operating hours.";
   }
   return null;

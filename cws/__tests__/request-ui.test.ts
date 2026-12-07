@@ -11,7 +11,10 @@ describe('mobile API request UI', () => {
     const confirmation = requestApiConfirmation('updateCustomerCarMutation');
     expect(getRequestUiSnapshot().confirmation?.title).toBe('Confirm action');
 
-    resolveApiConfirmation(true);
+    resolveApiConfirmation(
+      getRequestUiSnapshot().confirmation!.id,
+      true,
+    );
     await expect(confirmation).resolves.toBe(true);
 
     const finishRequest = beginApiRequest();
@@ -45,7 +48,10 @@ describe('mobile API request UI', () => {
 
   it('does not start a mutation after confirmation is cancelled', async () => {
     const confirmation = requestApiConfirmation('deleteCustomerCarMutation');
-    resolveApiConfirmation(false);
+    resolveApiConfirmation(
+      getRequestUiSnapshot().confirmation!.id,
+      false,
+    );
 
     await expect(confirmation).resolves.toBe(false);
     expect(getRequestUiSnapshot()).toMatchObject({
@@ -53,5 +59,23 @@ describe('mobile API request UI', () => {
       confirmation: null,
       outcome: null,
     });
+  });
+
+  it('does not let a stale click resolve the next queued confirmation', async () => {
+    const first = requestApiConfirmation('deleteCustomerCarMutation');
+    const firstId = getRequestUiSnapshot().confirmation!.id;
+    const second = requestApiConfirmation('deleteCustomerFlatMutation');
+
+    resolveApiConfirmation(firstId, true);
+    await expect(first).resolves.toBe(true);
+    const secondId = getRequestUiSnapshot().confirmation!.id;
+    expect(secondId).not.toBe(firstId);
+
+    resolveApiConfirmation(firstId, false);
+    expect(getRequestUiSnapshot().confirmation?.id).toBe(secondId);
+
+    resolveApiConfirmation(secondId, false);
+    await expect(second).resolves.toBe(false);
+    expect(getRequestUiSnapshot().confirmation).toBeNull();
   });
 });

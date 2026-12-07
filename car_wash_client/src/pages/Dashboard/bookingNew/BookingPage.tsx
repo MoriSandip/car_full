@@ -60,7 +60,7 @@ import {
   type BookingStatus,
   useChangeBookingStatusMutation,
   useReviewCustomerNoShowMutation,
-  useCreateBookingMutation,
+  useCreateBookingsBatchMutation,
   useCreateComplimentaryBookingMutation,
   useDeleteBookingMutation,
   useGrantMembershipWashRecoveryMutation,
@@ -348,7 +348,8 @@ const BookingPage: React.FC = () => {
     limit: 100,
   });
 
-  const [createBooking, createState] = useCreateBookingMutation();
+  const [createBookingsBatch, createBatchState] =
+    useCreateBookingsBatchMutation();
   const [createComplimentaryBooking, complimentaryState] =
     useCreateComplimentaryBookingMutation();
   const { data: bonusMembershipResponse, isLoading: bonusMembershipsLoading } =
@@ -543,31 +544,32 @@ const BookingPage: React.FC = () => {
 
     setIsCreatingDateRange(true);
     try {
-        for (const date of datesToBook) {
-        try {
-          await createBooking({
-            societyId: form.societyId,
-            flatId: form.flatId,
-            carId: form.carId,
-            serviceId: form.serviceId,
-            membershipId:
-              form.paymentType === "Membership"
-                ? form.membershipId
-                : undefined,
-            bookingDate: date,
-            bookingTime: form.bookingTime,
-            paymentType: form.paymentType,
-            remarks: form.remarks.trim(),
-          }).unwrap();
-          createdDates.add(date);
-          newlyCreated += 1;
-        } catch (error: unknown) {
-          failedDates.push({
-            date,
-            message: errorMessage(error, "Booking could not be created."),
-          });
-        }
+      const result = await createBookingsBatch({
+        bookings: datesToBook.map((date) => ({
+          societyId: form.societyId,
+          flatId: form.flatId,
+          carId: form.carId,
+          serviceId: form.serviceId,
+          membershipId:
+            form.paymentType === "Membership"
+              ? form.membershipId
+              : undefined,
+          bookingDate: date,
+          bookingTime: form.bookingTime,
+          paymentType: form.paymentType,
+          remarks: form.remarks.trim(),
+        })),
+      }).unwrap();
+      for (const booking of result.data.created) {
+        createdDates.add(booking.bookingDate.slice(0, 10));
       }
+      newlyCreated = result.data.created.length;
+      failedDates.push(
+        ...result.data.failures.map(({ bookingDate, message }) => ({
+          date: bookingDate,
+          message,
+        })),
+      );
 
       setCreatedBookingDates(Array.from(createdDates));
       const summary = {
@@ -1843,13 +1845,13 @@ const BookingPage: React.FC = () => {
                   type="submit"
                   disabled={
                     isCreatingDateRange ||
-                    createState.isLoading ||
+                    createBatchState.isLoading ||
                     loadingOptions ||
                     (form.paymentType === "Membership" &&
                       membershipDropdownLoading)
                   }
                 >
-                  {isCreatingDateRange || createState.isLoading
+                  {isCreatingDateRange || createBatchState.isLoading
                     ? "Creating..."
                     : "Create Selected Bookings"}
                 </Button>

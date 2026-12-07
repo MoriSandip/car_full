@@ -25,7 +25,7 @@ const formatIndiaDate = (date: Date) =>
 const createMonthlyBookingReminder = async (
   customerId: string,
   bookingId: string,
-  endDate: Date,
+  endDate: Date | string,
 ) => {
   const booking = await Booking.findOne({
     _id: bookingId,
@@ -42,30 +42,42 @@ const createMonthlyBookingReminder = async (
     booking.bookingTime,
     now,
   );
-  const normalizedEndDate = getDateOnly(endDate);
+  const parsedEndDate =
+    endDate instanceof Date ? endDate : new Date(endDate);
+  if (Number.isNaN(parsedEndDate.getTime())) {
+    throw new Error('Choose a valid end date for monthly reminders');
+  }
+  const normalizedEndDate = getDateOnly(parsedEndDate);
   if (normalizedEndDate < nextOccurrenceDate) {
     throw new Error(
       'End date must include at least one future monthly reminder',
     );
   }
 
-  const reminder = await RecurringBookingReminder.create({
-    customerId: new Types.ObjectId(customerId),
-    societyId: booking.societyId,
-    sourceBookingId: booking._id,
-    serviceNameSnapshot: booking.serviceNameSnapshot,
-    bookingTime: booking.bookingTime,
-    dayOfMonth,
-    endDate: normalizedEndDate,
-    nextOccurrenceDate,
-    nextReminderAt: new Date(
-      getIndiaAppointmentTime(
+  const reminder = await RecurringBookingReminder.findOneAndUpdate(
+    { sourceBookingId: booking._id },
+    {
+      $set: {
+        customerId: new Types.ObjectId(customerId),
+        societyId: booking.societyId,
+        serviceNameSnapshot: booking.serviceNameSnapshot,
+        bookingTime: booking.bookingTime,
+        dayOfMonth,
+        endDate: normalizedEndDate,
         nextOccurrenceDate,
-        booking.bookingTime,
-      ).getTime() - reminderLeadMs,
-    ),
-    status: 'Active',
-  });
+        nextReminderAt: new Date(
+          getIndiaAppointmentTime(
+            nextOccurrenceDate,
+            booking.bookingTime,
+          ).getTime() - reminderLeadMs,
+        ),
+        status: 'Active',
+        reminderClaimedAt: null,
+      },
+      $setOnInsert: { sourceBookingId: booking._id },
+    },
+    { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
+  );
   return reminder;
 };
 

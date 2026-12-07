@@ -88,6 +88,7 @@ export type Slot = {
   startTime: string;
   endTime: string;
   isBooked: 'available' | 'booked' | 'canceled';
+  isVirtual?: boolean;
   washServiceId?: RelatedEntity;
 };
 

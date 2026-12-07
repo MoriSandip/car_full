@@ -43,7 +43,9 @@ const ApiRequestUi = () => {
       <Dialog
         open={Boolean(confirmation)}
         onOpenChange={(open) => {
-          if (!open) resolveApiConfirmation(false);
+          if (!open && confirmation) {
+            resolveApiConfirmation(confirmation.id, false);
+          }
         }}
       >
         <DialogContent>
@@ -54,11 +56,21 @@ const ApiRequestUi = () => {
           <DialogFooter>
             <Button
               variant="outline"
-              onClick={() => resolveApiConfirmation(false)}
+              onClick={() => {
+                if (confirmation) {
+                  resolveApiConfirmation(confirmation.id, false);
+                }
+              }}
             >
               Cancel
             </Button>
-            <Button onClick={() => resolveApiConfirmation(true)}>
+            <Button
+              onClick={() => {
+                if (confirmation) {
+                  resolveApiConfirmation(confirmation.id, true);
+                }
+              }}
+            >
               {confirmation?.actionLabel ?? "Confirm"}
             </Button>
           </DialogFooter>

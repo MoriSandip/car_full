@@ -460,9 +460,9 @@ const CustomerMembershipsScreen = () => {
                 />
               </Pressable>
               <Text style={styles.body}>
-                This is the first day of your daily service schedule. After
-                payment, bookings are created for each validity day and use
-                the earliest available worker shift time.
+                This is the first day of your service schedule. After payment,
+                bookings are created for each validity day. Worker assignment
+                is handled separately and does not block your membership.
               </Text>
               <ActionButton
                 title={

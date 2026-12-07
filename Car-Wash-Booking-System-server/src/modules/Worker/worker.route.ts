@@ -14,6 +14,7 @@ import {
   listWorkerShiftsValidation,
   updateWorkerShiftValidation,
   workerShiftIdValidation,
+  workerShiftRangeValidation,
   workerShiftValidation,
 } from './workerShift.validation';
 import {
@@ -124,6 +125,12 @@ router.get(
   auth('admin'),
   validateRequest(listWorkerShiftsValidation),
   WorkerShiftController.listShifts,
+);
+router.post(
+  '/shifts/range',
+  auth('admin'),
+  validateRequest(workerShiftRangeValidation),
+  WorkerShiftController.createShiftsInRange,
 );
 router.post(
   '/shifts',

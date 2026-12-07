@@ -5,7 +5,10 @@ import { WorkerShiftService } from "./workerShift.service";
 import { AttendanceServices } from "../Attendance/attendance.service";
 
 const listShifts = catchAsync(async (req, res) => {
-  const data = await WorkerShiftService.listShifts(String(req.query.date));
+  const data = await WorkerShiftService.listShifts({
+    date: typeof req.query.date === "string" ? req.query.date : undefined,
+    month: typeof req.query.month === "string" ? req.query.month : undefined,
+  });
   sendResponse(res, {
     success: true,
     statusCode: httpStatus.OK,
@@ -42,6 +45,19 @@ const createShift = catchAsync(async (req, res) => {
   });
 });
 
+const createShiftsInRange = catchAsync(async (req, res) => {
+  const data = await WorkerShiftService.createShiftsInRange(
+    req.body,
+    String(req.user.userId ?? req.user.sub ?? ""),
+  );
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Worker shift range processed.",
+    data,
+  });
+});
+
 const updateShift = catchAsync(async (req, res) => {
   const data = await WorkerShiftService.updateShift(
     req.params.id,
@@ -70,6 +86,7 @@ export const WorkerShiftController = {
   listShifts,
   getMyShift,
   createShift,
+  createShiftsInRange,
   updateShift,
   deleteShift,
 };

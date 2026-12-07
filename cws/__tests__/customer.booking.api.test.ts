@@ -28,8 +28,9 @@ describe('customer booking API', () => {
 
   beforeEach(() => {
     unsubscribeConfirmation = subscribeToRequestUi(() => {
-      if (getRequestUiSnapshot().confirmation) {
-        resolveApiConfirmation(true);
+      const confirmation = getRequestUiSnapshot().confirmation;
+      if (confirmation) {
+        resolveApiConfirmation(confirmation.id, true);
       }
     });
     store = createTestStore();
@@ -82,7 +83,7 @@ describe('customer booking API', () => {
     expect(result.data).toEqual([{ _id: 'booking-1', status: 'Pending' }]);
   });
 
-  it('loads slots using worker-checked booking availability', async () => {
+  it('loads customer booking times from booking availability', async () => {
     fetchMock.mockResolvedValueOnce(
       new Response(
         JSON.stringify({
@@ -303,6 +304,43 @@ describe('customer booking API', () => {
     expect(await fetchRequest.clone().json()).toEqual(payload);
   });
 
+  it('submits a booking date range in one batch request', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: { created: [], failures: [] },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+
+    const bookings: CustomerBookingPayload[] = Array.from(
+      { length: 20 },
+      (_, index) => ({
+        societyId: '507f1f77bcf86cd799439011',
+        flatId: '507f1f77bcf86cd799439012',
+        carId: '507f1f77bcf86cd799439013',
+        serviceId: '507f1f77bcf86cd799439014',
+        slotId: '507f1f77bcf86cd799439015',
+        bookingDate: `2026-11-${String(index + 1).padStart(2, '0')}`,
+        bookingTime: '09:30',
+        paymentType: 'Individual',
+      }),
+    );
+
+    await store
+      .dispatch(
+        customerApi.endpoints.createCustomerBookingsBatch.initiate({bookings}),
+      )
+      .unwrap();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const fetchRequest = fetchMock.mock.calls[0][0] as Request;
+    expect(fetchRequest.url).toContain('/api/v1/bookings/batch');
+    expect(await fetchRequest.clone().json()).toEqual({bookings});
+  });
+
   it('posts cash as the payment method for an individual booking', async () => {
     fetchMock.mockResolvedValueOnce(
       new Response(
@@ -471,8 +509,9 @@ describe('customer booking API', () => {
     );
     await new Promise<void>(resolve => setImmediate(resolve));
 
-    const confirmationRequested = Boolean(getRequestUiSnapshot().confirmation);
-    if (confirmationRequested) resolveApiConfirmation(true);
+    const confirmation = getRequestUiSnapshot().confirmation;
+    const confirmationRequested = Boolean(confirmation);
+    if (confirmation) resolveApiConfirmation(confirmation.id, true);
     await request.unwrap();
 
     expect(confirmationRequested).toBe(false);
@@ -515,8 +554,9 @@ describe('customer booking API', () => {
   it('does not send a delete mutation when its confirmation is cancelled', async () => {
     unsubscribeConfirmation();
     unsubscribeConfirmation = subscribeToRequestUi(() => {
-      if (getRequestUiSnapshot().confirmation) {
-        resolveApiConfirmation(false);
+      const confirmation = getRequestUiSnapshot().confirmation;
+      if (confirmation) {
+        resolveApiConfirmation(confirmation.id, false);
       }
     });
 

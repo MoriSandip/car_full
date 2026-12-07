@@ -399,8 +399,9 @@ const CustomerMemberships = () => {
                   {typeof selectedPlan.dailyWashServiceId === "string"
                     ? selectedPlan.dailyWashServiceId
                     : selectedPlan.dailyWashServiceId?.name || "Plan service"}
-                  . After payment, one booking is created for each validity day
-                  and scheduled at the earliest available worker shift time.
+                  . After payment, bookings are created for the validity
+                  period. Worker assignment is handled separately and does not
+                  block your membership.
                 </p>
               )}
             </div>

@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  useCreateWorkerShiftMutation,
+  useCreateWorkerShiftsInRangeMutation,
   useDeleteWorkerShiftMutation,
   useGetWorkerShiftsQuery,
   useGetWorkersQuery,
@@ -76,6 +76,9 @@ const ShiftScheduling = () => {
   const activeView =
     searchParams.get("view") === "shifts" ? "shifts" : "schedule";
   const [selectedDate, setSelectedDate] = useState(todayInIndia);
+  const [selectedMonth, setSelectedMonth] = useState(() =>
+    todayInIndia().slice(0, 7),
+  );
   const [fromDate, setFromDate] = useState(todayInIndia);
   const [toDate, setToDate] = useState(todayInIndia);
   const [editing, setEditing] = useState<WorkerShift | null>(null);
@@ -91,8 +94,12 @@ const ShiftScheduling = () => {
   });
   const workersQuery = useGetWorkersQuery({ page: 1, limit: 1000, status: "ACTIVE" });
   const accessQuery = useGetMyAdminAccessQuery();
-  const shiftsQuery = useGetWorkerShiftsQuery({ date: selectedDate });
-  const [createShift, createState] = useCreateWorkerShiftMutation();
+  const shiftsQuery = useGetWorkerShiftsQuery(
+    { month: selectedMonth },
+    { skip: !selectedMonth },
+  );
+  const [createShiftsInRange, createRangeState] =
+    useCreateWorkerShiftsInRangeMutation();
   const [updateShift, updateState] = useUpdateWorkerShiftMutation();
   const [deleteShift, deleteState] = useDeleteWorkerShiftMutation();
   const workers = workersQuery.data?.data ?? [];
@@ -147,6 +154,7 @@ const ShiftScheduling = () => {
         await updateShift({ id: editing._id, data: form }).unwrap();
         setSuccess("Worker shift updated.");
         setSelectedDate(form.shiftDate);
+        setSelectedMonth(form.shiftDate.slice(0, 7));
         resetForm(form.shiftDate);
         setSearchParams({ view: "shifts" });
       } else {
@@ -156,18 +164,16 @@ const ShiftScheduling = () => {
           return;
         }
 
-        let createdCount = 0;
-        let firstCreatedDate: string | null = null;
-        const failures: string[] = [];
-        for (const shiftDate of dates) {
-          try {
-            await createShift({ ...form, shiftDate }).unwrap();
-            createdCount += 1;
-            firstCreatedDate ??= shiftDate;
-          } catch (cause) {
-            failures.push(`${shiftDate}: ${errorMessage(cause)}`);
-          }
-        }
+        const result = await createShiftsInRange({
+          workerId: form.workerId,
+          societyId: form.societyId,
+          startTime: form.startTime,
+          endTime: form.endTime,
+          startDate: fromDate,
+          endDate: toDate,
+        }).unwrap();
+        const createdCount = result.created.length;
+        const firstCreatedDate = result.created[0]?.shiftDate ?? null;
 
         if (createdCount) {
           setSuccess(
@@ -175,13 +181,14 @@ const ShiftScheduling = () => {
           );
           if (firstCreatedDate) {
             setSelectedDate(firstCreatedDate);
+            setSelectedMonth(firstCreatedDate.slice(0, 7));
             resetForm(firstCreatedDate);
             setSearchParams({ view: "shifts" });
           }
         }
-        if (failures.length) {
+        if (result.failures.length) {
           setError(
-            `${failures.length} date${failures.length === 1 ? "" : "s"} could not be scheduled: ${failures.join(" · ")}`,
+            `${result.failures.length} date${result.failures.length === 1 ? "" : "s"} could not be scheduled: ${result.failures.map(({ date, message }) => `${date}: ${message}`).join(" · ")}`,
           );
         }
       }
@@ -204,6 +211,7 @@ const ShiftScheduling = () => {
     setFromDate(shift.shiftDate);
     setToDate(shift.shiftDate);
     setSelectedDate(shift.shiftDate);
+    setSelectedMonth(shift.shiftDate.slice(0, 7));
     setError("");
     setSuccess("");
     setSearchParams({ view: "schedule" });
@@ -222,7 +230,10 @@ const ShiftScheduling = () => {
     }
   };
 
-  const loading = isSaving || createState.isLoading || updateState.isLoading;
+  const loading =
+    isSaving ||
+    createRangeState.isLoading ||
+    updateState.isLoading;
   const changeView = (view: string) => {
     if (view !== "schedule" && view !== "shifts") return;
     setError("");
@@ -239,8 +250,8 @@ const ShiftScheduling = () => {
         </h1>
         <p className="mt-1 text-sm text-slate-500">
           {activeView === "schedule"
-            ? "Assign workers to a society for one date or an inclusive date range."
-            : "Review, edit, or remove shifts scheduled for a selected date."}
+            ? "Assign one shift per worker/date for automatic worker assignment. Customers can still book when no worker is available; an admin can assign one later."
+            : "Review, edit, or remove all shifts scheduled in the selected month."}
         </p>
       </header>
 
@@ -408,7 +419,7 @@ const ShiftScheduling = () => {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="font-semibold text-slate-900">Scheduled shifts</h2>
-                  <p className="text-sm text-slate-500">{selectedDate}</p>
+                  <p className="text-sm text-slate-500">{selectedMonth}</p>
                 </div>
                 <Button
                   type="button"
@@ -421,14 +432,15 @@ const ShiftScheduling = () => {
                 </Button>
               </div>
             }
-            hasActiveFilters={selectedDate !== todayInIndia()}
+            hasActiveFilters={selectedMonth !== todayInIndia().slice(0, 7)}
           >
               <label className="grid gap-1 text-xs font-medium text-slate-600">
-                View date
+                View month
                 <Input
-                  type="date"
-                  value={selectedDate}
-                  onChange={(event) => setSelectedDate(event.target.value)}
+                  type="month"
+                  required
+                  value={selectedMonth}
+                  onChange={(event) => setSelectedMonth(event.target.value)}
                 />
               </label>
           </CollapsibleFilterPanel>
@@ -437,12 +449,17 @@ const ShiftScheduling = () => {
               Shift data could not be loaded. Refresh and retry.
             </p>
           ) : null}
-          {shiftsQuery.isLoading ? (
+          {!selectedMonth ? (
+            <p role="status" className="py-6 text-sm text-muted-foreground">
+              Choose a month to view scheduled shifts.
+            </p>
+          ) : shiftsQuery.isLoading ? (
             <p role="status" className="py-6 text-sm text-muted-foreground">Loading shifts…</p>
           ) : shiftsQuery.isError ? null : shiftsQuery.data?.length ? (
             <Table className="min-w-[700px]">
               <TableHeader>
                 <TableRow>
+                  <TableHead>Date</TableHead>
                   <TableHead>Worker</TableHead>
                   <TableHead>Society</TableHead>
                   <TableHead>Shift</TableHead>
@@ -452,6 +469,7 @@ const ShiftScheduling = () => {
               <TableBody>
                 {shiftsQuery.data.map((shift) => (
                   <TableRow key={shift._id}>
+                    <TableCell>{shift.shiftDate}</TableCell>
                     <TableCell>
                       {typeof shift.workerId === "object" ? shift.workerId.name : "Worker"}
                     </TableCell>
@@ -482,7 +500,7 @@ const ShiftScheduling = () => {
               </TableBody>
             </Table>
           ) : (
-            <p className="py-6 text-sm text-muted-foreground">No shifts scheduled for this date.</p>
+            <p className="py-6 text-sm text-muted-foreground">No shifts scheduled for this month.</p>
           )}
         </section>
         </TabsContent>

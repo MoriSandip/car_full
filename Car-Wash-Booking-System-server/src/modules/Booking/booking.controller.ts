@@ -40,6 +40,22 @@ const create = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+const createBatch = catchAsync(async (req: Request, res: Response) => {
+  const customerId =
+    req.user?.role === "CUSTOMER" ? String(req.user.sub) : undefined;
+  const result = await BookingService.createBookingsBatch(
+    req.body.bookings,
+    customerId,
+    res.locals.bookingQuota,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: "Booking range processed.",
+    data: result,
+  });
+});
+
 const createComplimentary = catchAsync(async (req: Request, res: Response) => {
   const result = await BookingService.createComplimentaryBooking({
     ...req.body,
@@ -422,6 +438,7 @@ const unassignWorker = catchAsync(async (req: Request, res: Response) => {
 
 export const BookingController = {
   create,
+  createBatch,
   createComplimentary,
   grantMembershipWashRecovery,
   autoAssignUnassigned,

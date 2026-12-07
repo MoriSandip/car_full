@@ -176,6 +176,25 @@ const SettingsPermissions = () => {
     );
   }, [configuration, selectedSocietyId]);
 
+  const updateBusinessHours = (
+    dayOfWeek: number,
+    patch: Partial<AppSettings["operations"]["businessHours"][number]>,
+  ) => {
+    setConfigForm((current) =>
+      current
+        ? {
+            ...current,
+            operations: {
+              ...current.operations,
+              businessHours: current.operations.businessHours.map((day) =>
+                day.dayOfWeek === dayOfWeek ? { ...day, ...patch } : day,
+              ),
+            },
+          }
+        : current,
+    );
+  };
+
   const openNewRole = () => {
     setRoleDraft({
       name: "",
@@ -526,84 +545,127 @@ const SettingsPermissions = () => {
                   Location operations
                 </h3>
                 <p className="text-sm text-slate-500">
-                  Configure the selected service location. Weather pauses are
-                  manager-controlled; no customer location is sent to a weather
-                  provider.
+                  Configure up to two daily booking windows for the selected
+                  service location. Customer slots follow these hours; a
+                  booking can remain unassigned if no worker is available.
                 </p>
               </div>
               <div className="grid gap-3 md:grid-cols-2">
                 {configForm.operations.businessHours
                   .slice()
                   .sort((left, right) => left.dayOfWeek - right.dayOfWeek)
-                  .map((hours) => (
-                    <div
-                      key={hours.dayOfWeek}
-                      className="grid grid-cols-[auto_1fr_1fr_1fr] items-center gap-2 rounded-md border p-3"
-                    >
-                      <Checkbox
-                        id={`business-open-${hours.dayOfWeek}`}
-                        checked={hours.isOpen}
-                        disabled={!canManageSettings}
-                        onCheckedChange={(checked) =>
-                          setConfigForm({
-                            ...configForm,
-                            operations: {
-                              ...configForm.operations,
-                              businessHours:
-                                configForm.operations.businessHours.map((day) =>
-                                  day.dayOfWeek === hours.dayOfWeek
-                                    ? { ...day, isOpen: checked === true }
-                                    : day,
-                                ),
-                            },
-                          })
-                        }
-                      />
-                      <Label htmlFor={`business-open-${hours.dayOfWeek}`}>
-                        {dayLabels[hours.dayOfWeek]}
-                      </Label>
-                      <Input
-                        aria-label={`${dayLabels[hours.dayOfWeek]} opening time`}
-                        type="time"
-                        value={hours.opensAt}
-                        disabled={!canManageSettings || !hours.isOpen}
-                        onChange={(event) =>
-                          setConfigForm({
-                            ...configForm,
-                            operations: {
-                              ...configForm.operations,
-                              businessHours:
-                                configForm.operations.businessHours.map((day) =>
-                                  day.dayOfWeek === hours.dayOfWeek
-                                    ? { ...day, opensAt: event.target.value }
-                                    : day,
-                                ),
-                            },
-                          })
-                        }
-                      />
-                      <Input
-                        aria-label={`${dayLabels[hours.dayOfWeek]} closing time`}
-                        type="time"
-                        value={hours.closesAt}
-                        disabled={!canManageSettings || !hours.isOpen}
-                        onChange={(event) =>
-                          setConfigForm({
-                            ...configForm,
-                            operations: {
-                              ...configForm.operations,
-                              businessHours:
-                                configForm.operations.businessHours.map((day) =>
-                                  day.dayOfWeek === hours.dayOfWeek
-                                    ? { ...day, closesAt: event.target.value }
-                                    : day,
-                                ),
-                            },
-                          })
-                        }
-                      />
-                    </div>
-                  ))}
+                  .map((hours) => {
+                    const secondShift = hours.secondShift;
+                    return (
+                      <div
+                        key={hours.dayOfWeek}
+                        className="space-y-3 rounded-md border p-3"
+                      >
+                        <div className="grid grid-cols-[auto_1fr_1fr_1fr] items-center gap-2">
+                          <Checkbox
+                            id={`business-open-${hours.dayOfWeek}`}
+                            checked={hours.isOpen}
+                            disabled={!canManageSettings}
+                            onCheckedChange={(checked) =>
+                              updateBusinessHours(hours.dayOfWeek, {
+                                isOpen: checked === true,
+                              })
+                            }
+                          />
+                          <Label htmlFor={`business-open-${hours.dayOfWeek}`}>
+                            {dayLabels[hours.dayOfWeek]}
+                          </Label>
+                          <Input
+                            aria-label={`${dayLabels[hours.dayOfWeek]} first shift opening time`}
+                            type="time"
+                            value={hours.opensAt}
+                            disabled={!canManageSettings || !hours.isOpen}
+                            onChange={(event) =>
+                              updateBusinessHours(hours.dayOfWeek, {
+                                opensAt: event.target.value,
+                              })
+                            }
+                          />
+                          <Input
+                            aria-label={`${dayLabels[hours.dayOfWeek]} first shift closing time`}
+                            type="time"
+                            value={hours.closesAt}
+                            disabled={!canManageSettings || !hours.isOpen}
+                            onChange={(event) =>
+                              updateBusinessHours(hours.dayOfWeek, {
+                                closesAt: event.target.value,
+                              })
+                            }
+                          />
+                        </div>
+                        {hours.isOpen && secondShift ? (
+                          <div className="grid grid-cols-[auto_1fr_1fr_auto] items-center gap-2 pl-8">
+                            <span className="text-xs text-muted-foreground">
+                              2nd shift
+                            </span>
+                            <Input
+                              aria-label={`${dayLabels[hours.dayOfWeek]} second shift opening time`}
+                              type="time"
+                              value={secondShift.opensAt}
+                              disabled={!canManageSettings}
+                              onChange={(event) =>
+                                updateBusinessHours(hours.dayOfWeek, {
+                                  secondShift: {
+                                    ...secondShift,
+                                    opensAt: event.target.value,
+                                  },
+                                })
+                              }
+                            />
+                            <Input
+                              aria-label={`${dayLabels[hours.dayOfWeek]} second shift closing time`}
+                              type="time"
+                              value={secondShift.closesAt}
+                              disabled={!canManageSettings}
+                              onChange={(event) =>
+                                updateBusinessHours(hours.dayOfWeek, {
+                                  secondShift: {
+                                    ...secondShift,
+                                    closesAt: event.target.value,
+                                  },
+                                })
+                              }
+                            />
+                            <Button
+                              type="button"
+                              variant="outline"
+                              aria-label={`Remove ${dayLabels[hours.dayOfWeek]} second shift window`}
+                              disabled={!canManageSettings}
+                              onClick={() =>
+                                updateBusinessHours(hours.dayOfWeek, {
+                                  secondShift: null,
+                                })
+                              }
+                            >
+                              Remove
+                            </Button>
+                          </div>
+                        ) : null}
+                        {hours.isOpen && !secondShift ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={!canManageSettings}
+                            onClick={() =>
+                              updateBusinessHours(hours.dayOfWeek, {
+                                secondShift: {
+                                  opensAt: "18:00",
+                                  closesAt: "22:00",
+                                },
+                              })
+                            }
+                          >
+                            Add second shift window
+                          </Button>
+                        ) : null}
+                      </div>
+                    );
+                  })}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="business-holidays">

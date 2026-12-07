@@ -7,6 +7,11 @@ const operations = DEFAULT_APP_SETTINGS.operations;
 const monday = new Date("2026-12-07T00:00:00.000Z");
 
 test("location operating hours block closed days and out-of-hours services", () => {
+  assert.match(
+    getBookingOperationsBlockReason(operations, monday, "22:00", 30, true) ?? "",
+    /fit within/,
+  );
+
   const configured = {
     ...operations,
     businessHours: operations.businessHours.map((hours) =>
@@ -32,6 +37,35 @@ test("location operating hours block closed days and out-of-hours services", () 
       true,
     ) ?? "",
     /closed/,
+  );
+});
+
+test("location operating hours allow an optional second shift without opening the gap", () => {
+  const configured = {
+    ...operations,
+    businessHours: operations.businessHours.map((hours) =>
+      hours.dayOfWeek === 1
+        ? {
+            ...hours,
+            opensAt: "10:00",
+            closesAt: "17:00",
+            secondShift: { opensAt: "21:00", closesAt: "23:59" },
+          }
+        : hours,
+    ),
+  };
+
+  assert.equal(
+    getBookingOperationsBlockReason(configured, monday, "21:00", 60, true),
+    null,
+  );
+  assert.match(
+    getBookingOperationsBlockReason(configured, monday, "18:00", 30, true) ?? "",
+    /fit within/,
+  );
+  assert.match(
+    getBookingOperationsBlockReason(configured, monday, "23:00", 60, true) ?? "",
+    /fit within/,
   );
 });
 

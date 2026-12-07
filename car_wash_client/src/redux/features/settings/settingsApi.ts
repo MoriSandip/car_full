@@ -305,6 +305,7 @@ export type AppSettings = {
       isOpen: boolean;
       opensAt: string;
       closesAt: string;
+      secondShift: { opensAt: string; closesAt: string } | null;
     }>;
     holidays: Array<{ date: string; label: string }>;
     bookingSuspended: boolean;

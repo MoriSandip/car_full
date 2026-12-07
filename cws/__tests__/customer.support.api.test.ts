@@ -26,8 +26,9 @@ describe('customer support API', () => {
 
   beforeEach(() => {
     unsubscribeConfirmation = subscribeToRequestUi(() => {
-      if (getRequestUiSnapshot().confirmation) {
-        resolveApiConfirmation(true);
+      const confirmation = getRequestUiSnapshot().confirmation;
+      if (confirmation) {
+        resolveApiConfirmation(confirmation.id, true);
       }
     });
     store = createTestStore();

@@ -26,7 +26,11 @@ const quotaConfiguration: Record<
 };
 
 export const enforceCompanyQuota = (quota: Quota) =>
-  catchAsync(async (_req: Request, _res: Response, next: NextFunction) => {
+  catchAsync(async (_req: Request, res: Response, next: NextFunction) => {
+    if (quota === "bookings" && _req.user?.role === "CUSTOMER") {
+      next();
+      return;
+    }
     if (
       quota === "workers" &&
       _req.method === "PATCH" &&
@@ -81,6 +85,15 @@ export const enforceCompanyQuota = (quota: Quota) =>
       used = await runWithTenantContext({ companyId }, () =>
         Society.countDocuments({ isDeleted: { $ne: true } }),
       );
+    }
+
+    if (quota === "bookings" && Array.isArray(_req.body?.bookings)) {
+      res.locals.bookingQuota = {
+        remaining: Math.max(0, limit - used),
+        limit,
+      };
+      next();
+      return;
     }
 
     if (used >= limit) {

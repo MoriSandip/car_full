@@ -20,7 +20,7 @@ import {
   TextField,
 } from '../../components/mobile/ui';
 import {
-  useCreateCustomerBookingMutation,
+  useCreateCustomerBookingsBatchMutation,
   useGetAvailableSlotsQuery,
   useGetMyCarsQuery,
   useGetMyMembershipsQuery,
@@ -29,7 +29,7 @@ import {
   useStartStripeBookingCheckoutMutation,
 } from '../../store/customer.api';
 import { useGetMyCompanyFeaturesQuery } from '../../store/company.api';
-import { Car, Membership, Slot } from '../../store/types';
+import { Booking, Car, Membership, Slot } from '../../store/types';
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { NavigatorParamList } from '../../navigators/navigation-route';
 import { savePendingStripePayment } from '../../store/pending-payment';
@@ -212,7 +212,8 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
   const selectedMembership = membershipsForDates.find(
     membership => membership._id === membershipId,
   );
-  const [createBooking, bookingState] = useCreateCustomerBookingMutation();
+  const [createBookingsBatch, bookingState] =
+    useCreateCustomerBookingsBatchMutation();
 
   const calendarCells = useMemo(() => {
     const year = month.getFullYear();
@@ -258,25 +259,6 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
       );
       return;
     }
-    const remainingWashes = selectedMembership
-      ? Number(selectedMembership.includedWashes ?? 0) -
-        Number(selectedMembership.usedWashes ?? 0) -
-        Number(selectedMembership.reservedWashes ?? 0)
-      : 0;
-    if (
-      paymentType === 'Membership' &&
-      remainingWashes < chosenBookings.length
-    ) {
-      setError(
-        `This membership has ${Math.max(
-          0,
-          remainingWashes,
-        )} washes remaining, but ${
-          chosenBookings.length
-        } dates are selected. Reduce the selected dates or choose another membership.`,
-      );
-      return;
-    }
     const societyId =
       typeof selectedCar.societyId === 'string'
         ? selectedCar.societyId
@@ -291,17 +273,17 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
     }
 
     setIsSubmitting(true);
-    let createdCount = 0;
+    let createdBookings: Booking[] = [];
     const bookingFailures: string[] = [];
     const checkoutFailures: string[] = [];
-    for (const { date, slot } of chosenBookings) {
-      try {
-        const created = await createBooking({
+    try {
+      const result = await createBookingsBatch({
+        bookings: chosenBookings.map(({ date, slot }) => ({
           societyId,
           flatId,
           carId: selectedCar._id,
           serviceId,
-          slotId: slot._id,
+          ...(!slot.isVirtual ? { slotId: slot._id } : {}),
           bookingDate: date,
           bookingTime: slot.startTime,
           paymentType,
@@ -310,39 +292,51 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
             ? { membershipId: selectedMembership._id }
             : {}),
           remarks: entryInstructions.trim(),
-        }).unwrap();
-        createdCount += 1;
-        if (
-          paymentType === 'Individual' &&
-          paymentMethod === 'Stripe' &&
-          created.data.amountPayable > 0
-        ) {
-          try {
-            const checkout = await startCheckout({
-              bookingId: created.data._id,
-            }).unwrap();
-            if (checkout.data.alreadyPaid) continue;
-            if (!checkout.data.url) {
-              throw new Error('Checkout URL is unavailable.');
-            }
-            await savePendingStripePayment({
-              sessionId: checkout.data.sessionId,
-              kind: 'booking',
-            });
-            await Linking.openURL(checkout.data.url);
-          } catch {
-            checkoutFailures.push(date);
+        })),
+      }).unwrap();
+      createdBookings = result.data.created;
+      bookingFailures.push(
+        ...result.data.failures.map(
+          failure => `${failure.bookingDate}: ${failure.message}`,
+        ),
+      );
+    } catch (requestError) {
+      const message = errorText(requestError);
+      bookingFailures.push(
+        ...chosenBookings.map(({ date }) => `${date}: ${message}`),
+      );
+    }
+
+    for (const booking of createdBookings) {
+      const date = booking.bookingDate.slice(0, 10);
+      if (
+        paymentType === 'Individual' &&
+        paymentMethod === 'Stripe' &&
+        booking.amountPayable > 0
+      ) {
+        try {
+          const checkout = await startCheckout({
+            bookingId: booking._id,
+          }).unwrap();
+          if (checkout.data.alreadyPaid) continue;
+          if (!checkout.data.url) {
+            throw new Error('Checkout URL is unavailable.');
           }
+          await savePendingStripePayment({
+            sessionId: checkout.data.sessionId,
+            kind: 'booking',
+          });
+          await Linking.openURL(checkout.data.url);
+        } catch {
+          checkoutFailures.push(date);
         }
-      } catch (requestError) {
-        bookingFailures.push(`${date}: ${errorText(requestError)}`);
       }
     }
 
     const skippedCount = dateRange.length - chosenBookings.length;
     setSuccess(
-      `Booking range result: ${createdCount} created; ${skippedCount} day(s) skipped.${
-        createdCount > 0 &&
+      `Booking range result: ${createdBookings.length} created; ${skippedCount} day(s) skipped.${
+        createdBookings.length > 0 &&
         paymentType === 'Individual' &&
         paymentMethod === 'Cash'
           ? ' Pay cash to the assigned worker on each service day.'
@@ -687,7 +681,7 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
                   </View>
                   {availableSlots.length === 0 ? (
                     <Text style={styles.noSlots}>
-                      No available slots · this date will be skipped
+                      No service times available · this date will be skipped
                     </Text>
                   ) : (
                     <View style={styles.slotGrid}>
