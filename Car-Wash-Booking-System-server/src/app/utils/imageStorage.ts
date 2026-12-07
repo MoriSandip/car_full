@@ -20,12 +20,15 @@ export const getPublicApiOrigin = (
   const requestOrigin = requestHost
     ? `${request.protocol}://${requestHost}`
     : '';
+  const ngrokPublicOrigin = process.env.NGROK_PUBLIC_ORIGIN?.trim();
   const configuredOrigin = config.api_public_url?.trim();
   const preferConfiguredOrigin =
     process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
-  const origin = preferConfiguredOrigin
-    ? configuredOrigin || requestOrigin
-    : requestOrigin || configuredOrigin;
+  const origin =
+    ngrokPublicOrigin ||
+    (preferConfiguredOrigin
+      ? configuredOrigin || requestOrigin
+      : requestOrigin || configuredOrigin);
 
   if (!origin) {
     throw new AppError(

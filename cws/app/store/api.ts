@@ -16,6 +16,7 @@ const rawBaseQuery = fetchBaseQuery({
       headers.set('authorization', `Bearer ${token}`);
     }
     headers.set('x-client-platform', 'mobile');
+    headers.set('ngrok-skip-browser-warning', 'true');
     return headers;
   },
 });

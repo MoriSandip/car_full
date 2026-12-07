@@ -6,6 +6,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Provider} from 'react-redux';
 import {
@@ -396,23 +397,26 @@ const AppFlow = () => {
 
 export const AppNavigator = () => (
   <Provider store={store}>
-    <NavigationContainer
-      onReady={() => {
-        lastTrackedMobileRoute = '';
-        trackMobileRoute(navigationContainerRef.getRootState());
-      }}
-      ref={navigationContainerRef}
-      onStateChange={trackMobileRoute}>
-      <MobileDrawerProvider>
-        <AppFlow />
-      </MobileDrawerProvider>
-    </NavigationContainer>
-    <ApiRequestUi />
-    <PaymentReturnHandler />
+    <GestureHandlerRootView style={styles.root}>
+      <NavigationContainer
+        onReady={() => {
+          lastTrackedMobileRoute = '';
+          trackMobileRoute(navigationContainerRef.getRootState());
+        }}
+        ref={navigationContainerRef}
+        onStateChange={trackMobileRoute}>
+        <MobileDrawerProvider>
+          <AppFlow />
+        </MobileDrawerProvider>
+      </NavigationContainer>
+      <ApiRequestUi />
+      <PaymentReturnHandler />
+    </GestureHandlerRootView>
   </Provider>
 );
 
 const styles = StyleSheet.create({
+  root: {flex: 1},
   loading: {flex: 1, alignItems: 'center', justifyContent: 'center'},
   loadingText: {marginTop: 10, color: colors.gray},
   tabBar: {

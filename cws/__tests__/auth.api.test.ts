@@ -83,7 +83,7 @@ describe('mobile authentication API', () => {
     );
 
     expect(loginFetchRequest.url).toBe(
-      'http://192.168.1.18:3000/api/v1/customers/login',
+      'https://stingily-varying-bloomers.ngrok-free.dev/api/v1/customers/login',
     );
     expect(loginFetchRequest.method).toBe('POST');
     expect(profileRequest.url).toContain('/api/v1/customers/me');

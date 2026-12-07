@@ -1,5 +1,8 @@
 # Car Wash Booking System – Module Implementation Status
 
+> **Client user guide:** [Open the client guide](./docs/CLIENT_USER_GUIDE.md) for application access, user roles, setup order, and customer/admin/worker CRUD workflows.
+> **Remote testing:** [Ngrok setup](./docs/NGROK_LOCAL_TESTING.md) explains how to share the local web, API, and mobile app across networks.
+
 ## Project Overview
 
 The Car Wash Booking System is a society-based car wash management platform consisting of three major applications:
@@ -247,3 +250,21 @@ UPI -
 OTP - 
 
 https://mayankdeveloper.site/projects/upi-gateway
+npm install react-native-gesture-handler@2.33.0 --save-exact
+nvm install 22.13.0
+nvm use 22.13.0
+
+node -v
+cd android
+
+./gradlew --stop
+
+rm -rf .gradle
+rm -rf build
+rm -rf app/build
+rm -rf app/.cxx
+
+rm -rf ../node_modules/react-native-gesture-handler/android/.cxx
+rm -rf ../node_modules/react-native-gesture-handler/android/build
+
+cd ..

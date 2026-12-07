@@ -13,18 +13,49 @@ URL is configured in `app/config/api.ts`:
 - Android emulator: `http://10.0.2.2:3000/api/v1`
 - iOS simulator: `http://localhost:3000/api/v1`
 - Development builds currently use
-  `http://192.168.1.18:3000/api/v1` (configured as `apiOrigin` in `app.json`)
-  for physical devices on the same Wi-Fi as the backend. Change it to the
-  computer's current private LAN address if DHCP changes it. HTTP is enabled
-  only for Android debug builds and local-network access; Android release
-  builds and production JavaScript require HTTPS.
+  the HTTPS ngrok URL configured as `apiOrigin` in `app.json`. For same-Wi-Fi
+  testing, this can instead be the computer's private LAN API address. Android
+  release builds require HTTPS.
 - HTTP sends login credentials and tokens without transport encryption. Use
   this endpoint only on a trusted local network for development testing; use
   HTTPS before testing on an untrusted network or creating a release.
 
-The mobile app calls the backend directly on port `3000`. Do not use the web
-client URL `http://localhost:5173/api/v1`: port `5173` is the web development
-server, and `localhost` on a phone refers to the phone itself.
+The mobile app calls the origin configured in `app.json`. For same-Wi-Fi
+testing this can point directly at the backend's LAN address; for remote
+testing it can point at the HTTPS ngrok URL, which proxies `/api` to port
+`3000`. Do not set a phone's API origin to `localhost`: on a phone,
+`localhost` refers to the phone itself.
+
+## Remote client testing with ngrok
+
+The web app uses Vite's `/api` proxy to reach the local backend. For a simple
+shared test URL, tunnel the Vite port and point the mobile app at that same
+HTTPS URL:
+
+1. Start the backend from `Car-Wash-Booking-System-server` with
+   `npm run start:dev`. In the backend `.env`, set
+   `CORS_ALLOWED_ORIGINS` to include the exact HTTPS ngrok web origin and set
+   `APP_BASE_URL`, `API_PUBLIC_URL`, and `NGROK_PUBLIC_ORIGIN` to that origin
+   so payment callbacks and uploaded-image links use the tunnel.
+2. In `car_wash_client`, copy `.env.example` to `.env.local` if needed and set
+   `NGROK_HOST` to the tunnel hostname only (no protocol). Start Vite with
+   `npm run dev -- --host 127.0.0.1 --port 5173`.
+3. In another terminal run `ngrok http 5173`. Open its HTTPS forwarding URL in
+   a browser. The configured host allow-list includes the current test domain;
+   update `NGROK_HOST` and restart Vite if ngrok assigns a different hostname.
+4. Set `apiOrigin` in `app.json` to that same HTTPS origin, rebuild the Android
+   APK, and reinstall it. The mobile app sends API requests through Vite's
+   `/api` proxy, which forwards them to the local backend.
+
+Vite proxies `/api` and `/uploads` to the backend. The backend still needs the
+exact ngrok web origin in `CORS_ALLOWED_ORIGINS`, because the browser's Origin
+header is forwarded to Express. If you expose port `3000` directly through a
+separate API tunnel instead, set mobile `apiOrigin` and backend `API_PUBLIC_URL`
+to that API tunnel origin and configure the web origin in the backend CORS list.
+
+Ngrok URLs are public to anyone who has the link. Use a development database
+and test accounts only, do not expose production credentials/data, and stop
+the ngrok process when testing is finished.
 
 ## Role flows
 
@@ -57,6 +88,25 @@ verification and any server-side validation errors are shown in the app.
 Membership checkout uses the server's Stripe configuration and returns to the
 customer web app. After returning to the mobile app, refresh My Memberships or
 My Bookings to load the webhook-confirmed payment status.
+
+## Node.js version for Android builds
+
+React Native `0.87.1` requires a supported Node.js version. This project pins
+`22.13.0` in `.nvmrc`; use it in the same terminal that runs the Android build:
+
+```sh
+cd cws
+nvm install
+nvm use
+node --version
+npm ci
+npm run build-android
+```
+
+The Android build scripts check for `Array.prototype.toReversed` before starting
+Gradle. The Metro error `configs.toReversed is not a function` means Gradle is
+using an older Node.js runtime. If you build from Android Studio, make sure its
+Gradle process can find a React Native-supported Node.js version as well.
 
 # Getting Started
 
@@ -230,3 +280,5 @@ i dont want to hacked my system so please check below points
 Encriotion at rest
 encription in transit
 -- 
+
+22.13.0

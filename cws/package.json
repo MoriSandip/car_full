@@ -7,8 +7,11 @@
     "ios": "react-native run-ios",
     "lint": "eslint .",
     "start": "react-native start",
-    "build-android": "cd android && gradlew --stop && gradlew clean && gradlew generateCodegenArtifactsFromSchema && gradlew app:assembleRelease",
+    "build-android": "cd android && ./gradlew --stop && ./gradlew clean && ./gradlew generateCodegenArtifactsFromSchema && ./gradlew app:assembleRelease",
     "bundle-android": "cd android && ./gradlew --stop && ./gradlew clean && ./gradlew generateCodegenArtifactsFromSchema && ./gradlew app:bundleRelease",
+    "prebuild-android": "npm run check-node",
+    "prebundle-android": "npm run check-node",
+    "check-node": "node -e \"if (typeof Array.prototype.toReversed !== 'function') { console.error('Use a React Native-supported Node.js version (.nvmrc selects 22.13.0) before building.'); process.exit(1); }\"",
     "test": "jest"
   },
   "dependencies": {
@@ -26,6 +29,7 @@
     "react": "19.2.3",
     "react-native": "0.87.1",
     "react-native-camera-kit": "^18.0.1",
+    "react-native-gesture-handler": "^3.5.1",
     "react-native-image-picker": "^8.2.0",
     "react-native-keychain": "^11.0.0",
     "react-native-linear-gradient": "^2.8.3",
@@ -54,11 +58,10 @@
     "eslint": "^8.19.0",
     "jest": "^29.6.3",
     "prettier": "2.8.8",
-    "react-native-gesture-handler": "2.15.0",
     "react-test-renderer": "19.2.3",
     "typescript": "^6.0.3"
   },
   "engines": {
-    "node": ">= 22.11.0"
+    "node": "^22.13.0 || ^24.3.0 || >= 26.0.0"
   }
 }

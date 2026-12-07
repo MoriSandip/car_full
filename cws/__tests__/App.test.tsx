@@ -21,11 +21,47 @@ jest.mock('react-native-keychain', () => ({
   setGenericPassword: jest.fn().mockResolvedValue(true),
 }));
 
+jest.mock('react-native-gesture-handler', () => {
+  const ReactModule = require('react');
+  return {
+    GestureHandlerRootView: ({children}: {children: React.ReactNode}) =>
+      ReactModule.createElement(
+        'GestureHandlerRootView',
+        {testID: 'gesture-handler-root'},
+        children,
+      ),
+  };
+});
+
+jest.mock('react-native-camera-kit', () => ({
+  __esModule: true,
+  Camera: () => null,
+  CameraType: {Back: 'back', Front: 'front'},
+  default: {},
+}));
+
+jest.mock('react-native-permissions', () => ({
+  PERMISSIONS: {
+    ANDROID: {CAMERA: 'android.permission.CAMERA'},
+    IOS: {CAMERA: 'ios.permission.CAMERA'},
+  },
+  RESULTS: {GRANTED: 'granted'},
+  request: jest.fn().mockResolvedValue('granted'),
+}));
+
+jest.mock('@react-native-community/geolocation', () => ({
+  getCurrentPosition: jest.fn(),
+  watchPosition: jest.fn(),
+  clearWatch: jest.fn(),
+  stopObserving: jest.fn(),
+}));
+
 jest.mock('@react-navigation/native', () => {
   const ReactModule = require('react');
   return {
     NavigationContainer: ({children}: {children: React.ReactNode}) =>
       ReactModule.createElement(ReactModule.Fragment, null, children),
+    createNavigationContainerRef: () => ({getRootState: jest.fn()}),
     useNavigation: () => ({navigate: jest.fn()}),
     useRoute: () => ({name: 'AuthScreen'}),
   };
@@ -62,4 +98,7 @@ test('renders correctly', async () => {
     await new Promise<void>(resolve => setImmediate(resolve));
   });
   expect(renderer).toBeDefined();
+  expect(
+    renderer?.root.findByProps({testID: 'gesture-handler-root'}),
+  ).toBeDefined();
 }, 20000);

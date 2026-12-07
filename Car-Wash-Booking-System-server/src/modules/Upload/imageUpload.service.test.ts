@@ -13,8 +13,10 @@ import { ImageUploadService } from './imageUpload.service';
 test('uses the request host for development image URLs', () => {
   const previousNodeEnv = process.env.NODE_ENV;
   const previousVercel = process.env.VERCEL;
+  const previousNgrokOrigin = process.env.NGROK_PUBLIC_ORIGIN;
   process.env.NODE_ENV = 'development';
   delete process.env.VERCEL;
+  delete process.env.NGROK_PUBLIC_ORIGIN;
 
   try {
     const request: Pick<Request, 'get' | 'protocol'> = {
@@ -30,6 +32,42 @@ test('uses the request host for development image URLs', () => {
     else process.env.NODE_ENV = previousNodeEnv;
     if (previousVercel === undefined) delete process.env.VERCEL;
     else process.env.VERCEL = previousVercel;
+    if (previousNgrokOrigin === undefined) {
+      delete process.env.NGROK_PUBLIC_ORIGIN;
+    } else {
+      process.env.NGROK_PUBLIC_ORIGIN = previousNgrokOrigin;
+    }
+  }
+});
+
+test('uses the configured ngrok origin for remote image URLs', () => {
+  const previousNodeEnv = process.env.NODE_ENV;
+  const previousVercel = process.env.VERCEL;
+  const previousNgrokOrigin = process.env.NGROK_PUBLIC_ORIGIN;
+  process.env.NODE_ENV = 'development';
+  delete process.env.VERCEL;
+  process.env.NGROK_PUBLIC_ORIGIN =
+    'https://stingily-varying-bloomers.ngrok-free.dev';
+
+  try {
+    const request: Pick<Request, 'get' | 'protocol'> = {
+      get: () => 'localhost:3000',
+      protocol: 'http',
+    };
+    assert.equal(
+      getPublicApiOrigin(request),
+      'https://stingily-varying-bloomers.ngrok-free.dev',
+    );
+  } finally {
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+    if (previousVercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = previousVercel;
+    if (previousNgrokOrigin === undefined) {
+      delete process.env.NGROK_PUBLIC_ORIGIN;
+    } else {
+      process.env.NGROK_PUBLIC_ORIGIN = previousNgrokOrigin;
+    }
   }
 });
 
