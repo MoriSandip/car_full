@@ -57,6 +57,10 @@ const workerSchema = new Schema<TWorker, IWorkerModel>(
       min: 0,
       default: 0,
     },
+    lastActiveAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,

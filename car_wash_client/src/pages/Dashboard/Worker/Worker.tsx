@@ -85,6 +85,20 @@ const formatDate = (value?: string) => {
   });
 };
 
+const formatLastActive = (value?: string | null) => {
+  if (!value) return "Never";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Unknown";
+  if (Date.now() - date.getTime() < 5 * 60 * 1000) return "Active now";
+  return date.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+};
+
 const statusClass = (status: TWorkerStatus) => {
   switch (status) {
     case "ACTIVE":
@@ -108,6 +122,7 @@ const Worker: React.FC = () => {
     useState<TWorker | null>(null);
 
   const [actionError, setActionError] = useState("");
+  const [statusMessage, setStatusMessage] = useState("");
 
   const {
     data: workerResponse,
@@ -115,7 +130,7 @@ const Worker: React.FC = () => {
     isFetching,
     isError,
     refetch,
-  } = useGetWorkersQuery({});
+  } = useGetWorkersQuery({}, { pollingInterval: 30_000 });
   const accessQuery = useGetMyAdminAccessQuery();
   const societies = accessQuery.data?.data.societies ?? [];
 
@@ -188,13 +203,19 @@ const Worker: React.FC = () => {
 
   const handleFormSubmit = async (payload: TWorkerPayload) => {
     setActionError("");
+    setStatusMessage("");
 
     try {
       if (mode === "edit" && selectedWorker) {
-        await updateWorker({
+        const result = await updateWorker({
           id: selectedWorker._id,
           data: payload,
         }).unwrap();
+        if (result.assignmentRecovery) {
+          setStatusMessage(
+            `${result.assignmentRecovery.reassigned} future booking(s) reassigned; ${result.assignmentRecovery.unassigned} need manual assignment; ${result.assignmentRecovery.membershipsUnassigned} membership assignment(s) cleared.`,
+          );
+        }
       } else {
         if (!payload.password) {
           throw new Error("Password is required for a new worker.");
@@ -216,9 +237,15 @@ const Worker: React.FC = () => {
     if (!selectedWorker) return;
 
     setActionError("");
+    setStatusMessage("");
 
     try {
-      await deleteWorker(selectedWorker._id).unwrap();
+      const result = await deleteWorker(selectedWorker._id).unwrap();
+      if (result.assignmentRecovery) {
+        setStatusMessage(
+          `${result.assignmentRecovery.reassigned} future booking(s) reassigned; ${result.assignmentRecovery.unassigned} need manual assignment; ${result.assignmentRecovery.membershipsUnassigned} membership assignment(s) cleared.`,
+        );
+      }
 
       setDeleteOpen(false);
       setSelectedWorker(null);
@@ -236,6 +263,7 @@ const Worker: React.FC = () => {
       "Status",
       "Address",
       "Created At",
+      "Last Active",
     ];
 
     const rows = filteredWorkers.map((worker) => [
@@ -246,6 +274,7 @@ const Worker: React.FC = () => {
       worker.status,
       worker.address || "",
       formatDate(worker.createdAt),
+      formatLastActive(worker.lastActiveAt),
     ]);
 
     const escapeCSV = (value: unknown) =>
@@ -284,6 +313,12 @@ const Worker: React.FC = () => {
             Register workers and manage their account details and access.
           </p>
         </div>
+
+        {statusMessage && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {statusMessage}
+          </p>
+        )}
 
         <div className="flex flex-wrap gap-2">
           <Button
@@ -414,6 +449,7 @@ const Worker: React.FC = () => {
                     <TableHead>Monthly salary</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Registered</TableHead>
+                    <TableHead>Last active</TableHead>
                     <TableHead className="text-right">
                       Actions
                     </TableHead>
@@ -424,7 +460,7 @@ const Worker: React.FC = () => {
                   {filteredWorkers.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={7}
+                        colSpan={8}
                         className="h-24 text-center text-muted-foreground"
                       >
                         No workers found.
@@ -468,6 +504,8 @@ const Worker: React.FC = () => {
                           {formatDate(worker.createdAt)}
                         </TableCell>
 
+                        <TableCell>{formatLastActive(worker.lastActiveAt)}</TableCell>
+
                         <TableCell>
                           <div className="flex justify-end gap-1">
                             <Button
@@ -491,7 +529,7 @@ const Worker: React.FC = () => {
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                title="Delete Worker"
+                                title="Deactivate Worker"
                                 className="text-red-600 hover:text-red-700"
                                 onClick={() => {
                                   setSelectedWorker(worker);
@@ -572,7 +610,7 @@ const Worker: React.FC = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Delete confirmation */}
+      {/* Deactivation confirmation */}
       <Dialog
         open={deleteOpen}
         onOpenChange={(open) => {
@@ -582,12 +620,12 @@ const Worker: React.FC = () => {
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Delete Worker</DialogTitle>
+            <DialogTitle>Deactivate Worker</DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete{" "}
+              Are you sure you want to deactivate{" "}
               <strong>{selectedWorker?.name || "this worker"}</strong>?
-              This cannot be undone if your backend permanently deletes
-              the record.
+              They will lose access, upcoming assignments will be reassigned
+              where possible, and historical records will be retained.
             </DialogDescription>
           </DialogHeader>
 
@@ -611,7 +649,7 @@ const Worker: React.FC = () => {
               onClick={handleDelete}
               disabled={isDeleting}
             >
-              {isDeleting ? "Deleting..." : "Delete Worker"}
+              {isDeleting ? "Deactivating..." : "Deactivate Worker"}
             </Button>
           </DialogFooter>
         </DialogContent>

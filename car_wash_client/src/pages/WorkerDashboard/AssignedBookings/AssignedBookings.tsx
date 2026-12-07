@@ -56,9 +56,11 @@ import {
 
 import {
   useGetWorkerAssignedBookingsQuery,
+  useRespondToWorkerAssignmentMutation,
   useUpdateWorkerBookingProgressMutation,
   useUpdateWorkerBookingWorkActionMutation,
   useVerifyWorkerBookingVehicleMutation,
+  useReportWorkerBookingCustomerNoShowMutation,
 } from "@/redux/features/worker/workerApi";
 import { MAX_IMAGE_UPLOAD_SIZE_BYTES } from "@/utils/imageLimits";
 
@@ -80,6 +82,8 @@ type TBooking = {
   _id: string;
   bookingId?: string;
   status?: string;
+  assignmentResponseStatus?: "Pending" | "Accepted" | "Declined";
+  assignmentResponseDeadline?: string | null;
   bookingDate?: string;
   bookingTime?: string;
   amountPayable?: number;
@@ -102,6 +106,12 @@ type TBooking = {
   afterPhoto?: string;
   cleaningChecklist?: TCleaningChecklist;
   workerNotes?: string;
+  customerAttendanceStatus?:
+    | "Pending"
+    | "Present"
+    | "NoShowReported"
+    | "NoShowConfirmed";
+  customerNoShowReviewNote?: string;
   remarks?: string;
 
   societyId?: {
@@ -143,6 +153,22 @@ const getErrorMessage = (error: any) =>
   error?.data?.message ||
   error?.error ||
   "Unable to process the request. Please try again.";
+
+const noShowGraceElapsed = (booking: TBooking, now: number) => {
+  if (!booking.bookingDate || !booking.bookingTime) return false;
+  const bookingDate = booking.bookingDate.slice(0, 10);
+  const todayInIndia = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(now));
+  if (bookingDate !== todayInIndia) return false;
+  const scheduledAt = Date.parse(
+    `${bookingDate}T${booking.bookingTime}:00+05:30`,
+  );
+  return Number.isFinite(scheduledAt) && now >= scheduledAt + 15 * 60_000;
+};
 
 const getObjectName = (
   value: TBooking["societyId"] | TBooking["serviceId"],
@@ -341,10 +367,14 @@ const AssignedBookings: React.FC = () => {
 
   const [updateWorkAction, { isLoading: isUpdating }] =
     useUpdateWorkerBookingWorkActionMutation();
+  const [respondToAssignment, { isLoading: isRespondingToAssignment }] =
+    useRespondToWorkerAssignmentMutation();
   const [updateProgress, { isLoading: isSavingProgress }] =
     useUpdateWorkerBookingProgressMutation();
   const [verifyWorkerBookingVehicle, { isLoading: isVerifyingVehicle }] =
     useVerifyWorkerBookingVehicleMutation();
+  const [reportCustomerNoShow, { isLoading: isReportingNoShow }] =
+    useReportWorkerBookingCustomerNoShowMutation();
 
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 1000);
@@ -528,6 +558,50 @@ const AssignedBookings: React.FC = () => {
     }
   };
 
+  const handleAssignmentResponse = async (
+    booking: TBooking,
+    response: "accept" | "decline",
+  ) => {
+    if (
+      response === "decline" &&
+      !window.confirm(
+        "Decline this job? The system will look for a backup worker.",
+      )
+    ) {
+      return;
+    }
+    setActionError("");
+    setProcessingBookingId(booking._id);
+    try {
+      await respondToAssignment({ id: booking._id, response }).unwrap();
+      await refetch();
+    } catch (error: unknown) {
+      setActionError(getErrorMessage(error));
+    } finally {
+      setProcessingBookingId("");
+    }
+  };
+
+  const handleCustomerNoShow = async (booking: TBooking) => {
+    if (
+      !window.confirm(
+        "Report that the customer was unavailable? This requires administrator review; no fee is applied automatically.",
+      )
+    ) {
+      return;
+    }
+    setActionError("");
+    setProcessingBookingId(booking._id);
+    try {
+      await reportCustomerNoShow({ id: booking._id }).unwrap();
+      await refetch();
+    } catch (error: unknown) {
+      setActionError(getErrorMessage(error));
+    } finally {
+      setProcessingBookingId("");
+    }
+  };
+
   const handleProgressUpdate = async (
     booking: TBooking,
     body: {
@@ -585,6 +659,48 @@ const AssignedBookings: React.FC = () => {
         <span className="text-xs text-muted-foreground">
           No actions available
         </span>
+      );
+    }
+
+    if (booking.assignmentResponseStatus === "Pending") {
+      const deadline = booking.assignmentResponseDeadline
+        ? new Date(booking.assignmentResponseDeadline)
+        : null;
+      return (
+        <div className="space-y-2">
+          <p className="text-sm font-medium">
+            Accept or decline this job before{" "}
+            {deadline && !Number.isNaN(deadline.getTime())
+              ? deadline.toLocaleTimeString("en-IN", {
+                  timeZone: "Asia/Kolkata",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })
+              : "the response deadline"}
+            .
+          </p>
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              disabled={busy || isRespondingToAssignment}
+              onClick={() =>
+                void handleAssignmentResponse(booking, "accept")
+              }
+            >
+              Accept job
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy || isRespondingToAssignment}
+              onClick={() =>
+                void handleAssignmentResponse(booking, "decline")
+              }
+            >
+              Decline
+            </Button>
+          </div>
+        </div>
       );
     }
 
@@ -735,6 +851,29 @@ const AssignedBookings: React.FC = () => {
     if (workStatus === "NotStarted") {
       return (
         <div className="space-y-2">
+        {booking.customerAttendanceStatus === "NoShowReported" ? (
+          <span className="text-xs font-medium text-amber-700">
+            Customer availability report is awaiting admin review.
+          </span>
+        ) : booking.customerAttendanceStatus === "NoShowConfirmed" ? (
+          <span className="text-xs font-medium text-red-700">
+            Customer no-show confirmed by admin.
+          </span>
+        ) : null}
+        {booking.customerAttendanceStatus !== "NoShowReported" &&
+        booking.customerAttendanceStatus !== "NoShowConfirmed" &&
+        booking.assignmentResponseStatus !== "Pending" &&
+        !booking.vehicleQrVerifiedForWorker &&
+        noShowGraceElapsed(booking, now) ? (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy || isReportingNoShow}
+            onClick={() => void handleCustomerNoShow(booking)}
+          >
+            Report customer unavailable
+          </Button>
+        ) : null}
         {booking.vehicleQrVerifiedForWorker ? (
           <span className="text-xs font-medium text-green-700">
             Car QR verified for this wash.

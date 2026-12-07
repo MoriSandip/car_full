@@ -410,8 +410,23 @@ const updateCar = async (
   delete updateData.verificationNote;
   delete updateData.isDeleted;
 
-  // Customer edits require admin re-verification.
-  if (role === "CUSTOMER") {
+  const identityFields = [
+    "registrationNumber",
+    "make",
+    "model",
+    "color",
+    "carType",
+    "societyId",
+    "flatId",
+  ] as const;
+  const vehicleIdentityChanged = identityFields.some(
+    (field) =>
+      normalized[field] !== undefined &&
+      String(normalized[field]) !== String(existingCar[field]),
+  );
+
+  // Vehicle identity changes invalidate the previous approval and QR.
+  if (role === "CUSTOMER" || vehicleIdentityChanged) {
     updateData.verificationStatus = "PENDING";
     updateData.verifiedBy = null;
     updateData.verifiedAt = null;
@@ -423,7 +438,9 @@ const updateCar = async (
       filter,
       {
         $set: updateData,
-        ...(role === "CUSTOMER" ? { $unset: { qrToken: 1 } } : {}),
+        ...(role === "CUSTOMER" || vehicleIdentityChanged
+          ? { $unset: { qrToken: 1 } }
+          : {}),
       },
       { new: true, runValidators: true },
     ),

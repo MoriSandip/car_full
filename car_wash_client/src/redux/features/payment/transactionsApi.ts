@@ -29,6 +29,9 @@ export type PaymentTransaction = {
   reference?: string;
   refundReference?: string;
   refundReason?: string;
+  refundRequestStatus?: "Pending" | "Approved" | "Rejected";
+  refundRequestReason?: string;
+  refundRequestDecisionReason?: string;
   createdAt: string;
   verifiedAt?: string;
   refundedAt?: string;
@@ -258,6 +261,32 @@ export const transactionsApi = baseApi.injectEndpoints({
         recordOf(response).data as PaymentTransaction,
       invalidatesTags: ["PaymentTransactions", "BookingNew", "membership"],
     }),
+    requestPaymentRefund: builder.mutation<
+      PaymentTransaction,
+      { transactionId: string; reason: string }
+    >({
+      query: ({ transactionId, ...body }) => ({
+        url: `/payment/transactions/${transactionId}/refund-request`,
+        method: "POST",
+        body,
+      }),
+      transformResponse: (response: unknown): PaymentTransaction =>
+        recordOf(response).data as PaymentTransaction,
+      invalidatesTags: ["PaymentTransactions"],
+    }),
+    rejectPaymentRefundRequest: builder.mutation<
+      PaymentTransaction,
+      { transactionId: string; reason: string }
+    >({
+      query: ({ transactionId, ...body }) => ({
+        url: `/payment/transactions/${transactionId}/refund-request/reject`,
+        method: "POST",
+        body,
+      }),
+      transformResponse: (response: unknown): PaymentTransaction =>
+        recordOf(response).data as PaymentTransaction,
+      invalidatesTags: ["PaymentTransactions"],
+    }),
     recordOfflineMembershipPayment: builder.mutation<
       unknown,
       { membershipId: string; body: { method: "Cash" | "UPI"; reference?: string } }
@@ -293,6 +322,8 @@ export const {
   useGetCashCollectionsQuery,
   useCreateCashReceiptLinkMutation,
   useRefundPaymentTransactionMutation,
+  useRequestPaymentRefundMutation,
+  useRejectPaymentRefundRequestMutation,
   useRecordOfflineMembershipPaymentMutation,
   useRecordOfflineBookingPaymentMutation,
 } = transactionsApi;

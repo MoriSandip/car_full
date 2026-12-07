@@ -83,6 +83,16 @@ export const bookingReviewValidationSchema = z.object({
   }),
 });
 
+export const customerNoShowReviewValidationSchema = z.object({
+  params: z.object({ id: objectId }),
+  body: z
+    .object({
+      decision: z.enum(['confirm', 'clear']),
+      note: z.string().trim().min(3).max(500),
+    })
+    .strict(),
+});
+
 export const createMonthlyBookingReminderValidationSchema = z.object({
   body: z.object({
     bookingId: objectId,

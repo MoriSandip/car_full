@@ -1209,6 +1209,14 @@ const refundPayment = async (
         refundReference: providerRefundReference,
         refundReason: reason.trim(),
         refundedBy: new Types.ObjectId(adminId),
+        ...(transaction.refundRequestStatus === 'Pending'
+          ? {
+              refundRequestStatus: 'Approved',
+              refundRequestDecisionReason: reason.trim(),
+              refundRequestReviewedAt: new Date(),
+              refundRequestReviewedBy: new Types.ObjectId(adminId),
+            }
+          : {}),
       },
     },
     { new: true },
@@ -1240,6 +1248,102 @@ const refundPayment = async (
     `Your INR ${transaction.amount} payment has been refunded. Reference: ${providerRefundReference}.`,
   );
   return updatedTransaction;
+};
+
+const requestPaymentRefund = async (
+  customerId: string,
+  transactionId: string,
+  reason: string,
+) => {
+  if (
+    !Types.ObjectId.isValid(customerId) ||
+    !Types.ObjectId.isValid(transactionId)
+  ) {
+    throw new AppError(400, 'Invalid customer or transaction ID.');
+  }
+  const transaction = await PaymentTransaction.findOne({
+    _id: transactionId,
+    customerId,
+  });
+  if (!transaction) {
+    throw new AppError(404, 'Payment transaction not found.');
+  }
+  if (transaction.status !== 'Paid') {
+    throw new AppError(409, 'Only paid transactions can be submitted for refund.');
+  }
+  if (transaction.purpose === 'WalletRecharge') {
+    throw new AppError(400, 'Wallet top-ups cannot be requested from this screen.');
+  }
+  if (transaction.refundRequestStatus === 'Pending') return transaction;
+  if (transaction.refundRequestStatus === 'Approved') {
+    throw new AppError(409, 'A refund has already been approved for this payment.');
+  }
+
+  const updated = await PaymentTransaction.findOneAndUpdate(
+    {
+      _id: transaction._id,
+      customerId: transaction.customerId,
+      status: 'Paid',
+      refundRequestStatus: { $ne: 'Pending' },
+    },
+    {
+      $set: {
+        refundRequestStatus: 'Pending',
+        refundRequestedAt: new Date(),
+        refundRequestReason: reason.trim(),
+        refundRequestDecisionReason: null,
+        refundRequestReviewedAt: null,
+        refundRequestReviewedBy: null,
+      },
+    },
+    { new: true, runValidators: true },
+  );
+  if (updated) return updated;
+
+  const current = await PaymentTransaction.findOne({
+    _id: transaction._id,
+    customerId: transaction.customerId,
+  });
+  if (current?.refundRequestStatus === 'Pending') return current;
+  throw new AppError(409, 'The payment changed; refresh and try again.');
+};
+
+const rejectPaymentRefundRequest = async (
+  adminId: string,
+  transactionId: string,
+  reason: string,
+) => {
+  if (
+    !Types.ObjectId.isValid(adminId) ||
+    !Types.ObjectId.isValid(transactionId)
+  ) {
+    throw new AppError(400, 'Invalid administrator or transaction ID.');
+  }
+  const transaction = await PaymentTransaction.findOneAndUpdate(
+    {
+      _id: transactionId,
+      status: 'Paid',
+      refundRequestStatus: 'Pending',
+    },
+    {
+      $set: {
+        refundRequestStatus: 'Rejected',
+        refundRequestDecisionReason: reason.trim(),
+        refundRequestReviewedAt: new Date(),
+        refundRequestReviewedBy: new Types.ObjectId(adminId),
+      },
+    },
+    { new: true, runValidators: true },
+  );
+  if (!transaction) {
+    throw new AppError(409, 'No pending refund request exists for this payment.');
+  }
+  await NotificationService.sendCustomerNotification(
+    transaction.customerId,
+    'Refund request reviewed',
+    `Your refund request was not approved. Reason: ${reason.trim()}`,
+  );
+  return transaction;
 };
 
 const handleStripeWebhookEvent = async (event: Stripe.Event) => {
@@ -1330,6 +1434,19 @@ const handleStripeWebhookEvent = async (event: Stripe.Event) => {
         },
         { new: true },
       );
+      if (transaction?.refundRequestStatus === 'Pending') {
+        await PaymentTransaction.updateOne(
+          { _id: transaction._id, refundRequestStatus: 'Pending' },
+          {
+            $set: {
+              refundRequestStatus: 'Approved',
+              refundRequestDecisionReason: 'Refund recorded through Stripe',
+              refundRequestReviewedAt: new Date(),
+              refundRequestReviewedBy: null,
+            },
+          },
+        );
+      }
       if (transaction?.bookingId) {
         await Booking.updateOne(
           { _id: transaction.bookingId, paymentStatus: 'Paid' },
@@ -1379,6 +1496,8 @@ export const StripePaymentService = {
   createCashReceiptLink,
   getCashReceiptPdf,
   refundPayment,
+  requestPaymentRefund,
+  rejectPaymentRefundRequest,
   handleStripeWebhookEvent,
   applyPaidCheckoutSession,
 };

@@ -179,6 +179,23 @@ const bookingSchema = new Schema<IBooking>(
       enum: ['Manual', 'Automatic'],
       default: null,
     },
+    assignmentResponseStatus: {
+      type: String,
+      enum: ['Pending', 'Accepted', 'Declined'],
+      default: null,
+    },
+    assignmentResponseDeadline: {
+      type: Date,
+      default: null,
+    },
+    assignmentRespondedAt: {
+      type: Date,
+      default: null,
+    },
+    declinedWorkerIds: {
+      type: [{ type: Schema.Types.ObjectId, ref: 'Worker' }],
+      default: [],
+    },
 
     workStatus: {
       type: String,
@@ -236,6 +253,30 @@ const bookingSchema = new Schema<IBooking>(
       ref: 'Car',
       default: null,
     },
+    customerAttendanceStatus: {
+      type: String,
+      enum: ['Pending', 'Present', 'NoShowReported', 'NoShowConfirmed'],
+      default: 'Pending',
+      index: true,
+    },
+    customerNoShowReportedAt: { type: Date, default: null },
+    customerNoShowReportedByWorker: {
+      type: Schema.Types.ObjectId,
+      ref: 'Worker',
+      default: null,
+    },
+    customerNoShowReviewedAt: { type: Date, default: null },
+    customerNoShowReviewedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    customerNoShowReviewNote: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: '',
+    },
     reminder24hSentAt: { type: Date, default: null },
     reminder24hClaimedAt: { type: Date, default: null },
     customerRating: { type: Number, min: 1, max: 5 },
@@ -259,6 +300,12 @@ bookingSchema.index({
   bookingDate: 1,
   status: 1,
   reminder24hSentAt: 1,
+});
+bookingSchema.index({
+  assignmentResponseStatus: 1,
+  assignmentResponseDeadline: 1,
+  status: 1,
+  workStatus: 1,
 });
 
 applyTenantScope(bookingSchema);

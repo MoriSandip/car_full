@@ -14,6 +14,12 @@ export interface TWorker {
   imageUrl?: string;
   isExperienced?: boolean;
   monthlySalary: number;
+  lastActiveAt?: string | null;
+  assignmentRecovery?: {
+    reassigned: number;
+    unassigned: number;
+    membershipsUnassigned: number;
+  };
   createdAt?: string;
   updatedAt?: string;
 }
@@ -329,11 +335,12 @@ export const workerApi = baseApi.injectEndpoints({
       ],
     }),
 
-    deleteWorker: builder.mutation<{ success: boolean }, string>({
+    deleteWorker: builder.mutation<TWorker, string>({
       query: (id) => ({
         url: `/workers/${id}`,
         method: "DELETE",
       }),
+      transformResponse: unwrap,
       invalidatesTags: [
         { type: "Worker", id: "LIST" },
         { type: "Worker", id: "STATS" },
@@ -413,6 +420,17 @@ updateWorkerBookingWorkAction: builder.mutation<
   }),
   invalidatesTags: ["Worker", "PaymentTransactions"],
 }),
+respondToWorkerAssignment: builder.mutation<
+  unknown,
+  { id: string; response: "accept" | "decline" }
+>({
+  query: ({ id, response }) => ({
+    url: `/workers/assigned-bookings/${id}/assignment-response`,
+    method: "POST",
+    body: { response },
+  }),
+  invalidatesTags: ["Worker"],
+}),
 verifyWorkerBookingVehicle: builder.mutation<
   { success: boolean; data: { bookingId: string; verifiedAt: string } },
   { id: string; qrToken: string }
@@ -421,6 +439,14 @@ verifyWorkerBookingVehicle: builder.mutation<
     url: `/workers/assigned-bookings/${id}/verify-vehicle`,
     method: "POST",
     body: { qrToken },
+  }),
+  invalidatesTags: ["Worker"],
+}),
+reportWorkerBookingCustomerNoShow: builder.mutation<unknown, { id: string }>({
+  query: ({ id }) => ({
+    url: `/workers/assigned-bookings/${id}/customer-no-show`,
+    method: "POST",
+    body: {},
   }),
   invalidatesTags: ["Worker"],
 }),
@@ -631,7 +657,9 @@ export const {
   useGetMyProfileQuery,
   useUpdateMyProfileMutation,
   useUpdateWorkerBookingWorkActionMutation,
+  useRespondToWorkerAssignmentMutation,
   useVerifyWorkerBookingVehicleMutation,
+  useReportWorkerBookingCustomerNoShowMutation,
   useUpdateWorkerBookingProgressMutation,
   useGetMyAttendanceQuery,
   useGetMyShiftQuery,

@@ -242,6 +242,36 @@ const refundPayment = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+const requestPaymentRefund = catchAsync(async (req: Request, res: Response) => {
+  const result = await StripePaymentService.requestPaymentRefund(
+    String(req.user?.sub ?? req.user?.userId ?? ''),
+    req.params.transactionId,
+    req.body.reason,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Refund request submitted for review.',
+    data: result,
+  });
+});
+
+const rejectPaymentRefundRequest = catchAsync(
+  async (req: Request, res: Response) => {
+    const result = await StripePaymentService.rejectPaymentRefundRequest(
+      String(req.user?.sub ?? req.user?.userId ?? ''),
+      req.params.transactionId,
+      req.body.reason,
+    );
+    sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: 'Refund request rejected.',
+      data: result,
+    });
+  },
+);
+
 const stripeWebhook = catchAsync(async (req: Request, res: Response) => {
   if (!config.stripe_webhook_secret) {
     throw new Error('Stripe webhook is not configured');
@@ -283,5 +313,7 @@ export const StripePaymentController = {
   createCashReceiptLink,
   downloadCashReceipt,
   refundPayment,
+  requestPaymentRefund,
+  rejectPaymentRefundRequest,
   stripeWebhook,
 };

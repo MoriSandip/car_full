@@ -158,3 +158,92 @@ test("full Stripe wallet top-up refunds reverse the wallet credit once", async (
   assert.equal(walletRefunds, 1);
   assert.equal(notifications, 1);
 });
+
+test("customer refund requests stay pending without changing the paid transaction", async (t) => {
+  const { customerId } = createRechargeFixture();
+  const transactionId = new Types.ObjectId();
+  const transaction = {
+    _id: transactionId,
+    customerId,
+    amount: 500,
+    purpose: "Booking",
+    status: "Paid",
+  };
+  let updateCalls = 0;
+  t.mock.method(PaymentTransaction, "findOne", async () => transaction as never);
+  t.mock.method(
+    PaymentTransaction,
+    "findOneAndUpdate",
+    async () => {
+      updateCalls += 1;
+      return {
+        ...transaction,
+        refundRequestStatus: "Pending",
+        refundRequestReason: "Service not delivered",
+      } as never;
+    },
+  );
+
+  const result = await StripePaymentService.requestPaymentRefund(
+    String(customerId),
+    String(transactionId),
+    "  Service not delivered  ",
+  );
+
+  assert.equal(result.status, "Paid");
+  assert.equal(result.refundRequestStatus, "Pending");
+  assert.equal(result.refundRequestReason, "Service not delivered");
+  assert.equal(updateCalls, 1);
+});
+
+test("a customer cannot request a refund for another customer's transaction", async (t) => {
+  t.mock.method(PaymentTransaction, "findOne", async () => null);
+
+  await assert.rejects(
+    StripePaymentService.requestPaymentRefund(
+      String(new Types.ObjectId()),
+      String(new Types.ObjectId()),
+      "Service not delivered",
+    ),
+    /Payment transaction not found/,
+  );
+});
+
+test("an administrator can reject a pending refund request with a recorded reason", async (t) => {
+  const adminId = new Types.ObjectId();
+  const transactionId = new Types.ObjectId();
+  const customerId = new Types.ObjectId();
+  t.mock.method(
+    PaymentTransaction,
+    "findOneAndUpdate",
+    async () =>
+      ({
+        _id: transactionId,
+        customerId,
+        status: "Paid",
+        refundRequestStatus: "Rejected",
+        refundRequestDecisionReason: "Service was already completed",
+      }) as never,
+  );
+  let customerNotifications = 0;
+  t.mock.method(
+    NotificationService,
+    "sendCustomerNotification",
+    async () => {
+      customerNotifications += 1;
+    },
+  );
+
+  const result = await StripePaymentService.rejectPaymentRefundRequest(
+    String(adminId),
+    String(transactionId),
+    "Service was already completed",
+  );
+
+  assert.equal(result.refundRequestStatus, "Rejected");
+  assert.equal(
+    result.refundRequestDecisionReason,
+    "Service was already completed",
+  );
+  assert.equal(customerNotifications, 1);
+});

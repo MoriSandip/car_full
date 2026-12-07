@@ -21,3 +21,39 @@ test('cleaning progress still rejects unsupported photo values', () => {
     false,
   );
 });
+
+test('assignment response only accepts explicit accept or decline actions', () => {
+  const schema = WorkerValidation.assignmentResponseValidationSchema;
+  assert.equal(
+    schema.safeParse({
+      params: {id: '507f1f77bcf86cd799439011'},
+      body: {response: 'accept'},
+    }).success,
+    true,
+  );
+  assert.equal(
+    schema.safeParse({
+      params: {id: '507f1f77bcf86cd799439011'},
+      body: {response: 'ignore'},
+    }).success,
+    false,
+  );
+});
+
+test('customer no-show report validates the assigned booking ID', () => {
+  const schema = WorkerValidation.reportCustomerNoShowValidationSchema;
+  assert.equal(
+    schema.safeParse({
+      params: {id: '507f1f77bcf86cd799439011'},
+      body: {},
+    }).success,
+    true,
+  );
+  assert.equal(
+    schema.safeParse({
+      params: {id: 'not-an-id'},
+      body: {},
+    }).success,
+    false,
+  );
+});

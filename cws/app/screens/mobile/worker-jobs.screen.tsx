@@ -36,7 +36,9 @@ import {
   useGetAssignedBookingsQuery,
   useGetMyAttendanceQuery,
   usePerformWorkActionMutation,
+  useRespondToAssignmentMutation,
   useVerifyAssignedVehicleQrMutation,
+  useReportAssignedCustomerNoShowMutation,
   useUpdateCleaningProgressMutation,
 } from '../../store/worker.api';
 import {
@@ -72,6 +74,21 @@ const statusOptions = [
 
 const statusLabel = (value: string) =>
   statusOptions.find(option => option.value === value)?.label ?? value;
+
+const noShowGraceElapsed = (booking: Booking, now: number) => {
+  const bookingDate = booking.bookingDate.slice(0, 10);
+  const todayInIndia = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(now));
+  if (bookingDate !== todayInIndia) return false;
+  const scheduledAt = Date.parse(
+    `${bookingDate}T${booking.bookingTime}:00+05:30`,
+  );
+  return Number.isFinite(scheduledAt) && now >= scheduledAt + 15 * 60_000;
+};
 
 const WorkerJobsScreen = () => {
   const [status, setStatus] = useState('All');
@@ -135,7 +152,11 @@ const WorkerJobsScreen = () => {
     isError: attendanceError,
   } = useGetMyAttendanceQuery();
   const [performAction, mutation] = usePerformWorkActionMutation();
+  const [respondToAssignment, assignmentResponseMutation] =
+    useRespondToAssignmentMutation();
   const [verifyVehicleQr, qrMutation] = useVerifyAssignedVehicleQrMutation();
+  const [reportCustomerNoShow, noShowMutation] =
+    useReportAssignedCustomerNoShowMutation();
   const [updateProgress, progressMutation] =
     useUpdateCleaningProgressMutation();
   const scanHandled = useRef(false);
@@ -270,6 +291,28 @@ const WorkerJobsScreen = () => {
       setActionError(errorMessage(error));
     }
   };
+  const reportNoShow = async (booking: Booking) => {
+    Alert.alert(
+      'Report customer unavailable',
+      'This report will be sent for administrator review. No fee is applied automatically.',
+      [
+        {text: 'Cancel', style: 'cancel'},
+        {
+          text: 'Report',
+          style: 'destructive',
+          onPress: async () => {
+            setActionError('');
+            try {
+              await reportCustomerNoShow(booking._id).unwrap();
+              await refetch();
+            } catch (error) {
+              setActionError(errorMessage(error));
+            }
+          },
+        },
+      ],
+    );
+  };
   const saveProgress = async (
     bookingId: string,
     progress: {
@@ -286,6 +329,41 @@ const WorkerJobsScreen = () => {
       setActionError(errorMessage(error));
     }
   };
+  const submitAssignmentResponse = async (
+    booking: Booking,
+    response: 'accept' | 'decline',
+  ) => {
+    try {
+      setActionError('');
+      await respondToAssignment({bookingId: booking._id, response}).unwrap();
+      await refetch();
+    } catch (error) {
+      setActionError(errorMessage(error));
+    }
+  };
+  const handleAssignmentResponse = async (
+    booking: Booking,
+    response: 'accept' | 'decline',
+  ) => {
+    if (response === 'decline') {
+      Alert.alert(
+        'Decline this job?',
+        'The system will look for a backup worker.',
+        [
+          {text: 'Cancel', style: 'cancel'},
+          {
+            text: 'Decline',
+            style: 'destructive',
+            onPress: () => {
+              submitAssignmentResponse(booking, response);
+            },
+          },
+        ],
+      );
+      return;
+    }
+    await submitAssignmentResponse(booking, response);
+  };
 
   return (
     <Page
@@ -298,9 +376,15 @@ const WorkerJobsScreen = () => {
       renderListItem={({ item: job }) => (
         <JobCard
           job={job}
-          disabled={mutation.isLoading}
+          disabled={mutation.isLoading || assignmentResponseMutation.isLoading}
           qrDisabled={qrMutation.isLoading}
+          assignmentResponseDisabled={assignmentResponseMutation.isLoading}
+          onAssignmentResponse={response =>
+            handleAssignmentResponse(job, response)
+          }
           onScanVehicle={() => beginVehicleScan(job)}
+          onReportNoShow={() => reportNoShow(job)}
+          noShowDisabled={noShowMutation.isLoading}
           now={now}
           onAction={(action, cashReceived) => {
             if (action === 'start') {
@@ -621,7 +705,11 @@ const JobCard = ({
   job,
   disabled,
   qrDisabled,
+  assignmentResponseDisabled,
+  onAssignmentResponse,
   onScanVehicle,
+  onReportNoShow,
+  noShowDisabled,
   now,
   onAction,
   onProgress,
@@ -631,7 +719,11 @@ const JobCard = ({
   job: Booking;
   disabled: boolean;
   qrDisabled: boolean;
+  assignmentResponseDisabled: boolean;
+  onAssignmentResponse: (response: 'accept' | 'decline') => void;
   onScanVehicle: () => void;
+  onReportNoShow: () => void;
+  noShowDisabled: boolean;
   now: number;
   onAction: (action: WorkAction, cashReceived?: boolean) => void;
   onProgress: (progress: {
@@ -1251,8 +1343,55 @@ const JobCard = ({
             }
           />
         </View>
-        {shouldShowStartWorkAction(job) ? (
+        {job.assignmentResponseStatus === 'Pending' ? (
+          <View style={styles.actions}>
+            <ActionButton
+              title="Accept job"
+              onPress={() => onAssignmentResponse('accept')}
+              disabled={assignmentResponseDisabled}
+              style={styles.action}
+            />
+            <ActionButton
+              title="Decline"
+              onPress={() => onAssignmentResponse('decline')}
+              disabled={assignmentResponseDisabled}
+              variant="secondary"
+              style={[styles.action, styles.actionNext]}
+            />
+            <Text style={styles.copy}>
+              {job.assignmentResponseDeadline
+                ? `Respond by ${new Date(
+                    job.assignmentResponseDeadline,
+                  ).toLocaleTimeString('en-IN', {
+                    timeZone: 'Asia/Kolkata',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}. Unaccepted jobs are reassigned automatically.`
+                : 'Unaccepted jobs are reassigned automatically.'}
+            </Text>
+          </View>
+        ) : shouldShowStartWorkAction(job) ? (
           <>
+            {job.customerAttendanceStatus === 'NoShowReported' ? (
+              <InfoMessage
+                text="Customer availability report is awaiting administrator review."
+                variant="error"
+              />
+            ) : job.customerAttendanceStatus === 'NoShowConfirmed' ? (
+              <InfoMessage
+                text="Customer no-show was confirmed by an administrator."
+                variant="error"
+              />
+            ) : job.assignmentResponseStatus !== 'Pending' &&
+              !job.vehicleQrVerifiedForWorker &&
+              noShowGraceElapsed(job, now) ? (
+              <ActionButton
+                title="Report customer unavailable"
+                onPress={onReportNoShow}
+                disabled={noShowDisabled || !isBookingDateToday}
+                variant="secondary"
+              />
+            ) : null}
             {job.vehicleQrVerifiedForWorker ? (
               <Text style={styles.qrVerifiedText}>
                 Car QR verified for this wash.

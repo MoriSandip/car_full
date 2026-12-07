@@ -8,6 +8,7 @@ import config from './app/config';
 import { CompanyService } from './modules/Company/company.service';
 import { CompanySaasService } from './modules/Company/companySaas.service';
 import { supportsMongoTransactions } from './app/utils/mongoTransactionSupport';
+import { BookingService } from './modules/Booking/booking.service';
 
 async function main() {
   try {
@@ -16,10 +17,7 @@ async function main() {
     // Step 1: Validate JWT secrets
     console.log('Checking JWT configuration...');
 
-    const jwtSecrets = [
-      config.jwt_access_secret,
-      config.jwt_refresh_secret,
-    ];
+    const jwtSecrets = [config.jwt_access_secret, config.jwt_refresh_secret];
 
     if (
       jwtSecrets.some(
@@ -66,13 +64,27 @@ async function main() {
     console.log('MongoDB transaction support confirmed');
     await CompanyService.ensureDefaultCompanyAndMigrateLegacyData();
     await CompanySaasService.cleanupSupportSandboxes();
-    const supportSandboxCleanup = setInterval(() => {
-      void CompanySaasService.cleanupSupportSandboxes().catch((error: unknown) => {
+    const assignmentRecovery = setInterval(() => {
+      void Promise.all([
+        BookingService.reassignExpiredWorkerAssignments(),
+        BookingService.reassignNoShowWorkerAssignments(),
+      ]).catch((error: unknown) => {
         console.error(
-          'Expired support sandbox cleanup failed.',
-          error instanceof Error ? error.message : 'Unknown cleanup error.',
+          'Worker assignment recovery failed.',
+          error instanceof Error ? error.message : 'Unknown recovery error.',
         );
       });
+    }, 60_000);
+    assignmentRecovery.unref();
+    const supportSandboxCleanup = setInterval(() => {
+      void CompanySaasService.cleanupSupportSandboxes().catch(
+        (error: unknown) => {
+          console.error(
+            'Expired support sandbox cleanup failed.',
+            error instanceof Error ? error.message : 'Unknown cleanup error.',
+          );
+        },
+      );
     }, 60_000);
     supportSandboxCleanup.unref();
 
@@ -80,7 +92,6 @@ async function main() {
     app.listen(config.port, () => {
       console.log(`Server listening on port ${config.port}`);
     });
-
   } catch (error: unknown) {
     if (error instanceof Error) {
       console.error(`Server startup failed (${error.name}).`);

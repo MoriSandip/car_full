@@ -55,9 +55,22 @@ export type CustomerSupportTicket = {
         bookingDate?: string;
         bookingTime?: string;
         serviceNameSnapshot?: string;
+        beforePhoto?: string;
+        afterPhoto?: string;
+        carId?:
+          | string
+          | { registrationNumber?: string; make?: string; model?: string };
       }
     | null;
-  category: 'Booking' | 'Payment' | 'Service quality' | 'Membership' | 'Other';
+  category:
+    | 'Booking'
+    | 'Booking modification'
+    | 'Add-on billing'
+    | 'Customer availability'
+    | 'Payment'
+    | 'Service quality'
+    | 'Membership'
+    | 'Other';
   subject: string;
   status: 'Open' | 'InProgress' | 'Resolved' | 'Closed';
   priority: 'Low' | 'Normal' | 'High';
@@ -101,6 +114,9 @@ export type CustomerPaymentTransaction = {
   purpose?: 'Booking' | 'Membership' | 'WalletRecharge';
   provider: 'Stripe' | 'Cash' | 'UPI' | 'Wallet';
   status: 'Pending' | 'Paid' | 'Failed' | 'Refunded';
+  refundRequestStatus?: 'Pending' | 'Approved' | 'Rejected';
+  refundRequestReason?: string;
+  refundRequestDecisionReason?: string;
   reference?: string;
   recordedByWorker?: { name?: string };
   createdAt: string;
@@ -392,6 +408,7 @@ export const customerApi = api.injectEndpoints({
         category: CustomerSupportTicket['category'];
         subject: string;
         message: string;
+        bookingId?: string;
       }
     >({
       query: body => ({ url: '/complaints', method: 'POST', body }),
@@ -424,6 +441,18 @@ export const customerApi = api.injectEndpoints({
         url: '/payment/my-transactions',
         params: params || {},
       }),
+      providesTags: ['PaymentTransactions'],
+    }),
+    requestPaymentRefund: builder.mutation<
+      ApiEnvelope<CustomerPaymentTransaction>,
+      { transactionId: string; reason: string }
+    >({
+      query: ({transactionId, ...body}) => ({
+        url: `/payment/transactions/${transactionId}/refund-request`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['PaymentTransactions'],
     }),
     getMyWallet: builder.query<ApiEnvelope<CustomerWallet>, void>({
       query: () => '/payment/wallet',
@@ -644,6 +673,7 @@ export const {
   useCreateSupportTicketMutation,
   useReplyToSupportTicketMutation,
   useGetMyPaymentTransactionsQuery,
+  useRequestPaymentRefundMutation,
   useGetMyWalletQuery,
   useCreateWalletRechargeCheckoutMutation,
   useRedeemWalletLoyaltyPointsMutation,

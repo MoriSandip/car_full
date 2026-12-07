@@ -15,6 +15,7 @@ export type TWorker = {
   imageUrl?: string;
   isExperienced?: boolean;
   monthlySalary?: number;
+  lastActiveAt?: Date | null;
   createdAt?: Date;
   updatedAt?: Date;
 };

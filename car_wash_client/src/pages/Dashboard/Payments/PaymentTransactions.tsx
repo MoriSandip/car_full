@@ -32,6 +32,7 @@ import {
 import {
   PaymentTransaction,
   useGetPaymentTransactionsQuery,
+  useRejectPaymentRefundRequestMutation,
   useRefundPaymentTransactionMutation,
 } from "@/redux/features/payment/transactionsApi";
 
@@ -48,8 +49,10 @@ const PaymentTransactions = () => {
       limit: 100,
       ...(status ? { status } : {}),
       ...(provider ? { provider } : {}),
-    });
+    }, { pollingInterval: 30_000 });
   const [refund, refundState] = useRefundPaymentTransactionMutation();
+  const [rejectRefundRequest, rejectRequestState] =
+    useRejectPaymentRefundRequestMutation();
   const totalPages = Math.max(1, data?.meta?.totalPages ?? 1);
   const totalTransactions = data?.meta?.total ?? data?.data.length ?? 0;
 
@@ -80,6 +83,25 @@ const PaymentTransactions = () => {
     } catch (error) {
       const response = error as { data?: { message?: string } };
       toast.error(response.data?.message || "Refund could not be recorded.");
+    }
+  };
+
+  const submitRejectRefundRequest = async () => {
+    if (!selected || reason.trim().length < 3) {
+      toast.error("Enter a reason for rejecting the refund request.");
+      return;
+    }
+    try {
+      await rejectRefundRequest({
+        transactionId: selected._id,
+        reason: reason.trim(),
+      }).unwrap();
+      toast.success("Refund request rejected.");
+      setSelected(null);
+      setReason("");
+    } catch (error) {
+      const response = error as { data?: { message?: string } };
+      toast.error(response.data?.message || "Refund request could not be rejected.");
     }
   };
 
@@ -173,7 +195,14 @@ const PaymentTransactions = () => {
                       </TableCell>
                       <TableCell>₹{transaction.amount}</TableCell>
                       <TableCell>{transaction.provider}</TableCell>
-                      <TableCell>{transaction.status}</TableCell>
+                      <TableCell>
+                        <div>{transaction.status}</div>
+                        {transaction.refundRequestStatus ? (
+                          <div className="text-xs text-muted-foreground">
+                            Refund request: {transaction.refundRequestStatus}
+                          </div>
+                        ) : null}
+                      </TableCell>
                       <TableCell className="max-w-40 truncate">
                         {transaction.refundReference || transaction.reference || "—"}
                       </TableCell>
@@ -184,11 +213,28 @@ const PaymentTransactions = () => {
                             <Button
                               size="sm"
                               variant="outline"
-                              onClick={() => setSelected(transaction)}
+                              onClick={() => {
+                                setSelected(transaction);
+                                setReason(transaction.refundRequestReason || "");
+                              }}
                             >
                               <RotateCcw className="mr-1 h-4 w-4" />
-                              Refund
+                              {transaction.refundRequestStatus === "Pending"
+                                ? "Approve refund"
+                                : "Refund"}
                             </Button>
+                            {transaction.refundRequestStatus === "Pending" ? (
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                onClick={() => {
+                                  setSelected(transaction);
+                                  setReason("");
+                                }}
+                              >
+                                Reject
+                              </Button>
+                            ) : null}
                           </SupportWriteAction>
                         ) : null}
                       </TableCell>
@@ -220,9 +266,15 @@ const PaymentTransactions = () => {
       <Dialog open={Boolean(selected)} onOpenChange={(open) => !open && setSelected(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Refund payment</DialogTitle>
+            <DialogTitle>
+              {selected?.refundRequestStatus === "Pending"
+                ? "Review refund request"
+                : "Refund payment"}
+            </DialogTitle>
             <DialogDescription>
-              {selected?.provider === "Stripe"
+              {selected?.refundRequestStatus === "Pending"
+                ? `Customer reason: ${selected.refundRequestReason || "Not provided"}. Approving issues the refund; rejecting records your explanation.`
+                : selected?.provider === "Stripe"
                 ? "This submits a refund through Stripe. Refunds may take time to appear in the customer’s account."
                 : selected?.provider === "Wallet"
                   ? "The amount will be returned to the customer’s wallet."
@@ -257,8 +309,21 @@ const PaymentTransactions = () => {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setSelected(null)}>Cancel</Button>
+            {selected?.refundRequestStatus === "Pending" ? (
+              <Button
+                variant="destructive"
+                onClick={submitRejectRefundRequest}
+                disabled={rejectRequestState.isLoading || reason.trim().length < 3}
+              >
+                {rejectRequestState.isLoading ? "Rejecting..." : "Reject request"}
+              </Button>
+            ) : null}
             <Button onClick={submitRefund} disabled={refundState.isLoading}>
-              {refundState.isLoading ? "Processing..." : "Confirm refund"}
+              {refundState.isLoading
+                ? "Processing..."
+                : selected?.refundRequestStatus === "Pending"
+                  ? "Approve & refund"
+                  : "Confirm refund"}
             </Button>
           </DialogFooter>
         </DialogContent>

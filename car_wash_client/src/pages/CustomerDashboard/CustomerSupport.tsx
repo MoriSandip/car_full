@@ -32,6 +32,7 @@ import {
   useMarkCustomerComplaintViewedMutation,
   useReplyToCustomerComplaintMutation,
 } from "@/redux/features/complaint/complaintApi";
+import { useGetBookingsQuery } from "@/redux/features/bookingNew/bookingNewApi";
 import { useGetPublicAppSettingsQuery } from "@/redux/features/settings/settingsApi";
 
 const dateTime = (value: string) =>
@@ -57,13 +58,21 @@ const errorMessage = (error: unknown) => {
   return error instanceof Error ? error.message : "Support request failed.";
 };
 
+const bookingOf = (ticket?: ComplaintTicket) =>
+  !ticket?.bookingId || typeof ticket.bookingId === "string"
+    ? undefined
+    : ticket.bookingId;
+
 const CustomerSupport = () => {
   const [selectedId, setSelectedId] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [category, setCategory] = useState<ComplaintCategory>("Booking");
   const [subject, setSubject] = useState("");
   const [initialMessage, setInitialMessage] = useState("");
+  const [relatedBookingId, setRelatedBookingId] = useState("");
   const [reply, setReply] = useState("");
+  const bookingsQuery = useGetBookingsQuery({ page: 1, limit: 100 });
+  const bookings = bookingsQuery.data?.data.data ?? [];
   const ticketsQuery = useGetCustomerComplaintsQuery({ page: 1, limit: 100 });
   const publicSettingsQuery = useGetPublicAppSettingsQuery();
   const ticketQuery = useGetCustomerComplaintQuery(
@@ -75,6 +84,11 @@ const CustomerSupport = () => {
   const [replyToTicket, replyState] = useReplyToCustomerComplaintMutation();
   const tickets = ticketsQuery.data?.data.data ?? [];
   const ticket = ticketQuery.data?.data;
+  const linkedBooking = bookingOf(ticket);
+  const linkedCar =
+    linkedBooking?.carId && typeof linkedBooking.carId !== "string"
+      ? linkedBooking.carId
+      : undefined;
   const supportContact = publicSettingsQuery.data?.data.general;
   const selectTicket = (id: string) => {
     setSelectedId(id);
@@ -90,10 +104,12 @@ const CustomerSupport = () => {
         category,
         subject: subject.trim(),
         message: initialMessage.trim(),
+        ...(relatedBookingId ? { bookingId: relatedBookingId } : {}),
       }).unwrap();
       setSelectedId(result.data._id);
       setSubject("");
       setInitialMessage("");
+      setRelatedBookingId("");
       setCreateOpen(false);
       toast.success("Your support ticket was submitted.");
     } catch (error) {
@@ -134,7 +150,11 @@ const CustomerSupport = () => {
               <DialogHeader>
                 <DialogTitle>Submit a support ticket</DialogTitle>
                 <DialogDescription>
-                  Include enough detail for our team to help you.
+                  {category === "Add-on billing"
+                    ? "Describe the extra work you want. Support will confirm the price and get your approval before it is added."
+                    : category === "Booking modification"
+                      ? "Request a package or booking change. Your booking stays unchanged until support confirms it."
+                      : "Include enough detail for our team to help you."}
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-2">
@@ -165,6 +185,34 @@ const CustomerSupport = () => {
                   maxLength={120}
                   required
                 />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="complaint-booking">Related booking (optional)</Label>
+                <Select
+                  value={relatedBookingId || "none"}
+                  onValueChange={(value) =>
+                    setRelatedBookingId(value === "none" ? "" : value)
+                  }
+                >
+                  <SelectTrigger id="complaint-booking">
+                    <SelectValue placeholder="Choose a booking" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No related booking</SelectItem>
+                    {bookings.map((booking) => (
+                      <SelectItem key={booking._id} value={booking._id}>
+                        {booking.serviceNameSnapshot} ·{" "}
+                        {new Date(booking.bookingDate).toLocaleDateString()}{" "}
+                        {booking.bookingTime}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {bookingsQuery.isError ? (
+                  <p className="text-xs text-amber-700">
+                    Booking links are unavailable; you can still submit a request.
+                  </p>
+                ) : null}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="complaint-message">Message</Label>
@@ -251,6 +299,47 @@ const CustomerSupport = () => {
             </div>
           </CardHeader>
           <CardContent className="space-y-5">
+            {linkedBooking ? (
+              <div className="rounded-lg border bg-slate-50 p-4">
+                <p className="font-medium">Related booking</p>
+                <p className="mt-1 text-sm text-slate-600">
+                  {linkedBooking.serviceNameSnapshot || "Wash"}
+                  {linkedBooking.bookingDate
+                    ? ` · ${new Date(linkedBooking.bookingDate).toLocaleDateString()}`
+                    : ""}
+                  {linkedBooking.bookingTime
+                    ? ` at ${linkedBooking.bookingTime}`
+                    : ""}
+                  {linkedCar?.registrationNumber
+                    ? ` · ${linkedCar.registrationNumber}`
+                    : ""}
+                </p>
+                {linkedBooking.beforePhoto || linkedBooking.afterPhoto ? (
+                  <div className="mt-3 flex flex-wrap gap-3 text-sm">
+                    {linkedBooking.beforePhoto ? (
+                      <a
+                        href={linkedBooking.beforePhoto}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-primary underline"
+                      >
+                        Before-service photo
+                      </a>
+                    ) : null}
+                    {linkedBooking.afterPhoto ? (
+                      <a
+                        href={linkedBooking.afterPhoto}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-primary underline"
+                      >
+                        After-service photo
+                      </a>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             <div className="space-y-3">
               {ticket.messages.map((item) => (
                 <div

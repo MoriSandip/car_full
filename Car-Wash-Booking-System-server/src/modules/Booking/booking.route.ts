@@ -12,6 +12,7 @@ import {
   createBookingValidationSchema,
   customerAvailabilityValidationSchema,
   createComplimentaryBookingValidationSchema,
+  customerNoShowReviewValidationSchema,
   grantMembershipWashRecoveryValidationSchema,
   updateBookingStatusValidationSchema,
   updateBookingValidationSchema,
@@ -90,6 +91,13 @@ route.patch(
   auth(USER_ROLE.admin),
   validateRequest(updateBookingStatusValidationSchema),
   BookingController.changeStatus,
+);
+
+route.patch(
+  '/:id/customer-no-show-review',
+  auth(USER_ROLE.admin),
+  validateRequest(customerNoShowReviewValidationSchema),
+  BookingController.reviewCustomerNoShow,
 );
 
 // PUT — Admin only

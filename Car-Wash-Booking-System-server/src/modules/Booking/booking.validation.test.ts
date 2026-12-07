@@ -4,6 +4,7 @@ import {
   customerAvailabilityValidationSchema,
   createBookingValidationSchema,
   createComplimentaryBookingValidationSchema,
+  customerNoShowReviewValidationSchema,
   grantMembershipWashRecoveryValidationSchema,
 } from './booking.validation';
 
@@ -46,6 +47,24 @@ test('accepts a customer-selected booking time without an admin-created slot', (
 
   assert.equal(parsed.body.bookingTime, '13:45');
   assert.equal(parsed.body.slotId, undefined);
+});
+
+test('customer no-show review requires a decision and investigation note', () => {
+  const params = {id: '507f1f77bcf86cd799439011'};
+  assert.equal(
+    customerNoShowReviewValidationSchema.safeParse({
+      params,
+      body: {decision: 'confirm', note: 'Customer was contacted twice'},
+    }).success,
+    true,
+  );
+  assert.equal(
+    customerNoShowReviewValidationSchema.safeParse({
+      params,
+      body: {decision: 'confirm', note: ''},
+    }).success,
+    false,
+  );
 });
 
 test('continues validating a legacy slot reference when one is supplied', () => {

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Alert,
   Linking,
+  Modal,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -20,10 +21,12 @@ import {
   ListItemPressable,
   Page,
   SearchFilterBar,
+  TextField,
 } from '../../components/mobile/ui';
 import {
   useCreateCashReceiptLinkMutation,
   useGetMyPaymentTransactionsQuery,
+  useRequestPaymentRefundMutation,
 } from '../../store/customer.api';
 import type { CustomerPaymentTransaction } from '../../store/customer.api';
 type ProviderFilter = '' | 'Stripe' | 'Cash' | 'UPI' | 'Wallet';
@@ -167,6 +170,10 @@ const PaymentRow = ({
   receiptDisabled: boolean;
 }) => {
   const [detailsVisible, setDetailsVisible] = useState(false);
+  const [refundRequestVisible, setRefundRequestVisible] = useState(false);
+  const [refundReason, setRefundReason] = useState('');
+  const [requestRefund, refundRequestState] =
+    useRequestPaymentRefundMutation();
   const booking = transaction.bookingId;
   const membership = transaction.membershipId;
   const title = booking
@@ -195,6 +202,30 @@ const PaymentRow = ({
       : transaction.provider === 'Wallet'
       ? 'Wallet'
       : transaction.provider;
+  const submitRefundRequest = async () => {
+    if (refundReason.trim().length < 3) {
+      Alert.alert('Reason required', 'Tell us why you are requesting a refund.');
+      return;
+    }
+    try {
+      await requestRefund({
+        transactionId: transaction._id,
+        reason: refundReason.trim(),
+      }).unwrap();
+      setRefundRequestVisible(false);
+      setRefundReason('');
+      Alert.alert(
+        'Request submitted',
+        'Your refund request is waiting for administrator review.',
+      );
+    } catch (error) {
+      const response = error as {data?: {message?: string}};
+      Alert.alert(
+        'Could not submit request',
+        response.data?.message || 'Please try again.',
+      );
+    }
+  };
   return (
     <>
       <Card style={styles.transactionCard}>
@@ -362,6 +393,30 @@ const PaymentRow = ({
             />
           </Card>
         ) : null}
+        {transaction.refundRequestStatus ? (
+          <Card style={styles.detailCard}>
+            <PaymentDetail
+              title="Refund request"
+              value={transaction.refundRequestStatus}
+            />
+            {transaction.refundRequestDecisionReason ? (
+              <PaymentDetail
+                title="Administrator response"
+                value={transaction.refundRequestDecisionReason}
+              />
+            ) : null}
+          </Card>
+        ) : null}
+        {transaction.status === 'Paid' &&
+        transaction.purpose !== 'WalletRecharge' &&
+        transaction.refundRequestStatus !== 'Pending' &&
+        transaction.refundRequestStatus !== 'Approved' ? (
+          <ActionButton
+            title="Request a refund"
+            variant="secondary"
+            onPress={() => setRefundRequestVisible(true)}
+          />
+        ) : null}
         {transaction.provider === 'Cash' &&
         transaction.status === 'Paid' &&
         booking?._id ? (
@@ -375,6 +430,45 @@ const PaymentRow = ({
           />
         ) : null}
       </DetailsSheet>
+      <Modal
+        visible={refundRequestVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setRefundRequestVisible(false)}>
+        <View style={styles.refundModalBackdrop}>
+          <View style={styles.refundModalCard}>
+            <Text style={styles.detailCardTitle}>Request a refund</Text>
+            <Text style={styles.copy}>
+              Your request will be reviewed. No refund is issued until it is approved.
+            </Text>
+            <TextField
+              accessibilityLabel="Refund request reason"
+              placeholder="Explain why you are requesting a refund"
+              value={refundReason}
+              onChangeText={setRefundReason}
+              multiline
+              maxLength={500}
+              textAlignVertical="top"
+              style={styles.refundReasonInput}
+            />
+            <ActionButton
+              title={
+                refundRequestState.isLoading
+                  ? 'Submitting...'
+                  : 'Submit request'
+              }
+              onPress={submitRefundRequest}
+              disabled={refundRequestState.isLoading || refundReason.trim().length < 3}
+            />
+            <ActionButton
+              title="Cancel"
+              variant="secondary"
+              onPress={() => setRefundRequestVisible(false)}
+              disabled={refundRequestState.isLoading}
+            />
+          </View>
+        </View>
+      </Modal>
     </>
   );
 };
@@ -805,6 +899,20 @@ const styles = StyleSheet.create({
     backgroundColor: colors.paleBlue,
   },
   detailCardTitle: { fontSize: 14, fontWeight: '800', color: colors.ink },
+  refundModalBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(20, 35, 48, 0.45)',
+  },
+  refundModalCard: {
+    gap: 14,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    padding: 20,
+    paddingBottom: 32,
+    backgroundColor: colors.surface,
+  },
+  refundReasonInput: { minHeight: 110, textAlignVertical: 'top' },
   paymentDetail: {
     gap: 3,
     paddingVertical: 8,

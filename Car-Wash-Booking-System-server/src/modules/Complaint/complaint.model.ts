@@ -3,6 +3,9 @@ import { applyTenantScope } from "../../app/tenancy/tenantContext";
 
 export const COMPLAINT_CATEGORIES = [
   "Booking",
+  "Booking modification",
+  "Add-on billing",
+  "Customer availability",
   "Payment",
   "Service quality",
   "Membership",

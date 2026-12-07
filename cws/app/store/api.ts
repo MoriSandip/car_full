@@ -143,6 +143,7 @@ export const api = createApi({
     'LeaveRequests',
     'Payroll',
     'Wallet',
+    'PaymentTransactions',
     'Complaints',
   ],
   endpoints: () => ({}),

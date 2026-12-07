@@ -39,8 +39,8 @@ const dateTime = (value: string) =>
 const customerOf = (ticket: ComplaintTicket) =>
   typeof ticket.customerId === "string" ? undefined : ticket.customerId;
 
-const bookingOf = (ticket: ComplaintTicket) =>
-  !ticket.bookingId || typeof ticket.bookingId === "string"
+const bookingOf = (ticket?: ComplaintTicket) =>
+  !ticket?.bookingId || typeof ticket.bookingId === "string"
     ? undefined
     : ticket.bookingId;
 
@@ -86,6 +86,11 @@ const ComplaintManagement = () => {
   const [updateTicket, updateState] = useUpdateAdminComplaintMutation();
   const tickets = ticketsQuery.data?.data.data ?? [];
   const ticket = ticketQuery.data?.data;
+  const linkedBooking = bookingOf(ticket);
+  const linkedCar =
+    linkedBooking?.carId && typeof linkedBooking.carId !== "string"
+      ? linkedBooking.carId
+      : undefined;
 
   const selectTicket = (item: ComplaintTicket) => {
     setSelectedId(item._id);
@@ -333,12 +338,43 @@ const ComplaintManagement = () => {
                         {bookingOf(ticket)?.bookingDate
                           ? ` · ${bookingOf(ticket)?.bookingDate}`
                           : ""}
+                        {linkedCar?.registrationNumber
+                          ? ` · ${linkedCar.registrationNumber}`
+                          : ""}
                       </p>
                     ) : null}
                   </div>
                 </div>
               </CardHeader>
               <CardContent className="space-y-5 pt-5">
+                {linkedBooking &&
+                (linkedBooking.beforePhoto || linkedBooking.afterPhoto) ? (
+                  <div className="rounded-lg border bg-slate-50 p-4">
+                    <p className="text-sm font-semibold">Booking evidence</p>
+                    <div className="mt-2 flex flex-wrap gap-3 text-sm">
+                      {linkedBooking.beforePhoto ? (
+                        <a
+                          href={linkedBooking.beforePhoto}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-primary underline"
+                        >
+                          Before-service photo
+                        </a>
+                      ) : null}
+                      {linkedBooking.afterPhoto ? (
+                        <a
+                          href={linkedBooking.afterPhoto}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-primary underline"
+                        >
+                          After-service photo
+                        </a>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
                 <div className="max-h-[420px] space-y-3 overflow-y-auto pr-1">
                   {ticket.messages.map((item) => (
                     <div

@@ -15,6 +15,8 @@ import {
   offlineMembershipPaymentValidationSchema,
   paymentListValidationSchema,
   refundPaymentValidationSchema,
+  refundRequestDecisionValidationSchema,
+  refundRequestValidationSchema,
   walletListValidationSchema,
   walletRechargeValidationSchema,
   walletRedemptionValidationSchema,
@@ -126,6 +128,18 @@ router.post(
   auth(USER_ROLE.admin),
   validateRequest(refundPaymentValidationSchema),
   StripePaymentController.refundPayment,
+);
+router.post(
+  '/transactions/:transactionId/refund-request',
+  auth(USER_ROLE.customer),
+  validateRequest(refundRequestValidationSchema),
+  StripePaymentController.requestPaymentRefund,
+);
+router.post(
+  '/transactions/:transactionId/refund-request/reject',
+  auth(USER_ROLE.admin),
+  validateRequest(refundRequestDecisionValidationSchema),
+  StripePaymentController.rejectPaymentRefundRequest,
 );
 
 export const PaymentRoutes = router;

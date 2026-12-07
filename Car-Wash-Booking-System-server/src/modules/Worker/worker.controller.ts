@@ -5,6 +5,7 @@ import httpStatus from 'http-status';
 import catchAsync from '../../app/utils/catchAsync';
 import sendResponse from '../../app/utils/sendResponse';
 import { WorkerServices } from './worker.service';
+import { BookingService } from '../Booking/booking.service';
 import jwt from 'jsonwebtoken';
 import config from '../../app/config';
 import { getPublicApiOrigin } from '../../app/utils/imageStorage';
@@ -74,7 +75,7 @@ const deleteWorker = catchAsync(async (req, res) => {
   sendResponse(res, {
     success: true,
     statusCode: httpStatus.OK,
-    message: 'Worker Deleted Successfully',
+    message: 'Worker account deactivated and future assignments handled',
     data: worker,
   });
 });
@@ -210,6 +211,24 @@ const getAssignedBookings = catchAsync(async (req, res) => {
   });
 });
 
+const respondToAssignedBooking = catchAsync(async (req, res) => {
+  const workerId = (req as any).worker?._id ?? (req as any).user?.sub;
+  const result = await BookingService.respondToWorkerAssignment(
+    req.params.id,
+    String(workerId ?? ''),
+    req.body.response,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message:
+      req.body.response === 'accept'
+        ? 'Assignment accepted successfully'
+        : 'Assignment declined and backup search started',
+    data: result,
+  });
+});
+
 const getMyCashTransactions = catchAsync(async (req, res) => {
   const workerId = (req as any).worker?._id ?? (req as any).user?.sub;
   if (!workerId) {
@@ -299,6 +318,20 @@ const verifyAssignedVehicleQr = catchAsync(async (req, res) => {
   });
 });
 
+const reportCustomerNoShow = catchAsync(async (req, res) => {
+  const workerId = (req as any).worker?._id ?? (req as any).user?.sub;
+  const result = await WorkerServices.reportCustomerNoShow(
+    String(workerId || ''),
+    req.params.id,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Customer no-show report submitted for administrator review',
+    data: result,
+  });
+});
+
 const updateAssignedBookingProgress = catchAsync(async (req, res) => {
   const workerId = (req as any).worker?._id;
   const result = await WorkerServices.updateAssignedBookingProgress(
@@ -328,8 +361,10 @@ export const WorkerControllers = {
   updateMyProfile,
   getWorkerDashboard,
   getAssignedBookings,
+  respondToAssignedBooking,
   getMyCashTransactions,
   verifyAssignedVehicleQr,
+  reportCustomerNoShow,
   updateAssignedBookingWork,
   updateAssignedBookingProgress,
 };

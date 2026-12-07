@@ -59,6 +59,7 @@ import { useGetMembershipsQuery } from "@/redux/features/membership/membershipAp
 import {
   type BookingStatus,
   useChangeBookingStatusMutation,
+  useReviewCustomerNoShowMutation,
   useCreateBookingMutation,
   useCreateComplimentaryBookingMutation,
   useDeleteBookingMutation,
@@ -364,6 +365,8 @@ const BookingPage: React.FC = () => {
 
   const [changeStatus, changeStatusState] =
     useChangeBookingStatusMutation();
+  const [reviewCustomerNoShow, reviewNoShowState] =
+    useReviewCustomerNoShowMutation();
 
   const [deleteBooking, deleteState] = useDeleteBookingMutation();
   const [updateBooking, updateBookingState] = useUpdateBookingMutation();
@@ -614,6 +617,28 @@ const BookingPage: React.FC = () => {
       toast.error(
         errorMessage(error, "Unable to update booking status."),
       );
+    }
+  };
+
+  const handleNoShowReview = async (
+    bookingId: string,
+    decision: "confirm" | "clear",
+  ) => {
+    const note = window.prompt(
+      decision === "confirm"
+        ? "Add the reason for confirming the customer no-show:"
+        : "Add the reason for clearing the customer no-show report:",
+    );
+    if (!note?.trim()) return;
+    try {
+      await reviewCustomerNoShow({
+        id: bookingId,
+        body: { decision, note: note.trim() },
+      }).unwrap();
+      toast.success("Customer availability report reviewed.");
+      refetch();
+    } catch (error: unknown) {
+      toast.error(errorMessage(error, "Unable to review this no-show report."));
     }
   };
 
@@ -1191,6 +1216,12 @@ const BookingPage: React.FC = () => {
                                 .replace("NotStarted", "Not started")
                                 .replace("Working", "In progress")}
                             </div>
+                            {booking.customerAttendanceStatus ===
+                              "NoShowReported" && (
+                              <span className="mt-1 inline-flex rounded-full bg-orange-100 px-2 py-0.5 text-xs font-semibold text-orange-900">
+                                NO-SHOW REVIEW PENDING
+                              </span>
+                            )}
                             {booking.paymentType === "Membership" &&
                               booking.bookingKind !== "Complimentary" &&
                               !idOf(booking.workerId) &&
@@ -1203,6 +1234,37 @@ const BookingPage: React.FC = () => {
 
                           <TableCell>
                             <div className="flex flex-wrap justify-end gap-1">
+                              {booking.customerAttendanceStatus ===
+                                "NoShowReported" && (
+                                <>
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={reviewNoShowState.isLoading}
+                                    onClick={() =>
+                                      void handleNoShowReview(
+                                        bookingId,
+                                        "confirm",
+                                      )
+                                    }
+                                  >
+                                    Confirm no-show
+                                  </Button>
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={reviewNoShowState.isLoading}
+                                    onClick={() =>
+                                      void handleNoShowReview(
+                                        bookingId,
+                                        "clear",
+                                      )
+                                    }
+                                  >
+                                    Clear report
+                                  </Button>
+                                </>
+                              )}
                               {booking.paymentType === "Individual" &&
                                 booking.paymentStatus !== "Paid" &&
                                 !["Cancelled", "Completed"].includes(

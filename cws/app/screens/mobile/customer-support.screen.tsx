@@ -3,6 +3,7 @@ import {
   Modal,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -21,6 +22,7 @@ import {
 import {
   CustomerSupportTicket,
   useCreateSupportTicketMutation,
+  useGetMyBookingsQuery,
   useGetMySupportTicketQuery,
   useGetMySupportTicketsQuery,
   useGetPublicAppSettingsQuery,
@@ -29,6 +31,9 @@ import {
 
 const categories: CustomerSupportTicket['category'][] = [
   'Booking',
+  'Booking modification',
+  'Add-on billing',
+  'Customer availability',
   'Payment',
   'Service quality',
   'Membership',
@@ -51,9 +56,11 @@ const CustomerSupportScreen = () => {
     useState<CustomerSupportTicket['category']>('Booking');
   const [subject, setSubject] = useState('');
   const [initialMessage, setInitialMessage] = useState('');
+  const [relatedBookingId, setRelatedBookingId] = useState('');
   const [reply, setReply] = useState('');
   const [actionError, setActionError] = useState('');
   const ticketsQuery = useGetMySupportTicketsQuery();
+  const bookingsQuery = useGetMyBookingsQuery();
   const publicSettingsQuery = useGetPublicAppSettingsQuery();
   const ticketQuery = useGetMySupportTicketQuery(selectedId, {
     skip: !selectedId,
@@ -62,6 +69,7 @@ const CustomerSupportScreen = () => {
   const [createTicket, createState] = useCreateSupportTicketMutation();
   const [replyToTicket, replyState] = useReplyToSupportTicketMutation();
   const tickets = ticketsQuery.data?.data ?? [];
+  const bookings = bookingsQuery.data?.data ?? [];
   const ticket = ticketQuery.data?.data;
 
   const submitTicket = async () => {
@@ -71,10 +79,12 @@ const CustomerSupportScreen = () => {
         category,
         subject: subject.trim(),
         message: initialMessage.trim(),
+        ...(relatedBookingId ? {bookingId: relatedBookingId} : {}),
       }).unwrap();
       setSelectedId(result.data._id);
       setSubject('');
       setInitialMessage('');
+      setRelatedBookingId('');
       setCreateVisible(false);
     } catch (error) {
       const response = error as {data?: {message?: string}};
@@ -155,6 +165,22 @@ const CustomerSupportScreen = () => {
                 title={ticket.subject}
                 subtitle={`${ticket.ticketNo} · ${ticket.category} · ${statusLabel(ticket.status)}`}
               />
+              {ticket.bookingId && typeof ticket.bookingId !== 'string' ? (
+                <Card style={styles.bookingReferenceCard}>
+                  <Text style={styles.sectionTitle}>Related booking</Text>
+                  <Text style={styles.ticketMeta}>
+                    {ticket.bookingId.serviceNameSnapshot || 'Wash'}
+                    {ticket.bookingId.bookingDate
+                      ? ` · ${new Date(
+                          ticket.bookingId.bookingDate,
+                        ).toLocaleDateString()}`
+                      : ''}
+                    {ticket.bookingId.bookingTime
+                      ? ` at ${ticket.bookingId.bookingTime}`
+                      : ''}
+                  </Text>
+                </Card>
+              ) : null}
               {actionError ? (
                 <InfoMessage text={actionError} variant="error" />
               ) : null}
@@ -326,6 +352,17 @@ const CustomerSupportScreen = () => {
                 </Pressable>
               ))}
             </View>
+            {category === 'Add-on billing' ? (
+              <Text style={styles.hint}>
+                Describe the extra work. Support will confirm the price and get
+                your approval before it is added.
+              </Text>
+            ) : category === 'Booking modification' ? (
+              <Text style={styles.hint}>
+                Request a package or booking change. The booking stays
+                unchanged until support confirms it.
+              </Text>
+            ) : null}
             <Text style={styles.fieldLabel}>Subject</Text>
             <TextField
               accessibilityLabel="Ticket subject"
@@ -334,6 +371,58 @@ const CustomerSupportScreen = () => {
               onChangeText={setSubject}
               maxLength={120}
             />
+            <Text style={styles.fieldLabel}>Related booking (optional)</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.bookingChipList}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{selected: !relatedBookingId}}
+                onPress={() => setRelatedBookingId('')}
+                style={[
+                  styles.categoryChip,
+                  !relatedBookingId && styles.categoryChipSelected,
+                ]}>
+                <Text
+                  style={[
+                    styles.categoryText,
+                    !relatedBookingId && styles.categoryTextSelected,
+                  ]}>
+                  None
+                </Text>
+              </Pressable>
+              {bookings.slice(0, 20).map(booking => (
+                <Pressable
+                  key={booking._id}
+                  accessibilityRole="button"
+                  accessibilityState={{
+                    selected: relatedBookingId === booking._id,
+                  }}
+                  onPress={() => setRelatedBookingId(booking._id)}
+                  style={[
+                    styles.categoryChip,
+                    relatedBookingId === booking._id &&
+                      styles.categoryChipSelected,
+                  ]}>
+                  <Text
+                    style={[
+                      styles.categoryText,
+                      relatedBookingId === booking._id &&
+                        styles.categoryTextSelected,
+                    ]}
+                    numberOfLines={1}>
+                    {booking.serviceNameSnapshot} ·{' '}
+                    {new Date(booking.bookingDate).toLocaleDateString()}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+            {bookingsQuery.isError ? (
+              <Text style={styles.bookingError}>
+                Could not load bookings; the ticket can still be submitted.
+              </Text>
+            ) : null}
             <Text style={styles.fieldLabel}>Message</Text>
             <TextField
               accessibilityLabel="Describe your issue"
@@ -374,6 +463,7 @@ const styles = StyleSheet.create({
     width: 42,
   },
   messageList: {gap: 12},
+  bookingReferenceCard: {gap: 5},
   messageCard: {padding: 14, width: '92%'},
   customerMessage: {alignSelf: 'flex-end', backgroundColor: '#E6F3F4'},
   adminMessage: {alignSelf: 'flex-start'},
@@ -432,6 +522,8 @@ const styles = StyleSheet.create({
   modalTitle: {color: '#172B3A', fontSize: 18, fontWeight: '700'},
   fieldLabel: {color: '#172B3A', fontSize: 13, fontWeight: '600'},
   categoryList: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
+  bookingChipList: {alignItems: 'center', gap: 8},
+  bookingError: {color: colors.danger, fontSize: 11, lineHeight: 16},
   categoryChip: {
     borderColor: colors.border,
     borderRadius: 18,

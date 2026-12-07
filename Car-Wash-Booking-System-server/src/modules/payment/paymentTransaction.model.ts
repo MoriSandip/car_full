@@ -8,6 +8,7 @@ export type TPaymentTransactionStatus =
   | 'Refunded';
 
 export type TPaymentTransactionPurpose = 'Booking' | 'Membership' | 'WalletRecharge';
+export type TRefundRequestStatus = 'Pending' | 'Approved' | 'Rejected';
 
 export interface IPaymentTransaction {
   bookingId?: Types.ObjectId;
@@ -28,6 +29,12 @@ export interface IPaymentTransaction {
   refundReference?: string;
   refundReason?: string;
   refundedBy?: Types.ObjectId;
+  refundRequestStatus?: TRefundRequestStatus;
+  refundRequestedAt?: Date;
+  refundRequestReason?: string;
+  refundRequestDecisionReason?: string;
+  refundRequestReviewedAt?: Date;
+  refundRequestReviewedBy?: Types.ObjectId;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -77,6 +84,17 @@ const paymentTransactionSchema = new Schema<IPaymentTransaction>(
     refundReference: { type: String, trim: true, maxlength: 120 },
     refundReason: { type: String, trim: true, maxlength: 500 },
     refundedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    refundRequestStatus: {
+      type: String,
+      enum: ['Pending', 'Approved', 'Rejected'],
+      default: null,
+      index: true,
+    },
+    refundRequestedAt: { type: Date },
+    refundRequestReason: { type: String, trim: true, maxlength: 500 },
+    refundRequestDecisionReason: { type: String, trim: true, maxlength: 500 },
+    refundRequestReviewedAt: { type: Date },
+    refundRequestReviewedBy: { type: Schema.Types.ObjectId, ref: 'User' },
   },
   { timestamps: true },
 );

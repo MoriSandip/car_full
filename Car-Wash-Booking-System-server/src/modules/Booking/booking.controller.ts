@@ -278,6 +278,23 @@ const changeStatus = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+const reviewCustomerNoShow = catchAsync(async (req: Request, res: Response) => {
+  const adminId = String(
+    req.user?.userId ?? req.user?._id ?? req.user?.id ?? req.user?.sub ?? '',
+  );
+  const result = await BookingService.reviewCustomerNoShow(
+    req.params.id,
+    adminId,
+    req.body,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Customer no-show report reviewed successfully',
+    data: result,
+  });
+});
+
 const remove = catchAsync(async (req: Request, res: Response) => {
   const result = await BookingService.deleteBooking(req.params.id);
 
@@ -388,6 +405,7 @@ export const BookingController = {
   cancelMonthlyReminder,
   runScheduledReminders,
   changeStatus,
+  reviewCustomerNoShow,
   remove,
   assignWorker,
   assignWorkerToMembershipBookings,

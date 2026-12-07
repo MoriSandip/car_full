@@ -185,6 +185,17 @@ const auth = (...requiredRoles: string[]) => {
             'Worker has no active society assignment. Contact an administrator.',
           );
         }
+        const now = new Date();
+        await Worker.updateOne(
+          {
+            _id: worker._id,
+            $or: [
+              { lastActiveAt: null },
+              { lastActiveAt: { $lt: new Date(now.getTime() - 5 * 60 * 1000) } },
+            ],
+          },
+          { $set: { lastActiveAt: now } },
+        );
 
         (req as any).user = decoded;
         (req as any).worker = worker;

@@ -56,6 +56,13 @@ export type BookingNew = {
   cashCollectionStatus?: "NotRecorded" | "Received" | "NotReceived";
   cashCollectionUpdatedAt?: string;
   status: BookingStatus;
+  customerAttendanceStatus?:
+    | "Pending"
+    | "Present"
+    | "NoShowReported"
+    | "NoShowConfirmed";
+  customerNoShowReportedAt?: string | null;
+  customerNoShowReviewNote?: string;
   remarks?: string;
   workStatus?: "NotStarted" | "Working" | "Paused" | "Completed";
   currentWorkStartedAt?: string | null;
@@ -307,6 +314,17 @@ export const bookingNewApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["BookingNew"],
     }),
+    reviewCustomerNoShow: builder.mutation<
+      { data: BookingNew },
+      { id: string; body: { decision: "confirm" | "clear"; note: string } }
+    >({
+      query: ({ id, body }) => ({
+        url: `/bookings/${id}/customer-no-show-review`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: ["BookingNew"],
+    }),
 
     startStripeBookingCheckout: builder.mutation<
       { data: { url: string; sessionId: string } },
@@ -370,6 +388,7 @@ export const {
   useUpdateBookingMutation,
   useSubmitBookingReviewMutation,
   useChangeBookingStatusMutation,
+  useReviewCustomerNoShowMutation,
   useStartStripeBookingCheckoutMutation,
   useConfirmStripeBookingPaymentMutation,
   useRecordOfflineBookingPaymentMutation,

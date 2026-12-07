@@ -17,6 +17,8 @@ import { Company } from '../Company/company.model';
 import { Society } from '../Society/society.model';
 import { currentTenantContext, runWithTenantContext } from '../../app/tenancy/tenantContext';
 import { ImageUploadService } from '../Upload/imageUpload.service';
+import { BookingService } from '../Booking/booking.service';
+import { isWorkerArrivalOverdue } from '../Booking/bookingAssignment.utils';
 
 const getIndiaDateKey = (date: Date) => {
   const parts = new Intl.DateTimeFormat('en-IN', {
@@ -122,6 +124,22 @@ const updateWorkerInDB = async (
   const worker = await Worker.findById(id).select('+password');
 
   if (!worker) throw new Error('Worker not found');
+  const deactivating =
+    worker.status === WORKER_STATUS.ACTIVE &&
+    payload.status === WORKER_STATUS.INACTIVE;
+  if (
+    deactivating &&
+    (await Booking.exists({
+      workerId: worker._id,
+      status: 'InProgress',
+      isDeleted: { $ne: true },
+    }))
+  ) {
+    throw new AppError(
+      409,
+      "Complete the worker's in-progress job before deactivation.",
+    );
+  }
   if (payload.societyIds) {
     const previousSocietyIds = (worker.societyIds ?? []).map(String);
     const nextSocietyIds = payload.societyIds.map(String);
@@ -178,6 +196,10 @@ const updateWorkerInDB = async (
 
   const result = worker.toObject() as Record<string, unknown>;
   delete result.password;
+  if (deactivating) {
+    result.assignmentRecovery =
+      await BookingService.reassignWorkerBookings(String(worker._id));
+  }
 
   return result;
 };
@@ -188,15 +210,7 @@ const updateMyProfile = async (
 ) => updateWorkerInDB(id, { ...payload });
 
 const deleteWorkerFromDB = async (id: string) => {
-  if (!mongoose.Types.ObjectId.isValid(id)) {
-    throw new Error('Invalid worker ID');
-  }
-
-  const worker = await Worker.findByIdAndDelete(id).select('-password');
-
-  if (!worker) throw new Error('Worker not found');
-
-  return worker;
+  return updateWorkerInDB(id, { status: WORKER_STATUS.INACTIVE });
 };
 
 const workerLoginFromDB = async (email: string, password: string) => {
@@ -599,10 +613,32 @@ const verifyAssignedVehicleQr = async (
     throw new AppError(400, 'This QR code does not match the vehicle assigned to this booking');
   }
 
-  booking.vehicleQrVerifiedAt = now;
-  booking.vehicleQrVerifiedBy = new Types.ObjectId(workerId);
-  booking.vehicleQrVerifiedCarId = new Types.ObjectId(String(booking.carId));
-  await booking.save();
+  const updatedBooking = await Booking.findOneAndUpdate(
+    {
+      _id: booking._id,
+      workerId: new Types.ObjectId(workerId),
+      status: { $nin: ['Cancelled', 'Completed'] },
+      workStatus: 'NotStarted',
+      vehicleQrVerifiedAt: null,
+      customerAttendanceStatus: { $nin: ['NoShowReported', 'NoShowConfirmed'] },
+      isDeleted: false,
+    },
+    {
+      $set: {
+        vehicleQrVerifiedAt: now,
+        vehicleQrVerifiedBy: new Types.ObjectId(workerId),
+        vehicleQrVerifiedCarId: new Types.ObjectId(String(booking.carId)),
+        customerAttendanceStatus: 'Present',
+      },
+    },
+    { new: true, runValidators: true },
+  );
+  if (!updatedBooking) {
+    throw new AppError(
+      409,
+      'This booking changed or was reported as a no-show. Refresh before continuing.',
+    );
+  }
 
   return {
     bookingId: String(booking._id),
@@ -642,6 +678,9 @@ const updateAssignedBookingWork = async (
 
   if (!booking) {
     throw new Error("Assigned booking not found");
+  }
+  if (booking.assignmentResponseStatus === 'Pending') {
+    throw new AppError(409, 'Accept this assignment before starting work.');
   }
 
   const now = new Date();
@@ -683,6 +722,15 @@ const updateAssignedBookingWork = async (
 
   if (booking.status === "Cancelled" || booking.status === "Completed") {
     throw new Error("This booking can no longer be modified");
+  }
+  if (
+    booking.customerAttendanceStatus === 'NoShowReported' ||
+    booking.customerAttendanceStatus === 'NoShowConfirmed'
+  ) {
+    throw new AppError(
+      409,
+      'This booking has a customer no-show report and must be reviewed by an administrator before work can start.',
+    );
   }
 
   if (currentStatus === "Completed") {
@@ -1001,6 +1049,90 @@ const updateAssignedBookingWork = async (
   };
 };
 
+const reportCustomerNoShow = async (workerId: string, bookingId: string) => {
+  if (!Types.ObjectId.isValid(workerId) || !Types.ObjectId.isValid(bookingId)) {
+    throw new AppError(400, 'Invalid worker or booking ID');
+  }
+
+  const attendance = await AttendanceServices.getMyAttendance(workerId);
+  if (!attendance || attendance.punchOutAt) {
+    throw new AppError(400, 'Punch in before reporting a customer no-show');
+  }
+
+  const booking = await Booking.findOne({
+    _id: bookingId,
+    workerId: new Types.ObjectId(workerId),
+    isDeleted: false,
+  });
+  if (!booking) throw new AppError(404, 'Assigned booking not found');
+  if (booking.assignmentResponseStatus === 'Pending') {
+    throw new AppError(409, 'Accept this assignment before reporting a no-show');
+  }
+  if (
+    !['Pending', 'Confirmed'].includes(booking.status) ||
+    booking.workStatus !== 'NotStarted'
+  ) {
+    throw new AppError(409, 'Only a booking that has not started can be reported');
+  }
+  if (booking.vehicleQrVerifiedAt) {
+    throw new AppError(
+      409,
+      'The vehicle was already verified for this booking; a no-show cannot be reported.',
+    );
+  }
+
+  const now = new Date();
+  const scheduledAt = getScheduledDateTime(
+    booking.bookingDate,
+    booking.bookingTime,
+  );
+  if (getIndiaDateKey(scheduledAt) !== getIndiaDateKey(now)) {
+    throw new AppError(400, 'No-shows can only be reported on the booking date');
+  }
+  if (!isWorkerArrivalOverdue(scheduledAt, now)) {
+    throw new AppError(
+      400,
+      'Wait 15 minutes after the scheduled start time before reporting a no-show.',
+    );
+  }
+
+  const reported = await Booking.findOneAndUpdate(
+    {
+      _id: booking._id,
+      workerId: new Types.ObjectId(workerId),
+      status: { $in: ['Pending', 'Confirmed'] },
+      workStatus: 'NotStarted',
+      customerAttendanceStatus: { $in: ['Pending', null] },
+      vehicleQrVerifiedAt: null,
+      isDeleted: false,
+    },
+    {
+      $set: {
+        customerAttendanceStatus: 'NoShowReported',
+        customerNoShowReportedAt: now,
+        customerNoShowReportedByWorker: new Types.ObjectId(workerId),
+      },
+    },
+    { new: true, runValidators: true },
+  );
+  if (!reported) {
+    throw new AppError(
+      409,
+      'This booking changed or already has an attendance report. Refresh and try again.',
+    );
+  }
+
+  if (booking.customerId) {
+    await NotificationService.sendCustomerNotification(
+      booking.customerId,
+      'Customer availability needs review',
+      'Your worker reported that you were unavailable for the booking. Contact support if this is incorrect. No no-show fee has been applied.',
+    );
+  }
+
+  return reported;
+};
+
 export const WorkerServices = {
   createWorkerIntoDB,
   getAllWorkersFromDB,
@@ -1015,5 +1147,6 @@ export const WorkerServices = {
   verifyAssignedVehicleQr,
   getMyCashTransactionsFromDB,
   updateAssignedBookingProgress,
-  updateAssignedBookingWork
+  updateAssignedBookingWork,
+  reportCustomerNoShow,
 };

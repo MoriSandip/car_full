@@ -195,7 +195,12 @@ const getCustomerComplaints = async (
 
 const getCustomerComplaint = async (customerId: string, id: string) => {
   const ticket = await Complaint.findOne({ _id: id, customerId })
-    .populate("bookingId", "bookingDate bookingTime serviceNameSnapshot")
+    .populate({
+      path: "bookingId",
+      select:
+        "bookingDate bookingTime serviceNameSnapshot beforePhoto afterPhoto carId",
+      populate: { path: "carId", select: "registrationNumber make model" },
+    })
     .lean();
   if (!ticket) throw new AppError(404, "Support ticket not found.");
   return ticket;
@@ -311,7 +316,12 @@ const getAdminComplaint = async (id: string) => {
   if (!ticket) throw new AppError(404, "Support ticket not found.");
   await assertAdminComplaintAccess(ticket);
   await ticket.populate("customerId", "name email phone");
-  await ticket.populate("bookingId", "bookingDate bookingTime serviceNameSnapshot");
+  await ticket.populate({
+    path: "bookingId",
+    select:
+      "bookingDate bookingTime serviceNameSnapshot beforePhoto afterPhoto carId",
+    populate: { path: "carId", select: "registrationNumber make model" },
+  });
   return ticket.toObject();
 };
 

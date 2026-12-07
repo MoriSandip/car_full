@@ -614,6 +614,19 @@ export const BookingPreview = ({
             <Text style={styles.bookingDetailsHeading}>Booking & payment</Text>
           </View>
           <DetailRow title="Booking status" value={booking.status} />
+          {booking.customerAttendanceStatus &&
+          booking.customerAttendanceStatus !== 'Pending' ? (
+            <DetailRow
+              title="Customer availability"
+              value={
+                booking.customerAttendanceStatus === 'Present'
+                  ? 'Present / vehicle verified'
+                  : booking.customerAttendanceStatus === 'NoShowReported'
+                  ? 'No-show reported; awaiting review'
+                  : 'No-show confirmed'
+              }
+            />
+          ) : null}
           <DetailRow title="Work status" value={workStatusLabel} />
           <DetailRow
             title="Payment"

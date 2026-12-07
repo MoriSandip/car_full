@@ -40,6 +40,12 @@ export type TBookingStatus =
 export type TBookingPaymentStatus = 'Pending' | 'Paid' | 'Failed' | 'Refunded';
 export type TBookingPaymentMethod = 'Stripe' | 'Cash' | 'UPI' | 'Wallet';
 export type TCashCollectionStatus = 'NotRecorded' | 'Received' | 'NotReceived';
+export type TAssignmentResponseStatus = 'Pending' | 'Accepted' | 'Declined';
+export type TCustomerAttendanceStatus =
+  | 'Pending'
+  | 'Present'
+  | 'NoShowReported'
+  | 'NoShowConfirmed';
 
 export interface IBooking {
   customerId?: Types.ObjectId | string;
@@ -79,6 +85,10 @@ export interface IBooking {
   assignedAt?: Date | null;
   assignedBy?: any | null;
   assignmentSource?: 'Manual' | 'Automatic';
+  assignmentResponseStatus?: TAssignmentResponseStatus;
+  assignmentResponseDeadline?: Date | null;
+  assignmentRespondedAt?: Date | null;
+  declinedWorkerIds?: Array<Types.ObjectId | string>;
   workStatus: TWorkStatus;
   currentWorkStartedAt: Date | null;
   workSessions: IWorkSession[];
@@ -91,6 +101,12 @@ export interface IBooking {
   vehicleQrVerifiedAt?: Date | null;
   vehicleQrVerifiedBy?: Types.ObjectId | null;
   vehicleQrVerifiedCarId?: Types.ObjectId | null;
+  customerAttendanceStatus?: TCustomerAttendanceStatus;
+  customerNoShowReportedAt?: Date | null;
+  customerNoShowReportedByWorker?: Types.ObjectId | null;
+  customerNoShowReviewedAt?: Date | null;
+  customerNoShowReviewedBy?: Types.ObjectId | null;
+  customerNoShowReviewNote?: string;
   reminder24hSentAt?: Date | null;
   reminder24hClaimedAt?: Date | null;
   customerRating?: number;

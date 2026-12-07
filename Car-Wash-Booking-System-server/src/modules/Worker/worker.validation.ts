@@ -118,6 +118,22 @@ const verifyAssignedVehicleQrValidationSchema = z.object({
   }).strict(),
 });
 
+const assignmentResponseValidationSchema = z.object({
+  params: z.object({
+    id: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid booking ID'),
+  }),
+  body: z.object({
+    response: z.enum(['accept', 'decline']),
+  }).strict(),
+});
+
+const reportCustomerNoShowValidationSchema = z.object({
+  params: z.object({
+    id: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid booking ID'),
+  }),
+  body: z.object({}).strict().optional(),
+});
+
 const cashTransactionListValidationSchema = z.object({
   query: z
     .object({
@@ -140,5 +156,7 @@ export const WorkerValidation = {
   workerLoginValidationSchema,
   cleaningProgressValidationSchema,
   verifyAssignedVehicleQrValidationSchema,
+  assignmentResponseValidationSchema,
+  reportCustomerNoShowValidationSchema,
   cashTransactionListValidationSchema,
 };

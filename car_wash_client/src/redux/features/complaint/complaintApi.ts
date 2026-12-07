@@ -2,6 +2,9 @@ import { baseApi } from "@/redux/api/baseApi";
 
 export const complaintCategories = [
   "Booking",
+  "Booking modification",
+  "Add-on billing",
+  "Customer availability",
   "Payment",
   "Service quality",
   "Membership",
@@ -42,6 +45,11 @@ export type ComplaintTicket = {
         bookingDate?: string;
         bookingTime?: string;
         serviceNameSnapshot?: string;
+        beforePhoto?: string;
+        afterPhoto?: string;
+        carId?:
+          | string
+          | { registrationNumber?: string; make?: string; model?: string };
       }
     | null;
   category: ComplaintCategory;

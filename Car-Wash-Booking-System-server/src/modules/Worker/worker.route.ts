@@ -45,6 +45,12 @@ router.get(
   auth('WORKER'),
   WorkerControllers.getAssignedBookings,
 );
+router.post(
+  '/assigned-bookings/:id/assignment-response',
+  auth('WORKER'),
+  validateRequest(WorkerValidation.assignmentResponseValidationSchema),
+  WorkerControllers.respondToAssignedBooking,
+);
 router.get(
   '/cash-transactions',
   auth('WORKER'),
@@ -72,6 +78,12 @@ router.post(
   auth('WORKER'),
   validateRequest(WorkerValidation.verifyAssignedVehicleQrValidationSchema),
   WorkerControllers.verifyAssignedVehicleQr,
+);
+router.post(
+  '/assigned-bookings/:id/customer-no-show',
+  auth('WORKER'),
+  validateRequest(WorkerValidation.reportCustomerNoShowValidationSchema),
+  WorkerControllers.reportCustomerNoShow,
 );
 router.patch(
   '/assigned-bookings/:id/progress',

@@ -105,3 +105,17 @@ export const refundPaymentValidationSchema = z.object({
     refundReference: z.string().trim().max(120).optional(),
   }),
 });
+
+export const refundRequestValidationSchema = z.object({
+  params: z.object({ transactionId: objectId }),
+  body: z.object({
+    reason: z.string().trim().min(3).max(500),
+  }),
+});
+
+export const refundRequestDecisionValidationSchema = z.object({
+  params: z.object({ transactionId: objectId }),
+  body: z.object({
+    reason: z.string().trim().min(3).max(500),
+  }),
+});

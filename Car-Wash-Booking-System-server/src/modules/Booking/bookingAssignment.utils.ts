@@ -25,6 +25,26 @@ export type TMonthlyWorkerAssignment = {
   bookingTime: string;
 };
 
+export const WORKER_ASSIGNMENT_RESPONSE_WINDOW_MS = 10 * 60 * 1000;
+export const WORKER_ARRIVAL_GRACE_PERIOD_MS = 15 * 60 * 1000;
+
+export const isWorkerArrivalOverdue = (scheduledAt: Date, now: Date) =>
+  scheduledAt.getTime() + WORKER_ARRIVAL_GRACE_PERIOD_MS <= now.getTime();
+
+export const getWorkerAssignmentResponseDeadline = (
+  scheduledAt: Date,
+  assignedAt: Date,
+  responseWindowMs = WORKER_ASSIGNMENT_RESPONSE_WINDOW_MS,
+) =>
+  new Date(
+    Math.min(scheduledAt.getTime(), assignedAt.getTime() + responseWindowMs),
+  );
+
+export const hasWorkerAssignmentResponseExpired = (
+  deadline: Date | null | undefined,
+  now: Date,
+) => Boolean(deadline && deadline.getTime() <= now.getTime());
+
 export const getInclusiveUtcDateKeys = (startDate: Date, endDate: Date) => {
   if (
     Number.isNaN(startDate.getTime()) ||
@@ -86,13 +106,11 @@ export const selectMonthlyWorkerAssignments = (
       };
     })
     .filter(
-      (option): option is { workerId: string; load: number } =>
-        option !== null,
+      (option): option is { workerId: string; load: number } => option !== null,
     )
     .sort(
       (left, right) =>
-        left.load - right.load ||
-        left.workerId.localeCompare(right.workerId),
+        left.load - right.load || left.workerId.localeCompare(right.workerId),
     );
   const sameWorker =
     commonOptions.find((option) => option.workerId === preferredWorkerId) ??

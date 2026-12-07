@@ -1521,6 +1521,18 @@ const CustomerBookings = ({
                     `${labelOf(detailBooking.societyId)} · ${labelOf(detailBooking.flatId)}`,
                   ],
                   ["Booking status", detailBooking.status],
+                  ...(detailBooking.customerAttendanceStatus &&
+                  detailBooking.customerAttendanceStatus !== "Pending"
+                    ? [[
+                        "Customer availability",
+                        detailBooking.customerAttendanceStatus === "Present"
+                          ? "Present / vehicle verified"
+                          : detailBooking.customerAttendanceStatus ===
+                              "NoShowReported"
+                            ? "No-show reported; awaiting review"
+                            : "No-show confirmed",
+                      ]]
+                    : []),
                   ["Work status", detailBooking.workStatus || "Not started"],
                   [
                     "Payment",

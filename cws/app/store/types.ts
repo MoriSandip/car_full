@@ -114,6 +114,15 @@ export type Booking = {
     reservedWashes?: number;
   };
   status: 'Pending' | 'Confirmed' | 'InProgress' | 'Completed' | 'Cancelled';
+  customerAttendanceStatus?:
+    | 'Pending'
+    | 'Present'
+    | 'NoShowReported'
+    | 'NoShowConfirmed';
+  customerNoShowReportedAt?: string | null;
+  customerNoShowReviewNote?: string;
+  assignmentResponseStatus?: 'Pending' | 'Accepted' | 'Declined';
+  assignmentResponseDeadline?: string | null;
   workStatus?: 'NotStarted' | 'Working' | 'Paused' | 'Completed';
   currentWorkStartedAt?: string | null;
   vehicleQrVerifiedForWorker?: boolean;

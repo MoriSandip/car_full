@@ -1,10 +1,57 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  getWorkerAssignmentResponseDeadline,
+  hasWorkerAssignmentResponseExpired,
   getInclusiveUtcDateKeys,
+  isWorkerArrivalOverdue,
   selectLeastLoadedWorker,
   selectMonthlyWorkerAssignments,
 } from './bookingAssignment.utils';
+
+test('marks worker arrival overdue only after the 15-minute grace period', () => {
+  const scheduledAt = new Date('2026-03-01T10:00:00.000Z');
+
+  assert.equal(
+    isWorkerArrivalOverdue(scheduledAt, new Date('2026-03-01T10:14:59.999Z')),
+    false,
+  );
+  assert.equal(
+    isWorkerArrivalOverdue(scheduledAt, new Date('2026-03-01T10:15:00.000Z')),
+    true,
+  );
+});
+
+test('caps assignment response time at the booking start', () => {
+  const assignedAt = new Date('2026-03-01T10:00:00.000Z');
+  const deadline = getWorkerAssignmentResponseDeadline(
+    new Date('2026-03-01T10:05:00.000Z'),
+    assignedAt,
+  );
+
+  assert.equal(deadline.toISOString(), '2026-03-01T10:05:00.000Z');
+  assert.equal(
+    hasWorkerAssignmentResponseExpired(
+      deadline,
+      new Date('2026-03-01T10:05:00.000Z'),
+    ),
+    true,
+  );
+  assert.equal(
+    hasWorkerAssignmentResponseExpired(
+      new Date('2026-03-01T10:10:00.000Z'),
+      assignedAt,
+    ),
+    false,
+  );
+  assert.equal(
+    getWorkerAssignmentResponseDeadline(
+      new Date('2026-03-01T11:00:00.000Z'),
+      assignedAt,
+    ).toISOString(),
+    '2026-03-01T10:10:00.000Z',
+  );
+});
 
 test('creates every UTC calendar day in the monthly membership period', () => {
   const dateKeys = getInclusiveUtcDateKeys(

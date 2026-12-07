@@ -23,12 +23,23 @@ import { WorkerShift } from '../Worker/workerShift.model';
 import { LeaveRequest } from '../Worker/leaveRequest.model';
 import {
   getInclusiveUtcDateKeys,
+  isWorkerArrivalOverdue,
+  getWorkerAssignmentResponseDeadline,
   selectLeastLoadedWorker,
   selectMonthlyWorkerAssignments,
+  WORKER_ASSIGNMENT_RESPONSE_WINDOW_MS,
 } from './bookingAssignment.utils';
 import { filterSlotsByWorkerAvailability } from './bookingAvailability.utils';
 
 const getBookingDateKey = (date: Date) => date.toISOString().slice(0, 10);
+const getAssignmentResponseDeadline = (booking: IBooking, now = new Date()) => {
+  const bookingStart = getScheduledDateTime(booking.bookingDate, booking.bookingTime);
+  return getWorkerAssignmentResponseDeadline(
+    bookingStart,
+    now,
+    WORKER_ASSIGNMENT_RESPONSE_WINDOW_MS,
+  );
+};
 
 type ListParams = {
   searchTerm?: string;
@@ -382,16 +393,28 @@ const getBookingWorkerAvailability = async <
   return { workers: availableWorkers, loads };
 };
 
-const autoAssignBooking = async (booking: HydratedDocument<IBooking>) => {
+const autoAssignBooking = async (
+  booking: HydratedDocument<IBooking>,
+  allowLateBackup = false,
+) => {
+  const now = new Date();
+  const scheduledStart = getScheduledDateTime(
+    booking.bookingDate,
+    booking.bookingTime,
+  );
+  const canAssignLateBackup =
+    allowLateBackup && indiaDateKey(scheduledStart) === indiaDateKey(now);
   if (
     booking.workerId ||
-    ['Completed', 'Cancelled', 'InProgress'].includes(booking.status)
+    ['Completed', 'Cancelled', 'InProgress'].includes(booking.status) ||
+    (scheduledStart <= now && !canAssignLateBackup)
   ) {
     return null;
   }
   const societyWorkers = await Worker.find({
     societyIds: booking.societyId,
     status: 'ACTIVE',
+    _id: { $nin: booking.declinedWorkerIds ?? [] },
     ...(booking.bookingKind === 'Complimentary' ? { isExperienced: true } : {}),
   })
     .select('_id name email societyIds isExperienced')
@@ -402,6 +425,10 @@ const autoAssignBooking = async (booking: HydratedDocument<IBooking>) => {
   );
   const worker = selectLeastLoadedWorker(workers, loads);
   if (!worker) return null;
+  const assignedAt = new Date();
+  const responseDeadline = canAssignLateBackup
+    ? new Date(assignedAt.getTime() + WORKER_ASSIGNMENT_RESPONSE_WINDOW_MS)
+    : getAssignmentResponseDeadline(booking, assignedAt);
   const updatedBooking = await Booking.findOneAndUpdate(
     {
       _id: booking._id,
@@ -412,9 +439,12 @@ const autoAssignBooking = async (booking: HydratedDocument<IBooking>) => {
     {
       $set: {
         workerId: worker._id,
-        assignedAt: new Date(),
+        assignedAt,
         assignedBy: null,
         assignmentSource: 'Automatic',
+        assignmentResponseStatus: 'Pending',
+        assignmentResponseDeadline: responseDeadline,
+        assignmentRespondedAt: null,
       },
     },
     { new: true, runValidators: true },
@@ -425,8 +455,12 @@ const autoAssignBooking = async (booking: HydratedDocument<IBooking>) => {
     notifications.push(
       NotificationService.sendCustomerNotification(
         booking.customerId,
-        'Worker assigned to your CarWash booking',
-        `A worker has been assigned to your booking on ${new Date(booking.bookingDate).toLocaleDateString()} at ${booking.bookingTime}.`,
+        canAssignLateBackup
+          ? 'Backup worker assigned to your delayed CarWash booking'
+          : 'Worker assigned to your CarWash booking',
+        canAssignLateBackup
+          ? `A backup worker has been assigned to your delayed booking on ${new Date(booking.bookingDate).toLocaleDateString()} at ${booking.bookingTime}.`
+          : `A worker has been assigned to your booking on ${new Date(booking.bookingDate).toLocaleDateString()} at ${booking.bookingTime}.`,
       ),
     );
   }
@@ -434,13 +468,287 @@ const autoAssignBooking = async (booking: HydratedDocument<IBooking>) => {
     notifications.push(
       NotificationService.sendNotificationEmail(
         worker.email,
-        'New CarWash job assigned',
-        `You have been assigned a ${booking.serviceNameSnapshot} booking on ${new Date(booking.bookingDate).toLocaleDateString()} at ${booking.bookingTime}.`,
+        canAssignLateBackup
+          ? 'Backup CarWash job needs your response'
+          : 'New CarWash job assigned',
+        canAssignLateBackup
+          ? `You have been assigned a delayed ${booking.serviceNameSnapshot} booking. Accept or decline within 10 minutes.`
+          : `You have been assigned a ${booking.serviceNameSnapshot} booking on ${new Date(booking.bookingDate).toLocaleDateString()} at ${booking.bookingTime}. Accept or decline before the booking starts, within 10 minutes.`,
       ),
     );
   }
   await Promise.all(notifications);
   return updatedBooking;
+};
+
+const reassignWorkerBookings = async (workerId: string) => {
+  if (!Types.ObjectId.isValid(workerId)) {
+    throw new AppError(400, 'Invalid worker ID.');
+  }
+  const now = new Date();
+  const today = new Date(now);
+  today.setUTCHours(0, 0, 0, 0);
+  const bookings = await Booking.find({
+    workerId: new Types.ObjectId(workerId),
+    bookingDate: { $gte: today },
+    status: { $in: ['Pending', 'Confirmed'] },
+    workStatus: { $in: ['NotStarted', null] },
+    isDeleted: false,
+  })
+    .select(
+      '_id workerId bookingDate bookingTime status workStatus declinedWorkerIds',
+    )
+    .limit(1000);
+
+  let reassigned = 0;
+  let unassigned = 0;
+  for (const booking of bookings) {
+    if (
+      getScheduledDateTime(booking.bookingDate, booking.bookingTime) <= now
+    ) {
+      continue;
+    }
+    const unassignedBooking = await Booking.findOneAndUpdate(
+      {
+        _id: booking._id,
+        workerId: new Types.ObjectId(workerId),
+        status: { $in: ['Pending', 'Confirmed'] },
+        workStatus: { $in: ['NotStarted', null] },
+        isDeleted: false,
+      },
+      {
+        $set: { workerId: null },
+        $unset: {
+          assignedAt: 1,
+          assignedBy: 1,
+          assignmentSource: 1,
+          assignmentResponseStatus: 1,
+          assignmentResponseDeadline: 1,
+          assignmentRespondedAt: 1,
+          declinedWorkerIds: 1,
+        },
+      },
+      { new: true, runValidators: true },
+    );
+    if (!unassignedBooking) continue;
+    if (await autoAssignBooking(unassignedBooking)) reassigned += 1;
+    else unassigned += 1;
+  }
+  const membershipsUnassigned = await Membership.updateMany(
+    {
+      workerId: new Types.ObjectId(workerId),
+      status: 'Active',
+      isDeleted: false,
+    },
+    {
+      $set: { workerId: null, assignedAt: null, assignedBy: null },
+      $unset: { assignmentSource: 1 },
+    },
+  );
+  return {
+    reassigned,
+    unassigned,
+    membershipsUnassigned: membershipsUnassigned.modifiedCount,
+  };
+};
+
+const respondToWorkerAssignment = async (
+  bookingId: string,
+  workerId: string,
+  response: 'accept' | 'decline',
+) => {
+  if (!Types.ObjectId.isValid(bookingId) || !Types.ObjectId.isValid(workerId)) {
+    throw new AppError(400, 'Invalid booking or worker ID.');
+  }
+  const now = new Date();
+  const assignmentFilter = {
+    _id: new Types.ObjectId(bookingId),
+    workerId: new Types.ObjectId(workerId),
+    assignmentResponseStatus: 'Pending',
+    assignmentResponseDeadline: { $gt: now },
+    status: { $in: ['Pending', 'Confirmed'] },
+    workStatus: 'NotStarted',
+    isDeleted: false,
+  };
+
+  if (response === 'accept') {
+    const acceptedBooking = await Booking.findOneAndUpdate(
+      assignmentFilter,
+      {
+        $set: {
+          assignmentResponseStatus: 'Accepted',
+          assignmentRespondedAt: now,
+        },
+      },
+      { new: true, runValidators: true },
+    );
+    if (!acceptedBooking) {
+      throw new AppError(
+        409,
+        'This assignment is no longer available or its response deadline has passed.',
+      );
+    }
+    return acceptedBooking;
+  }
+
+  const declinedBooking = await Booking.findOneAndUpdate(
+    assignmentFilter,
+    {
+      $set: {
+        workerId: null,
+        assignmentResponseStatus: 'Declined',
+        assignmentRespondedAt: now,
+      },
+      $addToSet: { declinedWorkerIds: new Types.ObjectId(workerId) },
+      $unset: {
+        assignedAt: 1,
+        assignedBy: 1,
+        assignmentSource: 1,
+        assignmentResponseDeadline: 1,
+      },
+    },
+    { new: true, runValidators: true },
+  );
+  if (!declinedBooking) {
+    throw new AppError(
+      409,
+      'This assignment is no longer available or its response deadline has passed.',
+    );
+  }
+  return (await autoAssignBooking(declinedBooking)) ?? declinedBooking;
+};
+
+const reassignExpiredWorkerAssignments = async (now = new Date()) => {
+  const expiredAssignments = await Booking.find({
+    workerId: { $ne: null },
+    assignmentResponseStatus: 'Pending',
+    assignmentResponseDeadline: { $lte: now },
+    status: { $in: ['Pending', 'Confirmed'] },
+    workStatus: 'NotStarted',
+    isDeleted: false,
+  })
+    .select('_id workerId')
+    .limit(500)
+    .lean();
+
+  let reassigned = 0;
+  for (const expired of expiredAssignments) {
+    if (!expired.workerId) continue;
+    const unassignedBooking = await Booking.findOneAndUpdate(
+      {
+        _id: expired._id,
+        workerId: expired.workerId,
+        assignmentResponseStatus: 'Pending',
+        assignmentResponseDeadline: { $lte: now },
+        status: { $in: ['Pending', 'Confirmed'] },
+        workStatus: 'NotStarted',
+        isDeleted: false,
+      },
+      {
+        $set: {
+          workerId: null,
+          assignmentResponseStatus: 'Declined',
+          assignmentRespondedAt: now,
+        },
+        $addToSet: { declinedWorkerIds: expired.workerId },
+        $unset: {
+          assignedAt: 1,
+          assignedBy: 1,
+          assignmentSource: 1,
+          assignmentResponseDeadline: 1,
+        },
+      },
+      { new: true, runValidators: true },
+    );
+    if (!unassignedBooking) continue;
+    const lateBackup =
+      getScheduledDateTime(
+        unassignedBooking.bookingDate,
+        unassignedBooking.bookingTime,
+      ) <= now;
+    if (await autoAssignBooking(unassignedBooking, lateBackup)) {
+      reassigned += 1;
+    }
+  }
+  return { processed: expiredAssignments.length, reassigned };
+};
+
+const reassignNoShowWorkerAssignments = async (now = new Date()) => {
+  const todayKey = indiaDateKey(now);
+  const today = new Date(`${todayKey}T00:00:00.000Z`);
+  const tomorrow = new Date(today);
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  const candidates = await Booking.find({
+    bookingDate: { $gte: today, $lt: tomorrow },
+    assignmentResponseStatus: 'Accepted',
+    status: { $in: ['Pending', 'Confirmed'] },
+    workStatus: 'NotStarted',
+    vehicleQrVerifiedAt: null,
+    customerAttendanceStatus: { $nin: ['NoShowReported', 'NoShowConfirmed'] },
+    isDeleted: false,
+  })
+    .select(
+      '_id workerId bookingDate bookingTime assignedAt customerId serviceNameSnapshot',
+    )
+    .limit(500);
+
+  let reassigned = 0;
+  let awaitingBackup = 0;
+  for (const booking of candidates) {
+    if (
+      !booking.workerId ||
+      !isWorkerArrivalOverdue(
+        getScheduledDateTime(booking.bookingDate, booking.bookingTime),
+        now,
+      )
+    ) {
+      continue;
+    }
+    const unassignedBooking = await Booking.findOneAndUpdate(
+      {
+        _id: booking._id,
+        workerId: booking.workerId,
+        assignedAt: booking.assignedAt,
+        assignmentResponseStatus: 'Accepted',
+        status: { $in: ['Pending', 'Confirmed'] },
+        workStatus: 'NotStarted',
+        vehicleQrVerifiedAt: null,
+        customerAttendanceStatus: {
+          $nin: ['NoShowReported', 'NoShowConfirmed'],
+        },
+        isDeleted: false,
+      },
+      {
+        $set: {
+          workerId: null,
+          assignmentResponseStatus: 'Declined',
+          assignmentRespondedAt: now,
+        },
+        $addToSet: { declinedWorkerIds: booking.workerId },
+        $unset: {
+          assignedAt: 1,
+          assignedBy: 1,
+          assignmentSource: 1,
+          assignmentResponseDeadline: 1,
+        },
+      },
+      { new: true, runValidators: true },
+    );
+    if (!unassignedBooking) continue;
+    if (await autoAssignBooking(unassignedBooking, true)) {
+      reassigned += 1;
+    } else {
+      awaitingBackup += 1;
+      if (booking.customerId) {
+        await NotificationService.sendCustomerNotification(
+          booking.customerId,
+          'Your CarWash booking is delayed',
+          'Your assigned worker did not check in. We could not find an available backup worker yet; please contact support for help.',
+        );
+      }
+    }
+  }
+  return { processed: candidates.length, reassigned, awaitingBackup };
 };
 
 const autoAssignUnassignedBookings = async (filters: {
@@ -960,6 +1268,11 @@ const ensureMonthlyMembershipSchedule = async (membershipId: string) => {
                   assignedAt: new Date(),
                   assignedBy: null,
                   assignmentSource: 'Automatic',
+                  assignmentResponseStatus: 'Pending',
+                  assignmentResponseDeadline: new Date(
+                    Date.now() + WORKER_ASSIGNMENT_RESPONSE_WINDOW_MS,
+                  ),
+                  assignmentRespondedAt: null,
                 }
               : {}),
           },
@@ -1705,10 +2018,20 @@ const grantMembershipWashRecovery = async (
             workerId: null,
             assignedAt: null,
             assignedBy: null,
+            assignmentResponseStatus: 'Pending',
+            assignmentRespondedAt: null,
+            vehicleQrVerifiedAt: null,
+            vehicleQrVerifiedBy: null,
+            vehicleQrVerifiedCarId: null,
             reminder24hSentAt: null,
             reminder24hClaimedAt: null,
           },
-          $unset: { assignmentSource: 1, slotId: 1 },
+          $unset: {
+            assignmentSource: 1,
+            assignmentResponseDeadline: 1,
+            declinedWorkerIds: 1,
+            slotId: 1,
+          },
           $push: {
             serviceRecoveryHistory: {
               originalBookingDate: booking.bookingDate,
@@ -1767,6 +2090,15 @@ const updateBooking = async (id: string, payload: any, customerId?: string) => {
 
   if (['Completed', 'Cancelled'].includes(booking.status)) {
     throw new Error('Completed or cancelled bookings cannot be edited');
+  }
+  if (
+    booking.customerAttendanceStatus === 'NoShowReported' ||
+    booking.customerAttendanceStatus === 'NoShowConfirmed'
+  ) {
+    throw new AppError(
+      409,
+      'This booking has a customer no-show report and must be reviewed before it can be changed.',
+    );
   }
 
   const nextDate = payload.bookingDate
@@ -1957,6 +2289,15 @@ const updateBooking = async (id: string, payload: any, customerId?: string) => {
         ...booking.toObject(),
         bookingDate: nextDate,
         bookingTime: nextTime,
+        vehicleQrVerifiedAt: null,
+        vehicleQrVerifiedBy: null,
+        vehicleQrVerifiedCarId: null,
+        customerAttendanceStatus: 'Pending',
+        customerNoShowReportedAt: null,
+        customerNoShowReportedByWorker: null,
+        customerNoShowReviewedAt: null,
+        customerNoShowReviewedBy: null,
+        customerNoShowReviewNote: '',
         ...(nextSlot ? { slotId: nextSlot._id } : {}),
       });
       const { workers, loads } = await getBookingWorkerAvailability(
@@ -1996,6 +2337,9 @@ const updateBooking = async (id: string, payload: any, customerId?: string) => {
         $set: {
           bookingDate: nextDate,
           bookingTime: nextTime,
+          vehicleQrVerifiedAt: null,
+          vehicleQrVerifiedBy: null,
+          vehicleQrVerifiedCarId: null,
           ...(nextSlot ? { slotId: nextSlot._id } : {}),
           ...(replacementWorker &&
           String(replacementWorker._id) !== String(booking.workerId)
@@ -2004,6 +2348,17 @@ const updateBooking = async (id: string, payload: any, customerId?: string) => {
                 assignedAt: new Date(),
                 assignedBy: null,
                 assignmentSource: 'Automatic',
+              }
+            : {}),
+          ...(replacementWorker
+            ? {
+                assignmentResponseStatus: 'Pending',
+                assignmentResponseDeadline:
+                  getWorkerAssignmentResponseDeadline(
+                    getScheduledDateTime(nextDate, nextTime),
+                    new Date(),
+                  ),
+                assignmentRespondedAt: null,
               }
             : {}),
           reminder24hSentAt: null,
@@ -2124,11 +2479,13 @@ const changeBookingStatus = async (id: string, payload: any) => {
     throw new Error('Started bookings cannot be cancelled by an admin');
   }
   if (nextStatus === 'Cancelled') {
-    await validateConfiguredCancellationWindow(
-      booking.societyId,
-      new Date(booking.bookingDate),
-      booking.bookingTime,
-    );
+    if (booking.customerAttendanceStatus !== 'NoShowConfirmed') {
+      await validateConfiguredCancellationWindow(
+        booking.societyId,
+        new Date(booking.bookingDate),
+        booking.bookingTime,
+      );
+    }
   }
 
   const update: Record<string, unknown> = {
@@ -2202,6 +2559,50 @@ const changeBookingStatus = async (id: string, payload: any) => {
     );
   }
   return updated;
+};
+
+const reviewCustomerNoShow = async (
+  id: string,
+  adminId: string,
+  payload: { decision: 'confirm' | 'clear'; note: string },
+) => {
+  if (!Types.ObjectId.isValid(id) || !Types.ObjectId.isValid(adminId)) {
+    throw new AppError(400, 'Invalid booking or administrator ID');
+  }
+  const reviewedAt = new Date();
+  const attendanceStatus =
+    payload.decision === 'confirm' ? 'NoShowConfirmed' : 'Present';
+  const booking = await Booking.findOneAndUpdate(
+    {
+      _id: id,
+      isDeleted: false,
+      customerAttendanceStatus: 'NoShowReported',
+    },
+    {
+      $set: {
+        customerAttendanceStatus: attendanceStatus,
+        customerNoShowReviewedAt: reviewedAt,
+        customerNoShowReviewedBy: new Types.ObjectId(adminId),
+        customerNoShowReviewNote: payload.note.trim(),
+      },
+    },
+    { new: true, runValidators: true },
+  );
+  if (!booking) {
+    throw new AppError(409, 'No pending customer no-show report was found.');
+  }
+  if (booking.customerId) {
+    await NotificationService.sendCustomerNotification(
+      booking.customerId,
+      payload.decision === 'confirm'
+        ? 'Booking marked as customer no-show'
+        : 'Customer availability report cleared',
+      payload.decision === 'confirm'
+        ? `The no-show report for your booking was confirmed. ${payload.note.trim()}`
+        : `The no-show report for your booking was cleared. ${payload.note.trim()}`,
+    );
+  }
+  return booking;
 };
 
 const deleteBooking = async (id: string) => {
@@ -2434,7 +2835,11 @@ const assignWorkerToBooking = async (
         assignedAt: new Date(),
         assignedBy: new Types.ObjectId(adminId),
         assignmentSource: 'Manual',
+        assignmentResponseStatus: 'Pending',
+        assignmentResponseDeadline: getAssignmentResponseDeadline(booking),
+        assignmentRespondedAt: null,
       },
+      $unset: { declinedWorkerIds: 1 },
     },
     {
       new: true,
@@ -2460,7 +2865,7 @@ const assignWorkerToBooking = async (
     NotificationService.sendNotificationEmail(
       worker.email,
       'New CarWash job assigned',
-      `You have been assigned a ${booking.serviceNameSnapshot} booking on ${new Date(booking.bookingDate).toLocaleDateString()} at ${booking.bookingTime}.`,
+      `You have been assigned a ${booking.serviceNameSnapshot} booking on ${new Date(booking.bookingDate).toLocaleDateString()} at ${booking.bookingTime}. Accept or decline before the booking starts, within 10 minutes.`,
     ),
   ]);
 
@@ -2569,6 +2974,11 @@ const assignWorkerToMembershipBookings = async (
         assignedAt,
         assignedBy: new Types.ObjectId(adminId),
         assignmentSource: 'Manual',
+        assignmentResponseStatus: 'Pending',
+        assignmentResponseDeadline: new Date(
+          assignedAt.getTime() + WORKER_ASSIGNMENT_RESPONSE_WINDOW_MS,
+        ),
+        assignmentRespondedAt: null,
       },
     },
     { new: true },
@@ -2602,6 +3012,11 @@ const assignWorkerToMembershipBookings = async (
             assignedAt,
             assignedBy: new Types.ObjectId(adminId),
             assignmentSource: 'Manual',
+            assignmentResponseStatus: 'Pending',
+            assignmentResponseDeadline: new Date(
+              assignedAt.getTime() + WORKER_ASSIGNMENT_RESPONSE_WINDOW_MS,
+            ),
+            assignmentRespondedAt: null,
           },
         },
       )
@@ -2708,7 +3123,12 @@ const unassignWorkerFromMembershipBookings = async (membershipId: string) => {
         assignedAt: null,
         assignedBy: null,
       },
-      $unset: { assignmentSource: 1 },
+      $unset: {
+        assignmentSource: 1,
+        assignmentResponseStatus: 1,
+        assignmentResponseDeadline: 1,
+        assignmentRespondedAt: 1,
+      },
     },
   );
 
@@ -2752,7 +3172,12 @@ const unassignWorkerFromBooking = async (bookingId: string) => {
         assignedAt: null,
         assignedBy: null,
       },
-      $unset: { assignmentSource: 1 },
+      $unset: {
+        assignmentSource: 1,
+        assignmentResponseStatus: 1,
+        assignmentResponseDeadline: 1,
+        assignmentRespondedAt: 1,
+      },
     },
     {
       new: true,
@@ -2780,9 +3205,14 @@ export const BookingService = {
   updateBooking,
   submitBookingReview,
   changeBookingStatus,
+  reviewCustomerNoShow,
   deleteBooking,
   getBookingStats,
   assignWorkerToBooking,
+  respondToWorkerAssignment,
+  reassignExpiredWorkerAssignments,
+  reassignNoShowWorkerAssignments,
+  reassignWorkerBookings,
   assignWorkerToMembershipBookings,
   unassignWorkerFromMembershipBookings,
   unassignWorkerFromBooking,

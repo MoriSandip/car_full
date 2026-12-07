@@ -11,6 +11,16 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
   Table,
   TableBody,
   TableCell,
@@ -19,8 +29,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  type PaymentTransaction,
   useCreateCashReceiptLinkMutation,
   useGetMyPaymentTransactionsQuery,
+  useRequestPaymentRefundMutation,
 } from "@/redux/features/payment/transactionsApi";
 
 const localDate = (date: Date) =>
@@ -34,6 +46,9 @@ const CustomerPaymentHistory = () => {
   const [status, setStatus] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [selectedRefund, setSelectedRefund] =
+    useState<PaymentTransaction | null>(null);
+  const [refundReason, setRefundReason] = useState("");
   const { data, isLoading, isFetching, isError, refetch } =
     useGetMyPaymentTransactionsQuery({
       page,
@@ -45,6 +60,8 @@ const CustomerPaymentHistory = () => {
     });
   const [createReceiptLink, receiptState] =
     useCreateCashReceiptLinkMutation();
+  const [requestRefund, refundRequestState] =
+    useRequestPaymentRefundMutation();
   const summary = data?.meta?.summary;
   const totalPages = Math.max(1, data?.meta?.totalPages ?? 1);
 
@@ -55,6 +72,25 @@ const CustomerPaymentHistory = () => {
     } catch (error) {
       const response = error as { data?: { message?: string } };
       toast.error(response.data?.message || "Receipt could not be opened.");
+    }
+  };
+
+  const submitRefundRequest = async () => {
+    if (!selectedRefund || refundReason.trim().length < 3) {
+      toast.error("Add a reason for your refund request.");
+      return;
+    }
+    try {
+      await requestRefund({
+        transactionId: selectedRefund._id,
+        reason: refundReason.trim(),
+      }).unwrap();
+      toast.success("Refund request sent for administrator review.");
+      setSelectedRefund(null);
+      setRefundReason("");
+    } catch (error) {
+      const response = error as { data?: { message?: string } };
+      toast.error(response.data?.message || "Refund request could not be sent.");
     }
   };
 
@@ -186,7 +222,7 @@ const CustomerPaymentHistory = () => {
                       <TableHead>Amount</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Reference / collector</TableHead>
-                      <TableHead className="text-right">Receipt</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -224,7 +260,19 @@ const CustomerPaymentHistory = () => {
                           <TableCell className="whitespace-nowrap">
                             ₹{Number(transaction.amount).toFixed(2)}
                           </TableCell>
-                          <TableCell>{transaction.status}</TableCell>
+                          <TableCell>
+                            <div>{transaction.status}</div>
+                            {transaction.refundRequestStatus ? (
+                              <div className="text-xs text-muted-foreground">
+                                Refund request: {transaction.refundRequestStatus}
+                              </div>
+                            ) : null}
+                            {transaction.refundRequestDecisionReason ? (
+                              <div className="max-w-56 text-xs text-amber-700">
+                                {transaction.refundRequestDecisionReason}
+                              </div>
+                            ) : null}
+                          </TableCell>
                           <TableCell>
                             <div>{transaction.reference || "—"}</div>
                             {transaction.provider === "Cash" &&
@@ -235,22 +283,40 @@ const CustomerPaymentHistory = () => {
                               )}
                           </TableCell>
                           <TableCell className="text-right">
-                            {transaction.provider === "Cash" &&
-                            transaction.status === "Paid" &&
-                            booking?._id ? (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={receiptState.isLoading}
-                                onClick={() =>
-                                  downloadReceipt(booking._id)
-                                }
-                              >
-                                PDF
-                              </Button>
-                            ) : (
-                              "—"
-                            )}
+                            <div className="flex flex-wrap justify-end gap-2">
+                              {transaction.status === "Paid" &&
+                              transaction.purpose !== "WalletRecharge" &&
+                              transaction.refundRequestStatus !== "Pending" &&
+                              transaction.refundRequestStatus !== "Approved" ? (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setSelectedRefund(transaction)}
+                                >
+                                  Request refund
+                                </Button>
+                              ) : transaction.refundRequestStatus === "Pending" ? (
+                                <span className="text-xs text-muted-foreground">
+                                  Refund pending
+                                </span>
+                              ) : transaction.refundRequestStatus === "Rejected" ? (
+                                <span className="text-xs text-amber-700">
+                                  Refund declined
+                                </span>
+                              ) : null}
+                              {transaction.provider === "Cash" &&
+                              transaction.status === "Paid" &&
+                              booking?._id ? (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={receiptState.isLoading}
+                                  onClick={() => downloadReceipt(booking._id)}
+                                >
+                                  PDF
+                                </Button>
+                              ) : null}
+                            </div>
                           </TableCell>
                         </TableRow>
                       );
@@ -281,6 +347,50 @@ const CustomerPaymentHistory = () => {
           )}
         </CardContent>
       </Card>
+      <Dialog
+        open={Boolean(selectedRefund)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSelectedRefund(null);
+            setRefundReason("");
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Request a refund</DialogTitle>
+            <DialogDescription>
+              Your request will be reviewed by an administrator. No refund is
+              issued until it is approved.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="customer-refund-reason">Reason</Label>
+            <Textarea
+              id="customer-refund-reason"
+              value={refundReason}
+              onChange={(event) => setRefundReason(event.target.value)}
+              maxLength={500}
+              required
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setSelectedRefund(null)}
+              disabled={refundRequestState.isLoading}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={submitRefundRequest}
+              disabled={refundRequestState.isLoading || refundReason.trim().length < 3}
+            >
+              {refundRequestState.isLoading ? "Submitting..." : "Submit request"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

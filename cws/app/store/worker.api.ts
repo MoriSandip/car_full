@@ -303,6 +303,17 @@ export const workerApi = api.injectEndpoints({
       }),
       invalidatesTags: ['Bookings'],
     }),
+    respondToAssignment: builder.mutation<
+      ApiResponse<Booking>,
+      {bookingId: string; response: 'accept' | 'decline'}
+    >({
+      query: ({bookingId, response}) => ({
+        url: `/workers/assigned-bookings/${bookingId}/assignment-response`,
+        method: 'POST',
+        body: {response},
+      }),
+      invalidatesTags: ['Bookings'],
+    }),
     verifyAssignedVehicleQr: builder.mutation<
       ApiResponse<{
         bookingId: string;
@@ -315,6 +326,17 @@ export const workerApi = api.injectEndpoints({
         url: `/workers/assigned-bookings/${bookingId}/verify-vehicle`,
         method: 'POST',
         body: {qrToken},
+      }),
+      invalidatesTags: ['Bookings'],
+    }),
+    reportAssignedCustomerNoShow: builder.mutation<
+      ApiResponse<Booking>,
+      string
+    >({
+      query: bookingId => ({
+        url: `/workers/assigned-bookings/${bookingId}/customer-no-show`,
+        method: 'POST',
+        body: {},
       }),
       invalidatesTags: ['Bookings'],
     }),
@@ -361,7 +383,9 @@ export const {
   useGetWorkerDashboardQuery,
   useGetAssignedBookingsQuery,
   usePerformWorkActionMutation,
+  useRespondToAssignmentMutation,
   useVerifyAssignedVehicleQrMutation,
+  useReportAssignedCustomerNoShowMutation,
   useUpdateCleaningProgressMutation,
   useGetWorkerProfileQuery,
   useUpdateWorkerProfileMutation,
