@@ -27,6 +27,59 @@ export const leaveIdValidation = z.object({
   params: z.object({ id: objectId }),
 });
 
+export const leaveListQueryValidation = z.object({
+  query: z.object({
+    status: z.enum(["Pending", "Reviewed"]).optional(),
+    page: z.coerce.number().int().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    sortBy: z
+      .enum([
+        "workerName",
+        "startDate",
+        "endDate",
+        "leaveType",
+        "halfDay",
+        "status",
+        "reviewNote",
+        "createdAt",
+      ])
+      .optional(),
+    sortOrder: z.enum(["asc", "desc"]).optional(),
+  }).strict(),
+});
+
+export const payrollListQueryValidation = z.object({
+  query: z.object({
+    page: z.coerce.number().int().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    sortBy: z
+      .enum([
+        "workerName",
+        "periodStart",
+        "periodEnd",
+        "monthlySalary",
+        "basePay",
+        "absentDays",
+        "paidLeaveDays",
+        "unpaidLeaveDays",
+        "overtimeHours",
+        "overtimePay",
+        "deductions",
+        "additionalDeductionAmount",
+        "incentiveAmount",
+        "grossPay",
+        "netPay",
+        "status",
+        "paidAt",
+        "paymentReference",
+        "incentiveNote",
+        "deductionNote",
+      ])
+      .optional(),
+    sortOrder: z.enum(["asc", "desc"]).optional(),
+  }).strict(),
+});
+
 export const generatePayrollValidation = z.object({
   body: z.object({
     periodStart: dateKey,

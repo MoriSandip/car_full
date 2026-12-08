@@ -88,16 +88,59 @@ const getAllPlans = async (query: Record<string, unknown>) => {
   }
   if (typeof query.search === "string" && query.search.trim()) {
     const search = query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const matchingSocieties = await Society.find({
+      $or: [
+        { name: { $regex: search, $options: "i" } },
+        { city: { $regex: search, $options: "i" } },
+      ],
+      isDeleted: { $ne: true },
+    }).select("_id");
     filter.$or = [
       { name: { $regex: search, $options: "i" } },
       { description: { $regex: search, $options: "i" } },
       { services: { $regex: search, $options: "i" } },
+      { societyId: { $in: matchingSocieties.map(({ _id }) => _id) } },
     ];
   }
-  return Plan.find(filter)
+  const sortFields: Record<string, string> = {
+    society: "societyId",
+    name: "name",
+    billingCycle: "billingCycle",
+    price: "price",
+    includedWashes: "includedWashes",
+    validityDays: "validityDays",
+    services: "services",
+    status: "status",
+    createdAt: "createdAt",
+  };
+  const sortBy =
+    typeof query.sortBy === "string" && sortFields[query.sortBy]
+      ? sortFields[query.sortBy]
+      : "createdAt";
+  const sortOrder = query.sortOrder === "asc" ? 1 : -1;
+  const hasPagination = query.limit !== undefined;
+  const page = Math.max(1, Math.floor(Number(query.page) || 1));
+  const limit = Math.min(100, Math.max(1, Math.floor(Number(query.limit) || 25)));
+  const [result, total] = await Promise.all([
+    Plan.find(filter)
     .populate("societyId", "name city")
     .populate("dailyWashServiceId", "name price durationMinutes status")
-    .sort({ createdAt: -1 });
+      .sort({ [sortBy]: sortOrder, _id: 1 })
+      .skip(hasPagination ? (page - 1) * limit : 0)
+      .limit(hasPagination ? limit : 0),
+    hasPagination ? Plan.countDocuments(filter) : Promise.resolve(0),
+  ]);
+  if (!hasPagination) return result;
+  return {
+    result,
+    total,
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
 };
 
 const getSinglePlan = async (id: string) => {

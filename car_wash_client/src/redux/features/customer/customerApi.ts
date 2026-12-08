@@ -39,6 +39,28 @@ export type TCustomerPayload = Omit<
   status?: TCustomer["status"];
 };
 
+export type TCustomerListParams = {
+  page: number;
+  limit: number;
+  search?: string;
+  status?: TCustomer["status"];
+  sortBy: string;
+  sortOrder: "asc" | "desc";
+};
+
+export type TCustomerPageResponse = {
+  result: TCustomer[];
+  meta: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+    allTotal: number;
+    active: number;
+    inactive: number;
+  };
+};
+
 type TApiResponse<T> = {
   success: boolean;
   statusCode: number;
@@ -72,6 +94,40 @@ export const customerApi = baseApi.injectEndpoints({
         result
           ? [
               ...result.map(({ _id }) => ({
+                type: "Customer" as const,
+                id: _id,
+              })),
+              { type: "Customer" as const, id: "LIST" },
+            ]
+          : [{ type: "Customer" as const, id: "LIST" }],
+    }),
+
+    getCustomersPage: builder.query<TCustomerPageResponse, TCustomerListParams>({
+      query: (params) => ({
+        url: "/customers",
+        method: "GET",
+        params,
+      }),
+      transformResponse: (response: unknown): TCustomerPageResponse => {
+        const data =
+          typeof response === "object" && response !== null && "data" in response
+            ? response.data
+            : undefined;
+        if (
+          !data ||
+          typeof data !== "object" ||
+          !("result" in data) ||
+          !Array.isArray(data.result) ||
+          !("meta" in data)
+        ) {
+          throw new Error("The paginated customer list response was invalid.");
+        }
+        return data as TCustomerPageResponse;
+      },
+      providesTags: (result) =>
+        result
+          ? [
+              ...result.result.map(({ _id }) => ({
                 type: "Customer" as const,
                 id: _id,
               })),
@@ -198,6 +254,8 @@ export const customerApi = baseApi.injectEndpoints({
 
 export const {
   useGetCustomersQuery,
+  useGetCustomersPageQuery,
+  useLazyGetCustomersPageQuery,
   useCreateCustomerMutation,
   useUpdateCustomerMutation,
   useDeleteCustomerMutation,

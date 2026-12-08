@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Activity, Building2, CheckCircle2, ChevronLeft, ChevronRight, FileText, RefreshCw, XCircle } from "lucide-react";
+import { Activity, Building2, CheckCircle2, FileText, RefreshCw, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import {
@@ -13,7 +13,6 @@ import {
   Table,
   TableBody,
   TableCell,
-  TableHead,
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
@@ -23,6 +22,9 @@ import {
   useGetUserActivityLogsQuery,
   type UserActivityLog,
 } from "@/redux/features/settings/settingsApi";
+import ListPagination from "@/components/ListPagination";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
 import { SuperAdminPageHeader } from "./SuperAdminRouteGuard";
 import SuperAdminMetrics from "./SuperAdminMetrics";
 
@@ -51,24 +53,22 @@ const initialFilters: ActivityFilters = {
 const companyName = (company?: UserActivityLog["companyId"]) =>
   typeof company === "object" && company ? company.name : "—";
 
-const actorLabel = (activity: UserActivityLog) =>
-  activity.actorName ||
-  activity.actorEmail ||
-  (activity.actorId ? `ID ${activity.actorId}` : "Unknown account");
-
 const ActivityLogs = () => {
   const accessQuery = useGetMyAdminAccessQuery();
   const access = accessQuery.data?.data;
   const companiesQuery = useGetCompaniesQuery(undefined, {
     skip: !access?.isSuperAdmin,
   });
-  const [page, setPage] = useState(1);
+  const { page, setPage, pageSize, sortBy, sortOrder, sortByColumn } =
+    useServerTable("createdAt");
   const [draft, setDraft] = useState<ActivityFilters>(initialFilters);
   const [filters, setFilters] = useState<ActivityFilters>(initialFilters);
   const logsQuery = useGetUserActivityLogsQuery(
     {
       page,
-      limit: 50,
+      limit: pageSize,
+      sortBy,
+      sortOrder,
       ...(filters.role ? { role: filters.role } : {}),
       ...(filters.source ? { source: filters.source } : {}),
       ...(filters.method ? { method: filters.method } : {}),
@@ -275,27 +275,9 @@ const ActivityLogs = () => {
             <CardDescription>{total.toLocaleString()} matching events</CardDescription>
           </div>
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Previous page"
-              disabled={page <= 1 || logsQuery.isFetching}
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <span className="min-w-24 text-center text-sm text-slate-600">
-              Page {page} of {pageCount}
-            </span>
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Next page"
-              disabled={page >= pageCount || logsQuery.isFetching}
-              onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
+            <ListPagination page={page} totalPages={pageCount} totalItems={total}
+              pageSize={pageSize} isLoading={logsQuery.isFetching}
+              itemLabel="activity events" onPageChange={setPage} />
           </div>
         </CardHeader>
         {logsQuery.isError ? (
@@ -304,44 +286,40 @@ const ActivityLogs = () => {
           </CardContent>
         ) : (
           <CardContent>
-              <Table className="min-w-[1050px]">
+              <div className="w-full overflow-x-auto">
+              <Table className="w-full min-w-[1500px]">
               <TableHeader>
                 <TableRow>
-                  <TableHead>Time</TableHead>
-                  <TableHead>Account</TableHead>
-                  <TableHead>Role</TableHead>
-                  <TableHead>Activity / page</TableHead>
-                  <TableHead>Result</TableHead>
-                  <TableHead>App</TableHead>
-                  <TableHead>Company</TableHead>
-                  <TableHead>IP</TableHead>
+                <SortableTableHead label="Time" sortKey="createdAt" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                <SortableTableHead label="Account name" sortKey="actorName" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                <SortableTableHead label="Email" sortKey="actorEmail" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                <SortableTableHead label="Account ID" sortKey="actorId" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                <SortableTableHead label="Role" sortKey="actorRole" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                <SortableTableHead label="Method" sortKey="method" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                <SortableTableHead label="Path" sortKey="path" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                <SortableTableHead label="Status" sortKey="statusCode" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                <SortableTableHead label="App" sortKey="source" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                <SortableTableHead label="Company" sortKey="companyId" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                <SortableTableHead label="IP" sortKey="ip" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                <SortableTableHead label="Duration (ms)" sortKey="durationMs" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                <SortableTableHead label="User agent" sortKey="userAgent" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {logsQuery.isLoading ? (
-                  <TableRow><TableCell colSpan={8} className="py-10 text-center text-slate-500">Loading activity…</TableCell></TableRow>
+                <TableRow><TableCell colSpan={13} className="py-10 text-center text-slate-500">Loading activity…</TableCell></TableRow>
                 ) : logs.length ? (
                   logs.map((activity) => (
                     <TableRow key={activity._id} className="align-top">
                       <TableCell className="whitespace-nowrap text-slate-600">
                         {new Date(activity.createdAt).toLocaleString("en-IN")}
                       </TableCell>
-                      <TableCell>
-                        <p className="font-medium text-slate-900">{actorLabel(activity)}</p>
-                        {activity.actorEmail && activity.actorName ? (
-                          <p className="text-xs text-slate-500">{activity.actorEmail}</p>
-                        ) : null}
-                        {activity.actorId ? (
-                          <p className="text-xs text-slate-400">ID {activity.actorId}</p>
-                        ) : null}
-                      </TableCell>
+                      <TableCell className="font-medium text-slate-900">{activity.actorName || "—"}</TableCell>
+                      <TableCell>{activity.actorEmail || "—"}</TableCell>
+                      <TableCell className="font-mono text-xs">{activity.actorId || "—"}</TableCell>
                       <TableCell className="whitespace-nowrap">{activity.actorRole.replace("_", " ")}</TableCell>
-                      <TableCell className="max-w-[360px]">
-                        <p className="font-semibold text-slate-800">{activity.method} {activity.path}</p>
-                        <p className="mt-1 truncate text-xs text-slate-500" title={activity.userAgent}>
-                          {activity.userAgent || "Client details unavailable"} · {activity.durationMs}ms
-                        </p>
-                      </TableCell>
+                      <TableCell>{activity.method}</TableCell>
+                      <TableCell className="max-w-[320px] break-all">{activity.path}</TableCell>
                       <TableCell>
                         <span className={`rounded-full px-2 py-1 text-xs font-semibold ${
                           activity.statusCode < 400
@@ -354,13 +332,16 @@ const ActivityLogs = () => {
                       <TableCell className="whitespace-nowrap capitalize">{activity.source}</TableCell>
                       <TableCell>{companyName(activity.companyId)}</TableCell>
                       <TableCell className="whitespace-nowrap text-slate-600">{activity.ip || "—"}</TableCell>
+                    <TableCell>{activity.durationMs}</TableCell>
+                    <TableCell className="max-w-[320px] break-all text-xs text-slate-500">{activity.userAgent || "—"}</TableCell>
                     </TableRow>
                   ))
                 ) : (
-                  <TableRow><TableCell colSpan={8} className="py-10 text-center text-slate-500">No activity matches these filters.</TableCell></TableRow>
+                <TableRow><TableCell colSpan={13} className="py-10 text-center text-slate-500">No activity matches these filters.</TableCell></TableRow>
                 )}
               </TableBody>
             </Table>
+            </div>
           </CardContent>
         )}
       </Card>

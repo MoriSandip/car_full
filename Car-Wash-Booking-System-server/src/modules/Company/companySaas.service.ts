@@ -77,7 +77,40 @@ const importRowSchemas = {
   }).strict(),
 };
 
-const listPlans = () => PlatformPlan.find().sort({ price: 1, name: 1 }).lean();
+const listPlans = async (query: Record<string, unknown> = {}) => {
+  const sortFields: Record<string, string> = {
+    name: "name",
+    description: "description",
+    price: "price",
+    billingInterval: "billingInterval",
+    isActive: "isActive",
+    maxBookingsPerMonth: "limits.maxBookingsPerMonth",
+    maxWorkers: "limits.maxWorkers",
+    maxSocieties: "limits.maxSocieties",
+  };
+  const sortField =
+    typeof query.sortBy === "string" && sortFields[query.sortBy]
+      ? sortFields[query.sortBy]
+      : "price";
+  const sortDirection: 1 | -1 = query.sortOrder === "desc" ? -1 : 1;
+  const paginated = query.page !== undefined || query.limit !== undefined;
+  const plansQuery = PlatformPlan.find().sort({
+    [sortField]: sortDirection,
+    name: 1,
+  });
+  if (!paginated) return plansQuery.lean();
+
+  const page = Math.max(1, Number(query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(query.limit) || 25));
+  const [result, total] = await Promise.all([
+    plansQuery.skip((page - 1) * limit).limit(limit).lean(),
+    PlatformPlan.countDocuments(),
+  ]);
+  return {
+    result,
+    meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+  };
+};
 
 const getCompanyUsage = async (companyIds: string[]) => {
   const ids = companyIds
@@ -770,15 +803,49 @@ const createSupportRequest = async (
   });
 };
 
-const listMySupportRequests = async () => {
+const listMySupportRequests = async (options?: {
+  page?: number;
+  limit?: number;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
+}) => {
   const companyId = currentTenantContext()?.companyId;
   if (!companyId) {
     throw new AppError(403, "Administrator company context is unavailable.");
   }
-  return CompanySupportRequest.find({ companyId })
-    .sort({ createdAt: -1 })
-    .limit(100)
-    .lean();
+  const filter = { companyId };
+  const sortFields: Record<string, string> = {
+    requestedPage: "requestedPage",
+    accessLevel: "accessLevel",
+    description: "description",
+    status: "status",
+    createdAt: "createdAt",
+    updatedAt: "updatedAt",
+  };
+  const sortField = sortFields[options?.sortBy ?? "createdAt"] ?? "createdAt";
+  const sortDirection = options?.sortOrder === "asc" ? 1 : -1;
+  const query = CompanySupportRequest.find(filter)
+    .sort({ [sortField]: sortDirection, _id: sortDirection });
+  if (!options) return query.limit(100).lean();
+
+  const page = options.page ?? 1;
+  const limit = options.limit ?? 25;
+  const [items, total, counts] = await Promise.all([
+    query.skip((page - 1) * limit).limit(limit).lean(),
+    CompanySupportRequest.countDocuments(filter),
+    Promise.all(["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"].map(async (status) => [
+      status,
+      await CompanySupportRequest.countDocuments({ ...filter, status }),
+    ] as const)),
+  ]);
+  return {
+    items,
+    total,
+    page,
+    limit,
+    pages: Math.max(1, Math.ceil(total / limit)),
+    counts: Object.fromEntries(counts),
+  };
 };
 
 const revokeSupportRequestSessions = async (requestId: Types.ObjectId) => {
@@ -823,13 +890,86 @@ const closeMySupportRequest = async (actorId: string, requestId: string) => {
   return request;
 };
 
-const listSupportRequests = async (status?: CompanySupportRequestStatus) =>
-  CompanySupportRequest.find(status ? { status } : {})
+const listSupportRequests = async (
+  status?: CompanySupportRequestStatus,
+  options?: {
+    page?: number;
+    limit?: number;
+    sortBy?: string;
+    sortOrder?: "asc" | "desc";
+  },
+) => {
+  const filter = status ? { status } : {};
+  const sortFields: Record<string, string> = {
+    companyId: "companyId.name",
+    openedBy: "openedBy.name",
+    requestedPage: "requestedPage",
+    accessLevel: "accessLevel",
+    description: "description",
+    status: "status",
+    createdAt: "createdAt",
+    updatedAt: "updatedAt",
+  };
+  const sortField = sortFields[options?.sortBy ?? "createdAt"] ?? "createdAt";
+  const sortDirection = options?.sortOrder === "asc" ? 1 : -1;
+  const query = CompanySupportRequest.find(filter)
     .populate("companyId", "name email")
     .populate("openedBy", "name email")
-    .sort({ createdAt: -1 })
-    .limit(200)
-    .lean();
+    .sort({ [sortField]: sortDirection, _id: sortDirection });
+  if (!options) return query.limit(200).lean();
+
+  const page = options.page ?? 1;
+  const limit = options.limit ?? 25;
+  const [items, total, counts] = await Promise.all([
+    CompanySupportRequest.aggregate([
+      { $match: filter },
+      {
+        $lookup: {
+          from: Company.collection.name,
+          localField: "companyId",
+          foreignField: "_id",
+          pipeline: [{ $project: { name: 1, email: 1 } }],
+          as: "companyLookup",
+        },
+      },
+      {
+        $lookup: {
+          from: User.collection.name,
+          localField: "openedBy",
+          foreignField: "_id",
+          pipeline: [{ $project: { name: 1, email: 1 } }],
+          as: "openerLookup",
+        },
+      },
+      {
+        $addFields: {
+          companyId: { $ifNull: [{ $arrayElemAt: ["$companyLookup", 0] }, null] },
+          openedBy: { $ifNull: [{ $arrayElemAt: ["$openerLookup", 0] }, null] },
+        },
+      },
+      { $sort: { [sortField]: sortDirection, _id: sortDirection } },
+      { $skip: (page - 1) * limit },
+      { $limit: limit },
+      { $project: { companyLookup: 0, openerLookup: 0 } },
+    ]),
+    CompanySupportRequest.countDocuments(filter),
+    Promise.all(["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"].map(async (requestStatus) => [
+      requestStatus,
+      await CompanySupportRequest.countDocuments({
+        ...filter,
+        status: requestStatus,
+      }),
+    ] as const)),
+  ]);
+  return {
+    items,
+    total,
+    page,
+    limit,
+    pages: Math.max(1, Math.ceil(total / limit)),
+    counts: Object.fromEntries(counts),
+  };
+};
 
 const resolveSupportRequest = async (requestId: string) => {
   const request = await CompanySupportRequest.findOneAndUpdate(

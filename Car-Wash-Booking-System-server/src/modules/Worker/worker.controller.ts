@@ -262,6 +262,10 @@ const getMyCashTransactions = catchAsync(async (req, res) => {
         : undefined,
       from: req.query.from ? String(req.query.from) : undefined,
       to: req.query.to ? String(req.query.to) : undefined,
+      sortBy: req.query.sortBy ? String(req.query.sortBy) : undefined,
+      sortOrder: req.query.sortOrder
+        ? String(req.query.sortOrder) as 'asc' | 'desc'
+        : undefined,
     },
   );
   sendResponse(res, {

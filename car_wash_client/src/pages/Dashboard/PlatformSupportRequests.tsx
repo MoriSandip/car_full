@@ -1,4 +1,5 @@
 import { FormEvent, useState } from "react";
+import { Ban } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -9,6 +10,18 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import IconActionButton from "@/components/IconActionButton";
+import ListPagination from "@/components/ListPagination";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import {
   useCloseMyCompanySupportRequestMutation,
@@ -57,15 +70,24 @@ const errorMessage = (error: unknown) => {
 };
 
 const PlatformSupportRequests = () => {
+  const { page, setPage, pageSize, sortBy, sortOrder, sortByColumn } =
+    useServerTable("createdAt");
   const [requestedPage, setRequestedPage] =
     useState<CompanySupportRequestInput["requestedPage"]>("bookings");
   const [accessLevel, setAccessLevel] =
     useState<CompanySupportRequestInput["accessLevel"]>("VIEW");
   const [description, setDescription] = useState("");
-  const requestsQuery = useGetMyCompanySupportRequestsQuery();
+  const requestsQuery = useGetMyCompanySupportRequestsQuery({
+    page,
+    limit: pageSize,
+    sortBy,
+    sortOrder,
+  });
   const [createRequest, createState] = useCreateCompanySupportRequestMutation();
   const [closeRequest, closeState] = useCloseMyCompanySupportRequestMutation();
-  const requests = requestsQuery.data?.data ?? [];
+  const result = requestsQuery.data?.data;
+  const pagedResult = result && !Array.isArray(result) ? result : undefined;
+  const requests = Array.isArray(result) ? result : result?.items ?? [];
 
   const submitRequest = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -76,6 +98,7 @@ const PlatformSupportRequests = () => {
         description: description.trim(),
       }).unwrap();
       setDescription("");
+      setPage(1);
       toast.success("Support ticket sent to the Super Admin.");
     } catch (error) {
       toast.error(errorMessage(error));
@@ -85,6 +108,7 @@ const PlatformSupportRequests = () => {
   const revoke = async (id: string) => {
     try {
       await closeRequest(id).unwrap();
+      setPage(1);
       toast.success("Support access was revoked.");
     } catch (error) {
       toast.error(errorMessage(error));
@@ -213,7 +237,21 @@ const PlatformSupportRequests = () => {
           ) : requests.length === 0 ? (
             <p className="text-sm text-slate-500">No support tickets yet.</p>
           ) : (
-            requests.map((request) => {
+            <>
+            <div className="w-full overflow-x-auto">
+            <Table className="w-full min-w-[1100px]">
+              <TableHeader>
+                <TableRow>
+                  <SortableTableHead label="Page" sortKey="requestedPage" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Access" sortKey="accessLevel" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Description" sortKey="description" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Status" sortKey="status" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Created" sortKey="createdAt" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+            {requests.map((request) => {
               const isActive =
                 request.status === "OPEN" || request.status === "IN_PROGRESS";
               const pageLabel =
@@ -221,41 +259,40 @@ const PlatformSupportRequests = () => {
                   ({ value }) => value === request.requestedPage,
                 )?.label ?? request.requestedPage;
               return (
-                <article
-                  key={request._id}
-                  className="flex flex-wrap items-start justify-between gap-4 rounded-lg border p-4"
-                >
-                  <div className="space-y-2">
-                    <p className="font-semibold text-slate-900">{pageLabel}</p>
-                    <p className="text-sm text-slate-600">
-                      {request.accessLevel === "EDIT"
-                        ? `View all pages; temporary CRUD on ${pageLabel}`
-                        : "View-only access across Admin pages"}
-                    </p>
-                    <p className="whitespace-pre-wrap text-sm text-slate-700">
-                      {request.description}
-                    </p>
-                    <span
-                      className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${statusClass[request.status]}`}
-                    >
+                <TableRow key={request._id} className="align-top">
+                  <TableCell className="font-medium">{pageLabel}</TableCell>
+                  <TableCell>{request.accessLevel === "EDIT" ? "Temporary CRUD" : "View only"}</TableCell>
+                  <TableCell className="max-w-[460px] whitespace-pre-wrap">{request.description}</TableCell>
+                  <TableCell>
+                    <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${statusClass[request.status]}`}>
                       {request.status.replace("_", " ")}
                     </span>
-                  </div>
-                  {isActive ? (
-                    <SupportWriteAction>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={closeState.isLoading}
-                        onClick={() => void revoke(request._id)}
-                      >
-                        Revoke access
-                      </Button>
-                    </SupportWriteAction>
-                  ) : null}
-                </article>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">{new Date(request.createdAt).toLocaleString()}</TableCell>
+                  <TableCell className="text-right">
+                    {isActive ? (
+                      <SupportWriteAction>
+                        <IconActionButton
+                          label={`Revoke access for ${pageLabel} request`}
+                          disabled={closeState.isLoading}
+                          onClick={() => void revoke(request._id)}
+                        >
+                          <Ban className="h-4 w-4" />
+                        </IconActionButton>
+                      </SupportWriteAction>
+                    ) : "—"}
+                  </TableCell>
+                </TableRow>
               );
-            })
+            })}
+              </TableBody>
+            </Table>
+            </div>
+            <ListPagination page={page} totalPages={pagedResult?.pages ?? 1}
+              totalItems={pagedResult?.total ?? requests.length} pageSize={pageSize}
+              isLoading={requestsQuery.isFetching} itemLabel="support tickets"
+              onPageChange={setPage} />
+            </>
           )}
         </CardContent>
       </Card>

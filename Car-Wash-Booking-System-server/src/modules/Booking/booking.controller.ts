@@ -22,6 +22,12 @@ const bookingListParams = (req: Request, customerId?: string) => ({
   toExclusive: req.query.toExclusive
     ? String(req.query.toExclusive)
     : undefined,
+  selectedDate: req.query.selectedDate
+    ? String(req.query.selectedDate)
+    : undefined,
+  sortBy: req.query.sortBy ? String(req.query.sortBy) : undefined,
+  sortOrder: req.query.sortOrder ? String(req.query.sortOrder) : undefined,
+  assigned: req.query.assigned ? String(req.query.assigned) : undefined,
   customerId,
 });
 

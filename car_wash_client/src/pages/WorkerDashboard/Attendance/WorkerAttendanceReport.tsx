@@ -1,6 +1,8 @@
-import { useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { useGetMyAttendanceHistoryQuery } from "@/redux/features/worker/workerApi";
+import ListPagination from "@/components/ListPagination";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
 
 const formatDate = (value: string) =>
   new Date(`${value}T00:00:00`).toLocaleDateString("en-IN", {
@@ -18,14 +20,19 @@ const formatTime = (value?: string | null) =>
     : "—";
 
 const WorkerAttendanceReport = () => {
-  const [historyLimit, setHistoryLimit] = useState(10);
+  const table = useServerTable("dateKey");
   const {
     data: history,
     isLoading,
     isError,
     isFetching,
     refetch,
-  } = useGetMyAttendanceHistoryQuery({ page: 1, limit: historyLimit });
+  } = useGetMyAttendanceHistoryQuery({
+    page: table.page,
+    limit: table.pageSize,
+    sortBy: table.sortBy,
+    sortOrder: table.sortOrder,
+  });
 
   return (
     <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
@@ -66,10 +73,10 @@ const WorkerAttendanceReport = () => {
               <table className="list-table">
                 <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                   <tr>
-                    <th className="px-5 py-3">Date</th>
-                    <th className="px-5 py-3">Punch in</th>
-                    <th className="px-5 py-3">Punch out</th>
-                    <th className="px-5 py-3">Status</th>
+                    <SortableTableHead label="Date" sortKey="dateKey" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Punch in" sortKey="punchInAt" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Punch out" sortKey="punchOutAt" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Status" sortKey="status" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -100,18 +107,17 @@ const WorkerAttendanceReport = () => {
                 </tbody>
               </table>
             </div>
-            {history.meta.total > history.records.length ? (
-              <div className="border-t border-slate-100 p-4 text-center">
-                <button
-                  type="button"
-                  disabled={isFetching}
-                  onClick={() => setHistoryLimit((limit) => limit + 10)}
-                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                >
-                  {isFetching ? "Loading…" : "Load older attendance"}
-                </button>
-              </div>
-            ) : null}
+            <div className="border-t border-slate-100 p-4">
+              <ListPagination
+                page={table.page}
+                totalPages={Math.max(1, history.meta.totalPages)}
+                totalItems={history.meta.total}
+                pageSize={table.pageSize}
+                isLoading={isFetching}
+                itemLabel="attendance records"
+                onPageChange={table.setPage}
+              />
+            </div>
           </>
         ) : (
           <p className="p-5 text-sm text-slate-500">

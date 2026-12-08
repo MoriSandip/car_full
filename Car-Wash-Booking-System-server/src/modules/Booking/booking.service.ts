@@ -70,6 +70,10 @@ type ListParams = {
   from?: string;
   to?: string;
   toExclusive?: string;
+  selectedDate?: string;
+  sortBy?: string;
+  sortOrder?: string;
+  assigned?: string;
   customerId?: string;
 };
 
@@ -1957,8 +1961,7 @@ const getBookings = async (params: ListParams) => {
 
   if (params.searchTerm?.trim()) {
     const term = escapeRegex(params.searchTerm.trim());
-
-    filter.$or = [
+    const searchConditions: FilterQuery<IBooking>[] = [
       {
         serviceNameSnapshot: {
           $regex: term,
@@ -1977,10 +1980,104 @@ const getBookings = async (params: ListParams) => {
           $options: 'i',
         },
       },
+      { status: { $regex: term, $options: 'i' } },
+      { paymentStatus: { $regex: term, $options: 'i' } },
+      { paymentType: { $regex: term, $options: 'i' } },
+    ];
+
+    if (Types.ObjectId.isValid(params.searchTerm.trim())) {
+      searchConditions.push({
+        _id: new Types.ObjectId(params.searchTerm.trim()),
+      });
+    }
+
+    const [carIds, societyIds, flatIds, workerIds] = await Promise.all([
+      Car.find({
+        $or: [
+          { registrationNumber: { $regex: term, $options: 'i' } },
+          { make: { $regex: term, $options: 'i' } },
+          { model: { $regex: term, $options: 'i' } },
+        ],
+      }).distinct('_id'),
+      Society.find({ name: { $regex: term, $options: 'i' } }).distinct('_id'),
+      Flat.find({ flatNumber: { $regex: term, $options: 'i' } }).distinct('_id'),
+      Worker.find({
+        $or: [
+          { name: { $regex: term, $options: 'i' } },
+          { email: { $regex: term, $options: 'i' } },
+          { phone: { $regex: term, $options: 'i' } },
+        ],
+      }).distinct('_id'),
+    ]);
+
+    if (carIds.length) searchConditions.push({ carId: { $in: carIds } });
+    if (societyIds.length) searchConditions.push({ societyId: { $in: societyIds } });
+    if (flatIds.length) searchConditions.push({ flatId: { $in: flatIds } });
+    if (workerIds.length) searchConditions.push({ workerId: { $in: workerIds } });
+
+    filter.$and = [{ $or: searchConditions }];
+  }
+
+  if (params.assigned === 'assigned') {
+    filter.workerId = { $exists: true, $ne: null };
+  } else if (params.assigned === 'unassigned') {
+    filter.$or = [
+      { workerId: { $exists: false } },
+      { workerId: null },
     ];
   }
 
-  const [data, total] = await Promise.all([
+  if (params.selectedDate) {
+    const selectedDate = new Date(params.selectedDate);
+    if (!Number.isNaN(selectedDate.getTime())) {
+      const nextDate = new Date(selectedDate);
+      nextDate.setUTCDate(nextDate.getUTCDate() + 1);
+      (filter as any).bookingDate = {
+        $gte: selectedDate,
+        $lt: nextDate,
+      };
+    }
+  }
+
+  const allowedSortFields: Record<string, string> = {
+    _id: '_id',
+    bookingDate: 'bookingDate',
+    bookingTime: 'bookingTime',
+    carId: 'carId',
+    flatId: 'flatId',
+    societyId: 'societyId',
+    serviceNameSnapshot: 'serviceNameSnapshot',
+    bookingKind: 'bookingKind',
+    paymentType: 'paymentType',
+    amountPayable: 'amountPayable',
+    paymentStatus: 'paymentStatus',
+    status: 'status',
+    workStatus: 'workStatus',
+    workerId: 'workerId',
+  };
+  const sortField = allowedSortFields[params.sortBy ?? ''] ?? 'bookingDate';
+  const sortDirection = params.sortOrder === 'asc' ? 1 : -1;
+  const sortOptions: Record<string, 1 | -1> = {
+    [sortField]: sortDirection,
+  };
+  if (sortField !== '_id') sortOptions._id = -1;
+
+  const summaryFilter: FilterQuery<IBooking> = {
+    isDeleted: false,
+    ...(params.customerId ? { customerId: params.customerId } : {}),
+  };
+  if (params.from || params.to || params.toExclusive) {
+    const summaryDateFilter: Record<string, Date> = {};
+    if (params.from) summaryDateFilter.$gte = new Date(params.from);
+    if (params.toExclusive) {
+      summaryDateFilter.$lt = new Date(params.toExclusive);
+    } else if (params.to) {
+      summaryDateFilter.$lte = new Date(params.to);
+    }
+    (summaryFilter as any).bookingDate = summaryDateFilter;
+  }
+
+  const [data, total, summaryRows, dailyRows] = await Promise.all([
     Booking.find(filter)
       .populate('carId')
       .populate('societyId')
@@ -1989,11 +2086,74 @@ const getBookings = async (params: ListParams) => {
       .populate('slotId')
       .populate('membershipId')
       .populate('workerId', 'name email phone status imageUrl')
-      .sort({ bookingDate: -1, bookingTime: 1 })
+      .sort(sortOptions)
       .skip((page - 1) * limit)
       .limit(limit),
 
     Booking.countDocuments(filter),
+    Booking.aggregate([
+      { $match: summaryFilter },
+      {
+        $group: {
+          _id: null,
+          total: { $sum: 1 },
+          assigned: {
+            $sum: {
+              $cond: [
+                { $and: [{ $ne: ['$workerId', null] }, { $ne: [{ $type: '$workerId' }, 'missing'] }] },
+                1,
+                0,
+              ],
+            },
+          },
+          active: {
+            $sum: {
+              $cond: [
+                {
+                  $or: [
+                    { $in: ['$workStatus', ['Working', 'Paused']] },
+                    { $eq: ['$status', 'InProgress'] },
+                  ],
+                },
+                1,
+                0,
+              ],
+            },
+          },
+          completed: {
+            $sum: {
+              $cond: [
+                {
+                  $or: [
+                    { $eq: ['$status', 'Completed'] },
+                    { $eq: ['$workStatus', 'Completed'] },
+                  ],
+                },
+                1,
+                0,
+              ],
+            },
+          },
+        },
+      },
+    ]),
+    params.from || params.to || params.toExclusive
+      ? Booking.aggregate([
+          { $match: summaryFilter },
+          {
+            $group: {
+              _id: {
+                $dateToString: {
+                  format: '%Y-%m-%d',
+                  date: '$bookingDate',
+                  timezone: 'UTC',
+                },
+              },
+              count: { $sum: 1 },
+            },
+          },
+        ])
+      : Promise.resolve([]),
   ]);
 
   return {
@@ -2003,6 +2163,10 @@ const getBookings = async (params: ListParams) => {
       limit,
       total,
       totalPage: Math.ceil(total / limit),
+      summary: summaryRows[0] ?? { total: 0, assigned: 0, active: 0, completed: 0 },
+      dailyCounts: Object.fromEntries(
+        dailyRows.map((row: { _id: string; count: number }) => [row._id, row.count]),
+      ),
     },
   };
 };

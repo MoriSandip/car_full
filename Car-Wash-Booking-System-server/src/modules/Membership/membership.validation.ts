@@ -96,6 +96,21 @@ export const membershipListQueryValidationSchema = z.object({
       planId: objectId.optional(),
       page: z.coerce.number().int().min(1).optional(),
       limit: z.coerce.number().int().min(1).max(100).optional(),
+      sortBy: z.enum([
+        "society",
+        "flat",
+        "car",
+        "plan",
+        "offer",
+        "startDate",
+        "endDate",
+        "completedWashes",
+        "scheduledWashes",
+        "amount",
+        "paymentStatus",
+        "status",
+      ]).optional(),
+      sortOrder: z.enum(["asc", "desc"]).optional(),
     })
     .default({}),
 });

@@ -138,6 +138,24 @@ const supportRequestIdSchema = z.object({
 const supportRequestListSchema = z.object({
   query: z.object({
     status: z.enum(["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"]).optional(),
+    page: z.coerce.number().int().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    sortBy: z.enum([
+      "companyId", "openedBy", "requestedPage", "accessLevel", "description",
+      "status", "createdAt", "updatedAt",
+    ]).optional(),
+    sortOrder: z.enum(["asc", "desc"]).optional(),
+  }).strict(),
+});
+
+const mySupportRequestListSchema = z.object({
+  query: z.object({
+    page: z.coerce.number().int().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    sortBy: z.enum([
+      "requestedPage", "accessLevel", "description", "status", "createdAt", "updatedAt",
+    ]).optional(),
+    sortOrder: z.enum(["asc", "desc"]).optional(),
   }).strict(),
 });
 
@@ -155,4 +173,5 @@ export const CompanyValidation = {
   createSupportRequestSchema,
   supportRequestIdSchema,
   supportRequestListSchema,
+  mySupportRequestListSchema,
 };

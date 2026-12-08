@@ -28,7 +28,18 @@ const getAllPlans = async (req: Request, res: Response) => {
       ...req.query,
       ...(req.user?.role === "CUSTOMER" ? { status: "Active" } : {}),
     });
-    return res.status(200).json({ success: true, message: "Plans fetched successfully", data: { result, total: result.length } });
+    if (Array.isArray(result)) {
+      return res.status(200).json({
+        success: true,
+        message: "Plans fetched successfully",
+        data: { result, total: result.length },
+      });
+    }
+    return res.status(200).json({
+      success: true,
+      message: "Plans fetched successfully",
+      data: result,
+    });
   } catch (error) { return sendError(res, error); }
 };
 const getSinglePlan = async (req: Request, res: Response) => {

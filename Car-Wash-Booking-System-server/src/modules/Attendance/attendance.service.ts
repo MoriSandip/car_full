@@ -76,6 +76,8 @@ const getMyAttendanceHistory = async (
   workerId: string,
   pageValue: unknown,
   limitValue: unknown,
+  sortByValue: unknown,
+  sortOrderValue: unknown,
 ) => {
   if (!Types.ObjectId.isValid(workerId)) {
     throw new AppError(httpStatus.UNAUTHORIZED, 'Authenticated worker is invalid.');
@@ -87,13 +89,20 @@ const getMyAttendanceHistory = async (
       : 1;
   const limit =
     typeof limitValue === 'string' && /^\d+$/.test(limitValue)
-      ? Math.min(31, Math.max(1, Number(limitValue)))
+      ? Math.min(100, Math.max(1, Number(limitValue)))
       : 10;
+  const allowedSortFields = ["dateKey", "punchInAt", "punchOutAt", "status"];
+  const requestedSortBy =
+    typeof sortByValue === "string" && allowedSortFields.includes(sortByValue)
+      ? sortByValue
+      : "dateKey";
+  const sortBy = requestedSortBy === "status" ? "punchOutAt" : requestedSortBy;
+  const sortDirection: 1 | -1 = sortOrderValue === "asc" ? 1 : -1;
 
   const [records, total] = await Promise.all([
     Attendance.find({ workerId: new Types.ObjectId(workerId) })
       .select('+punchInSelfie +punchOutSelfie')
-      .sort({ dateKey: -1 })
+      .sort({ [sortBy]: sortDirection, _id: sortDirection })
       .skip((page - 1) * limit)
       .limit(limit)
       .lean(),
@@ -224,7 +233,14 @@ const punchOut = async (
   return attendance;
 };
 
-const getDailyReport = async (dateValue: unknown, workerValue: unknown) => {
+const getDailyReport = async (
+  dateValue: unknown,
+  workerValue: unknown,
+  pageValue?: unknown,
+  limitValue?: unknown,
+  sortByValue?: unknown,
+  sortOrderValue?: unknown,
+) => {
   const dateKey =
     typeof dateValue === 'string' && dateValue
       ? dateValue
@@ -290,19 +306,118 @@ const getDailyReport = async (dateValue: unknown, workerValue: unknown) => {
       status: attendance ? 'PRESENT' : shift ? 'ABSENT' : 'NOT_SCHEDULED',
     };
   });
+  const summaryRecords = records;
   const scheduled = records.filter((record) => record.shift).length;
+
+  const summary = {
+    totalWorkers: summaryRecords.length,
+    scheduled,
+    present: summaryRecords.filter((record) => record.status === 'PRESENT')
+      .length,
+    absent: summaryRecords.filter((record) => record.status === 'ABSENT')
+      .length,
+    notScheduled: summaryRecords.filter(
+      (record) => record.status === 'NOT_SCHEDULED',
+    ).length,
+  };
+  const hasPagination = limitValue !== undefined;
+  const allowedSortFields = [
+    'workerName',
+    'workerPhone',
+    'workerEmail',
+    'shiftStartTime',
+    'shiftEndTime',
+    'societyName',
+    'status',
+    'punchInAt',
+    'punchInDistanceMeters',
+    'punchInLatitude',
+    'punchInLongitude',
+    'punchInSelfie',
+    'punchOutAt',
+    'punchOutDistanceMeters',
+    'punchOutLatitude',
+    'punchOutLongitude',
+    'punchOutSelfie',
+  ];
+
+  if (!hasPagination) {
+    return {
+      date: dateKey,
+      summary,
+      records,
+    };
+  }
+
+  const page =
+    typeof pageValue === 'string' && /^\d+$/.test(pageValue)
+      ? Math.max(1, Number(pageValue))
+      : 1;
+  const limit =
+    typeof limitValue === 'string' && /^\d+$/.test(limitValue)
+      ? Math.min(100, Math.max(1, Number(limitValue)))
+      : 25;
+  const sortBy =
+    typeof sortByValue === 'string' && allowedSortFields.includes(sortByValue)
+      ? sortByValue
+      : 'workerName';
+  const sortDirection = sortOrderValue === 'asc' ? 1 : -1;
+  const getSortValue = (record: (typeof records)[number]) => {
+    switch (sortBy) {
+      case 'workerName':
+        return record.worker.name;
+      case 'workerPhone':
+        return record.worker.phone;
+      case 'workerEmail':
+        return record.worker.email;
+      case 'shiftStartTime':
+        return record.shift?.startTime;
+      case 'shiftEndTime':
+        return record.shift?.endTime;
+      case 'societyName': {
+        const societyId = record.shift?.societyId as unknown;
+        return societyId && typeof societyId === 'object' && 'name' in societyId
+          ? String(societyId.name)
+          : '';
+      }
+      case 'status':
+        return record.status;
+      default:
+        return record.attendance?.[
+          sortBy as keyof NonNullable<typeof record.attendance>
+        ];
+    }
+  };
+  const sortedRecords = [...records].sort((left, right) => {
+    const leftValue = getSortValue(left);
+    const rightValue = getSortValue(right);
+    if (leftValue == null || rightValue == null) {
+      if (leftValue == null && rightValue == null) return 0;
+      return leftValue == null ? 1 : -1;
+    }
+    const comparison =
+      leftValue instanceof Date && rightValue instanceof Date
+        ? leftValue.getTime() - rightValue.getTime()
+        : typeof leftValue === 'number' && typeof rightValue === 'number'
+          ? leftValue - rightValue
+          : String(leftValue).localeCompare(String(rightValue), undefined, {
+            numeric: true,
+            sensitivity: 'base',
+          });
+    return comparison * sortDirection;
+  });
+  const startIndex = (page - 1) * limit;
 
   return {
     date: dateKey,
-    summary: {
-      totalWorkers: records.length,
-      scheduled,
-      present: records.filter((record) => record.status === 'PRESENT').length,
-      absent: records.filter((record) => record.status === 'ABSENT').length,
-      notScheduled: records.filter((record) => record.status === 'NOT_SCHEDULED')
-        .length,
+    summary,
+    records: sortedRecords.slice(startIndex, startIndex + limit),
+    meta: {
+      page,
+      limit,
+      total: records.length,
+      totalPages: Math.ceil(records.length / limit),
     },
-    records,
   };
 };
 

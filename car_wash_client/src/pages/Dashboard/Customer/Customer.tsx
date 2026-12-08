@@ -11,9 +11,14 @@ import {
   UserX,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
+import ListPagination from "@/components/ListPagination";
+import SortableTableHead from "@/components/SortableTableHead";
+import IconActionButton from "@/components/IconActionButton";
+import useServerTable from "@/components/useServerTable";
 import {
   Card,
   CardContent,
@@ -46,7 +51,8 @@ import {
 import {
   useCreateCustomerMutation,
   useDeleteCustomerMutation,
-  useGetCustomersQuery,
+  useLazyGetCustomersPageQuery,
+  useGetCustomersPageQuery,
   useUpdateCustomerMutation,
   type TCustomer,
   type TCustomerPayload,
@@ -76,7 +82,10 @@ const formatDate = (value?: string) => {
 
 const CustomerManagement: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [statusFilter, setStatusFilter] =
+    useState<"all" | TCustomer["status"]>("all");
+  const table = useServerTable("createdAt");
+  const [isExporting, setIsExporting] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [mode, setMode] = useState<TMode>("add");
@@ -86,12 +95,21 @@ const CustomerManagement: React.FC = () => {
   const [actionError, setActionError] = useState("");
 
   const {
-    data: customers = [],
+    data: customerPage,
     isLoading,
     isFetching,
     isError,
     refetch,
-  } = useGetCustomersQuery();
+  } = useGetCustomersPageQuery({
+    page: table.page,
+    limit: table.pageSize,
+    search: searchTerm.trim() || undefined,
+    status: statusFilter === "all" ? undefined : statusFilter,
+    sortBy: table.sortBy,
+    sortOrder: table.sortOrder,
+  });
+  const [loadCustomerPage] = useLazyGetCustomersPageQuery();
+  const customers = useMemo(() => customerPage?.result ?? [], [customerPage]);
   const [createCustomer, { isLoading: isCreating }] =
     useCreateCustomerMutation();
   const [updateCustomer, { isLoading: isUpdating }] =
@@ -117,12 +135,12 @@ const CustomerManagement: React.FC = () => {
     });
   }, [customers, searchTerm, statusFilter]);
 
-  const activeCount = customers.filter(
-    (customer) => customer.status === "ACTIVE",
-  ).length;
-  const inactiveCount = customers.filter(
-    (customer) => customer.status === "INACTIVE",
-  ).length;
+  const activeCount =
+    customerPage?.meta.active ??
+    customers.filter((customer) => customer.status === "ACTIVE").length;
+  const inactiveCount =
+    customerPage?.meta.inactive ??
+    customers.filter((customer) => customer.status === "INACTIVE").length;
 
   const openForm = (nextMode: TMode, customer?: TCustomer) => {
     setMode(nextMode);
@@ -166,9 +184,25 @@ const CustomerManagement: React.FC = () => {
     }
   };
 
-  const exportCSV = () => {
+  const exportCSV = async () => {
+    setIsExporting(true);
+    try {
+      const query = {
+        limit: 100,
+        search: searchTerm.trim() || undefined,
+        status: statusFilter === "all" ? undefined : statusFilter,
+        sortBy: table.sortBy,
+        sortOrder: table.sortOrder,
+      };
+      const firstPage = await loadCustomerPage({ ...query, page: 1 }).unwrap();
+      const allCustomers = [...firstPage.result];
+      for (let page = 2; page <= firstPage.meta.totalPages; page += 1) {
+        const response = await loadCustomerPage({ ...query, page }).unwrap();
+        allCustomers.push(...response.result);
+      }
+
     const headers = ["Name", "Email", "Phone", "Status", "Address", "Created At"];
-    const rows = filteredCustomers.map((customer) => [
+    const rows = allCustomers.map((customer) => [
       customer.name,
       customer.email,
       customer.phone,
@@ -192,6 +226,17 @@ const CustomerManagement: React.FC = () => {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+    } catch (error) {
+      const response = error as {
+        data?: { message?: string };
+        message?: string;
+      };
+      toast.error(
+        response.data?.message || response.message || "Could not export customers.",
+      );
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   return (
@@ -209,7 +254,7 @@ const CustomerManagement: React.FC = () => {
           <Button
             variant="outline"
             onClick={exportCSV}
-            disabled={filteredCustomers.length === 0}
+            disabled={isExporting || filteredCustomers.length === 0}
           >
             <Download className="mr-2 h-4 w-4" />
             Export CSV
@@ -229,7 +274,9 @@ const CustomerManagement: React.FC = () => {
             <CardTitle className="text-sm font-medium">Total Customers</CardTitle>
           </CardHeader>
           <CardContent className="flex items-center justify-between">
-            <p className="text-2xl font-bold">{customers.length}</p>
+            <p className="text-2xl font-bold">
+              {customerPage?.meta.allTotal ?? customers.length}
+            </p>
             <UserRound className="h-5 w-5 text-muted-foreground" />
           </CardContent>
         </Card>
@@ -268,10 +315,19 @@ const CustomerManagement: React.FC = () => {
                 className="pl-9"
                 placeholder="Search name, email, phone..."
                 value={searchTerm}
-                onChange={(event) => setSearchTerm(event.target.value)}
+                onChange={(event) => {
+                  setSearchTerm(event.target.value);
+                  table.setPage(1);
+                }}
               />
               </div>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <Select
+              value={statusFilter}
+              onValueChange={(value) => {
+                setStatusFilter(value as "all" | TCustomer["status"]);
+                table.setPage(1);
+              }}
+            >
               <SelectTrigger>
                 <SelectValue placeholder="Filter by status" />
               </SelectTrigger>
@@ -299,14 +355,15 @@ const CustomerManagement: React.FC = () => {
             </div>
           ) : (
             <div className="overflow-x-auto rounded-md border">
-              <Table>
+              <Table className="min-w-[1000px]">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Customer</TableHead>
-                    <TableHead>Phone</TableHead>
-                    <TableHead>Address</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Registered</TableHead>
+                    <SortableTableHead label="Name" sortKey="name" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Email" sortKey="email" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Phone" sortKey="phone" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Address" sortKey="address" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Status" sortKey="status" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Registered" sortKey="createdAt" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -314,7 +371,7 @@ const CustomerManagement: React.FC = () => {
                   {filteredCustomers.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={6}
+                        colSpan={7}
                         className="h-24 text-center text-muted-foreground"
                       >
                         No customers found.
@@ -323,12 +380,8 @@ const CustomerManagement: React.FC = () => {
                   ) : (
                     filteredCustomers.map((customer) => (
                       <TableRow key={customer._id}>
-                        <TableCell>
-                          <div className="font-medium">{customer.name}</div>
-                          <div className="text-xs text-muted-foreground">
-                            {customer.email}
-                          </div>
-                        </TableCell>
+                        <TableCell className="font-medium">{customer.name}</TableCell>
+                        <TableCell>{customer.email}</TableCell>
                         <TableCell>{customer.phone}</TableCell>
                         <TableCell className="max-w-[220px] truncate">
                           {customer.address || "—"}
@@ -347,27 +400,21 @@ const CustomerManagement: React.FC = () => {
                         <TableCell>{formatDate(customer.createdAt)}</TableCell>
                         <TableCell>
                           <div className="flex justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="View Customer"
+                            <IconActionButton
+                              label={`View ${customer.name}`}
                               onClick={() => openForm("view", customer)}
                             >
                               <Eye className="h-4 w-4" />
-                            </Button>
+                            </IconActionButton>
                             <SupportWriteAction>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="Edit Customer"
+                              <IconActionButton
+                                label={`Edit ${customer.name}`}
                                 onClick={() => openForm("edit", customer)}
                               >
                                 <Pencil className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="Delete Customer"
+                              </IconActionButton>
+                              <IconActionButton
+                                label={`Delete ${customer.name}`}
                                 className="text-red-600 hover:text-red-700"
                                 onClick={() => {
                                   setSelectedCustomer(customer);
@@ -376,7 +423,7 @@ const CustomerManagement: React.FC = () => {
                                 }}
                               >
                                 <Trash2 className="h-4 w-4" />
-                              </Button>
+                              </IconActionButton>
                             </SupportWriteAction>
                           </div>
                         </TableCell>
@@ -387,6 +434,15 @@ const CustomerManagement: React.FC = () => {
               </Table>
             </div>
           )}
+          <ListPagination
+            page={table.page}
+            totalPages={Math.max(1, customerPage?.meta.totalPages ?? 1)}
+            totalItems={customerPage?.meta.total ?? 0}
+            pageSize={table.pageSize}
+            isLoading={isFetching}
+            itemLabel="customers"
+            onPageChange={table.setPage}
+          />
           {isFetching && !isLoading && (
             <p className="text-xs text-muted-foreground">
               Refreshing customer data...

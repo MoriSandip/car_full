@@ -1,9 +1,13 @@
 import { useMemo, useState } from "react";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import IconActionButton from "@/components/IconActionButton";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import ListPagination from "@/components/ListPagination";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -115,6 +119,8 @@ const errorMessage = (error: unknown) => {
 
 export default function Offers() {
   const [search, setSearch] = useState("");
+  const offerTable = useServerTable("title");
+  const referralTable = useServerTable("createdAt");
   const [formOpen, setFormOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<TOffer | null>(null);
   const [selected, setSelected] = useState<TOffer | null>(null);
@@ -123,24 +129,35 @@ export default function Offers() {
   const [formError, setFormError] = useState("");
   const [deleteError, setDeleteError] = useState("");
 
-  const offersQuery = useGetOffersQuery();
-  const referralsQuery = useGetReferralsQuery();
+  const offersSummaryQuery = useGetOffersQuery();
+  const offersQuery = useGetOffersQuery({
+    page: offerTable.page,
+    limit: offerTable.pageSize,
+    sortBy: offerTable.sortBy,
+    sortOrder: offerTable.sortOrder,
+    search: search.trim() || undefined,
+  });
+  const referralsQuery = useGetReferralsQuery({
+    page: referralTable.page,
+    limit: referralTable.pageSize,
+    sortBy: referralTable.sortBy,
+    sortOrder: referralTable.sortOrder,
+  });
   const plansQuery = useGetPlansQuery();
   const [createOffer, createState] = useCreateOfferMutation();
   const [updateOffer, updateState] = useUpdateOfferMutation();
   const [deleteOffer, deleteState] = useDeleteOfferMutation();
-  const offers = useMemo(() => getOffers(offersQuery.data), [offersQuery.data]);
+  const offers = useMemo(() => getOffers(offersSummaryQuery.data), [offersSummaryQuery.data]);
+  const listedOffers = useMemo(() => getOffers(offersQuery.data), [offersQuery.data]);
   const referrals = referralsQuery.data?.data ?? [];
   const plans = useMemo(() => getPlans(plansQuery.data), [plansQuery.data]);
-  const visibleOffers = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    return offers.filter((offer) =>
-      !term ||
-      offer.title.toLowerCase().includes(term) ||
-      (planInfo(offer)?.name ?? "").toLowerCase().includes(term) ||
-      (offer.description ?? "").toLowerCase().includes(term),
-    );
-  }, [offers, search]);
+  const offerTotal = offersQuery.data?.meta?.total ??
+    (offersQuery.data?.data && "total" in offersQuery.data.data
+      ? offersQuery.data.data.total
+      : listedOffers.length);
+  const offerTotalPages = Math.max(1, Math.ceil(offerTotal / offerTable.pageSize));
+  const referralTotal = referralsQuery.data?.meta?.total ?? referrals.length;
+  const referralTotalPages = Math.max(1, Math.ceil(referralTotal / referralTable.pageSize));
 
   const openForm = (nextMode: TMode, offer?: TOffer) => {
     setMode(nextMode);
@@ -264,7 +281,10 @@ export default function Offers() {
                 className="pl-9"
                 placeholder="Search offer or plan..."
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  offerTable.setPage(1);
+                }}
               />
             </div>
           </CollapsibleFilterPanel>
@@ -277,29 +297,32 @@ export default function Offers() {
             </div>
           ) : (
             <div className="overflow-x-auto rounded-md border">
-              <Table>
+              <Table className="min-w-[1100px]">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Offer</TableHead>
-                    <TableHead>Plan</TableHead>
-                    <TableHead>Discount</TableHead>
-                    <TableHead>Validity</TableHead>
-                    <TableHead>Status</TableHead>
+                    <SortableTableHead label="Offer" sortKey="title" activeSortKey={offerTable.sortBy} sortDirection={offerTable.sortOrder} onSort={offerTable.sortByColumn} />
+                    <SortableTableHead label="Description" sortKey="description" activeSortKey={offerTable.sortBy} sortDirection={offerTable.sortOrder} onSort={offerTable.sortByColumn} />
+                    <SortableTableHead label="Plan" sortKey="planId" activeSortKey={offerTable.sortBy} sortDirection={offerTable.sortOrder} onSort={offerTable.sortByColumn} />
+                    <SortableTableHead label="Discount type" sortKey="discountType" activeSortKey={offerTable.sortBy} sortDirection={offerTable.sortOrder} onSort={offerTable.sortByColumn} />
+                    <SortableTableHead label="Discount value" sortKey="discountValue" activeSortKey={offerTable.sortBy} sortDirection={offerTable.sortOrder} onSort={offerTable.sortByColumn} />
+                    <SortableTableHead label="Starts" sortKey="startDate" activeSortKey={offerTable.sortBy} sortDirection={offerTable.sortOrder} onSort={offerTable.sortByColumn} />
+                    <SortableTableHead label="Ends" sortKey="endDate" activeSortKey={offerTable.sortBy} sortDirection={offerTable.sortOrder} onSort={offerTable.sortByColumn} />
+                    <SortableTableHead label="Status" sortKey="status" activeSortKey={offerTable.sortBy} sortDirection={offerTable.sortOrder} onSort={offerTable.sortByColumn} />
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {visibleOffers.length === 0 ? (
-                    <TableRow><TableCell colSpan={6} className="h-24 text-center text-muted-foreground">No offers found.</TableCell></TableRow>
-                  ) : visibleOffers.map((offer) => (
+                  {listedOffers.length === 0 ? (
+                    <TableRow><TableCell colSpan={9} className="h-24 text-center text-muted-foreground">No offers found.</TableCell></TableRow>
+                  ) : listedOffers.map((offer) => (
                     <TableRow key={offer._id}>
-                      <TableCell>
-                        <div className="font-medium">{offer.title}</div>
-                        {offer.description && <div className="max-w-64 truncate text-xs text-muted-foreground">{offer.description}</div>}
-                      </TableCell>
+                    <TableCell className="font-medium">{offer.title}</TableCell>
+                    <TableCell>{offer.description || "—"}</TableCell>
                       <TableCell>{planInfo(offer)?.name ?? "Plan unavailable"}</TableCell>
-                      <TableCell className="font-semibold">{formatDiscount(offer)}</TableCell>
-                      <TableCell>{formatDate(offer.startDate)} – {formatDate(offer.endDate)}</TableCell>
+                    <TableCell>{offer.discountType}</TableCell>
+                    <TableCell className="font-semibold">{formatDiscount(offer)}</TableCell>
+                    <TableCell>{formatDate(offer.startDate)}</TableCell>
+                    <TableCell>{formatDate(offer.endDate)}</TableCell>
                       <TableCell>
                         <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${offer.status === "Active" ? "bg-green-100 text-green-700" : "bg-muted text-muted-foreground"}`}>
                           {offer.status}
@@ -308,8 +331,8 @@ export default function Offers() {
                       <TableCell>
                         <div className="flex justify-end gap-1">
                           <SupportWriteAction>
-                            <Button variant="ghost" size="icon" title="Edit offer" onClick={() => openForm("edit", offer)}><Pencil className="h-4 w-4" /></Button>
-                            <Button variant="ghost" size="icon" title="Delete offer" className="text-destructive" onClick={() => { setDeleteTarget(offer); setDeleteError(""); }}><Trash2 className="h-4 w-4" /></Button>
+                            <IconActionButton label={`Edit ${offer.title}`} onClick={() => openForm("edit", offer)}><Pencil className="h-4 w-4" /></IconActionButton>
+                            <IconActionButton label={`Delete ${offer.title}`} className="text-destructive" onClick={() => { setDeleteTarget(offer); setDeleteError(""); }}><Trash2 className="h-4 w-4" /></IconActionButton>
                           </SupportWriteAction>
                         </div>
                       </TableCell>
@@ -317,6 +340,14 @@ export default function Offers() {
                   ))}
                 </TableBody>
               </Table>
+              <ListPagination
+                page={offerTable.page}
+                totalPages={offerTotalPages}
+                totalItems={offerTotal}
+                pageSize={offerTable.pageSize}
+                itemLabel="offers"
+                onPageChange={offerTable.setPage}
+              />
             </div>
           )}
         </CardContent>
@@ -340,15 +371,15 @@ export default function Offers() {
             </div>
           ) : (
             <div className="overflow-x-auto rounded-md border">
-              <Table>
+              <Table className="min-w-[900px]">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Referrer</TableHead>
-                    <TableHead>Referred customer</TableHead>
-                    <TableHead>Code</TableHead>
-                    <TableHead>Reward</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Date</TableHead>
+                    <SortableTableHead label="Referrer" sortKey="referrerId" activeSortKey={referralTable.sortBy} sortDirection={referralTable.sortOrder} onSort={referralTable.sortByColumn} />
+                    <SortableTableHead label="Referred customer" sortKey="referredId" activeSortKey={referralTable.sortBy} sortDirection={referralTable.sortOrder} onSort={referralTable.sortByColumn} />
+                    <SortableTableHead label="Code" sortKey="code" activeSortKey={referralTable.sortBy} sortDirection={referralTable.sortOrder} onSort={referralTable.sortByColumn} />
+                    <SortableTableHead label="Reward" sortKey="rewardAmount" activeSortKey={referralTable.sortBy} sortDirection={referralTable.sortOrder} onSort={referralTable.sortByColumn} />
+                    <SortableTableHead label="Status" sortKey="status" activeSortKey={referralTable.sortBy} sortDirection={referralTable.sortOrder} onSort={referralTable.sortByColumn} />
+                    <SortableTableHead label="Date" sortKey="createdAt" activeSortKey={referralTable.sortBy} sortDirection={referralTable.sortOrder} onSort={referralTable.sortByColumn} />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -384,6 +415,14 @@ export default function Offers() {
                   )}
                 </TableBody>
               </Table>
+              <ListPagination
+                page={referralTable.page}
+                totalPages={referralTotalPages}
+                totalItems={referralTotal}
+                pageSize={referralTable.pageSize}
+                itemLabel="referrals"
+                onPageChange={referralTable.setPage}
+              />
             </div>
           )}
         </CardContent>

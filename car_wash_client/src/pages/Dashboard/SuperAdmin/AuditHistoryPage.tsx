@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Building2, ChevronLeft, ChevronRight, ClipboardList, FileText, ListChecks, RefreshCw, ScrollText } from "lucide-react";
+import { Building2, ClipboardList, FileText, ListChecks, RefreshCw, ScrollText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -17,6 +17,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useGetAdminAuditLogsQuery, useGetCompaniesQuery } from "@/redux/features/settings/settingsApi";
+import ListPagination from "@/components/ListPagination";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
 import { SuperAdminPageHeader } from "./SuperAdminRouteGuard";
 import SuperAdminMetrics from "./SuperAdminMetrics";
 
@@ -24,12 +27,15 @@ const companyName = (company?: string | { _id: string; name: string }) =>
   typeof company === "object" && company ? company.name : "Platform";
 
 const AuditHistoryPage = () => {
-  const [page, setPage] = useState(1);
+  const { page, setPage, pageSize, sortBy, sortOrder, sortByColumn } =
+    useServerTable("createdAt");
   const [companyId, setCompanyId] = useState("");
   const companiesQuery = useGetCompaniesQuery();
   const logsQuery = useGetAdminAuditLogsQuery({
     page,
-    limit: 25,
+    limit: pageSize,
+    sortBy,
+    sortOrder,
     ...(companyId ? { companyId } : {}),
   });
   const audit = logsQuery.data?.data;
@@ -97,35 +103,34 @@ const AuditHistoryPage = () => {
           </CardContent>
         ) : (
           <CardContent>
-            <Table className="min-w-[950px]">
+            <div className="w-full overflow-x-auto">
+            <Table className="w-full min-w-[1050px]">
               <TableHeader>
                 <TableRow>
-                  <TableHead>Time</TableHead>
-                  <TableHead>Actor</TableHead>
-                  <TableHead>Action</TableHead>
-                  <TableHead>Target</TableHead>
-                  <TableHead>Company</TableHead>
+                  <SortableTableHead label="Time" sortKey="createdAt" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Actor email" sortKey="actorEmail" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Actor role" sortKey="actorRole" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Action" sortKey="action" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Target type" sortKey="targetType" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Target ID" sortKey="targetId" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Company" sortKey="companyId" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                   <TableHead>Details</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {logsQuery.isLoading ? (
-                  <TableRow><TableCell colSpan={6} className="py-10 text-center text-slate-500">Loading audit history...</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={8} className="py-10 text-center text-slate-500">Loading audit history...</TableCell></TableRow>
                 ) : logs.length ? (
                   logs.map((log) => (
                     <TableRow key={log._id} className="align-top">
                       <TableCell className="whitespace-nowrap text-slate-600">
                         {new Date(log.createdAt).toLocaleString("en-IN")}
                       </TableCell>
-                      <TableCell>
-                        <p className="font-medium text-slate-900">{log.actorEmail || "System"}</p>
-                        <p className="text-xs text-slate-500">{log.actorRole.replace("_", " ")}</p>
-                      </TableCell>
+                      <TableCell className="font-medium text-slate-900">{log.actorEmail || "System"}</TableCell>
+                      <TableCell>{log.actorRole.replace("_", " ")}</TableCell>
                       <TableCell className="font-semibold text-slate-800">{log.action}</TableCell>
-                      <TableCell>
-                        <p>{log.targetType}</p>
-                        {log.targetId ? <p className="font-mono text-xs text-slate-500">{log.targetId}</p> : null}
-                      </TableCell>
+                      <TableCell>{log.targetType}</TableCell>
+                      <TableCell className="font-mono text-xs text-slate-500">{log.targetId || "—"}</TableCell>
                       <TableCell>{companyName(log.companyId)}</TableCell>
                       <TableCell className="max-w-sm">
                         <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-words text-xs text-slate-600">
@@ -135,27 +140,18 @@ const AuditHistoryPage = () => {
                     </TableRow>
                   ))
                 ) : (
-                  <TableRow><TableCell colSpan={6} className="py-10 text-center text-slate-500">No audit events found.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={8} className="py-10 text-center text-slate-500">No audit events found.</TableCell></TableRow>
                 )}
               </TableBody>
             </Table>
+            </div>
           </CardContent>
         )}
 
-        <CardContent className="flex items-center justify-end gap-3 border-t py-3">
-          <Button variant="outline" size="icon" aria-label="Previous page"
-            disabled={page <= 1 || logsQuery.isFetching}
-            onClick={() => setPage((current) => Math.max(1, current - 1))}>
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
-          <span className="min-w-24 text-center text-sm text-slate-600">
-            Page {page} of {pageCount}
-          </span>
-          <Button variant="outline" size="icon" aria-label="Next page"
-            disabled={page >= pageCount || logsQuery.isFetching}
-            onClick={() => setPage((current) => Math.min(pageCount, current + 1))}>
-            <ChevronRight className="h-4 w-4" />
-          </Button>
+        <CardContent className="border-t py-3">
+          <ListPagination page={page} totalPages={pageCount} totalItems={audit?.total ?? 0}
+            pageSize={pageSize} isLoading={logsQuery.isFetching} itemLabel="audit events"
+            onPageChange={setPage} />
         </CardContent>
       </Card>
     </main>

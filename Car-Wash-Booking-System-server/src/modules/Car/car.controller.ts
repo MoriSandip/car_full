@@ -92,13 +92,16 @@ const createCar = async (req: Request, res: Response) => {
 const getAllCars = async (req: Request, res: Response) => {
   try {
     const result = await CarServices.getAllCars(req.query);
+    const cars = Array.isArray(result) ? result : result.result;
+    const total = Array.isArray(result) ? result.length : result.total;
 
     return res.status(200).json({
       success: true,
       message: "Cars fetched successfully",
       data: {
-        result,
-        total: result.length,
+        result: cars,
+        total,
+        meta: Array.isArray(result) ? undefined : result.meta,
       },
     });
   } catch (error) {
@@ -109,14 +112,15 @@ const getAllCars = async (req: Request, res: Response) => {
 const getMyCars = async (req: Request, res: Response) => {
   try {
     const { userId } = getAuthenticatedUser(req);
-    const result = await CarServices.getMyCars(userId);
+    const result = await CarServices.getMyCars(userId, req.query);
 
     return res.status(200).json({
       success: true,
       message: "Your cars fetched successfully",
       data: {
-        result,
-        total: result.length,
+        result: result.result,
+        total: result.total,
+        meta: result.meta,
       },
     });
   } catch (error) {

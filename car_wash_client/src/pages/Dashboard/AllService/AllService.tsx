@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { File, MoreHorizontal, PlusCircle } from "lucide-react";
+import { Eye, File, Pencil, PlusCircle, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import ListImage from "@/components/ListImage";
 
@@ -16,12 +17,6 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
   Table,
   TableBody,
   TableCell,
@@ -33,7 +28,13 @@ import {
 import {
   useGetServiceQuery,
   useDeleteServiceMutation,
+  useLazyGetServiceQuery,
 } from "@/redux/features/service/serviceApi";
+import { Input } from "@/components/ui/input";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
+import ListPagination from "@/components/ListPagination";
+import IconActionButton from "@/components/IconActionButton";
 
 type ServiceItem = {
   _id: string;
@@ -41,39 +42,82 @@ type ServiceItem = {
   title: string;
   description: string;
   price: string | number;
-  duration: number;
+  duration: number | string;
   image?: string[];
   isDeleted?: boolean;
   createdAt?: string;
 };
 
 const AllService = () => {
+  const { page, setPage, sortBy, sortOrder, sortByColumn, pageSize } =
+    useServerTable("createdAt");
   const supportReadOnly = useSupportReadOnly();
   const navigate = useNavigate();
+  const [searchTerm, setSearchTerm] = useState("");
+  const listParams = {
+    searchTerm: searchTerm.trim() || undefined,
+    page,
+    limit: pageSize,
+    sortBy,
+    sortOrder,
+  };
 
-  const { data, isLoading, isError } = useGetServiceQuery(undefined);
+  const { data, isLoading, isFetching, isError } = useGetServiceQuery(listParams);
+  const [getServicePage] = useLazyGetServiceQuery();
   const [deleteService, { isLoading: isDeleting }] =
     useDeleteServiceMutation();
 
   // Supports APIs that return either an array or a paginated result.
-  const responseData = data?.data;
+  const responseData = data?.data as unknown as {
+    data?: ServiceItem[] | {
+      result?: ServiceItem[];
+      meta?: { page?: number; limit?: number; total?: number; totalPage?: number };
+    };
+  }["data"];
   const services: ServiceItem[] = Array.isArray(responseData)
     ? responseData
     : responseData?.result ?? [];
+  const serviceMeta = Array.isArray(responseData) ? undefined : responseData?.meta;
 
   const handleDelete = async (id: string) => {
     try {
       const response = await deleteService(id).unwrap();
       toast.success(response?.message || "Service deleted successfully!");
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const message =
+        error && typeof error === "object" &&
+        "data" in error &&
+        error.data &&
+        typeof error.data === "object" &&
+        "message" in error.data
+          ? String(error.data.message)
+          : "Failed to delete service.";
       toast.error(
-        error?.data?.message || "Failed to delete service."
+        message
       );
     }
   };
 
-  const handleExport = () => {
-    if (!services.length) {
+  const handleExport = async () => {
+    const allServices: ServiceItem[] = [];
+    let exportPage = 1;
+    let totalPages = 1;
+    try {
+      do {
+        const response = await getServicePage({
+          ...listParams,
+          page: exportPage,
+        }).unwrap();
+        allServices.push(...(response.data?.result ?? []));
+        totalPages = response.data?.meta?.totalPage ?? 1;
+        exportPage += 1;
+      } while (exportPage <= totalPages);
+    } catch {
+      toast.error("Services could not be exported.");
+      return;
+    }
+
+    if (!allServices.length) {
       toast.error("No services available to export.");
       return;
     }
@@ -87,7 +131,7 @@ const AllService = () => {
       "Created At",
     ];
 
-    const rows = services.map((service) => [
+    const rows = allServices.map((service) => [
       service.title,
       service.description,
       service.price,
@@ -154,6 +198,18 @@ const AllService = () => {
           </CardHeader>
 
           <CardContent>
+            <div className="relative mb-4 max-w-md">
+              <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+              <Input
+                className="pl-9"
+                placeholder="Search services..."
+                value={searchTerm}
+                onChange={(event) => {
+                  setPage(1);
+                  setSearchTerm(event.target.value);
+                }}
+              />
+            </div>
             {isLoading ? (
               <div className="py-10 text-center text-muted-foreground">
                 Loading services...
@@ -167,17 +223,17 @@ const AllService = () => {
                 No services found. Click Add Service to create one.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <Table>
+              <div className="overflow-x-auto rounded-md border">
+                <Table className="min-w-[1100px]">
                   <TableHeader>
                     <TableRow>
                       <TableHead>Image</TableHead>
-                      <TableHead>Title</TableHead>
-                      <TableHead>Description</TableHead>
-                      <TableHead>Price</TableHead>
-                      <TableHead>Duration</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Created At</TableHead>
+                      <SortableTableHead label="Title" sortKey="title" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                          <SortableTableHead label="Description" sortKey="description" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                          <SortableTableHead label="Price" sortKey="price" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                          <SortableTableHead label="Duration" sortKey="duration" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                          <SortableTableHead label="Status" sortKey="isDeleted" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                          <SortableTableHead label="Created At" sortKey="createdAt" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -220,48 +276,23 @@ const AllService = () => {
                         </TableCell>
 
                         <TableCell className="text-right">
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                aria-label={`Actions for ${service.title}`}
-                                size="icon"
-                                variant="ghost"
-                              >
-                                <MoreHorizontal className="h-4 w-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem
-                                onClick={() =>
-                                  navigate(`/service/${service._id}`)
-                                }
-                              >
-                                View Service
-                              </DropdownMenuItem>
-
-                              <DropdownMenuItem
-                                disabled={supportReadOnly}
-                                onClick={() =>
-                                  navigate(
-                                    `/dashboard/editService/${service._id}`
-                                  )
-                                }
-                              >
-                                Edit Service
-                              </DropdownMenuItem>
-
-                              <DropdownMenuItem
-                                disabled={
-                                  supportReadOnly || isDeleting || service.isDeleted
-                                }
-                                className="text-red-600 focus:text-red-600"
-                                onClick={() => handleDelete(service._id)}
-                              >
-                                Delete Service
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                          <div className="flex justify-end gap-1">
+                            <IconActionButton
+                              label="View Service"
+                              onClick={() => navigate(`/service/${service._id}`)}
+                            ><Eye className="h-4 w-4" /></IconActionButton>
+                            <IconActionButton
+                              label="Edit Service"
+                              disabled={supportReadOnly}
+                              onClick={() => navigate(`/dashboard/editService/${service._id}`)}
+                            ><Pencil className="h-4 w-4" /></IconActionButton>
+                            <IconActionButton
+                              label="Delete Service"
+                              disabled={supportReadOnly || isDeleting || service.isDeleted}
+                              className="text-red-600 hover:text-red-700"
+                              onClick={() => handleDelete(service._id)}
+                            ><Trash2 className="h-4 w-4" /></IconActionButton>
+                          </div>
                         </TableCell>
                       </TableRow>
                     ))}
@@ -269,11 +300,22 @@ const AllService = () => {
                 </Table>
               </div>
             )}
+            {!isLoading && !isError && (
+              <ListPagination
+                page={page}
+                totalPages={serviceMeta?.totalPage ?? 1}
+                totalItems={serviceMeta?.total ?? services.length}
+                pageSize={pageSize}
+                isLoading={isFetching}
+                itemLabel="services"
+                onPageChange={setPage}
+              />
+            )}
           </CardContent>
 
           <CardFooter>
             <p className="text-sm text-muted-foreground">
-              Total services: <strong>{services.length}</strong>
+              Total services: <strong>{serviceMeta?.total ?? services.length}</strong>
             </p>
           </CardFooter>
         </Card>

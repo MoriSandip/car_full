@@ -89,10 +89,13 @@ export type WorkerCashTransactions = {
 };
 
 export interface TWorkerListParams {
+  searchTerm?: string;
   search?: string;
   status?: TWorkerStatus | "";
   page?: number;
   limit?: number;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
 }
 
 export interface TWorkerListResponse {
@@ -141,6 +144,16 @@ export type WorkerShift = {
   endTime: string;
 };
 
+export type WorkerShiftList = {
+  data: WorkerShift[];
+  meta: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+};
+
 export type WorkerShiftPayload = {
   workerId: string;
   societyId: string;
@@ -178,10 +191,26 @@ export type DailyAttendanceReport = {
     } | null;
     status: "PRESENT" | "ABSENT" | "NOT_SCHEDULED";
   }[];
+  meta?: {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  };
 };
 
 export type WorkerAttendanceHistory = {
   records: WorkerAttendance[];
+  meta: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+};
+
+export type WorkerListPage<T> = {
+  data: T[];
   meta: {
     page: number;
     limit: number;
@@ -408,15 +437,21 @@ updateMyProfile: builder.mutation<
         search?: string;
         from?: string;
         toExclusive?: string;
+        selectedDate?: string;
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
       }
     >({
       query: ({
         page = 1,
-        limit = 100,
+        limit = 25,
         status,
         search,
         from,
         toExclusive,
+        selectedDate,
+        sortBy,
+        sortOrder,
       } = {}) => ({
         url: '/workers/assigned-bookings',
         method: 'GET',
@@ -425,8 +460,11 @@ updateMyProfile: builder.mutation<
           limit,
           ...(from ? {from} : {}),
           ...(toExclusive ? {toExclusive} : {}),
+          ...(selectedDate ? {selectedDate} : {}),
           ...(status && status !== 'All' ? { status } : {}),
           ...(search ? { search } : {}),
+          ...(sortBy ? { sortBy } : {}),
+          ...(sortOrder ? { sortOrder } : {}),
         },
       }),
       providesTags: ['Worker'],
@@ -552,8 +590,16 @@ updateWorkerBookingEta: builder.mutation<
       providesTags: ["WorkerShifts"],
     }),
     getWorkerShifts: builder.query<
-      WorkerShift[],
-      { date: string } | { month: string }
+      WorkerShift[] | WorkerShiftList,
+      (
+        | { date: string }
+        | { month: string }
+      ) & {
+        page?: number;
+        limit?: number;
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
+      }
     >({
       query: (params) => ({ url: "/workers/shifts", params }),
       transformResponse: unwrap,
@@ -597,6 +643,8 @@ updateWorkerBookingEta: builder.mutation<
         status?: "Pending" | "Paid" | "Failed" | "Refunded";
         from?: string;
         to?: string;
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
       } | void
     >({
       query: (params) => ({
@@ -607,7 +655,12 @@ updateWorkerBookingEta: builder.mutation<
     }),
     getMyAttendanceHistory: builder.query<
       WorkerAttendanceHistory,
-      { page?: number; limit?: number } | void
+      {
+        page?: number;
+        limit?: number;
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
+      } | void
     >({
       query: (params) => ({
         url: "/workers/attendance/my-history",
@@ -635,7 +688,14 @@ updateWorkerBookingEta: builder.mutation<
     }),
     getDailyAttendanceReport: builder.query<
       DailyAttendanceReport,
-      { date: string; workerId?: string }
+      {
+        date: string;
+        workerId?: string;
+        page?: number;
+        limit?: number;
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
+      }
     >({
       query: (params) => ({ url: "/workers/attendance", params }),
       transformResponse: unwrap,
@@ -664,6 +724,27 @@ updateWorkerBookingEta: builder.mutation<
       transformResponse: unwrap,
       providesTags: ["Leave"],
     }),
+    getAdminPendingLeaves: builder.query<WorkerLeaveRequest[], void>({
+      query: () => ({ url: "/workers/leaves", params: { status: "Pending" } }),
+      transformResponse: unwrap,
+      providesTags: ["Leave"],
+    }),
+    getAdminLeaveHistory: builder.query<
+      WorkerListPage<WorkerLeaveRequest>,
+      {
+        page: number;
+        limit: number;
+        sortBy: string;
+        sortOrder: "asc" | "desc";
+      }
+    >({
+      query: (params) => ({
+        url: "/workers/leaves",
+        params: { ...params, status: "Reviewed" },
+      }),
+      transformResponse: unwrap,
+      providesTags: ["Leave"],
+    }),
     reviewLeave: builder.mutation<
       WorkerLeaveRequest,
       { id: string; decision: "Approved" | "Rejected"; leaveType: "Paid" | "Unpaid"; reviewNote?: string; reassignments: { bookingId: string; workerId: string }[] }
@@ -677,8 +758,16 @@ updateWorkerBookingEta: builder.mutation<
       transformResponse: unwrap,
       providesTags: ["Payroll"],
     }),
-    getPayroll: builder.query<WorkerPayroll[], void>({
-      query: () => ({ url: "/workers/payroll" }),
+    getPayroll: builder.query<
+      WorkerPayroll[] | WorkerListPage<WorkerPayroll>,
+      {
+        page?: number;
+        limit?: number;
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
+      } | void
+    >({
+      query: (params) => ({ url: "/workers/payroll", params }),
       transformResponse: unwrap,
       providesTags: ["Payroll"],
     }),
@@ -743,6 +832,8 @@ export const {
   useRequestLeaveMutation,
   useCancelLeaveMutation,
   useGetAdminLeavesQuery,
+  useGetAdminPendingLeavesQuery,
+  useGetAdminLeaveHistoryQuery,
   useReviewLeaveMutation,
   useGetMyPayrollQuery,
   useGetPayrollQuery,

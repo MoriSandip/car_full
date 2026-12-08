@@ -1,6 +1,7 @@
 
 import { NextFunction, Request, Response } from "express";
 import { MembershipServices } from "./membership.service";
+import { TMembership } from "./membership.interface";
 
 const asyncHandler =
   (
@@ -51,7 +52,22 @@ export const getCustomerPlansForCar = asyncHandler(async (req, res) => {
 export const getCustomerMemberships = asyncHandler(async (req, res) => {
   const result = await MembershipServices.getCustomerMemberships(
     String(req.user.sub),
+    {
+      page: req.query.page ? Number(req.query.page) : undefined,
+      limit: req.query.limit ? Number(req.query.limit) : undefined,
+      sortBy: req.query.sortBy as string | undefined,
+      sortOrder: req.query.sortOrder as "asc" | "desc" | undefined,
+    },
   );
+  if (!Array.isArray(result)) {
+    res.status(200).json({
+      success: true,
+      message: "Your memberships retrieved successfully",
+      meta: result.meta,
+      data: result.data,
+    });
+    return;
+  }
   res.status(200).json({
     success: true,
     message: "Your memberships retrieved successfully",
@@ -62,20 +78,22 @@ export const getCustomerMemberships = asyncHandler(async (req, res) => {
 export const getAllMemberships = asyncHandler(async (req, res) => {
   const result = await MembershipServices.getAllMemberships({
     search: req.query.search as string | undefined,
-    status: req.query.status as any,
-    paymentStatus: req.query.paymentStatus as any,
+    status: req.query.status as TMembership["status"] | undefined,
+    paymentStatus: req.query.paymentStatus as TMembership["paymentStatus"] | undefined,
     societyId: req.query.societyId as string | undefined,
     flatId: req.query.flatId as string | undefined,
     carId: req.query.carId as string | undefined,
     planId: req.query.planId as string | undefined,
-    page: req.query.page ? Number(req.query.page) : 1,
-    limit: req.query.limit ? Number(req.query.limit) : 10,
+    page: req.query.page ? Number(req.query.page) : undefined,
+    limit: req.query.limit ? Number(req.query.limit) : undefined,
+    sortBy: req.query.sortBy as string | undefined,
+    sortOrder: req.query.sortOrder as "asc" | "desc" | undefined,
   });
 
   res.status(200).json({
     success: true,
     message: "Memberships retrieved successfully",
-    meta: result.meta,
+    ...(result.meta ? { meta: result.meta } : {}),
     data: result.data,
   });
 });

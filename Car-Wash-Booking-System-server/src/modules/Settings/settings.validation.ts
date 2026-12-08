@@ -216,7 +216,21 @@ export const adminAuditLogQuerySchema = z.object({
     page: z.coerce.number().int().min(1).default(1),
     limit: z.coerce.number().int().min(1).max(100).default(50),
     companyId: objectId.optional(),
+    sortBy: z.enum([
+      "createdAt", "actorEmail", "actorRole", "action", "targetType", "targetId", "companyId",
+    ]).optional(),
+    sortOrder: z.enum(["asc", "desc"]).optional(),
   }),
+});
+
+export const adminUsersQuerySchema = z.object({
+  query: z.object({
+    page: z.coerce.number().int().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    search: z.string().trim().max(100).optional(),
+    sortBy: z.enum(["name", "email", "companyId", "adminRoleId", "userStatus"]).optional(),
+    sortOrder: z.enum(["asc", "desc"]).optional(),
+  }).strict(),
 });
 
 export const activityLogQuerySchema = z.object({
@@ -231,6 +245,11 @@ export const activityLogQuerySchema = z.object({
     to: dateKey.optional(),
     search: z.string().trim().max(100).optional(),
     companyId: objectId.optional(),
+    sortBy: z.enum([
+      "createdAt", "actorName", "actorEmail", "actorRole", "actorId", "method",
+      "path", "statusCode", "source", "companyId", "ip", "durationMs", "userAgent",
+    ]).optional(),
+    sortOrder: z.enum(["asc", "desc"]).optional(),
   }).refine(
     ({ from, to }) => !from || !to || from <= to,
     { message: "Start date must not be after end date." },

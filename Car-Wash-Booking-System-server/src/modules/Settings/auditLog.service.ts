@@ -3,6 +3,7 @@ import {
   AdminAuditLog,
   AdminAuditAction,
 } from "./auditLog.model";
+import { Company } from "../Company/company.model";
 
 type RecordAdminAuditEvent = {
   action: AdminAuditAction;
@@ -37,21 +38,51 @@ const getAdminAuditLogs = async ({
   page,
   limit,
   companyId,
+  sortBy,
+  sortOrder,
 }: {
   page: number;
   limit: number;
   companyId?: string;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
 }) => {
   const filter = companyId
     ? { companyId: new Types.ObjectId(companyId) }
     : {};
+  const sortFields: Record<string, string> = {
+    createdAt: "createdAt",
+    actorEmail: "actorEmail",
+    actorRole: "actorRole",
+    action: "action",
+    targetType: "targetType",
+    targetId: "targetId",
+    companyId: "companyId.name",
+  };
+  const sortField = sortFields[sortBy ?? "createdAt"] ?? "createdAt";
+  const sortDirection = sortOrder === "asc" ? 1 : -1;
   const [items, total] = await Promise.all([
-    AdminAuditLog.find(filter)
-      .sort({ createdAt: -1, _id: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit)
-      .populate("companyId", "name")
-      .lean(),
+    AdminAuditLog.aggregate([
+      { $match: filter },
+      {
+        $lookup: {
+          from: Company.collection.name,
+          localField: "companyId",
+          foreignField: "_id",
+          pipeline: [{ $project: { name: 1 } }],
+          as: "companyLookup",
+        },
+      },
+      {
+        $addFields: {
+          companyId: { $ifNull: [{ $arrayElemAt: ["$companyLookup", 0] }, null] },
+        },
+      },
+      { $sort: { [sortField]: sortDirection, _id: sortDirection } },
+      { $skip: (page - 1) * limit },
+      { $limit: limit },
+      { $project: { companyLookup: 0 } },
+    ]),
     AdminAuditLog.countDocuments(filter),
   ]);
   return { items, total, page, limit, pages: Math.ceil(total / limit) };

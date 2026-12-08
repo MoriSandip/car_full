@@ -1,4 +1,4 @@
-import mongoose, { FilterQuery } from "mongoose";
+import mongoose, { FilterQuery, PipelineStage } from "mongoose";
 import Membership from "./membership.model";
 import { TMembership } from "./membership.interface";
 import { Car } from "../Car/car.model";
@@ -22,6 +22,8 @@ type MembershipFilters = {
   planId?: string;
   page?: number;
   limit?: number;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
 };
 
 type MembershipRelations = {
@@ -30,6 +32,13 @@ type MembershipRelations = {
   flatId: string;
   planId: string;
   offerId?: string;
+};
+
+type CustomerMembershipListOptions = {
+  page?: number;
+  limit?: number;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
 };
 
 type TValidatedRelations = {
@@ -689,7 +698,10 @@ async function getCustomerPlansForCar(customerId: string, carId: string) {
     .lean();
 }
 
-async function getCustomerMemberships(customerId: string) {
+async function getCustomerMemberships(
+  customerId: string,
+  options: CustomerMembershipListOptions = {},
+) {
   await expireMemberships();
   validId(customerId);
   const customerCars = await Car.find({
@@ -697,13 +709,144 @@ async function getCustomerMemberships(customerId: string) {
     createdByRole: "CUSTOMER",
     isDeleted: false,
   }).distinct("_id");
-  const memberships = await populateMembership(
-    Membership.find({
-      carId: { $in: customerCars },
-      isDeleted: false,
-    }).sort({ createdAt: -1 }),
-  ).exec();
-  return addMembershipProgress(memberships);
+  const filter = {
+    carId: { $in: customerCars },
+    isDeleted: false,
+  };
+  const sortFields: Record<string, string> = {
+    plan: "planId",
+    car: "carId",
+    services: "planServicesSnapshot",
+    startDate: "startDate",
+    endDate: "endDate",
+    completedWashes: "usedWashes",
+    scheduledWashes: "reservedWashes",
+    status: "status",
+    paymentStatus: "paymentStatus",
+    amount: "totalAmount",
+  };
+  const sortField =
+    options.sortBy === "remainingWashes" || options.sortBy === "daysRemaining"
+      ? options.sortBy
+      : options.sortBy && sortFields[options.sortBy]
+        ? sortFields[options.sortBy]
+        : "createdAt";
+  const sortDirection: 1 | -1 = options.sortOrder === "asc" ? 1 : -1;
+  const hasPagination = options.limit !== undefined;
+  const page = Math.max(1, Math.floor(Number(options.page) || 1));
+  const limit = Math.min(
+    100,
+    Math.max(1, Math.floor(Number(options.limit) || 25)),
+  );
+  const membershipQuery = populateMembership(Membership.find(filter))
+    .sort({ [sortField]: sortDirection, _id: 1 })
+    .skip(hasPagination ? (page - 1) * limit : 0)
+    .limit(hasPagination ? limit : 0);
+  let memberships: MembershipProgressSource[];
+  if (sortField === "remainingWashes" || sortField === "daysRemaining") {
+    const addFields: Record<string, unknown> =
+      sortField === "remainingWashes"
+        ? {
+            remainingWashes: {
+              $max: [
+                0,
+                {
+                  $subtract: [
+                    { $ifNull: ["$includedWashes", 0] },
+                    {
+                      $add: [
+                        { $ifNull: ["$usedWashes", 0] },
+                        { $ifNull: ["$reservedWashes", 0] },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          }
+        : {
+            daysRemaining: {
+              $let: {
+                vars: {
+                  today: new Date(`${indiaDateKey(new Date())}T00:00:00.000Z`),
+                },
+                in: {
+                  $cond: [
+                    { $lt: ["$$today", "$startDate"] },
+                    {
+                      $ifNull: [
+                        "$planValidityDays",
+                        {
+                          $add: [
+                            {
+                              $dateDiff: {
+                                startDate: "$startDate",
+                                endDate: "$endDate",
+                                unit: "day",
+                              },
+                            },
+                            1,
+                          ],
+                        },
+                      ],
+                    },
+                    {
+                      $cond: [
+                        { $gt: ["$$today", "$endDate"] },
+                        0,
+                        {
+                          $add: [
+                            {
+                              $dateDiff: {
+                                startDate: "$$today",
+                                endDate: "$endDate",
+                                unit: "day",
+                              },
+                            },
+                            1,
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+          };
+    const pipeline: PipelineStage[] = [
+      { $match: filter },
+      { $addFields: addFields },
+      { $sort: { [sortField]: sortDirection, _id: 1 } },
+      ...(hasPagination
+        ? [{ $skip: (page - 1) * limit }, { $limit: limit }]
+        : []),
+    ];
+    const rawMemberships = await Membership.aggregate(pipeline);
+    memberships = await Membership.populate(rawMemberships, [
+      {
+        path: "carId",
+        select: "registrationNumber make model color ownerName ownerPhone societyId flatId status",
+      },
+      { path: "societyId", select: "name city" },
+      { path: "flatId", select: "flatNumber block floorNumber" },
+      { path: "planId" },
+      { path: "offerId" },
+    ]) as MembershipProgressSource[];
+  } else {
+    memberships = await membershipQuery.exec();
+  }
+  const total = hasPagination ? await Membership.countDocuments(filter) : 0;
+  const data = await addMembershipProgress(memberships);
+  if (!hasPagination) return data;
+  return {
+    data,
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
 }
 
 async function getAllMemberships(filters: MembershipFilters) {
@@ -717,14 +860,31 @@ async function getAllMemberships(filters: MembershipFilters) {
     carId,
     planId,
     page = 1,
-    limit = 10,
+    limit,
+    sortBy,
+    sortOrder,
   } = filters;
 
   const safePage = Math.max(1, Math.floor(Number(page) || 1));
-  const safeLimit = Math.min(
-    100,
-    Math.max(1, Math.floor(Number(limit) || 10))
-  );
+  const hasPagination = limit !== undefined;
+  const safeLimit = Math.min(100, Math.max(1, Math.floor(Number(limit) || 25)));
+  const sortFields: Record<string, string> = {
+    society: "societyId",
+    flat: "flatId",
+    car: "carId",
+    plan: "planId",
+    offer: "offerId",
+    startDate: "startDate",
+    endDate: "endDate",
+    completedWashes: "usedWashes",
+    scheduledWashes: "reservedWashes",
+    amount: "totalAmount",
+    paymentStatus: "paymentStatus",
+    status: "status",
+  };
+  const sortField =
+    sortBy && sortFields[sortBy] ? sortFields[sortBy] : "createdAt";
+  const sortDirection = sortOrder === "asc" ? 1 : -1;
 
   const query: FilterQuery<TMembership> = {
     isDeleted: false,
@@ -759,47 +919,78 @@ async function getAllMemberships(filters: MembershipFilters) {
       .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
     const regex = new RegExp(escaped, "i");
-
-    const matchingCars = await Car.find({
-      isDeleted: false,
-      $or: [
-        { registrationNumber: regex },
-        { ownerName: regex },
-        { ownerPhone: regex },
-        { make: regex },
-        { model: regex },
-      ],
-    }).select("_id");
-
-    const matchingCarIds = matchingCars.map((car) => car._id);
-
-    if (
-      carId &&
-      !matchingCarIds.some(
-        (matchingId) => String(matchingId) === carId
-      )
-    ) {
-      query.carId = { $in: [] };
-    } else {
-      query.carId = {
-        $in: matchingCarIds,
-      };
-    }
+    const [
+      matchingCars,
+      matchingSocieties,
+      matchingFlats,
+      matchingPlans,
+      matchingOffers,
+    ] = await Promise.all([
+      Car.find({
+        isDeleted: false,
+        $or: [
+          { registrationNumber: regex },
+          { ownerName: regex },
+          { ownerPhone: regex },
+          { make: regex },
+          { model: regex },
+        ],
+      }).select("_id"),
+      Society.find({
+        $or: [{ name: regex }, { city: regex }],
+        isDeleted: { $ne: true },
+      }).select("_id"),
+      Flat.find({
+        $or: [
+          { flatNumber: regex },
+          { block: regex },
+          { floorNumber: regex },
+        ],
+        isDeleted: false,
+      }).select("_id"),
+      Plan.find({
+        $or: [
+          { name: regex },
+          { description: regex },
+          { services: regex },
+        ],
+        isDeleted: false,
+      }).select("_id"),
+      Offer.find({
+        $or: [{ title: regex }, { couponCode: regex }],
+        isDeleted: false,
+      }).select("_id"),
+    ]);
+    const amount = Number(search.trim());
+    query.$or = [
+      { carId: { $in: matchingCars.map(({ _id }) => _id) } },
+      { societyId: { $in: matchingSocieties.map(({ _id }) => _id) } },
+      { flatId: { $in: matchingFlats.map(({ _id }) => _id) } },
+      { planId: { $in: matchingPlans.map(({ _id }) => _id) } },
+      { offerId: { $in: matchingOffers.map(({ _id }) => _id) } },
+      { remarks: regex },
+      ...(Number.isFinite(amount) ? [{ totalAmount: amount }] : []),
+      ...(["Pending", "Active", "Expired", "Cancelled"].includes(search)
+        ? [{ status: search as TMembership["status"] }]
+        : []),
+      ...(["Pending", "Paid", "Failed", "Refunded"].includes(search)
+        ? [{ paymentStatus: search as TMembership["paymentStatus"] }]
+        : []),
+    ];
   }
-
-  const skip = (safePage - 1) * safeLimit;
 
   const [rawData, total] = await Promise.all([
     populateMembership(Membership.find(query))
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(safeLimit)
+      .sort({ [sortField]: sortDirection, _id: 1 })
+      .skip(hasPagination ? (safePage - 1) * safeLimit : 0)
+      .limit(hasPagination ? safeLimit : 0)
       .exec(),
 
-    Membership.countDocuments(query),
+    hasPagination ? Membership.countDocuments(query) : Promise.resolve(0),
   ]);
   const data = await addMembershipProgress(rawData);
 
+  if (!hasPagination) return { data };
   return {
     data,
     meta: {

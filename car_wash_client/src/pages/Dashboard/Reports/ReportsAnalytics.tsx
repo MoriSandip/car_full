@@ -18,6 +18,9 @@ import { Download, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
+import ListPagination from "@/components/ListPagination";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
 import {
   Card,
   CardContent,
@@ -35,7 +38,7 @@ import {
   useLazyGetReportBookingsQuery,
 } from "@/redux/features/report/reportApi";
 
-const pageSize = 50;
+const pageSize = 25;
 const maxExportRows = 20_000;
 const chartColors = [
   "hsl(var(--chart-1))",
@@ -345,7 +348,7 @@ export default function ReportsAnalytics() {
   const [from, setFrom] = useState(monthStartKey);
   const [to, setTo] = useState(() => localDateKey(new Date()));
   const [societyId, setSocietyId] = useState("");
-  const [page, setPage] = useState(1);
+  const table = useServerTable("bookingDate");
   const [isExportingBookings, setIsExportingBookings] = useState(false);
   const filters = useMemo<ReportFilters>(
     () => ({ from, to, societyId: societyId || undefined }),
@@ -356,7 +359,13 @@ export default function ReportsAnalytics() {
     skip: !from || !to,
   });
   const bookingsQuery = useGetReportBookingsQuery(
-    { ...filters, page, limit: pageSize },
+    {
+      ...filters,
+      page: table.page,
+      limit: pageSize,
+      sortBy: table.sortBy,
+      sortOrder: table.sortOrder,
+    },
     { skip: !from || !to },
   );
   const [fetchBookings] = useLazyGetReportBookingsQuery();
@@ -466,7 +475,7 @@ export default function ReportsAnalytics() {
             max={to || undefined}
             onChange={(event) => {
               setFrom(event.target.value);
-              setPage(1);
+              table.setPage(1);
             }}
             className="h-10 rounded-md border px-3"
           />
@@ -479,7 +488,7 @@ export default function ReportsAnalytics() {
             min={from || undefined}
             onChange={(event) => {
               setTo(event.target.value);
-              setPage(1);
+              table.setPage(1);
             }}
             className="h-10 rounded-md border px-3"
           />
@@ -490,7 +499,7 @@ export default function ReportsAnalytics() {
             value={societyId}
             onChange={(event) => {
               setSocietyId(event.target.value);
-              setPage(1);
+              table.setPage(1);
             }}
             className="h-10 min-w-48 rounded-md border bg-white px-3"
           >
@@ -728,70 +737,61 @@ export default function ReportsAnalytics() {
                 : "Detailed bookings with payment and assignment status"}
             </CardDescription>
           </div>
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={page <= 1 || bookingsQuery.isFetching}
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
-            >
-              Previous
-            </Button>
-            <span className="text-sm text-muted-foreground">
-              {page} / {Math.max(1, bookingsPage?.meta.totalPages ?? 1)}
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={page >= (bookingsPage?.meta.totalPages ?? 1) || bookingsQuery.isFetching}
-              onClick={() => setPage((current) => current + 1)}
-            >
-              Next
-            </Button>
-          </div>
         </CardHeader>
         <CardContent>
           <div className="overflow-x-auto">
             <table className="list-table">
               <thead>
                 <tr className="border-b text-left text-xs uppercase text-muted-foreground">
-                  {["Date", "Society", "Service", "Car", "Worker", "Status", "Payment", "Amount"].map((header) => (
-                    <th key={header} className="px-3 py-3 font-medium">{header}</th>
-                  ))}
+                  <SortableTableHead label="Date" sortKey="bookingDate" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Time" sortKey="bookingTime" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Society" sortKey="societyId" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Service" sortKey="serviceNameSnapshot" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Car" sortKey="carId" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Worker" sortKey="workerId" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Status" sortKey="status" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Payment type" sortKey="paymentType" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Payment status" sortKey="paymentStatus" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Payment method" sortKey="paymentMethod" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Amount" sortKey="amountPayable" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                 </tr>
               </thead>
               <tbody>
                 {bookingsQuery.isLoading ? (
-                  <tr><td className="px-3 py-8 text-center text-muted-foreground" colSpan={8}>Loading booking report…</td></tr>
+                  <tr><td className="px-3 py-8 text-center text-muted-foreground" colSpan={11}>Loading booking report…</td></tr>
                 ) : bookings.length ? (
                   bookings.map((booking) => (
                     <tr key={booking._id} className="border-b last:border-0">
                       <td className="px-3 py-3">
                         {dateLabel(booking.bookingDate.slice(0, 10))}
-                        <div className="text-xs text-muted-foreground">{booking.bookingTime}</div>
                       </td>
+                      <td className="px-3 py-3">{booking.bookingTime}</td>
                       <td className="px-3 py-3">{referenceName(booking.societyId, "—")}</td>
                       <td className="px-3 py-3">{booking.serviceNameSnapshot}</td>
                       <td className="px-3 py-3">{referenceName(booking.carId, "—")}</td>
                       <td className="px-3 py-3">{referenceName(booking.workerId, "Unassigned")}</td>
                       <td className="px-3 py-3">{booking.status}</td>
-                      <td className="px-3 py-3">
-                        {booking.paymentStatus}
-                        <div className="text-xs text-muted-foreground">
-                          {booking.paymentMethod || booking.paymentType}
-                        </div>
-                      </td>
+                      <td className="px-3 py-3">{booking.paymentType}</td>
+                      <td className="px-3 py-3">{booking.paymentStatus}</td>
+                      <td className="px-3 py-3">{booking.paymentMethod || "—"}</td>
                       <td className="px-3 py-3 text-right tabular-nums">{money(booking.amountPayable)}</td>
                     </tr>
                   ))
                 ) : (
-                  <tr><td className="px-3 py-8 text-center text-muted-foreground" colSpan={8}>No bookings found for this period.</td></tr>
+                  <tr><td className="px-3 py-8 text-center text-muted-foreground" colSpan={11}>No bookings found for this period.</td></tr>
                 )}
               </tbody>
             </table>
           </div>
+          <ListPagination
+            page={table.page}
+            totalPages={Math.max(1, bookingsPage?.meta.totalPages ?? 1)}
+            totalItems={bookingsPage?.meta.total ?? 0}
+            pageSize={pageSize}
+            isLoading={bookingsQuery.isFetching}
+            itemLabel="bookings"
+            onPageChange={table.setPage}
+          />
         </CardContent>
       </Card>
     </main>

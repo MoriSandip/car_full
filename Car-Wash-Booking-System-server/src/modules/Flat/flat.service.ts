@@ -88,11 +88,73 @@ const createFlat = async (
   });
 };
 
-const getAllFlats = async (query: Record<string, unknown>) => {
-  const filter: Record<string, unknown> = {
-    isDeleted: false,
-  };
+const getFlatList = async (
+  filter: Record<string, unknown>,
+  query: Record<string, unknown>,
+  statusFilter: Record<string, unknown> = filter,
+) => {
+  const allowedSortFields = [
+    "flatNumber",
+    "block",
+    "floorNumber",
+    "flatType",
+    "area",
+    "status",
+    "verificationStatus",
+    "verificationNote",
+    "createdAt",
+    "societyId",
+  ];
+  const sortBy =
+    typeof query.sortBy === "string" &&
+    allowedSortFields.includes(query.sortBy)
+      ? query.sortBy
+      : "createdAt";
+  const sortDirection: 1 | -1 = query.sortOrder === "asc" ? 1 : -1;
+  const page = Math.max(1, Number(query.page) || 1);
+  const requestedLimit = Number(query.limit);
+  const limit =
+    Number.isFinite(requestedLimit) && requestedLimit > 0
+      ? Math.min(100, Math.floor(requestedLimit))
+      : undefined;
+  const sort = { [sortBy]: sortDirection, _id: sortDirection };
+  const [total, allTotal, pending, verified, rejected] = await Promise.all([
+    Flat.countDocuments(filter),
+    Flat.countDocuments(statusFilter),
+    Flat.countDocuments({ ...statusFilter, verificationStatus: "PENDING" }),
+    Flat.countDocuments({ ...statusFilter, verificationStatus: "VERIFIED" }),
+    Flat.countDocuments({ ...statusFilter, verificationStatus: "REJECTED" }),
+  ]);
 
+  let flatsQuery = Flat.find(filter).sort(sort);
+  if (limit) {
+    flatsQuery = flatsQuery.skip((page - 1) * limit).limit(limit);
+  }
+  const result = await flatsQuery
+    .populate("societyId", "name city")
+    .populate("createdBy", "name email")
+    .populate("verifiedBy", "name email");
+
+  return {
+    result,
+    total,
+    meta: limit
+      ? {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit),
+          allTotal,
+          pending,
+          verified,
+          rejected,
+        }
+      : undefined,
+  };
+};
+
+const getAllFlats = async (query: Record<string, unknown>) => {
+  const filter: Record<string, unknown> = { isDeleted: false };
   if (typeof query.societyId === "string" && query.societyId) {
     if (!Types.ObjectId.isValid(query.societyId)) {
       throw new Error("Invalid Society ID");
@@ -135,26 +197,43 @@ const getAllFlats = async (query: Record<string, unknown>) => {
     ];
   }
 
-  return Flat.find(filter)
-    .populate("societyId", "name city")
-    .populate("createdBy", "name email")
-    .populate("verifiedBy", "name email")
-    .sort({ createdAt: -1 });
+  return getFlatList(filter, query);
 };
 
-const getMyFlats = async (customerId: string) => {
+const getMyFlats = async (
+  customerId: string,
+  query: Record<string, unknown> = {},
+) => {
   if (!Types.ObjectId.isValid(customerId)) {
     throw new Error("Invalid customer ID");
   }
 
-  return Flat.find({
+  const statusFilter: Record<string, unknown> = {
     createdBy: new Types.ObjectId(customerId),
     createdByRole: { $in: ["customer", "CUSTOMER"] },
     isDeleted: { $ne: true },
-  })
-    .populate("societyId", "name city")
-    .populate("verifiedBy", "name email")
-    .sort({ createdAt: -1 });
+  };
+  const filter: Record<string, unknown> = { ...statusFilter };
+  if (
+    typeof query.verificationStatus === "string" &&
+    ["PENDING", "VERIFIED", "REJECTED"].includes(query.verificationStatus)
+  ) {
+    filter.verificationStatus = query.verificationStatus;
+  }
+  if (typeof query.search === "string" && query.search.trim()) {
+    const search = query.search.trim();
+    const societyIds = await Society.find({
+      name: { $regex: search, $options: "i" },
+      isDeleted: { $ne: true },
+    }).distinct("_id");
+    filter.$or = [
+      { flatNumber: { $regex: search, $options: "i" } },
+      { block: { $regex: search, $options: "i" } },
+      { flatType: { $regex: search, $options: "i" } },
+      { societyId: { $in: societyIds } },
+    ];
+  }
+  return getFlatList(filter, query, statusFilter);
 };
 
 const getSingleFlat = async (id: string) => {

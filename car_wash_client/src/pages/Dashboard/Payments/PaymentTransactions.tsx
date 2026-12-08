@@ -1,10 +1,18 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { RotateCcw, RefreshCw } from "lucide-react";
+import {
+  Check,
+  RefreshCw,
+  RotateCcw,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import ListPagination from "@/components/ListPagination";
+import IconActionButton from "@/components/IconActionButton";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -37,7 +45,8 @@ import {
 } from "@/redux/features/payment/transactionsApi";
 
 const PaymentTransactions = () => {
-  const [page, setPage] = useState(1);
+  const { page, setPage, sortBy, sortOrder, sortByColumn, pageSize } =
+    useServerTable("createdAt");
   const [status, setStatus] = useState("");
   const [provider, setProvider] = useState("");
   const [selected, setSelected] = useState<PaymentTransaction | null>(null);
@@ -47,7 +56,9 @@ const PaymentTransactions = () => {
   const { data, isLoading, isFetching, isError, refetch } =
     useGetPaymentTransactionsQuery({
       page,
-      limit: 100,
+      limit: pageSize,
+      sortBy,
+      sortOrder,
       ...(status ? { status } : {}),
       ...(provider ? { provider } : {}),
     }, { pollingInterval: 30_000 });
@@ -138,10 +149,9 @@ const PaymentTransactions = () => {
             title={
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <CardTitle>Transactions</CardTitle>
-                <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
-                  <RefreshCw className="mr-2 h-4 w-4" />
-                  Refresh
-                </Button>
+                <IconActionButton label="Refresh transactions" onClick={() => refetch()} disabled={isFetching}>
+                  <RefreshCw className="h-4 w-4" />
+                </IconActionButton>
               </div>
             }
             hasActiveFilters={Boolean(status || provider)}
@@ -183,17 +193,21 @@ const PaymentTransactions = () => {
             <p className="text-sm text-muted-foreground">Loading transactions...</p>
           ) : (
             <div className="overflow-x-auto">
-              <Table>
+              <Table className="min-w-max w-full">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Customer</TableHead>
-                    <TableHead>For</TableHead>
-                    <TableHead>Amount</TableHead>
-                    <TableHead>Method</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Reference</TableHead>
-                    <TableHead />
+                    <SortableTableHead label="Date" sortKey="createdAt" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Customer" sortKey="customer" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Purpose" sortKey="purpose" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Details" sortKey="serviceName" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Amount" sortKey="amount" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Refunded" sortKey="refundedAmount" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Method" sortKey="provider" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Status" sortKey="status" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Refund request" sortKey="refundRequestStatus" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Reference" sortKey="reference" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Refund reference" sortKey="refundReference" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <TableHead>Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -203,42 +217,29 @@ const PaymentTransactions = () => {
                       <TableCell>
                         {transaction.customerId?.name || transaction.customerId?.email || "—"}
                       </TableCell>
+                      <TableCell>{transaction.purpose || "—"}</TableCell>
                       <TableCell>
-                        {transaction.bookingId
-                          ? `Booking · ${transaction.bookingId.serviceNameSnapshot}`
-                          : transaction.membershipId
-                            ? "Membership"
+                        {transaction.bookingId?.serviceNameSnapshot ||
+                          (transaction.membershipId
+                            ? "Membership purchase"
                             : transaction.purpose === "WalletRecharge"
                               ? "Wallet recharge"
-                            : "—"}
+                              : "—")}
                       </TableCell>
-                      <TableCell>
-                        <div>₹{transaction.amount}</div>
-                        {(transaction.refundedAmount ?? 0) > 0 ? (
-                          <div className="text-xs text-muted-foreground">
-                            Refunded ₹{transaction.refundedAmount?.toFixed(2)}
-                          </div>
-                        ) : null}
-                      </TableCell>
+                      <TableCell>₹{Number(transaction.amount).toFixed(2)}</TableCell>
+                      <TableCell>₹{Number(transaction.refundedAmount ?? 0).toFixed(2)}</TableCell>
                       <TableCell>{transaction.provider}</TableCell>
-                      <TableCell>
-                        <div>{transaction.status}</div>
-                        {transaction.refundRequestStatus ? (
-                          <div className="text-xs text-muted-foreground">
-                            Refund request: {transaction.refundRequestStatus}
-                          </div>
-                        ) : null}
-                      </TableCell>
-                      <TableCell className="max-w-40 truncate">
-                        {transaction.refundReference || transaction.reference || "—"}
-                      </TableCell>
+                      <TableCell>{transaction.status}</TableCell>
+                      <TableCell>{transaction.refundRequestStatus || "—"}</TableCell>
+                      <TableCell className="max-w-40 truncate">{transaction.reference || "—"}</TableCell>
+                      <TableCell className="max-w-40 truncate">{transaction.refundReference || "—"}</TableCell>
                       <TableCell>
                         {transaction.status === "Paid" &&
                         transaction.purpose !== "WalletRecharge" ? (
                           <SupportWriteAction>
-                            <Button
-                              size="sm"
-                              variant="outline"
+                            <div className="flex items-center gap-1">
+                            <IconActionButton
+                              label={transaction.refundRequestStatus === "Pending" ? "Approve refund" : "Refund"}
                               onClick={() => {
                                 setSelected(transaction);
                                 setReason(transaction.refundRequestReason || "");
@@ -251,15 +252,16 @@ const PaymentTransactions = () => {
                                 );
                               }}
                             >
-                              <RotateCcw className="mr-1 h-4 w-4" />
-                              {transaction.refundRequestStatus === "Pending"
-                                ? "Approve refund"
-                                : "Refund"}
-                            </Button>
+                              {transaction.refundRequestStatus === "Pending" ? (
+                                <Check className="h-4 w-4" />
+                              ) : (
+                                <RotateCcw className="h-4 w-4" />
+                              )}
+                            </IconActionButton>
                             {transaction.refundRequestStatus === "Pending" ? (
-                              <Button
-                                size="sm"
-                                variant="destructive"
+                              <IconActionButton
+                                label="Reject refund request"
+                                className="text-destructive hover:text-destructive"
                                 onClick={() => {
                                   setSelected(transaction);
                                   setReason("");
@@ -272,9 +274,10 @@ const PaymentTransactions = () => {
                                   );
                                 }}
                               >
-                                Reject
-                              </Button>
+                                <X className="h-4 w-4" />
+                              </IconActionButton>
                             ) : null}
+                            </div>
                           </SupportWriteAction>
                         ) : null}
                       </TableCell>
@@ -282,7 +285,7 @@ const PaymentTransactions = () => {
                   ))}
                   {!data?.data.length ? (
                     <TableRow>
-                      <TableCell colSpan={8} className="text-center text-muted-foreground">
+                      <TableCell colSpan={12} className="text-center text-muted-foreground">
                         No transactions found.
                       </TableCell>
                     </TableRow>
@@ -295,7 +298,7 @@ const PaymentTransactions = () => {
             page={data?.meta?.page ?? page}
             totalPages={totalPages}
             totalItems={totalTransactions}
-            pageSize={100}
+            pageSize={pageSize}
             isLoading={isFetching}
             itemLabel="transactions"
             onPageChange={setPage}

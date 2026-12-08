@@ -26,6 +26,7 @@ type ListResponse = {
     limit: number;
     total: number;
     totalPage: number;
+    totalPages?: number;
   };
 };
 
@@ -48,6 +49,8 @@ export const washServiceApi = baseApi.injectEndpoints({
         limit?: number;
         status?: string;
         societyId?: string;
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
       } | void
     >({
       query: (params) => ({
@@ -59,7 +62,7 @@ export const washServiceApi = baseApi.injectEndpoints({
     }),
 
     getWashServiceStats: builder.query<
-      { data: { total: number; active: number; inactive: number } },
+      { data: { total: number; active: number; inactive: number; totalValue: number } },
       void
     >({
       query: () => ({
@@ -117,6 +120,7 @@ export const washServiceApi = baseApi.injectEndpoints({
 
 export const {
   useGetWashServicesQuery,
+  useLazyGetWashServicesQuery,
   useGetWashServiceStatsQuery,
   useGetWashServicePriceHistoryQuery,
   useCreateWashServiceMutation,

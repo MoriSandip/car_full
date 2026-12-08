@@ -15,6 +15,7 @@ router.post(
 router.get(
   "/support-requests/mine",
   auth("admin"),
+  validateRequest(CompanyValidation.mySupportRequestListSchema),
   CompanyController.listMySupportRequests,
 );
 router.post(

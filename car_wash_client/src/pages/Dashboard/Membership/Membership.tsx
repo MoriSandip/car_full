@@ -4,6 +4,8 @@ import {
   useCreateMembershipMutation,
   useDeleteMembershipMutation,
   useGetMembershipsQuery,
+  useGetMembershipStatsQuery,
+  useLazyGetMembershipsQuery,
   useUpdateMembershipMutation,
   type TMembership,
   type TMembershipPayload,
@@ -17,6 +19,10 @@ import { getApiList } from "@/utils/getApiList";
 import MembershipForm from "./MembershipForm";
 import { useRecordOfflineMembershipPaymentMutation } from "@/redux/features/payment/transactionsApi";
 import { toast } from "sonner";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
+import ListPagination from "@/components/ListPagination";
+import IconActionButton from "@/components/IconActionButton";
 
 import {
   Card,
@@ -65,11 +71,12 @@ import {
   Search,
   Trash2,
   Users,
+  CreditCard,
 } from "lucide-react";
 
 type TMode = "add" | "edit" | "view";
 
-const getId = (value: any): string => {
+const getId = (value: unknown): string => {
   if (value == null) return "";
 
   if (typeof value === "string" || typeof value === "number") {
@@ -77,18 +84,24 @@ const getId = (value: any): string => {
   }
 
   if (typeof value === "object") {
-    const id = value._id ?? value.id ?? value.$oid;
+    const record = value as Record<string, unknown>;
+    const id = record._id ?? record.id ?? record.$oid;
     return id == null || id === value ? "" : getId(id);
   }
 
   return "";
 };
 
-const getMemberships = (response: any): TMembership[] => {
-  if (Array.isArray(response?.data)) return response.data;
-  if (Array.isArray(response?.data?.data)) return response.data.data;
-  if (Array.isArray(response?.data?.result)) return response.data.result;
-  if (Array.isArray(response?.result)) return response.result;
+const getMemberships = (response: unknown): TMembership[] => {
+  if (!response || typeof response !== "object") return [];
+  const record = response as Record<string, unknown>;
+  const data = record.data as Record<string, unknown> | TMembership[] | undefined;
+  if (Array.isArray(data)) return data;
+  if (data && typeof data === "object") {
+    if (Array.isArray(data.data)) return data.data as TMembership[];
+    if (Array.isArray(data.result)) return data.result as TMembership[];
+  }
+  if (Array.isArray(record.result)) return record.result as TMembership[];
   return [];
 };
 
@@ -146,10 +159,14 @@ const getOfferName = (membership: TMembership) => {
   return offer?.title || "—";
 };
 
-const getErrorMessage = (error: any): string =>
-  error?.data?.message ||
-  error?.message ||
+const getErrorMessage = (error: unknown): string => {
+  const record = error && typeof error === "object"
+    ? error as { data?: { message?: string }; message?: string }
+    : undefined;
+  return record?.data?.message ||
+  record?.message ||
   "Something went wrong.";
+};
 
 const formatDate = (value?: string) => {
   if (!value) return "—";
@@ -196,6 +213,8 @@ const paymentClass = (status: string) => {
 };
 
 const Membership: React.FC = () => {
+  const { page, setPage, sortBy, sortOrder, sortByColumn, pageSize } =
+    useServerTable("startDate");
   const [searchTerm, setSearchTerm] = useState("");
   const [societyFilter, setSocietyFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -218,7 +237,18 @@ const Membership: React.FC = () => {
     isFetching,
     isError,
     refetch,
-  } = useGetMembershipsQuery({});
+  } = useGetMembershipsQuery({
+    search: searchTerm.trim() || undefined,
+    societyId: societyFilter === "all" ? undefined : societyFilter,
+    status: statusFilter === "all" ? undefined : statusFilter as TMembership["status"],
+    paymentStatus: paymentFilter === "all" ? undefined : paymentFilter as TMembership["paymentStatus"],
+    page,
+    limit: pageSize,
+    sortBy,
+    sortOrder,
+  });
+  const { data: membershipStats } = useGetMembershipStatsQuery();
+  const [getMembershipsPage] = useLazyGetMembershipsQuery();
   const {
     data: societyResponse,
     isError: societiesError,
@@ -350,7 +380,7 @@ const Membership: React.FC = () => {
 
       setFormOpen(false);
       setSelectedMembership(null);
-    } catch (error: any) {
+    } catch (error: unknown) {
       const message = getErrorMessage(error);
       setActionError(message);
       throw error;
@@ -367,12 +397,36 @@ const Membership: React.FC = () => {
 
       setDeleteOpen(false);
       setSelectedMembership(null);
-    } catch (error: any) {
+    } catch (error: unknown) {
       setActionError(getErrorMessage(error));
     }
   };
 
-  const exportCSV = () => {
+  const exportCSV = async () => {
+    const allMemberships: TMembership[] = [];
+    let exportPage = 1;
+    let totalPages = 1;
+    try {
+      do {
+        const response = await getMembershipsPage({
+          search: searchTerm.trim() || undefined,
+          societyId: societyFilter === "all" ? undefined : societyFilter,
+          status: statusFilter === "all" ? undefined : statusFilter as TMembership["status"],
+          paymentStatus: paymentFilter === "all" ? undefined : paymentFilter as TMembership["paymentStatus"],
+          page: exportPage,
+          limit: pageSize,
+          sortBy,
+          sortOrder,
+        }).unwrap();
+        allMemberships.push(...response.data);
+        totalPages = response.meta?.totalPages ?? 1;
+        exportPage += 1;
+      } while (exportPage <= totalPages);
+    } catch {
+      toast.error("Memberships could not be exported.");
+      return;
+    }
+
     const headers = [
       "Society",
       "Flat",
@@ -387,7 +441,7 @@ const Membership: React.FC = () => {
       "Remarks",
     ];
 
-    const rows = filteredMemberships.map((membership) => [
+    const rows = allMemberships.map((membership) => [
       getSocietyName(membership),
       getFlatName(membership),
       getCarName(membership),
@@ -475,7 +529,7 @@ const Membership: React.FC = () => {
           </CardHeader>
           <CardContent>
             <div className="flex items-center justify-between">
-              <p className="text-2xl font-bold">{memberships.length}</p>
+              <p className="text-2xl font-bold">{membershipStats?.total ?? 0}</p>
               <Users className="h-5 w-5 text-muted-foreground" />
             </div>
           </CardContent>
@@ -487,7 +541,7 @@ const Membership: React.FC = () => {
           </CardHeader>
           <CardContent>
             <p className="text-2xl font-bold text-green-600">
-              {activeCount}
+              {membershipStats?.active ?? activeCount}
             </p>
           </CardContent>
         </Card>
@@ -498,7 +552,7 @@ const Membership: React.FC = () => {
           </CardHeader>
           <CardContent>
             <p className="text-2xl font-bold text-amber-600">
-              {pendingCount}
+              {membershipStats?.pending ?? pendingCount}
             </p>
           </CardContent>
         </Card>
@@ -509,7 +563,7 @@ const Membership: React.FC = () => {
           </CardHeader>
           <CardContent>
             <div className="flex items-center justify-between">
-              <p className="text-2xl font-bold">{expiredCount}</p>
+              <p className="text-2xl font-bold">              {membershipStats?.expired ?? expiredCount}</p>
               <CalendarDays className="h-5 w-5 text-muted-foreground" />
             </div>
           </CardContent>
@@ -524,7 +578,7 @@ const Membership: React.FC = () => {
           <CardContent>
             <div className="flex items-center justify-between">
               <p className="text-2xl font-bold text-green-600">
-                {paidCount}
+                {membershipStats?.paid ?? paidCount}
               </p>
               <CheckCircle2 className="h-5 w-5 text-muted-foreground" />
             </div>
@@ -550,13 +604,19 @@ const Membership: React.FC = () => {
                 className="pl-9"
                 placeholder="Search car, flat, plan..."
                 value={searchTerm}
-                onChange={(event) => setSearchTerm(event.target.value)}
+                onChange={(event) => {
+                  setPage(1);
+                  setSearchTerm(event.target.value);
+                }}
               />
               </div>
 
             <Select
               value={societyFilter}
-              onValueChange={setSocietyFilter}
+              onValueChange={(value) => {
+                setPage(1);
+                setSocietyFilter(value);
+              }}
             >
               <SelectTrigger>
                 <SelectValue placeholder="Filter by Society" />
@@ -581,7 +641,10 @@ const Membership: React.FC = () => {
               </p>
             ) : null}
 
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <Select value={statusFilter} onValueChange={(value) => {
+              setPage(1);
+              setStatusFilter(value);
+            }}>
               <SelectTrigger>
                 <SelectValue placeholder="Membership Status" />
               </SelectTrigger>
@@ -594,7 +657,10 @@ const Membership: React.FC = () => {
               </SelectContent>
             </Select>
 
-            <Select value={paymentFilter} onValueChange={setPaymentFilter}>
+            <Select value={paymentFilter} onValueChange={(value) => {
+              setPage(1);
+              setPaymentFilter(value);
+            }}>
               <SelectTrigger>
                 <SelectValue placeholder="Payment Status" />
               </SelectTrigger>
@@ -627,16 +693,18 @@ const Membership: React.FC = () => {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Society</TableHead>
-                    <TableHead>Flat</TableHead>
-                    <TableHead>Car</TableHead>
-                    <TableHead>Plan</TableHead>
-                    <TableHead>Offer</TableHead>
-                    <TableHead>Validity</TableHead>
-                    <TableHead>Wash progress / renewal</TableHead>
-                    <TableHead>Amount</TableHead>
-                    <TableHead>Payment</TableHead>
-                    <TableHead>Status</TableHead>
+                    <SortableTableHead label="Society" sortKey="society" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Flat" sortKey="flat" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Car" sortKey="car" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Plan" sortKey="plan" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Offer" sortKey="offer" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Start date" sortKey="startDate" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="End date" sortKey="endDate" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Completed" sortKey="completedWashes" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Scheduled" sortKey="scheduledWashes" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Amount" sortKey="amount" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Payment" sortKey="paymentStatus" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Status" sortKey="status" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -645,7 +713,7 @@ const Membership: React.FC = () => {
                   {filteredMemberships.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={11}
+                        colSpan={13}
                         className="h-24 text-center text-muted-foreground"
                       >
                         No Memberships found.
@@ -665,31 +733,10 @@ const Membership: React.FC = () => {
                         <TableCell>{getPlanName(membership)}</TableCell>
                         <TableCell>{getOfferName(membership)}</TableCell>
 
-                        <TableCell className="whitespace-nowrap">
-                          <div>{formatDate(membership.startDate)}</div>
-                          <div className="text-xs text-muted-foreground">
-                            to {formatDate(membership.endDate)}
-                          </div>
-                        </TableCell>
-
-                        <TableCell className="whitespace-nowrap text-sm">
-                          <div>
-                            {membership.completedWashes ??
-                              membership.usedWashes ??
-                              0}
-                            /{membership.includedWashes ?? 0} completed ·{" "}
-                            {membership.reservedWashes ?? 0} scheduled
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            {membership.status === "Active"
-                              ? `${membership.daysRemaining ?? 0} days left · renew by `
-                              : "Renewal date: "}
-                            {formatDate(
-                              membership.renewalDueDate ||
-                                membership.endDate,
-                            )}
-                          </div>
-                        </TableCell>
+                        <TableCell className="whitespace-nowrap">{formatDate(membership.startDate)}</TableCell>
+                        <TableCell className="whitespace-nowrap">{formatDate(membership.endDate)}</TableCell>
+                        <TableCell>{membership.completedWashes ?? membership.usedWashes ?? 0}</TableCell>
+                        <TableCell>{membership.reservedWashes ?? 0}</TableCell>
 
                         <TableCell className="font-semibold">
                           ₹
@@ -723,9 +770,8 @@ const Membership: React.FC = () => {
                             <SupportWriteAction>
                             {membership.paymentStatus !== "Paid" &&
                               membership.status === "Pending" && (
-                                <Button
-                                  variant="outline"
-                                  size="sm"
+                                <IconActionButton
+                                  label="Record Cash / UPI"
                                   disabled={offlinePaymentState.isLoading}
                                   onClick={() => {
                                     setSelectedMembership(membership);
@@ -733,41 +779,27 @@ const Membership: React.FC = () => {
                                     setOfflinePaymentReference("");
                                     setOfflinePaymentOpen(true);
                                   }}
-                                >
-                                  Record Cash / UPI
-                                </Button>
+                                ><CreditCard className="h-4 w-4" /></IconActionButton>
                               )}
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="View Membership"
+                            <IconActionButton
+                              label="View Membership"
                               onClick={() => openViewForm(membership)}
-                            >
-                              <Eye className="h-4 w-4" />
-                            </Button>
+                            ><Eye className="h-4 w-4" /></IconActionButton>
 
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="Edit Membership"
+                            <IconActionButton
+                              label="Edit Membership"
                               onClick={() => openEditForm(membership)}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Button>
+                            ><Pencil className="h-4 w-4" /></IconActionButton>
 
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="Delete Membership"
+                            <IconActionButton
+                              label="Delete Membership"
                               className="text-red-600 hover:text-red-700"
                               onClick={() => {
                                 setSelectedMembership(membership);
                                 setActionError("");
                                 setDeleteOpen(true);
                               }}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
+                            ><Trash2 className="h-4 w-4" /></IconActionButton>
                             </SupportWriteAction>
                           </div>
                         </TableCell>
@@ -783,6 +815,17 @@ const Membership: React.FC = () => {
             <p className="text-xs text-muted-foreground">
               Refreshing data...
             </p>
+          )}
+          {!isLoading && !isError && (
+            <ListPagination
+              page={page}
+              totalPages={membershipResponse?.meta?.totalPages ?? 1}
+              totalItems={membershipResponse?.meta?.total ?? memberships.length}
+              pageSize={pageSize}
+              isLoading={isFetching}
+              itemLabel="memberships"
+              onPageChange={setPage}
+            />
           )}
         </CardContent>
       </Card>

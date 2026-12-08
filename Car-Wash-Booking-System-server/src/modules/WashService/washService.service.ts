@@ -13,6 +13,8 @@ type ListParams = {
   limit?: number;
   status?: string;
   societyId?: string;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
 };
 
 const escapeRegex = (value: string) =>
@@ -36,6 +38,19 @@ const createWashService = async (payload: IWashService) => {
 const getWashServices = async (params: ListParams) => {
   const page = Math.max(1, Number(params.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(params.limit) || 10));
+  const sortFields: Record<string, string> = {
+    name: "name",
+    description: "description",
+    price: "price",
+    durationMinutes: "durationMinutes",
+    requiresWater: "requiresWater",
+    status: "status",
+  };
+  const sortBy =
+    params.sortBy && sortFields[params.sortBy]
+      ? sortFields[params.sortBy]
+      : "createdAt";
+  const sortDirection = params.sortOrder === "asc" ? 1 : -1;
 
   const filter: FilterQuery<IWashService> = {
     isDeleted: false,
@@ -59,7 +74,7 @@ const getWashServices = async (params: ListParams) => {
 
   const [data, total] = await Promise.all([
     WashService.find(filter)
-      .sort({ createdAt: -1 })
+      .sort({ [sortBy]: sortDirection, _id: 1 })
       .skip((page - 1) * limit)
       .limit(limit),
     WashService.countDocuments(filter),
@@ -188,7 +203,7 @@ const deleteWashService = async (id: string) => {
 };
 
 const getWashServiceStats = async () => {
-  const [total, active, inactive] = await Promise.all([
+  const [total, active, inactive, totalValue] = await Promise.all([
     WashService.countDocuments({ isDeleted: false }),
     WashService.countDocuments({
       isDeleted: false,
@@ -198,9 +213,13 @@ const getWashServiceStats = async () => {
       isDeleted: false,
       status: "Inactive",
     }),
+    WashService.aggregate([
+      { $match: { isDeleted: false } },
+      { $group: { _id: null, total: { $sum: "$price" } } },
+    ]).then(([result]) => Number(result?.total ?? 0)),
   ]);
 
-  return { total, active, inactive };
+  return { total, active, inactive, totalValue };
 };
 
 export const WashServiceService = {

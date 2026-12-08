@@ -12,6 +12,10 @@ import { Button } from "@/components/ui/button";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
+import IconActionButton from "@/components/IconActionButton";
+import ListPagination from "@/components/ListPagination";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
 import {
   Table,
   TableBody,
@@ -46,6 +50,7 @@ import {
   useAssignWorkerToBookingMutation,
   useAutoAssignUnassignedBookingsMutation,
   useGetBookingsForAssignmentQuery,
+  useLazyGetBookingsForAssignmentQuery,
   useGetWorkersForAssignmentQuery,
 } from "@/redux/features/bookingNew/bookingAssignmentApi";
 
@@ -169,8 +174,19 @@ const BookingAssignment: React.FC = () => {
   );
   const [selectedDay, setSelectedDay] = useState(() => new Date());
   const [searchTerm, setSearchTerm] = useState("");
-  const [assignmentFilter, setAssignmentFilter] = useState("all");
+  const [assignmentFilter, setAssignmentFilter] = useState<
+    "all" | "assigned" | "unassigned"
+  >("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const {
+    page,
+    setPage,
+    sortBy,
+    sortOrder,
+    sortByColumn,
+    pageSize,
+  } = useServerTable("bookingDate");
+  const [fetchBookings] = useLazyGetBookingsForAssignmentQuery();
   const [selectedWorkers, setSelectedWorkers] = useState<
     Record<string, string>
   >({});
@@ -199,10 +215,16 @@ const BookingAssignment: React.FC = () => {
     isError,
     refetch: refetchBookings,
   } = useGetBookingsForAssignmentQuery({
-    page: 1,
-    limit: 100,
+    page,
+    limit: pageSize,
     from: format(monthStart, "yyyy-MM-dd"),
     toExclusive: format(nextMonthStart, "yyyy-MM-dd"),
+    selectedDate: format(selectedDay, "yyyy-MM-dd"),
+    searchTerm: searchTerm.trim() || undefined,
+    status: statusFilter === "all" ? undefined : statusFilter,
+    assigned: assignmentFilter === "all" ? undefined : assignmentFilter,
+    sortBy,
+    sortOrder,
   });
 
   const {
@@ -222,6 +244,8 @@ const BookingAssignment: React.FC = () => {
     () => getList(bookingResponse),
     [bookingResponse]
   );
+  const summary = bookingResponse?.meta?.summary;
+  const dailyCounts = bookingResponse?.meta?.dailyCounts ?? {};
 
   const activeWorkers = useMemo(
     () =>
@@ -233,61 +257,22 @@ const BookingAssignment: React.FC = () => {
     [workers]
   );
 
-  const assignedCount = bookings.filter(
-    (booking) => Boolean(getId(booking.workerId))
-  ).length;
-
-  const unassignedCount = bookings.length - assignedCount;
-
-  const filteredBookings = useMemo(() => {
-    const search = searchTerm.trim().toLowerCase();
-
-    return bookings.filter((booking) => {
-      const assigned = Boolean(getId(booking.workerId));
-
-      const matchesAssignment =
-        assignmentFilter === "all" ||
-        (assignmentFilter === "assigned" && assigned) ||
-        (assignmentFilter === "unassigned" && !assigned);
-
-      const matchesStatus =
-        statusFilter === "all" || booking.status === statusFilter;
-
-      const searchableValues = [
-        booking._id,
-        booking.serviceNameSnapshot,
-        booking.status,
-        booking.paymentStatus,
-        booking.paymentType,
-        getWorkerName(booking.workerId),
-        getCarName(booking),
-        getSocietyName(booking),
-        getFlatName(booking),
-      ];
-
-      const matchesSearch =
-        !search ||
-        searchableValues.some((value) =>
-          String(value || "").toLowerCase().includes(search)
-        );
-
-      return matchesAssignment && matchesStatus && matchesSearch;
-    });
-  }, [bookings, searchTerm, assignmentFilter, statusFilter]);
+  const assignedCount = Number(summary?.assigned ?? 0);
+  const unassignedCount = Math.max(
+    0,
+    Number(summary?.total ?? 0) - assignedCount,
+  );
 
   const selectedDayBookings = useMemo(
-    () =>
-      filteredBookings.filter(
-        (booking) =>
-          getDateKey(booking.bookingDate) === getDateKey(selectedDay)
-      ),
-    [filteredBookings, selectedDay]
+    () => bookings,
+    [bookings]
   );
 
   const changeMonth = (amount: number) => {
     const nextMonth = addMonths(selectedMonth, amount);
     setSelectedMonth(nextMonth);
     setSelectedDay(startOfMonth(nextMonth));
+    setPage(1);
   };
 
   const handleAssign = async (booking: TAssignmentBooking) => {
@@ -348,7 +333,37 @@ const BookingAssignment: React.FC = () => {
     }
   };
 
-  const exportCSV = () => {
+  const exportCSV = async () => {
+    let exportBookings: TAssignmentBooking[] = [];
+    try {
+      const filters = {
+        from: format(monthStart, "yyyy-MM-dd"),
+        toExclusive: format(nextMonthStart, "yyyy-MM-dd"),
+        searchTerm: searchTerm.trim() || undefined,
+        status: statusFilter === "all" ? undefined : statusFilter,
+        assigned: assignmentFilter === "all" ? undefined : assignmentFilter,
+        sortBy,
+        sortOrder,
+        limit: 100,
+      };
+      const firstPage = await fetchBookings({
+        ...filters,
+        page: 1,
+      }).unwrap();
+      exportBookings = getList(firstPage);
+
+      for (let exportPage = 2; exportPage <= Number(firstPage.meta?.totalPage ?? 1); exportPage += 1) {
+        const pageResponse = await fetchBookings({
+          ...filters,
+          page: exportPage,
+        }).unwrap();
+        exportBookings.push(...getList(pageResponse));
+      }
+    } catch (error) {
+      setActionError(getErrorMessage(error));
+      return;
+    }
+
     const headers = [
       "Booking ID",
       "Society",
@@ -363,7 +378,7 @@ const BookingAssignment: React.FC = () => {
       "Assigned Worker",
     ];
 
-    const rows = filteredBookings.map((booking) => [
+    const rows = exportBookings.map((booking) => [
       booking._id,
       getSocietyName(booking),
       getFlatName(booking),
@@ -464,7 +479,9 @@ const BookingAssignment: React.FC = () => {
           </CardHeader>
           <CardContent>
             <div className="flex items-center justify-between">
-              <p className="text-2xl font-bold">{bookings.length}</p>
+              <p className="text-2xl font-bold">
+                {Number(summary?.total ?? 0)}
+              </p>
               <CalendarDays className="h-5 w-5 text-muted-foreground" />
             </div>
           </CardContent>
@@ -545,9 +562,11 @@ const BookingAssignment: React.FC = () => {
           >
             {monthDays.map((day) => {
               const dayCount = bookings.filter(
-                (booking) =>
-                  getDateKey(booking.bookingDate) === getDateKey(day)
+                (booking) => getDateKey(booking.bookingDate) === getDateKey(day)
               ).length;
+              const allDayCount = Number(
+                dailyCounts[format(day, "yyyy-MM-dd")] ?? dayCount,
+              );
               const selected = getDateKey(day) === getDateKey(selectedDay);
 
               return (
@@ -555,8 +574,11 @@ const BookingAssignment: React.FC = () => {
                   key={getDateKey(day)}
                   type="button"
                   aria-pressed={selected}
-                  aria-label={`${format(day, "MMMM d")}, ${dayCount} bookings`}
-                  onClick={() => setSelectedDay(day)}
+                  aria-label={`${format(day, "MMMM d")}, ${allDayCount} bookings`}
+                  onClick={() => {
+                    setSelectedDay(day);
+                    setPage(1);
+                  }}
                   className={`flex min-h-16 w-16 shrink-0 flex-col items-center justify-center rounded-md border p-1 text-center transition-colors ${
                     selected
                       ? "border-primary bg-primary text-primary-foreground"
@@ -574,8 +596,8 @@ const BookingAssignment: React.FC = () => {
                         : "text-muted-foreground"
                     }`}
                   >
-                    {dayCount > 0
-                      ? `${dayCount} ${dayCount === 1 ? "job" : "jobs"}`
+                    {allDayCount > 0
+                      ? `${allDayCount} ${allDayCount === 1 ? "job" : "jobs"}`
                       : "—"}
                   </span>
                 </button>
@@ -590,13 +612,19 @@ const BookingAssignment: React.FC = () => {
                 className="pl-9"
                 placeholder="Search car, service, worker..."
                 value={searchTerm}
-                onChange={(event) => setSearchTerm(event.target.value)}
+                onChange={(event) => {
+                  setSearchTerm(event.target.value);
+                  setPage(1);
+                }}
               />
             </div>
 
             <Select
               value={assignmentFilter}
-              onValueChange={setAssignmentFilter}
+              onValueChange={(value: "all" | "assigned" | "unassigned") => {
+                setAssignmentFilter(value);
+                setPage(1);
+              }}
             >
               <SelectTrigger>
                 <SelectValue placeholder="Assignment Filter" />
@@ -608,7 +636,13 @@ const BookingAssignment: React.FC = () => {
               </SelectContent>
             </Select>
 
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <Select
+              value={statusFilter}
+              onValueChange={(value) => {
+                setStatusFilter(value);
+                setPage(1);
+              }}
+            >
               <SelectTrigger>
                 <SelectValue placeholder="Booking Status" />
               </SelectTrigger>
@@ -664,17 +698,20 @@ const BookingAssignment: React.FC = () => {
             </div>
           ) : (
             <div className="overflow-x-auto rounded-md border">
-              <Table>
+              <Table className="min-w-[1550px] w-full">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Booking</TableHead>
-                    <TableHead>Society / Flat</TableHead>
-                    <TableHead>Car</TableHead>
-                    <TableHead>Service</TableHead>
-                    <TableHead>Date / Time</TableHead>
-                    <TableHead>Amount</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Worker</TableHead>
+                    <SortableTableHead label="Booking ID" sortKey="_id" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Society" sortKey="societyId" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Flat" sortKey="flatId" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Car" sortKey="carId" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Service" sortKey="serviceNameSnapshot" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Plan" sortKey="bookingKind" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Date" sortKey="bookingDate" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Time" sortKey="bookingTime" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Amount" sortKey="amountPayable" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Status" sortKey="status" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Worker" sortKey="workerId" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                     <TableHead className="min-w-[220px]">
                       Worker / Reassignment
                     </TableHead>
@@ -686,7 +723,7 @@ const BookingAssignment: React.FC = () => {
                   {selectedDayBookings.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={10}
+                        colSpan={13}
                         className="h-24 text-center text-muted-foreground"
                       >
                         No bookings found for {format(selectedDay, "dd MMM yyyy")}.
@@ -732,17 +769,18 @@ const BookingAssignment: React.FC = () => {
                             #{booking._id.slice(-8).toUpperCase()}
                           </TableCell>
 
-                          <TableCell>
-                            <div>{getSocietyName(booking)}</div>
-                            <div className="text-xs text-muted-foreground">
-                              {getFlatName(booking)}
-                            </div>
-                          </TableCell>
+                          <TableCell>{getSocietyName(booking)}</TableCell>
+
+                          <TableCell>{getFlatName(booking)}</TableCell>
 
                           <TableCell>{getCarName(booking)}</TableCell>
 
                           <TableCell>
-                            <div>{booking.serviceNameSnapshot || "—"}</div>
+                            {booking.serviceNameSnapshot || "—"}
+                          </TableCell>
+
+                          <TableCell>
+                            {complimentary ? "Complimentary" : "Standard"}
                             {complimentary && (
                               <span className="mt-1 inline-flex rounded-full bg-fuchsia-200 px-2 py-0.5 text-xs font-semibold text-fuchsia-900">
                                 FREE PLAN · EXPERIENCED WORKER
@@ -760,18 +798,12 @@ const BookingAssignment: React.FC = () => {
                             )}
                           </TableCell>
 
-                          <TableCell className="whitespace-nowrap">
-                            <div>{formatDate(booking.bookingDate)}</div>
-                            <div className="text-xs text-muted-foreground">
-                              {booking.bookingTime || "—"}
-                            </div>
-                          </TableCell>
+                          <TableCell>{formatDate(booking.bookingDate)}</TableCell>
+
+                          <TableCell>{booking.bookingTime || "—"}</TableCell>
 
                           <TableCell className="font-semibold">
-                            ₹
-                            {Number(
-                              booking.amountPayable || 0
-                            ).toLocaleString("en-IN")}
+                            ₹{Number(booking.amountPayable || 0).toLocaleString("en-IN")}
                           </TableCell>
 
                           <TableCell>
@@ -834,8 +866,8 @@ const BookingAssignment: React.FC = () => {
                             <SupportWriteAction>
                               <div className="flex justify-end gap-2">
                               {societyWorkers.length ? (
-                                <Button
-                                size="sm"
+                                <IconActionButton
+                                label={`${assigned ? "Reassign" : "Assign"} worker`}
                                 disabled={
                                   !selectedWorkerId ||
                                   selectedWorkerId === getId(booking.workerId) ||
@@ -844,10 +876,12 @@ const BookingAssignment: React.FC = () => {
                                 }
                                 onClick={() => handleAssign(booking)}
                               >
-                                {isAssigning
-                                  ? "Saving..."
-                                : assigned ? "Reassign" : "Assign"}
-                                </Button>
+                                {isAssigning ? (
+                                  <RefreshCw className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <UserRoundCheck className="h-4 w-4" />
+                                )}
+                                </IconActionButton>
                               ) : null}
                               </div>
                             </SupportWriteAction>
@@ -860,6 +894,16 @@ const BookingAssignment: React.FC = () => {
               </Table>
             </div>
           )}
+
+          <ListPagination
+            page={page}
+            totalPages={Math.max(1, Number(bookingResponse?.meta?.totalPage ?? 1))}
+            totalItems={Number(bookingResponse?.meta?.total ?? selectedDayBookings.length)}
+            pageSize={pageSize}
+            isLoading={isFetching}
+            itemLabel="bookings"
+            onPageChange={setPage}
+          />
 
           {isFetching && !isLoading && (
             <p className="text-xs text-muted-foreground">

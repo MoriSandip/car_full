@@ -85,18 +85,51 @@ const getOffers = async (query: Record<string, unknown>) => {
   }
   if (typeof query.search === "string" && query.search.trim()) {
     const search = query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const matchingPlans = await Plan.find({
+      name: { $regex: search, $options: "i" },
+      isDeleted: false,
+    }).distinct("_id");
     filter.$or = [
       { title: { $regex: search, $options: "i" } },
       { description: { $regex: search, $options: "i" } },
+      ...(matchingPlans.length ? [{ planId: { $in: matchingPlans } }] : []),
     ];
   }
-  return Offer.find(filter)
+  const sortFields: Record<string, string> = {
+    title: "title",
+    description: "description",
+    planId: "planId",
+    discountType: "discountType",
+    discountValue: "discountValue",
+    startDate: "startDate",
+    endDate: "endDate",
+    status: "status",
+  };
+  const sortBy =
+    typeof query.sortBy === "string" && sortFields[query.sortBy]
+      ? sortFields[query.sortBy]
+      : "createdAt";
+  const sortOrder: 1 | -1 = query.sortOrder === "asc" ? 1 : -1;
+  const paginated = query.page !== undefined || query.limit !== undefined;
+  const offersQuery = Offer.find(filter)
     .populate({
       path: "planId",
       select: "name price societyId status",
       populate: { path: "societyId", select: "name city" },
     })
-    .sort({ createdAt: -1 });
+    .sort({ [sortBy]: sortOrder, _id: 1 });
+  if (!paginated) return offersQuery;
+
+  const page = Math.max(1, Number(query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(query.limit) || 25));
+  const [result, total] = await Promise.all([
+    offersQuery.skip((page - 1) * limit).limit(limit),
+    Offer.countDocuments(filter),
+  ]);
+  return {
+    result,
+    meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+  };
 };
 
 const getOffer = async (id: string) => {
@@ -414,35 +447,62 @@ const getReferralSummary = async (customerId: string) => {
   };
 };
 
-const getReferralList = async () => {
+const getReferralList = async (query: Record<string, unknown> = {}) => {
   const societyIds = currentTenantContext()?.societyIds;
-  if (!societyIds) {
-    return Referral.find()
-      .populate("referrerId", "name email phone")
-      .populate("referredId", "name email phone")
-      .sort({ createdAt: -1 })
-      .lean();
+  let filter: Record<string, unknown> = {};
+  if (societyIds) {
+    const [carCustomerIds, bookingCustomerIds] = await Promise.all([
+      Car.distinct("createdBy", {
+        societyId: { $in: societyIds },
+        createdByRole: "CUSTOMER",
+        isDeleted: false,
+      }),
+      Booking.distinct("customerId", {
+        societyId: { $in: societyIds },
+        isDeleted: { $ne: true },
+      }),
+    ]);
+    const customerIds = [...new Set([...carCustomerIds, ...bookingCustomerIds])];
+    filter = {
+      referrerId: { $in: customerIds },
+      referredId: { $in: customerIds },
+    };
   }
-  const [carCustomerIds, bookingCustomerIds] = await Promise.all([
-    Car.distinct("createdBy", {
-      societyId: { $in: societyIds },
-      createdByRole: "CUSTOMER",
-      isDeleted: false,
-    }),
-    Booking.distinct("customerId", {
-      societyId: { $in: societyIds },
-      isDeleted: { $ne: true },
-    }),
-  ]);
-  const customerIds = [...new Set([...carCustomerIds, ...bookingCustomerIds])];
-  return Referral.find({
-    referrerId: { $in: customerIds },
-    referredId: { $in: customerIds },
-  })
+  const sortFields: Record<string, string> = {
+    referrerId: "referrerId",
+    referredId: "referredId",
+    code: "code",
+    rewardAmount: "rewardAmount",
+    status: "status",
+    createdAt: "createdAt",
+  };
+  const sortBy =
+    typeof query.sortBy === "string" && sortFields[query.sortBy]
+      ? sortFields[query.sortBy]
+      : "createdAt";
+  const sortOrder: 1 | -1 = query.sortOrder === "asc" ? 1 : -1;
+  const paginated = query.page !== undefined || query.limit !== undefined;
+  const referralsQuery = Referral.find(filter)
     .populate("referrerId", "name email phone")
     .populate("referredId", "name email phone")
-    .sort({ createdAt: -1 })
-    .lean();
+    .sort({ [sortBy]: sortOrder, _id: 1 });
+  if (paginated) {
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 25));
+    const [result, total] = await Promise.all([
+      referralsQuery.skip((page - 1) * limit).limit(limit).lean(),
+      Referral.countDocuments(filter),
+    ]);
+    return {
+      result,
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  if (!societyIds) {
+    return referralsQuery.lean();
+  }
+  return referralsQuery.lean();
 };
 
 const redeemReferralCode = async (referredId: string, rawCode: string) => {

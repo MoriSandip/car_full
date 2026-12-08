@@ -19,7 +19,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
-  useGetCustomerMembershipsQuery,
+  useGetCustomerMembershipsPageQuery,
   useGetCustomerPlansQuery,
   useGetMembershipOffersQuery,
   usePurchaseCustomerMembershipMutation,
@@ -29,6 +29,10 @@ import {
 } from "@/redux/features/membership/membershipApi";
 import { useGetMyCarsQuery } from "@/redux/features/car/carApi";
 import { useGetMyReferralQuery } from "@/redux/features/offer/offerApi";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
+import ListPagination from "@/components/ListPagination";
+import IconActionButton from "@/components/IconActionButton";
 
 type Related =
   | string
@@ -71,6 +75,8 @@ const listOf = <T,>(value: unknown): T[] => {
 };
 
 const CustomerMemberships = () => {
+  const { page, setPage, sortBy, sortOrder, sortByColumn, pageSize } =
+    useServerTable("startDate");
   const [searchParams] = useSearchParams();
   const [carId, setCarId] = useState("");
   const [planId, setPlanId] = useState("");
@@ -85,7 +91,12 @@ const CustomerMemberships = () => {
     new Date().toISOString().slice(0, 10),
   );
   const carsQuery = useGetMyCarsQuery();
-  const membershipsQuery = useGetCustomerMembershipsQuery(undefined, {
+  const membershipsQuery = useGetCustomerMembershipsPageQuery({
+    page,
+    limit: pageSize,
+    sortBy,
+    sortOrder,
+  }, {
     pollingInterval: 30_000,
   });
   const offersQuery = useGetMembershipOffersQuery(planId, { skip: !planId });
@@ -247,7 +258,8 @@ const CustomerMemberships = () => {
     }
   };
 
-  const memberships = membershipsQuery.data ?? [];
+  const memberships = membershipsQuery.data?.data ?? [];
+  const membershipTotal = membershipsQuery.data?.meta?.total ?? memberships.length;
   return (
     <div className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
       <div>
@@ -501,7 +513,12 @@ const CustomerMemberships = () => {
       </Card>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Your memberships</h2>
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <h2 className="text-lg font-semibold">Your memberships</h2>
+          <p className="text-sm text-slate-500">
+            {membershipTotal} membership{membershipTotal === 1 ? "" : "s"}
+          </p>
+        </div>
         {membershipsQuery.isLoading ? (
           <p className="text-sm text-slate-500">Loading memberships...</p>
         ) : membershipsQuery.isError ? (
@@ -512,14 +529,22 @@ const CustomerMemberships = () => {
           <p className="text-sm text-slate-500">No memberships yet.</p>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
-            <Table>
+            <Table className="min-w-[1500px]">
               <TableHeader>
                 <TableRow>
-                  <TableHead>Plan / vehicle</TableHead>
-                  <TableHead>Validity</TableHead>
-                  <TableHead>Wash usage</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Amount</TableHead>
+                  <SortableTableHead label="Plan" sortKey="plan" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Vehicle" sortKey="car" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Services" sortKey="services" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Start date" sortKey="startDate" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="End date" sortKey="endDate" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Renewal date" sortKey="endDate" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Completed" sortKey="completedWashes" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Scheduled" sortKey="scheduledWashes" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Available" sortKey="remainingWashes" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Status" sortKey="status" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Payment" sortKey="paymentStatus" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Days remaining" sortKey="daysRemaining" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Amount" sortKey="amount" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                   <TableHead className="text-right">Action</TableHead>
                 </TableRow>
               </TableHeader>
@@ -540,60 +565,26 @@ const CustomerMemberships = () => {
                   return (
                     <Fragment key={membership._id}>
                       <TableRow>
-                        <TableCell className="min-w-[220px]">
-                          <p className="font-semibold text-slate-900">
-                            {membership.planNameSnapshot || nameOf(membership.planId)}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-500">
-                            {nameOf(membership.carId)}
-                          </p>
-                          <p className="mt-1 max-w-[280px] whitespace-normal text-xs text-slate-500">
-                            {membership.planServicesSnapshot?.join(", ") ||
-                              "Plan services"}
-                          </p>
-                        </TableCell>
-                        <TableCell className="min-w-[190px] whitespace-nowrap">
-                          <p>
-                            {new Date(membership.startDate).toLocaleDateString()} –{" "}
-                            {new Date(membership.endDate).toLocaleDateString()}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-500">
-                            Renew by{" "}
-                            {new Date(
-                              membership.renewalDueDate || membership.endDate,
-                            ).toLocaleDateString()}
-                            {membership.renewalDueSoon ? " · Due soon" : ""}
-                          </p>
-                        </TableCell>
-                        <TableCell className="min-w-[190px]">
-                          <p>{completed} completed · {reserved} scheduled</p>
-                          <p className="mt-1 text-xs text-slate-500">
-                            {available} available of {membership.includedWashes ?? 0}
-                          </p>
-                        </TableCell>
-                        <TableCell>
-                          <p className="font-medium">{membership.status}</p>
-                          <p className="mt-1 text-xs text-slate-500">
-                            Payment: {membership.paymentStatus}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-500">
-                            {membership.status === "Active"
-                              ? `${membership.daysRemaining ?? 0} days remaining`
-                              : membership.status === "Expired"
-                                ? "Membership expired"
-                                : membership.status === "Cancelled"
-                                  ? "Membership cancelled"
-                                  : `Plan validity: ${membership.planValidityDays ?? 0} days`}
-                          </p>
-                        </TableCell>
+                        <TableCell className="font-semibold">{membership.planNameSnapshot || nameOf(membership.planId)}</TableCell>
+                        <TableCell>{nameOf(membership.carId)}</TableCell>
+                        <TableCell className="max-w-[260px] whitespace-normal">{membership.planServicesSnapshot?.join(", ") || "Plan services"}</TableCell>
+                        <TableCell className="whitespace-nowrap">{new Date(membership.startDate).toLocaleDateString()}</TableCell>
+                        <TableCell className="whitespace-nowrap">{new Date(membership.endDate).toLocaleDateString()}</TableCell>
+                        <TableCell className="whitespace-nowrap">{new Date(membership.renewalDueDate || membership.endDate).toLocaleDateString()}{membership.renewalDueSoon ? " · Due soon" : ""}</TableCell>
+                        <TableCell>{completed}</TableCell>
+                        <TableCell>{reserved}</TableCell>
+                        <TableCell>{available} / {membership.includedWashes ?? 0}</TableCell>
+                        <TableCell className="font-medium">{membership.status}</TableCell>
+                        <TableCell>{membership.paymentStatus}</TableCell>
+                        <TableCell>{membership.status === "Active" ? membership.daysRemaining ?? 0 : "—"}</TableCell>
                         <TableCell className="whitespace-nowrap font-semibold">
                           ₹{membership.totalAmount}
                         </TableCell>
                         <TableCell className="text-right">
                           {membership.paymentStatus !== "Paid" &&
                           membership.status === "Pending" ? (
-                            <Button
-                              variant="outline"
+                            <IconActionButton
+                              label={paymentChoice === "Offline" ? "Offline payment pending" : "Pay now"}
                               onClick={() =>
                                 void payForMembership(
                                   membership,
@@ -604,12 +595,7 @@ const CustomerMemberships = () => {
                                 checkoutState.isLoading ||
                                 paymentChoice === "Offline"
                               }
-                            >
-                              <CreditCard className="mr-2 h-4 w-4" />
-                              {paymentChoice === "Offline"
-                                ? "Offline payment pending"
-                                : "Pay now"}
-                            </Button>
+                            ><CreditCard className="h-4 w-4" /></IconActionButton>
                           ) : membership.paymentStatus === "Paid" &&
                             membership.status === "Active" ? (
                             <BadgeCheck
@@ -622,7 +608,7 @@ const CustomerMemberships = () => {
                         </TableCell>
                       </TableRow>
                       <TableRow>
-                        <TableCell colSpan={6} className="bg-slate-50/60">
+                        <TableCell colSpan={14} className="bg-slate-50/60">
                           <details className="group">
                             <summary className="cursor-pointer text-sm font-medium text-slate-700 marker:text-slate-400">
                               Daily wash history ({membership.washHistory?.length ?? 0})
@@ -661,6 +647,17 @@ const CustomerMemberships = () => {
               </TableBody>
             </Table>
           </div>
+        )}
+        {!membershipsQuery.isLoading && !membershipsQuery.isError && (
+          <ListPagination
+            page={page}
+            totalPages={membershipsQuery.data?.meta?.totalPages ?? 1}
+            totalItems={membershipTotal}
+            pageSize={pageSize}
+            isLoading={membershipsQuery.isFetching}
+            itemLabel="memberships"
+            onPageChange={setPage}
+          />
         )}
       </section>
     </div>

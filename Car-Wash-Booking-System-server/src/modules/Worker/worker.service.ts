@@ -1,17 +1,23 @@
 
-import mongoose, { Types } from 'mongoose';
+import mongoose, { type FilterQuery, Types } from 'mongoose';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import QueryBuilder from '../../app/builder/QueryBuilder';
-import { WorkerSearchableFields, WORKER_STATUS } from './worker.constant';
+import { WORKER_STATUS } from './worker.constant';
 import { TWorker } from './worker.interface';
 import { Worker } from './worker.model';
 import Booking from '../Booking/booking.model';
 import { Car } from '../Car/car.model';
+import { Customer } from '../Customer/customer.model';
+import Flat from '../Flat/flat.model';
 import Membership from '../Membership/membership.model';
+import WashService from '../WashService/washService.model';
+import { User } from '../Auth/auth.model';
 import { AttendanceServices } from '../Attendance/attendance.service';
 import { getScheduledDateTime } from '../../app/utils/scheduledDateTime';
 import AppError from '../../app/errors/AppError';
-import { PaymentTransaction } from '../payment/paymentTransaction.model';
+import {
+  PaymentTransaction,
+  type IPaymentTransaction,
+} from '../payment/paymentTransaction.model';
 import { WalletService } from '../payment/wallet.service';
 import { NotificationService } from '../Notification/notification.service';
 import { Company } from '../Company/company.model';
@@ -77,20 +83,92 @@ const createWorkerIntoDB = async (payload: TWorker) => {
 };
 
 const getAllWorkersFromDB = async (query: Record<string, unknown>) => {
-  const workerQuery = new QueryBuilder(
-    Worker.find().select('-password'),
-    query,
-  )
-    .search(WorkerSearchableFields)
-    .filter()
-    .sort()
-    .paginate()
-    .fields();
+  const filter: Record<string, unknown> = {};
+  const status = query.status;
+  if (status === WORKER_STATUS.ACTIVE || status === WORKER_STATUS.INACTIVE) {
+    filter.status = status;
+  }
 
-  const data = await workerQuery.modelQuery;
-  const meta = await workerQuery.countTotal();
+  const searchTerm =
+    typeof query.searchTerm === 'string'
+      ? query.searchTerm.trim()
+      : typeof query.search === 'string'
+        ? query.search.trim()
+        : '';
+  if (searchTerm && searchTerm.length <= 100) {
+    const literalSearchTerm = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const searchConditions: Record<string, unknown>[] = [
+      ...['name', 'email', 'phone', 'address', 'status'].map((field) => ({
+        [field]: { $regex: literalSearchTerm, $options: 'i' },
+      })),
+    ];
+    const numericSearch = Number(searchTerm);
+    if (Number.isFinite(numericSearch)) {
+      searchConditions.push({ monthlySalary: numericSearch });
+    }
+    filter.$or = searchConditions;
+  }
 
-  return { meta, data };
+  const allowedSortFields: Record<string, string> = {
+    name: 'name',
+    email: 'email',
+    phone: 'phone',
+    address: 'address',
+    monthlySalary: 'monthlySalary',
+    status: 'status',
+    verificationStatus: 'verificationStatus',
+    createdAt: 'createdAt',
+    lastActiveAt: 'lastActiveAt',
+  };
+  const sortBy =
+    typeof query.sortBy === 'string' ? query.sortBy : 'createdAt';
+  const sortField = allowedSortFields[sortBy] ?? 'createdAt';
+  const sortDirection = query.sortOrder === 'asc' ? 1 : -1;
+  const sortOptions: Record<string, 1 | -1> = {
+    [sortField]: sortDirection,
+  };
+  if (sortField !== '_id') sortOptions._id = -1;
+
+  const paginationRequested =
+    query.page !== undefined || query.limit !== undefined;
+  const requestedPage = Number(query.page);
+  const requestedLimit = Number(query.limit);
+  const page =
+    Number.isSafeInteger(requestedPage) && requestedPage > 0
+      ? requestedPage
+      : 1;
+  const limit =
+    Number.isSafeInteger(requestedLimit) && requestedLimit > 0
+      ? Math.min(requestedLimit, 100)
+      : 25;
+
+  const baseQuery = Worker.find(filter)
+    .select('-password')
+    .sort(sortOptions);
+  if (paginationRequested) {
+    baseQuery.skip((page - 1) * limit).limit(limit);
+  }
+  const [total, data] = await Promise.all([
+    Worker.countDocuments(filter),
+    baseQuery,
+  ]);
+  const metaLimit = paginationRequested ? limit : Math.max(1, total);
+  const totalPages = paginationRequested
+    ? Math.ceil(total / limit)
+    : total > 0
+      ? 1
+      : 0;
+
+  return {
+    meta: {
+      page,
+      limit: metaLimit,
+      total,
+      totalPage: totalPages,
+      totalPages,
+    },
+    data,
+  };
 };
 
 const getWorkerStatsFromDB = async () => {
@@ -401,18 +479,73 @@ const getAssignedBookingsFromDB = async (
     typeof query.search === 'string' ? query.search.trim() : '';
 
   if (search) {
-    // Search booking ID if the supplied value is a valid ObjectId.
+    const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const searchConditions: Record<string, unknown>[] = [
+      { bookingId: { $regex: escapedSearch, $options: 'i' } },
+      { serviceNameSnapshot: { $regex: escapedSearch, $options: 'i' } },
+      { bookingTime: { $regex: escapedSearch, $options: 'i' } },
+      { status: { $regex: escapedSearch, $options: 'i' } },
+      { workStatus: { $regex: escapedSearch, $options: 'i' } },
+    ];
+
     if (Types.ObjectId.isValid(search)) {
-      filter._id = new Types.ObjectId(search);
-    } else {
-      // Do not guess customer fields that may not exist in your schema.
-      throw new Error(
-        'Search by booking ID only, or add the customer field from your Booking schema.',
-      );
+      searchConditions.push({ _id: new Types.ObjectId(search) });
     }
+
+    const [carIds, societyIds, flatIds, serviceIds] = await Promise.all([
+      Car.find({
+        $or: [
+          { registrationNumber: { $regex: escapedSearch, $options: 'i' } },
+          { make: { $regex: escapedSearch, $options: 'i' } },
+          { model: { $regex: escapedSearch, $options: 'i' } },
+        ],
+      }).distinct('_id'),
+      Society.find({ name: { $regex: escapedSearch, $options: 'i' } }).distinct('_id'),
+      Flat.find({ flatNumber: { $regex: escapedSearch, $options: 'i' } }).distinct('_id'),
+      WashService.find({ name: { $regex: escapedSearch, $options: 'i' } }).distinct('_id'),
+    ]);
+
+    if (carIds.length) searchConditions.push({ carId: { $in: carIds } });
+    if (societyIds.length) searchConditions.push({ societyId: { $in: societyIds } });
+    if (flatIds.length) searchConditions.push({ flatId: { $in: flatIds } });
+    if (serviceIds.length) searchConditions.push({ serviceId: { $in: serviceIds } });
+    filter.$or = searchConditions;
   }
 
-  const [data, total] = await Promise.all([
+  const calendarFilter = { ...filter };
+  if (typeof query.selectedDate === 'string') {
+    const selectedDate = new Date(query.selectedDate);
+    if (Number.isNaN(selectedDate.getTime())) {
+      throw new Error('Invalid selected schedule date');
+    }
+    const nextDate = new Date(selectedDate);
+    nextDate.setUTCDate(nextDate.getUTCDate() + 1);
+    filter.bookingDate = { $gte: selectedDate, $lt: nextDate };
+  }
+
+  const allowedSortFields: Record<string, string> = {
+    _id: '_id',
+    bookingDate: 'bookingDate',
+    bookingTime: 'bookingTime',
+    carId: 'carId',
+    societyId: 'societyId',
+    flatId: 'flatId',
+    serviceNameSnapshot: 'serviceNameSnapshot',
+    bookingKind: 'bookingKind',
+    amountPayable: 'amountPayable',
+    status: 'status',
+    workStatus: 'workStatus',
+    totalWorkingSeconds: 'totalWorkingSeconds',
+  };
+  const sortField =
+    allowedSortFields[String(query.sortBy ?? '')] ?? 'bookingDate';
+  const sortDirection = query.sortOrder === 'asc' ? 1 : -1;
+  const sortOptions: Record<string, 1 | -1> = {
+    [sortField]: sortDirection,
+  };
+  if (sortField !== '_id') sortOptions._id = -1;
+
+  const [data, total, dailyRows, summaryRows] = await Promise.all([
     Booking.find(filter)
       .populate('societyId')
       .populate('flatId')
@@ -420,12 +553,47 @@ const getAssignedBookingsFromDB = async (
       .populate('customerId', 'name email phone address imageUrl')
       .populate('serviceId')
       .populate('membershipId', 'includedWashes usedWashes reservedWashes')
-      .sort({ bookingDate: -1, bookingTime: 1 })
+      .sort(sortOptions)
       .skip(skip)
       .limit(limit)
       .lean(),
 
     Booking.countDocuments(filter),
+    Booking.aggregate([
+      { $match: calendarFilter },
+      {
+        $group: {
+          _id: {
+            $dateToString: {
+              format: '%Y-%m-%d',
+              date: '$bookingDate',
+              timezone: 'UTC',
+            },
+          },
+          count: { $sum: 1 },
+        },
+      },
+    ]),
+    Booking.aggregate([
+      { $match: calendarFilter },
+      {
+        $group: {
+          _id: null,
+          total: { $sum: 1 },
+          pending: {
+            $sum: {
+              $cond: [{ $in: ['$status', ['Pending', 'Confirmed']] }, 1, 0],
+            },
+          },
+          completed: {
+            $sum: { $cond: [{ $eq: ['$status', 'Completed'] }, 1, 0] },
+          },
+          cancelled: {
+            $sum: { $cond: [{ $eq: ['$status', 'Cancelled'] }, 1, 0] },
+          },
+        },
+      },
+    ]),
   ]);
 
   return {
@@ -434,6 +602,18 @@ const getAssignedBookingsFromDB = async (
       limit,
       total,
       totalPage: Math.ceil(total / limit),
+      dailyCounts: Object.fromEntries(
+        dailyRows.map((row: { _id: string; count: number }) => [
+          row._id,
+          row.count,
+        ]),
+      ),
+      summary: summaryRows[0] ?? {
+        total: 0,
+        pending: 0,
+        completed: 0,
+        cancelled: 0,
+      },
     },
     data: data.map(booking => {
       const verifiedAt = booking.vehicleQrVerifiedAt;
@@ -466,6 +646,8 @@ const getMyCashTransactionsFromDB = async (
     status?: 'Pending' | 'Paid' | 'Failed' | 'Refunded';
     from?: string;
     to?: string;
+    sortBy?: string;
+    sortOrder?: 'asc' | 'desc';
   },
 ) => {
   if (!Types.ObjectId.isValid(workerId)) {
@@ -497,19 +679,88 @@ const getMyCashTransactionsFromDB = async (
   }
   if (Object.keys(createdAt).length) query.createdAt = createdAt;
 
-  const [data, total, totals] = await Promise.all([
-    PaymentTransaction.find(query)
-      .populate({
-        path: 'bookingId',
-        select: 'bookingDate bookingTime serviceNameSnapshot status paymentType paymentMethod carId',
-        populate: {path: 'carId', select: 'registrationNumber make model'},
-      })
-      .populate('customerId', 'name email phone')
-      .populate('recordedByWorker', 'name')
-      .populate('recordedBy', 'name')
-      .sort({createdAt: -1})
-      .skip((page - 1) * limit)
-      .limit(limit),
+  const allowedSortFields: Record<string, string> = {
+    createdAt: 'createdAt',
+    receivedAt: 'receivedAt',
+    customerName: 'customerSort.name',
+    customerPhone: 'customerSort.phone',
+    customerEmail: 'customerSort.email',
+    serviceName: 'bookingSort.serviceNameSnapshot',
+    bookingDate: 'bookingSort.bookingDate',
+    bookingTime: 'bookingSort.bookingTime',
+    registrationNumber: 'carSort.registrationNumber',
+    carMake: 'carSort.make',
+    carModel: 'carSort.model',
+    recordedBy: 'recordedBySortName',
+    amount: 'amount',
+    status: 'status',
+    reference: 'reference',
+  };
+  const sortField =
+    allowedSortFields[filters.sortBy ?? 'createdAt'] ?? 'createdAt';
+  const sortDirection = filters.sortOrder === 'asc' ? 1 : -1;
+
+  const [sortedIds, total, totals] = await Promise.all([
+    PaymentTransaction.aggregate<{ _id: Types.ObjectId }>([
+      {$match: query as FilterQuery<IPaymentTransaction>},
+      {
+        $lookup: {
+          from: Customer.collection.name,
+          localField: 'customerId',
+          foreignField: '_id',
+          as: 'customerSort',
+        },
+      },
+      {
+        $lookup: {
+          from: Booking.collection.name,
+          localField: 'bookingId',
+          foreignField: '_id',
+          as: 'bookingSort',
+        },
+      },
+      {$unwind: {path: '$bookingSort', preserveNullAndEmptyArrays: true}},
+      {
+        $lookup: {
+          from: Car.collection.name,
+          localField: 'bookingSort.carId',
+          foreignField: '_id',
+          as: 'carSort',
+        },
+      },
+      {
+        $lookup: {
+          from: Worker.collection.name,
+          localField: 'recordedByWorker',
+          foreignField: '_id',
+          as: 'recordedWorkerSort',
+        },
+      },
+      {
+        $lookup: {
+          from: User.collection.name,
+          localField: 'recordedBy',
+          foreignField: '_id',
+          as: 'recordedUserSort',
+        },
+      },
+      {$unwind: {path: '$customerSort', preserveNullAndEmptyArrays: true}},
+      {$unwind: {path: '$carSort', preserveNullAndEmptyArrays: true}},
+      {$unwind: {path: '$recordedWorkerSort', preserveNullAndEmptyArrays: true}},
+      {$unwind: {path: '$recordedUserSort', preserveNullAndEmptyArrays: true}},
+      {
+        $addFields: {
+          receivedAt: {$ifNull: ['$verifiedAt', '$createdAt']},
+          recordedBySortName: {
+            $ifNull: ['$recordedWorkerSort.name', '$recordedUserSort.name'],
+          },
+        },
+      },
+      {$sort: {[sortField]: sortDirection, _id: -1}},
+      {$skip: (page - 1) * limit},
+      {$limit: limit},
+      {$project: {_id: 1}},
+    ]),
     PaymentTransaction.countDocuments(query),
     PaymentTransaction.aggregate([
       {$match: query},
@@ -528,6 +779,28 @@ const getMyCashTransactionsFromDB = async (
       },
     ]),
   ]);
+  const populatedTransactions =
+    sortedIds.length
+      ? await PaymentTransaction.find({
+          _id: { $in: sortedIds.map((item) => item._id) },
+        })
+      .populate({
+        path: 'bookingId',
+        select: 'bookingDate bookingTime serviceNameSnapshot status paymentType paymentMethod carId',
+        populate: {path: 'carId', select: 'registrationNumber make model'},
+      })
+      .populate('customerId', 'name email phone')
+      .populate('recordedByWorker', 'name')
+      .populate('recordedBy', 'name')
+      : [];
+  const transactionsById = new Map<string, (typeof populatedTransactions)[number]>();
+  populatedTransactions.forEach((transaction) => {
+    transactionsById.set(String(transaction._id), transaction);
+  });
+  const data = sortedIds.flatMap((item) => {
+    const transaction = transactionsById.get(String(item._id));
+    return transaction ? [transaction] : [];
+  });
   return {
     data,
     summary: totals[0] ?? {

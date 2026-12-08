@@ -84,6 +84,8 @@ export interface TMembershipListParams {
   planId?: string;
   page?: number;
   limit?: number;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
 }
 
 export interface TMembershipListResponse {
@@ -102,6 +104,8 @@ export interface TMembershipStats {
   pending: number;
   expired: number;
   cancelled: number;
+  paymentPending?: number;
+  paid?: number;
 }
 
 export interface TCustomerPlan {
@@ -171,6 +175,31 @@ export const membershipApi = baseApi.injectEndpoints({
     getCustomerMemberships: builder.query<TMembership[], void>({
       query: () => ({ url: "/memberships/mine" }),
       transformResponse: (response: unknown) => getArray<TMembership>(response),
+      providesTags: [{ type: "membership", id: "CUSTOMER_LIST" }],
+    }),
+
+    getCustomerMembershipsPage: builder.query<
+      TMembershipListResponse,
+      Pick<TMembershipListParams, "page" | "limit" | "sortBy" | "sortOrder">
+    >({
+      query: (params) => ({
+        url: "/memberships/mine",
+        params,
+      }),
+      transformResponse: (response: unknown): TMembershipListResponse => {
+        const outer =
+          response && typeof response === "object"
+            ? (response as Record<string, unknown>)
+            : {};
+        const data =
+          outer.data && typeof outer.data === "object"
+            ? (outer.data as Record<string, unknown>)
+            : {};
+        return {
+          data: getArray<TMembership>(response),
+          meta: (outer.meta ?? data.meta) as TMembershipListResponse["meta"],
+        };
+      },
       providesTags: [{ type: "membership", id: "CUSTOMER_LIST" }],
     }),
 
@@ -330,12 +359,14 @@ export const membershipApi = baseApi.injectEndpoints({
 
 export const {
   useGetCustomerMembershipsQuery,
+  useGetCustomerMembershipsPageQuery,
   useGetCustomerPlansQuery,
   useGetMembershipOffersQuery,
   usePurchaseCustomerMembershipMutation,
   useStartStripeMembershipCheckoutMutation,
   useConfirmStripeMembershipPaymentMutation,
   useGetMembershipsQuery,
+  useLazyGetMembershipsQuery,
   useGetSingleMembershipQuery,
   useGetMembershipStatsQuery,
   useCreateMembershipMutation,

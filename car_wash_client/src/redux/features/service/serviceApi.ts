@@ -1,7 +1,23 @@
 import { baseApi } from "../../api/baseApi";
+import type { TMeta, TService } from "@/types/ServiceType";
 export type TQueryParam = {
   name: string;
   value: boolean | React.Key;
+};
+
+export type TServiceListParams = {
+  searchTerm?: string;
+  page?: number;
+  limit?: number;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
+};
+
+type TServiceListResponse = {
+  data?: {
+    result?: TService[];
+    meta?: TMeta;
+  };
 };
 
 const ServiceApi = baseApi.injectEndpoints({
@@ -15,12 +31,18 @@ const ServiceApi = baseApi.injectEndpoints({
 
       invalidatesTags: ["service"],
     }),
-    getService: builder.query({
+    getService: builder.query<TServiceListResponse, TServiceListParams | TQueryParam[] | void>({
       query: (args) => {
         const params = new URLSearchParams();
-        if (args) {
+        if (Array.isArray(args)) {
           args.forEach((item: TQueryParam) => {
             params.append(item.name, item.value as string);
+          });
+        } else if (args) {
+          Object.entries(args).forEach(([name, value]) => {
+            if (value !== undefined && value !== "") {
+              params.append(name, String(value));
+            }
           });
         }
         return {
@@ -60,6 +82,7 @@ const ServiceApi = baseApi.injectEndpoints({
 
 export const {
   useGetServiceQuery,
+  useLazyGetServiceQuery,
   useGetSingleServiceQuery,
   useCreateServiceMutation,
   useUpdateServiceMutation,

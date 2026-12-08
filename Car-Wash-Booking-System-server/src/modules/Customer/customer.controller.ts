@@ -116,8 +116,8 @@ const createCustomer = catchAsync(async (req, res) => {
   });
 });
 
-const getAllCustomers = catchAsync(async (_req, res) => {
-  const customers = await CustomerServices.getAllCustomersFromDB();
+const getAllCustomers = catchAsync(async (req, res) => {
+  const customers = await CustomerServices.getAllCustomersFromDB(req.query);
   sendResponse(res, {
     success: true,
     statusCode: httpStatus.OK,

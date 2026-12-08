@@ -51,17 +51,55 @@ export interface TRejectFlatPayload {
 export interface TFlatListResponse {
   success?: boolean;
   message?: string;
-  data?: TFlat[] | { result?: TFlat[]; data?: TFlat[] };
+  data?:
+    | TFlat[]
+    | {
+        result?: TFlat[];
+        data?: TFlat[];
+        total?: number;
+        meta?: {
+          page?: number;
+          limit?: number;
+          total?: number;
+          totalPages?: number;
+          allTotal?: number;
+          pending?: number;
+          verified?: number;
+          rejected?: number;
+        };
+      };
   result?: TFlat[];
+  meta?: {
+    page?: number;
+    limit?: number;
+    total?: number;
+    totalPages?: number;
+    allTotal?: number;
+    pending?: number;
+    verified?: number;
+    rejected?: number;
+  };
+}
+
+export interface TFlatListParams {
+  page?: number;
+  limit?: number;
+  search?: string;
+  societyId?: string;
+  status?: TFlatStatus;
+  verificationStatus?: TFlatVerificationStatus;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
 }
 
 export const flatApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     // ADMIN: Get all flats
-    getFlats: builder.query<TFlatListResponse, void>({
-      query: () => ({
+    getFlats: builder.query<TFlatListResponse, TFlatListParams | void>({
+      query: (params) => ({
         url: "/flats",
         method: "GET",
+        params: params ?? undefined,
       }),
       providesTags: ["flat"],
     }),
@@ -78,10 +116,11 @@ export const flatApi = baseApi.injectEndpoints({
     }),
 
     // CUSTOMER: Get flats submitted by the logged-in customer
-    getMyFlats: builder.query<TFlatListResponse, void>({
-      query: () => ({
+    getMyFlats: builder.query<TFlatListResponse, TFlatListParams | void>({
+      query: (params) => ({
         url: "/flats/my",
         method: "GET",
+        params: params ?? undefined,
       }),
       providesTags: ["flat"],
     }),
@@ -179,6 +218,7 @@ export const flatApi = baseApi.injectEndpoints({
 
 export const {
   useGetFlatsQuery,
+  useLazyGetFlatsQuery,
   useGetSingleFlatQuery,
   useGetMyFlatsQuery,
   useGetVerifiedFlatsBySocietyQuery,

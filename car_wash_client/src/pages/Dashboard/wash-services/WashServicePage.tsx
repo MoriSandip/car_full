@@ -15,6 +15,8 @@ import {
   useCreateWashServiceMutation,
   useDeleteWashServiceMutation,
   useGetWashServicesQuery,
+  useLazyGetWashServicesQuery,
+  useGetWashServiceStatsQuery,
   useGetWashServicePriceHistoryQuery,
   useUpdateWashServiceMutation,
 } from "@/redux/features/washService/washServiceApi";
@@ -54,6 +56,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
+import ListPagination from "@/components/ListPagination";
+import IconActionButton from "@/components/IconActionButton";
 
 type TStatus = "Active" | "Inactive";
 type TMode = "add" | "edit" | "view";
@@ -133,6 +139,8 @@ const getErrorMessage = (error: unknown): string => {
 };
 
 const WashServicePage: React.FC = () => {
+  const { page, setPage, sortBy, sortOrder, sortByColumn, pageSize } =
+    useServerTable("name");
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
 
@@ -154,10 +162,15 @@ const WashServicePage: React.FC = () => {
     isError,
     refetch,
   } = useGetWashServicesQuery({
-    searchTerm,
-    page: 1,
-    limit: 100,
+    searchTerm: searchTerm.trim() || undefined,
+    status: statusFilter === "all" ? undefined : statusFilter,
+    page,
+    limit: pageSize,
+    sortBy,
+    sortOrder,
   });
+  const { data: serviceStats } = useGetWashServiceStatsQuery();
+  const [getWashServicesPage] = useLazyGetWashServicesQuery();
 
   const [createService, { isLoading: isCreating }] =
     useCreateWashServiceMutation();
@@ -193,15 +206,15 @@ const WashServicePage: React.FC = () => {
     });
   }, [services, searchTerm, statusFilter]);
 
-  const activeCount = services.filter(
+  const activeCount = serviceStats?.data.active ?? services.filter(
     (service) => service.status === "Active"
   ).length;
 
-  const inactiveCount = services.filter(
+  const inactiveCount = serviceStats?.data.inactive ?? services.filter(
     (service) => service.status === "Inactive"
   ).length;
 
-  const totalValue = services.reduce(
+  const totalValue = serviceStats?.data.totalValue ?? services.reduce(
     (sum, service) => sum + Number(service.price || 0),
     0
   );
@@ -320,7 +333,29 @@ const WashServicePage: React.FC = () => {
     }
   };
 
-  const exportCSV = () => {
+  const exportCSV = async () => {
+    const allServices: TWashService[] = [];
+    let exportPage = 1;
+    let totalPages = 1;
+    try {
+      do {
+        const response = await getWashServicesPage({
+          searchTerm: searchTerm.trim() || undefined,
+          status: statusFilter === "all" ? undefined : statusFilter,
+          page: exportPage,
+          limit: pageSize,
+          sortBy,
+          sortOrder,
+        }).unwrap();
+        allServices.push(...getServices(response));
+        totalPages = response.meta?.totalPage ?? response.meta?.totalPages ?? 1;
+        exportPage += 1;
+      } while (exportPage <= totalPages);
+    } catch {
+      toast.error("Wash services could not be exported.");
+      return;
+    }
+
     const headers = [
       "Service Name",
       "Description",
@@ -329,7 +364,7 @@ const WashServicePage: React.FC = () => {
       "Status",
     ];
 
-    const rows = filteredServices.map((service) => [
+    const rows = allServices.map((service) => [
       service.name,
       service.description || "",
       service.price,
@@ -408,7 +443,7 @@ const WashServicePage: React.FC = () => {
           </CardHeader>
           <CardContent>
             <div className="flex items-center justify-between">
-              <p className="text-2xl font-bold">{services.length}</p>
+              <p className="text-2xl font-bold">{serviceStats?.data.total ?? serviceResponse?.meta?.total ?? services.length}</p>
               <Droplets className="h-5 w-5 text-muted-foreground" />
             </div>
           </CardContent>
@@ -476,13 +511,19 @@ const WashServicePage: React.FC = () => {
                 className="pl-9"
                 placeholder="Search service name or description..."
                 value={searchTerm}
-                onChange={(event) => setSearchTerm(event.target.value)}
+                onChange={(event) => {
+                  setPage(1);
+                  setSearchTerm(event.target.value);
+                }}
               />
               </div>
 
             <Select
               value={statusFilter}
-              onValueChange={setStatusFilter}
+              onValueChange={(value) => {
+                setPage(1);
+                setStatusFilter(value);
+              }}
             >
               <SelectTrigger>
                 <SelectValue placeholder="Filter by status" />
@@ -511,13 +552,15 @@ const WashServicePage: React.FC = () => {
             </div>
           ) : (
             <div className="overflow-x-auto rounded-md border">
-              <Table>
+              <Table className="min-w-[1000px]">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Service</TableHead>
-                    <TableHead>Price</TableHead>
-                    <TableHead>Duration</TableHead>
-                    <TableHead>Status</TableHead>
+                    <SortableTableHead label="Service" sortKey="name" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Description" sortKey="description" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Price" sortKey="price" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Duration" sortKey="durationMinutes" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Requires water" sortKey="requiresWater" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Status" sortKey="status" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                     <TableHead className="text-right">
                       Actions
                     </TableHead>
@@ -528,7 +571,7 @@ const WashServicePage: React.FC = () => {
                   {filteredServices.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={5}
+                        colSpan={7}
                         className="h-24 text-center text-muted-foreground"
                       >
                         No wash services found.
@@ -537,14 +580,8 @@ const WashServicePage: React.FC = () => {
                   ) : (
                     filteredServices.map((service) => (
                       <TableRow key={service._id}>
-                        <TableCell>
-                          <div className="font-medium">
-                            {service.name}
-                          </div>
-                          <div className="max-w-md truncate text-xs text-muted-foreground">
-                            {service.description || "—"}
-                          </div>
-                        </TableCell>
+                        <TableCell className="font-medium">{service.name}</TableCell>
+                        <TableCell className="max-w-md">{service.description || "—"}</TableCell>
 
                         <TableCell className="font-medium">
                           ₹{Number(service.price).toFixed(2)}
@@ -553,6 +590,8 @@ const WashServicePage: React.FC = () => {
                         <TableCell>
                           {service.durationMinutes} min
                         </TableCell>
+
+                        <TableCell>{service.requiresWater === false ? "No" : "Yes"}</TableCell>
 
                         <TableCell>
                           <span
@@ -566,49 +605,33 @@ const WashServicePage: React.FC = () => {
 
                         <TableCell>
                           <div className="flex justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="Price history"
+                            <IconActionButton
+                              label="Price history"
                               onClick={() => {
                                 setSelectedService(service);
                                 setHistoryOpen(true);
                               }}
-                            >
-                              <History className="h-4 w-4" />
-                            </Button>
+                            ><History className="h-4 w-4" /></IconActionButton>
 
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="View Service"
+                            <IconActionButton
+                              label="View Service"
                               onClick={() => openViewForm(service)}
-                            >
-                              <Eye className="h-4 w-4" />
-                            </Button>
+                            ><Eye className="h-4 w-4" /></IconActionButton>
 
                             <SupportWriteAction>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="Edit Service"
+                              <IconActionButton
+                                label="Edit Service"
                                 onClick={() => openEditForm(service)}
-                              >
-                                <Pencil className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="Delete Service"
+                              ><Pencil className="h-4 w-4" /></IconActionButton>
+                              <IconActionButton
+                                label="Delete Service"
                                 className="text-red-600 hover:text-red-700"
                                 onClick={() => {
                                   setSelectedService(service);
                                   setActionError("");
                                   setDeleteOpen(true);
                                 }}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
+                              ><Trash2 className="h-4 w-4" /></IconActionButton>
                             </SupportWriteAction>
                           </div>
                         </TableCell>
@@ -624,6 +647,17 @@ const WashServicePage: React.FC = () => {
             <p className="text-xs text-muted-foreground">
               Refreshing data...
             </p>
+          )}
+          {!isLoading && !isError && (
+            <ListPagination
+              page={page}
+              totalPages={serviceResponse?.meta?.totalPage ?? serviceResponse?.meta?.totalPages ?? 1}
+              totalItems={serviceResponse?.meta?.total ?? services.length}
+              pageSize={pageSize}
+              isLoading={isFetching}
+              itemLabel="wash services"
+              onPageChange={setPage}
+            />
           )}
         </CardContent>
       </Card>

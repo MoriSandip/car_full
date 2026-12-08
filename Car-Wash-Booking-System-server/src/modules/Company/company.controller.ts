@@ -25,38 +25,41 @@ const getReportFilters = (req: Request) => ({
     typeof req.query.companyId === "string" ? req.query.companyId : undefined,
 });
 
-const listCompanies = catchAsync(async (_req, res) => {
-  const companies = await CompanyService.listCompanies();
+const listCompanies = catchAsync(async (req, res) => {
+  const listed = await CompanyService.listCompanies(req.query);
+  const companies = Array.isArray(listed) ? listed : listed.result;
   const usage = await CompanySaasService.getCompanyUsage(
     companies.map((company) => String(company._id)),
   );
+  const data = companies.map((company) => ({
+    ...company,
+    subscriptionStatus: company.subscriptionStatus ?? "UNASSIGNED",
+    paymentStatus: company.paymentStatus ?? "UNPAID",
+    subscriptionPrice: company.subscriptionPrice ?? 0,
+    subscriptionCurrency: company.subscriptionCurrency ?? "INR",
+    limits: {
+      maxBookingsPerMonth: null,
+      maxWorkers: null,
+      maxSocieties: null,
+      ...company.limits,
+    },
+    features: { ...defaultCompanyFeatures(), ...company.features },
+    branding: {
+      logoUrl: "",
+      appName: "",
+      supportEmail: "",
+      supportPhone: "",
+      customDomain: "",
+      ...company.branding,
+    },
+    usage: usage[String(company._id)],
+  }));
   sendResponse(res, {
     success: true,
     statusCode: httpStatus.OK,
     message: "Companies retrieved.",
-    data: companies.map((company) => ({
-      ...company,
-      subscriptionStatus: company.subscriptionStatus ?? "UNASSIGNED",
-      paymentStatus: company.paymentStatus ?? "UNPAID",
-      subscriptionPrice: company.subscriptionPrice ?? 0,
-      subscriptionCurrency: company.subscriptionCurrency ?? "INR",
-      limits: {
-        maxBookingsPerMonth: null,
-        maxWorkers: null,
-        maxSocieties: null,
-        ...company.limits,
-      },
-      features: { ...defaultCompanyFeatures(), ...company.features },
-      branding: {
-        logoUrl: "",
-        appName: "",
-        supportEmail: "",
-        supportPhone: "",
-        customDomain: "",
-        ...company.branding,
-      },
-      usage: usage[String(company._id)],
-    })),
+    data,
+    ...(!Array.isArray(listed) ? { meta: listed.meta } : {}),
   });
 });
 
@@ -122,13 +125,14 @@ const updateCompanyStatus = catchAsync(async (req, res) => {
   });
 });
 
-const listPlans = catchAsync(async (_req, res) => {
-  const plans = await CompanySaasService.listPlans();
+const listPlans = catchAsync(async (req, res) => {
+  const listed = await CompanySaasService.listPlans(req.query);
   sendResponse(res, {
     success: true,
     statusCode: httpStatus.OK,
     message: "Subscription plans retrieved.",
-    data: plans,
+    data: Array.isArray(listed) ? listed : listed.result,
+    ...(!Array.isArray(listed) ? { meta: listed.meta } : {}),
   });
 });
 
@@ -414,8 +418,18 @@ const createSupportRequest = catchAsync(async (req, res) => {
   });
 });
 
-const listMySupportRequests = catchAsync(async (_req, res) => {
-  const requests = await CompanySaasService.listMySupportRequests();
+const listMySupportRequests = catchAsync(async (req, res) => {
+  const hasPagination = req.query.page !== undefined || req.query.limit !== undefined;
+  const requests = await CompanySaasService.listMySupportRequests(
+    hasPagination
+      ? {
+          page: Number(req.query.page ?? 1),
+          limit: Number(req.query.limit ?? 25),
+          sortBy: typeof req.query.sortBy === "string" ? req.query.sortBy : undefined,
+          sortOrder: req.query.sortOrder === "asc" ? "asc" : "desc",
+        }
+      : undefined,
+  );
   sendResponse(res, {
     success: true,
     statusCode: httpStatus.OK,
@@ -459,6 +473,14 @@ const listSupportRequests = catchAsync(async (req, res) => {
           | "IN_PROGRESS"
           | "RESOLVED"
           | "CLOSED"
+      : undefined,
+    req.query.page !== undefined || req.query.limit !== undefined
+      ? {
+          page: Number(req.query.page ?? 1),
+          limit: Number(req.query.limit ?? 25),
+          sortBy: typeof req.query.sortBy === "string" ? req.query.sortBy : undefined,
+          sortOrder: req.query.sortOrder === "asc" ? "asc" : "desc",
+        }
       : undefined,
   );
   sendResponse(res, {

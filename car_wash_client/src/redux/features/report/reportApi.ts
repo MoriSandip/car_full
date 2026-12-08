@@ -99,7 +99,12 @@ export const reportApi = baseApi.injectEndpoints({
     }),
     getReportBookings: builder.query<
       ApiResponse<ReportBookingsPage>,
-      ReportFilters & { page: number; limit: number }
+      ReportFilters & {
+        page: number;
+        limit: number;
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
+      }
     >({
       query: (params) => ({ url: "/reports/bookings", params }),
       providesTags: ["Reports"],

@@ -10,10 +10,7 @@ import {
   XCircle,
   Eye,
   Pencil,
-  Layers3,
-  Ruler,
   AlertCircle,
-  CalendarDays,
   ShieldCheck,
 } from "lucide-react";
 
@@ -23,6 +20,10 @@ import { Button } from "@/components/ui/button";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import ListPagination from "@/components/ListPagination";
+import SortableTableHead from "@/components/SortableTableHead";
+import IconActionButton from "@/components/IconActionButton";
+import useServerTable from "@/components/useServerTable";
 
 import {
   Card,
@@ -169,40 +170,6 @@ const getVerificationBadge = (status?: string) => {
   }
 };
 
-const getOccupancyBadge = (status: TFlat["status"]) => {
-  switch (status) {
-    case "Occupied":
-      return (
-        <Badge
-          variant="outline"
-          className="border-blue-200 bg-blue-50 text-blue-700"
-        >
-          Occupied
-        </Badge>
-      );
-
-    case "Maintenance":
-      return (
-        <Badge
-          variant="outline"
-          className="border-orange-200 bg-orange-50 text-orange-700"
-        >
-          Maintenance
-        </Badge>
-      );
-
-    default:
-      return (
-        <Badge
-          variant="outline"
-          className="border-gray-200 bg-gray-50 text-gray-700"
-        >
-          Available
-        </Badge>
-      );
-  }
-};
-
 const getErrorMessage = (error: unknown) => {
   if (error && typeof error === "object") {
     const apiError = error as {
@@ -238,25 +205,81 @@ const formatDate = (date?: string | null) => {
   });
 };
 
+const getFlatTotal = (response: unknown, fallback: number): number => {
+  if (!response || typeof response !== "object") return fallback;
+  const body = response as {
+    data?: { total?: number; meta?: { total?: number } };
+  };
+  return body.data?.meta?.total ?? body.data?.total ?? fallback;
+};
+
+const getFlatAllTotal = (response: unknown, fallback: number): number => {
+  if (!response || typeof response !== "object") return fallback;
+  const body = response as { data?: { meta?: { allTotal?: number } } };
+  return body.data?.meta?.allTotal ?? fallback;
+};
+
+const getFlatStatusCounts = (response: unknown, flats: TFlat[]) => {
+  const body =
+    response && typeof response === "object"
+      ? (response as {
+          data?: {
+            meta?: {
+              pending?: number;
+              verified?: number;
+              rejected?: number;
+            };
+          };
+        })
+      : undefined;
+  const counts = body?.data?.meta;
+  return {
+    pending:
+      counts?.pending ??
+      flats.filter(
+        (flat) => getVerificationStatus(flat.verificationStatus) === "PENDING",
+      ).length,
+    verified:
+      counts?.verified ??
+      flats.filter(
+        (flat) => getVerificationStatus(flat.verificationStatus) === "VERIFIED",
+      ).length,
+    rejected:
+      counts?.rejected ??
+      flats.filter(
+        (flat) => getVerificationStatus(flat.verificationStatus) === "REJECTED",
+      ).length,
+  };
+};
+
 const CFlat: React.FC = () => {
+  const [search, setSearch] = useState("");
+
+  const [verificationFilter, setVerificationFilter] =
+    useState<"ALL" | TFlatVerificationStatus>("ALL");
+  const table = useServerTable("createdAt");
+
   const {
     data: flatsResponse,
     isLoading,
     isFetching,
     error,
     refetch,
-  } = useGetMyFlatsQuery(undefined);
+  } = useGetMyFlatsQuery({
+    page: table.page,
+    limit: table.pageSize,
+    search: search.trim() || undefined,
+    verificationStatus:
+      verificationFilter === "ALL" ? undefined : verificationFilter,
+    sortBy: table.sortBy,
+    sortOrder: table.sortOrder,
+  });
 
   const [createFlat, { isLoading: isCreating }] =
     useCreateFlatMutation();
 
   const [updateFlat, { isLoading: isUpdating }] =
     useUpdateFlatMutation();
-
-  const [search, setSearch] = useState("");
-
-  const [verificationFilter, setVerificationFilter] =
-    useState<"ALL" | TFlatVerificationStatus>("ALL");
 
   const [dialogOpen, setDialogOpen] = useState(false);
 
@@ -271,6 +294,9 @@ const CFlat: React.FC = () => {
     () => getFlatArray(flatsResponse),
     [flatsResponse],
   );
+  const flatsTotal = getFlatTotal(flatsResponse, flats.length);
+  const flatsAllTotal = getFlatAllTotal(flatsResponse, flats.length);
+  const statusCounts = getFlatStatusCounts(flatsResponse, flats);
 
   const filteredFlats = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -299,21 +325,6 @@ const CFlat: React.FC = () => {
       return matchesSearch && matchesVerification;
     });
   }, [flats, search, verificationFilter]);
-
-  const pendingCount = flats.filter(
-    (flat) =>
-      getVerificationStatus(flat.verificationStatus) === "PENDING",
-  ).length;
-
-  const verifiedCount = flats.filter(
-    (flat) =>
-      getVerificationStatus(flat.verificationStatus) === "VERIFIED",
-  ).length;
-
-  const rejectedCount = flats.filter(
-    (flat) =>
-      getVerificationStatus(flat.verificationStatus) === "REJECTED",
-  ).length;
 
   const openAddDialog = () => {
     setSelectedFlat(null);
@@ -440,7 +451,7 @@ const CFlat: React.FC = () => {
             <div>
               <p className="text-sm text-slate-500">Total Flats</p>
               <p className="mt-1 text-2xl font-bold text-slate-900">
-                {flats.length}
+                {flatsAllTotal}
               </p>
             </div>
 
@@ -455,7 +466,7 @@ const CFlat: React.FC = () => {
             <div>
               <p className="text-sm text-slate-500">Pending Approval</p>
               <p className="mt-1 text-2xl font-bold text-amber-600">
-                {pendingCount}
+                {statusCounts.pending}
               </p>
             </div>
 
@@ -470,7 +481,7 @@ const CFlat: React.FC = () => {
             <div>
               <p className="text-sm text-slate-500">Verified Flats</p>
               <p className="mt-1 text-2xl font-bold text-green-600">
-                {verifiedCount}
+                {statusCounts.verified}
               </p>
             </div>
 
@@ -485,7 +496,7 @@ const CFlat: React.FC = () => {
             <div>
               <p className="text-sm text-slate-500">Rejected Flats</p>
               <p className="mt-1 text-2xl font-bold text-red-600">
-                {rejectedCount}
+                {statusCounts.rejected}
               </p>
             </div>
 
@@ -538,7 +549,10 @@ const CFlat: React.FC = () => {
                   <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                   <Input
                     value={search}
-                    onChange={(event) => setSearch(event.target.value)}
+                    onChange={(event) => {
+                      setSearch(event.target.value);
+                      table.setPage(1);
+                    }}
                     placeholder="Search flats..."
                     className="pl-9 sm:w-64"
                   />
@@ -547,9 +561,12 @@ const CFlat: React.FC = () => {
                 <select
                   value={verificationFilter}
                   onChange={(event) =>
-                    setVerificationFilter(
-                      event.target.value as "ALL" | TFlatVerificationStatus,
-                    )
+                    {
+                      setVerificationFilter(
+                        event.target.value as "ALL" | TFlatVerificationStatus,
+                      );
+                      table.setPage(1);
+                    }
                   }
                   className="h-10 rounded-md border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-primary"
                 >
@@ -602,16 +619,20 @@ const CFlat: React.FC = () => {
           ) : (
             <>
               {/* Desktop table */}
-              <div className="hidden overflow-x-auto md:block">
+              <div className="overflow-x-auto">
                 <table className="list-table">
                   <thead>
                     <tr className="border-b bg-slate-50 text-slate-500">
-                      <th className="px-4 py-3 font-medium">Flat</th>
-                      <th className="px-4 py-3 font-medium">Society</th>
-                      <th className="px-4 py-3 font-medium">Details</th>
-                      <th className="px-4 py-3 font-medium">Occupancy</th>
-                      <th className="px-4 py-3 font-medium">Approval</th>
-                      <th className="px-4 py-3 font-medium">Registered</th>
+                      <SortableTableHead label="Flat" sortKey="flatNumber" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Block" sortKey="block" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Society" sortKey="societyId" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Type" sortKey="flatType" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Floor" sortKey="floorNumber" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Area (sq ft)" sortKey="area" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Occupancy" sortKey="status" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Approval" sortKey="verificationStatus" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Rejection note" sortKey="verificationNote" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Registered" sortKey="createdAt" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                       <th className="px-4 py-3 text-right font-medium">
                         Actions
                       </th>
@@ -624,107 +645,39 @@ const CFlat: React.FC = () => {
                         key={flat._id}
                         className="border-b last:border-0 hover:bg-slate-50/70"
                       >
-                        <td className="px-4 py-4">
-                          <div className="flex items-center gap-3">
-                            <div className="rounded-lg bg-primary/10 p-2">
-                              <Home className="h-5 w-5 text-primary" />
-                            </div>
-
-                            <div>
-                              <p className="font-semibold text-slate-900">
-                                {flat.flatNumber}
-                              </p>
-
-                              <p className="text-xs text-slate-500">
-                                {flat.block
-                                  ? `Block ${flat.block}`
-                                  : "No block"}
-                              </p>
-                            </div>
-                          </div>
-                        </td>
+                        <td className="px-4 py-4 font-semibold">{flat.flatNumber}</td>
+                        <td className="px-4 py-4">{flat.block || "—"}</td>
+                        <td className="px-4 py-4">{getSocietyName(flat.societyId)}</td>
+                        <td className="px-4 py-4">{flat.flatType || "—"}</td>
+                        <td className="px-4 py-4">{flat.floorNumber ?? "—"}</td>
+                        <td className="px-4 py-4">{flat.area ?? "—"}</td>
+                        <td className="px-4 py-4">{flat.status}</td>
 
                         <td className="px-4 py-4">
-                          <div className="flex items-center gap-2 text-slate-700">
-                            <Building2 className="h-4 w-4 text-slate-400" />
-                            {getSocietyName(flat.societyId)}
-                          </div>
+                          {getVerificationBadge(flat.verificationStatus)}
                         </td>
 
-                        <td className="px-4 py-4">
-                          <p className="font-medium text-slate-800">
-                            {flat.flatType || "Type not specified"}
-                          </p>
-
-                          <div className="mt-1 flex flex-wrap gap-3 text-xs text-slate-500">
-                            {flat.floorNumber !== undefined && (
-                              <span className="inline-flex items-center gap-1">
-                                <Layers3 className="h-3.5 w-3.5" />
-                                Floor {flat.floorNumber}
-                              </span>
-                            )}
-
-                            {flat.area !== undefined && (
-                              <span className="inline-flex items-center gap-1">
-                                <Ruler className="h-3.5 w-3.5" />
-                                {flat.area} sq ft
-                              </span>
-                            )}
-                          </div>
-                        </td>
-
-                        <td className="px-4 py-4">
-                          {getOccupancyBadge(flat.status)}
-                        </td>
-
-                        <td className="px-4 py-4">
-                          <div className="space-y-1">
-                            {getVerificationBadge(
-                              flat.verificationStatus,
-                            )}
-
-                            {getVerificationStatus(
-                              flat.verificationStatus,
-                            ) === "REJECTED" &&
-                              flat.verificationNote && (
-                                <p className="max-w-48 text-xs text-red-600">
-                                  {flat.verificationNote}
-                                </p>
-                              )}
-                          </div>
-                        </td>
-
-                        <td className="px-4 py-4">
-                          <div className="flex items-center gap-2 text-xs text-slate-500">
-                            <CalendarDays className="h-4 w-4" />
-                            {formatDate(flat.createdAt)}
-                          </div>
-                        </td>
+                        <td className="px-4 py-4">{flat.verificationNote || "—"}</td>
+                        <td className="px-4 py-4">{formatDate(flat.createdAt)}</td>
 
                         <td className="px-4 py-4">
                           <div className="flex justify-end gap-1">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              title="View flat"
+                            <IconActionButton
+                              label={`View flat ${flat.flatNumber}`}
                               onClick={() => openViewDialog(flat)}
                             >
                               <Eye className="h-4 w-4" />
-                            </Button>
+                            </IconActionButton>
 
                             {getVerificationStatus(
                               flat.verificationStatus,
                             ) !== "VERIFIED" && (
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                title="Edit flat"
+                              <IconActionButton
+                                label={`Edit flat ${flat.flatNumber}`}
                                 onClick={() => openEditDialog(flat)}
                               >
                                 <Pencil className="h-4 w-4" />
-                              </Button>
+                              </IconActionButton>
                             )}
                           </div>
                         </td>
@@ -733,106 +686,15 @@ const CFlat: React.FC = () => {
                   </tbody>
                 </table>
               </div>
-
-              {/* Mobile cards */}
-              <div className="grid grid-cols-1 gap-4 md:hidden">
-                {filteredFlats.map((flat) => (
-                  <div
-                    key={flat._id}
-                    className="rounded-xl border border-slate-200 bg-white p-4"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <div className="rounded-lg bg-primary/10 p-2.5">
-                          <Home className="h-5 w-5 text-primary" />
-                        </div>
-
-                        <div>
-                          <h3 className="font-semibold text-slate-900">
-                            {flat.flatNumber}
-                          </h3>
-
-                          <p className="text-sm text-slate-500">
-                            {flat.block
-                              ? `Block ${flat.block}`
-                              : "No block"}
-                          </p>
-                        </div>
-                      </div>
-
-                      {getVerificationBadge(
-                        flat.verificationStatus,
-                      )}
-                    </div>
-
-                    <div className="mt-4 space-y-2 text-sm text-slate-600">
-                      <p className="flex items-center gap-2">
-                        <Building2 className="h-4 w-4 text-slate-400" />
-                        {getSocietyName(flat.societyId)}
-                      </p>
-
-                      <p>
-                        {flat.flatType || "Type not specified"}
-                        {flat.floorNumber !== undefined
-                          ? ` · Floor ${flat.floorNumber}`
-                          : ""}
-                        {flat.area !== undefined
-                          ? ` · ${flat.area} sq ft`
-                          : ""}
-                      </p>
-
-                      <div>{getOccupancyBadge(flat.status)}</div>
-
-                      <p className="flex items-center gap-2 text-xs text-slate-500">
-                        <CalendarDays className="h-3.5 w-3.5" />
-                        Registered: {formatDate(flat.createdAt)}
-                      </p>
-
-                      {getVerificationStatus(
-                        flat.verificationStatus,
-                      ) === "REJECTED" && (
-                        <div className="rounded-md bg-red-50 p-2 text-xs text-red-700">
-                          <strong>Rejection reason:</strong>{" "}
-                          {flat.verificationNote ||
-                            "No rejection reason provided."}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="mt-4 flex gap-2 border-t pt-3">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="flex-1"
-                        onClick={() => openViewDialog(flat)}
-                      >
-                        <Eye className="mr-2 h-4 w-4" />
-                        View
-                      </Button>
-
-                      {getVerificationStatus(
-                        flat.verificationStatus,
-                      ) !== "VERIFIED" && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="flex-1"
-                          onClick={() => openEditDialog(flat)}
-                        >
-                          <Pencil className="mr-2 h-4 w-4" />
-                          Edit
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="mt-4 text-xs text-muted-foreground">
-                Showing {filteredFlats.length} of {flats.length} flats
-              </div>
+              <ListPagination
+                page={table.page}
+                totalPages={Math.max(1, Math.ceil(flatsTotal / table.pageSize))}
+                totalItems={flatsTotal}
+                pageSize={table.pageSize}
+                isLoading={isFetching}
+                itemLabel="flats"
+                onPageChange={table.setPage}
+              />
             </>
           )}
         </CardContent>

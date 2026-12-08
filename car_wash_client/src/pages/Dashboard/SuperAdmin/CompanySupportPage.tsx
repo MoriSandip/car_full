@@ -1,8 +1,7 @@
-import { CheckCircle2, Clock3, Pencil, ShieldCheck, TicketCheck } from "lucide-react";
+import { CheckCircle2, Clock3, Pencil, Play, ShieldCheck, TicketCheck } from "lucide-react";
 import { useDispatch } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -10,6 +9,18 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import IconActionButton from "@/components/IconActionButton";
+import ListPagination from "@/components/ListPagination";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
 import {
   settingsApi,
   useGetCompanySupportRequestsQuery,
@@ -28,17 +39,17 @@ const companyName = (request: CompanySupportRequest) =>
     : request.companyId.name ?? "Company";
 
 const companyEmail = (request: CompanySupportRequest) =>
-  typeof request.companyId === "string" ? "" : request.companyId.email ?? "";
+  typeof request.companyId === "string" ? "—" : request.companyId.email ?? "—";
 
 const requesterName = (request: CompanySupportRequest) =>
   typeof request.openedBy === "string"
     ? "Company Admin"
     : request.openedBy.name ?? "Company Admin";
 
-const supportPagePath: Record<
-  CompanySupportRequest["requestedPage"],
-  string
-> = {
+const requesterEmail = (request: CompanySupportRequest) =>
+  typeof request.openedBy === "string" ? "—" : request.openedBy.email ?? "—";
+
+const supportPagePath: Record<CompanySupportRequest["requestedPage"], string> = {
   societies: "/dashboard/society",
   flats: "/dashboard/flat",
   cars: "/dashboard/car",
@@ -70,20 +81,24 @@ const errorMessage = (error: unknown) => {
 const CompanySupportPage = () => {
   const dispatch = useDispatch<AppDispatch>();
   const navigate = useNavigate();
-  const requestsQuery = useGetCompanySupportRequestsQuery();
+  const { page, setPage, pageSize, sortBy, sortOrder, sortByColumn } =
+    useServerTable("createdAt");
+  const requestsQuery = useGetCompanySupportRequestsQuery({
+    page,
+    limit: pageSize,
+    sortBy,
+    sortOrder,
+  });
   const [startSession, startState] = useStartCompanySupportSessionMutation();
   const [resolveRequest, resolveState] =
     useResolveCompanySupportRequestMutation();
-  const requests = requestsQuery.data?.data ?? [];
-  const activeRequests = requests.filter(
-    ({ status }) => status === "OPEN" || status === "IN_PROGRESS",
-  );
-  const openRequests = requests.filter(({ status }) => status === "OPEN");
-  const inProgressRequests = requests.filter(
-    ({ status }) => status === "IN_PROGRESS",
-  );
-  const resolvedRequests = requests.filter(({ status }) => status === "RESOLVED");
-  const closedRequests = requests.filter(({ status }) => status === "CLOSED");
+  const result = requestsQuery.data?.data;
+  const pagedResult = result && !Array.isArray(result) ? result : undefined;
+  const requests = Array.isArray(result) ? result : result?.items ?? [];
+  const openCount = pagedResult?.counts.OPEN ??
+    requests.filter(({ status }) => status === "OPEN").length;
+  const inProgressCount = pagedResult?.counts.IN_PROGRESS ??
+    requests.filter(({ status }) => status === "IN_PROGRESS").length;
 
   const openSupportSession = async (request: CompanySupportRequest) => {
     try {
@@ -113,6 +128,7 @@ const CompanySupportPage = () => {
   const resolve = async (request: CompanySupportRequest) => {
     try {
       await resolveRequest(request._id).unwrap();
+      setPage(1);
       toast.success("Support ticket resolved and access revoked.");
     } catch (error) {
       toast.error(errorMessage(error));
@@ -127,17 +143,17 @@ const CompanySupportPage = () => {
       />
       <SuperAdminMetrics
         metrics={[
-          { label: "Active requests", value: activeRequests.length, detail: "Open or in progress", Icon: TicketCheck },
-          { label: "Open", value: openRequests.length, detail: "Awaiting support", Icon: Clock3 },
-          { label: "In progress", value: inProgressRequests.length, detail: "Support started", Icon: ShieldCheck },
-          { label: "Resolved", value: resolvedRequests.length, detail: "Access revoked", Icon: CheckCircle2 },
-          { label: "Closed", value: closedRequests.length, detail: "Completed requests", Icon: CheckCircle2 },
-          { label: "Edit access", value: requests.filter(({ accessLevel }) => accessLevel === "EDIT").length, detail: "View and edit grants", Icon: Pencil },
+          { label: "Active requests", value: openCount + inProgressCount, detail: "Open or in progress", Icon: TicketCheck },
+          { label: "Open", value: openCount, detail: "Awaiting support", Icon: Clock3 },
+          { label: "In progress", value: inProgressCount, detail: "Support started", Icon: ShieldCheck },
+          { label: "Resolved", value: pagedResult?.counts.RESOLVED ?? 0, detail: "Access revoked", Icon: CheckCircle2 },
+          { label: "Closed", value: pagedResult?.counts.CLOSED ?? 0, detail: "Completed requests", Icon: CheckCircle2 },
+          { label: "Edit access", value: requests.filter(({ accessLevel }) => accessLevel === "EDIT").length, detail: "Current page", Icon: Pencil },
         ]}
       />
       <Card>
         <CardHeader>
-          <CardTitle>Active requests ({activeRequests.length})</CardTitle>
+          <CardTitle>Company requests ({pagedResult?.total ?? requests.length})</CardTitle>
           <CardDescription>
             Access is restricted to the requested page. View-only tickets block
             all writes; edit access uses a temporary isolated data copy.
@@ -157,67 +173,74 @@ const CompanySupportPage = () => {
               No company Admin has requested support.
             </p>
           ) : (
-            requests.map((request) => {
-              const isActive =
-                request.status === "OPEN" || request.status === "IN_PROGRESS";
-              return (
-                <article
-                  key={request._id}
-                  className="rounded-lg border p-4"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="space-y-2">
-                      <div>
-                        <h2 className="font-semibold text-slate-900">
-                          {companyName(request)}
-                        </h2>
-                        {companyEmail(request) ? (
-                          <p className="text-xs text-slate-500">
-                            {companyEmail(request)}
-                          </p>
-                        ) : null}
-                      </div>
-                      <p className="text-sm text-slate-700">
-                        <strong>Page:</strong> {request.requestedPage} ·{" "}
-                        <strong>Access:</strong>{" "}
-                        {request.accessLevel === "EDIT"
-                          ? `View all pages; CRUD on ${request.requestedPage}`
-                          : "View-only across Admin pages"}
-                      </p>
-                      <p className="text-sm text-slate-700">
-                        <strong>Requested by:</strong> {requesterName(request)}
-                      </p>
-                      <p className="max-w-3xl whitespace-pre-wrap text-sm text-slate-600">
-                        {request.description}
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        {request.status.replace("_", " ")} ·{" "}
-                        {new Date(request.createdAt).toLocaleString()}
-                      </p>
-                    </div>
-                    {isActive ? (
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          type="button"
-                          disabled={startState.isLoading}
-                          onClick={() => void openSupportSession(request)}
-                        >
-                          Start permitted support
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          disabled={resolveState.isLoading}
-                          onClick={() => void resolve(request)}
-                        >
-                          Resolve & revoke
-                        </Button>
-                      </div>
-                    ) : null}
-                  </div>
-                </article>
-              );
-            })
+            <>
+              <div className="w-full overflow-x-auto">
+                <Table className="w-full min-w-[1600px]">
+                  <TableHeader>
+                    <TableRow>
+                      <SortableTableHead label="Company" sortKey="companyId" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Company email" sortKey="companyId" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Page" sortKey="requestedPage" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Access" sortKey="accessLevel" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Requested by" sortKey="openedBy" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Requester email" sortKey="openedBy" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Description" sortKey="description" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Status" sortKey="status" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Created" sortKey="createdAt" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {requests.map((request) => {
+                      const isActive =
+                        request.status === "OPEN" || request.status === "IN_PROGRESS";
+                      return (
+                        <TableRow key={request._id} className="align-top">
+                          <TableCell className="font-medium">{companyName(request)}</TableCell>
+                          <TableCell>{companyEmail(request)}</TableCell>
+                          <TableCell>{request.requestedPage}</TableCell>
+                          <TableCell>{request.accessLevel === "EDIT" ? "Temporary CRUD" : "View only"}</TableCell>
+                          <TableCell>{requesterName(request)}</TableCell>
+                          <TableCell>{requesterEmail(request)}</TableCell>
+                          <TableCell className="max-w-[360px] whitespace-pre-wrap">{request.description}</TableCell>
+                          <TableCell>{request.status.replace("_", " ")}</TableCell>
+                          <TableCell className="whitespace-nowrap">{new Date(request.createdAt).toLocaleString()}</TableCell>
+                          <TableCell>
+                            {isActive ? (
+                              <div className="flex justify-end gap-1">
+                                <IconActionButton
+                                  label={`Start permitted support for ${companyName(request)}`}
+                                  disabled={startState.isLoading}
+                                  onClick={() => void openSupportSession(request)}
+                                >
+                                  <Play className="h-4 w-4" />
+                                </IconActionButton>
+                                <IconActionButton
+                                  label={`Resolve and revoke ${companyName(request)} request`}
+                                  disabled={resolveState.isLoading}
+                                  onClick={() => void resolve(request)}
+                                >
+                                  <CheckCircle2 className="h-4 w-4" />
+                                </IconActionButton>
+                              </div>
+                            ) : "—"}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+              <ListPagination
+                page={page}
+                totalPages={pagedResult?.pages ?? 1}
+                totalItems={pagedResult?.total ?? requests.length}
+                pageSize={pageSize}
+                isLoading={requestsQuery.isFetching}
+                itemLabel="support requests"
+                onPageChange={setPage}
+              />
+            </>
           )}
         </CardContent>
       </Card>

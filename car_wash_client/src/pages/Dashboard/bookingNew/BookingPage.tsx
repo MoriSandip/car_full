@@ -10,6 +10,8 @@ import {
   Search,
   Trash2,
   RefreshCw,
+  XCircle,
+  WalletCards,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -17,6 +19,9 @@ import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import ListImage from "@/components/ListImage";
 import ListPagination from "@/components/ListPagination";
+import IconActionButton from "@/components/IconActionButton";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -65,6 +70,7 @@ import {
   useDeleteBookingMutation,
   useGrantMembershipWashRecoveryMutation,
   useGetBookingsQuery,
+  useLazyGetBookingsQuery,
   useUpdateBookingMutation,
   useRecordOfflineBookingPaymentMutation,
 } from "@/redux/features/bookingNew/bookingNewApi";
@@ -267,7 +273,15 @@ const BookingPage: React.FC = () => {
   const [form, setForm] = useState<BookingForm>({ ...initialForm });
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
-  const [page, setPage] = useState(1);
+  const {
+    page,
+    setPage,
+    sortBy,
+    sortOrder,
+    sortByColumn,
+    pageSize,
+  } = useServerTable("bookingDate");
+  const [fetchBookings] = useLazyGetBookingsQuery();
 
   const [formOpen, setFormOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -312,7 +326,9 @@ const BookingPage: React.FC = () => {
     searchTerm,
     status: statusFilter === "All" ? undefined : statusFilter,
     page,
-    limit: 10,
+    limit: pageSize,
+    sortBy,
+    sortOrder,
   });
 
   const { data: societyResponse, isLoading: societiesLoading } =
@@ -753,7 +769,37 @@ const BookingPage: React.FC = () => {
     }
   };
 
-  const exportCSV = () => {
+  const exportCSV = async () => {
+    let exportBookings: AnyRecord[] = [];
+    try {
+      const filters = {
+        searchTerm,
+        status: statusFilter === "All" ? undefined : statusFilter,
+        limit: 100,
+        sortBy,
+        sortOrder,
+      };
+      const firstPage = await fetchBookings({
+        ...filters,
+        page: 1,
+      }).unwrap();
+      exportBookings = getArray(firstPage);
+      const response = firstPage as AnyRecord;
+      const meta = response.meta ?? response.data?.meta ?? {};
+      const totalPages = Math.max(1, Number(meta.totalPage ?? meta.totalPages ?? 1));
+
+      for (let exportPage = 2; exportPage <= totalPages; exportPage += 1) {
+        const pageResponse = await fetchBookings({
+          ...filters,
+          page: exportPage,
+        }).unwrap();
+        exportBookings.push(...getArray(pageResponse));
+      }
+    } catch (error: unknown) {
+      toast.error(errorMessage(error, "Unable to export bookings."));
+      return;
+    }
+
     const headers = [
       "Booking ID",
       "Booking Date",
@@ -765,7 +811,7 @@ const BookingPage: React.FC = () => {
       "Booking Status",
     ];
 
-    const rows = bookings.map((booking) => [
+    const rows = exportBookings.map((booking) => [
       idOf(booking),
       booking.bookingDate ?? "",
       booking.bookingTime ?? "",
@@ -1102,16 +1148,20 @@ const BookingPage: React.FC = () => {
             </div>
           ) : (
             <div className="overflow-x-auto rounded-md border">
-              <Table>
+              <Table className="min-w-[1550px] w-full">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Date / Time</TableHead>
-                    <TableHead>Car</TableHead>
-                    <TableHead>Service</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Amount</TableHead>
-                    <TableHead>Payment</TableHead>
-                    <TableHead>Status</TableHead>
+                    <SortableTableHead label="Booking ID" sortKey="_id" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Date" sortKey="bookingDate" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Time" sortKey="bookingTime" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Car" sortKey="carId" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Service" sortKey="serviceNameSnapshot" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Plan" sortKey="bookingKind" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Payment Type" sortKey="paymentType" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Amount" sortKey="amountPayable" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Payment Status" sortKey="paymentStatus" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Status" sortKey="status" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Work Status" sortKey="workStatus" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -1120,7 +1170,7 @@ const BookingPage: React.FC = () => {
                   {bookings.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={8}
+                        colSpan={12}
                         className="h-24 text-center text-muted-foreground"
                       >
                         No bookings found.
@@ -1139,12 +1189,17 @@ const BookingPage: React.FC = () => {
                               : undefined
                           }
                         >
+                          <TableCell className="font-medium">
+                            {booking.bookingNumber
+                              ? `#${booking.bookingNumber}`
+                              : bookingId}
+                          </TableCell>
+
                           <TableCell>
                             {formatDate(booking.bookingDate)}
-                            <div className="text-xs text-muted-foreground">
-                              {booking.bookingTime || "—"}
-                            </div>
                           </TableCell>
+
+                          <TableCell>{booking.bookingTime || "—"}</TableCell>
 
                           <TableCell>
                             <div className="flex items-center gap-2">
@@ -1173,6 +1228,12 @@ const BookingPage: React.FC = () => {
                                 booking.serviceId?.name ??
                                 "—"}
                             </div>
+                          </TableCell>
+
+                          <TableCell>
+                            {booking.bookingKind === "Complimentary"
+                              ? "Complimentary"
+                              : "Standard"}
                             {booking.bookingKind === "Complimentary" && (
                               <span className="mt-1 inline-flex rounded-full bg-fuchsia-200 px-2 py-0.5 text-xs font-semibold text-fuchsia-900">
                                 FREE PLAN
@@ -1183,11 +1244,6 @@ const BookingPage: React.FC = () => {
                                 MAKE-UP WASH
                               </span>
                             )}
-                            <div className="text-xs text-muted-foreground">
-                              {booking.bookingNumber
-                                ? `#${booking.bookingNumber}`
-                                : bookingId}
-                            </div>
                           </TableCell>
 
                           <TableCell>
@@ -1195,10 +1251,7 @@ const BookingPage: React.FC = () => {
                           </TableCell>
 
                           <TableCell>
-                            ₹
-                            {Number(
-                              booking.amountPayable ?? 0,
-                            ).toFixed(2)}
+                            ₹{Number(booking.amountPayable ?? 0).toFixed(2)}
                           </TableCell>
 
                           <TableCell>
@@ -1213,35 +1266,31 @@ const BookingPage: React.FC = () => {
                             >
                               {booking.status || "Pending"}
                             </span>
-                            <div className="mt-1 text-xs text-muted-foreground">
-                              Cleaning: {String(booking.workStatus || "NotStarted")
-                                .replace("NotStarted", "Not started")
-                                .replace("Working", "In progress")}
-                            </div>
-                            {booking.customerAttendanceStatus ===
-                              "NoShowReported" && (
-                              <span className="mt-1 inline-flex rounded-full bg-orange-100 px-2 py-0.5 text-xs font-semibold text-orange-900">
-                                NO-SHOW REVIEW PENDING
-                              </span>
-                            )}
-                            {booking.paymentType === "Membership" &&
-                              booking.bookingKind !== "Complimentary" &&
-                              !idOf(booking.workerId) &&
-                              !["Completed", "Cancelled"].includes(booking.status) && (
-                                <span className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
-                                  NEEDS COVERAGE
-                                </span>
-                              )}
                           </TableCell>
 
                           <TableCell>
-                            <div className="flex flex-wrap justify-end gap-1">
+                            {String(booking.workStatus || "NotStarted")
+                              .replace("NotStarted", "Not started")
+                              .replace("Working", "In progress")}
+                            <div className="mt-1 text-xs text-muted-foreground">
+                              {booking.customerAttendanceStatus === "NoShowReported"
+                                ? "No-show review pending"
+                                : booking.paymentType === "Membership" &&
+                                    booking.bookingKind !== "Complimentary" &&
+                                    !idOf(booking.workerId) &&
+                                    !["Completed", "Cancelled"].includes(booking.status)
+                                  ? "Needs worker coverage"
+                                  : ""}
+                            </div>
+                          </TableCell>
+
+                          <TableCell>
+                            <div className="flex min-w-[300px] flex-wrap justify-end gap-1">
                               {booking.customerAttendanceStatus ===
                                 "NoShowReported" && (
                                 <>
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
+                                  <IconActionButton
+                                    label="Confirm no-show"
                                     disabled={reviewNoShowState.isLoading}
                                     onClick={() =>
                                       void handleNoShowReview(
@@ -1250,11 +1299,10 @@ const BookingPage: React.FC = () => {
                                       )
                                     }
                                   >
-                                    Confirm no-show
-                                  </Button>
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
+                                  <CheckCircle2 className="h-4 w-4" />
+                                  </IconActionButton>
+                                  <IconActionButton
+                                  label="Clear no-show report"
                                     disabled={reviewNoShowState.isLoading}
                                     onClick={() =>
                                       void handleNoShowReview(
@@ -1263,8 +1311,8 @@ const BookingPage: React.FC = () => {
                                       )
                                     }
                                   >
-                                    Clear report
-                                  </Button>
+                                  <XCircle className="h-4 w-4" />
+                                  </IconActionButton>
                                 </>
                               )}
                               {booking.paymentType === "Individual" &&
@@ -1273,9 +1321,8 @@ const BookingPage: React.FC = () => {
                                   booking.status,
                                 ) && (
                                   <SupportWriteAction>
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
+                                    <IconActionButton
+                                      label="Record Cash / UPI"
                                       disabled={offlinePaymentState.isLoading}
                                       onClick={() => {
                                         setSelectedBooking(booking);
@@ -1284,26 +1331,23 @@ const BookingPage: React.FC = () => {
                                         setOfflinePaymentOpen(true);
                                       }}
                                     >
-                                      Record Cash / UPI
-                                    </Button>
+                                      <WalletCards className="h-4 w-4" />
+                                    </IconActionButton>
                                   </SupportWriteAction>
                                 )}
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="View Booking"
+                              <IconActionButton
+                                label="View booking"
                                 onClick={() => openViewForm(booking)}
                               >
                                 <Eye className="h-4 w-4" />
-                              </Button>
+                              </IconActionButton>
 
                               <SupportWriteAction>
                                 {!["Completed", "Cancelled", "InProgress"].includes(
                                   booking.status,
                                 ) && (
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
+                                  <IconActionButton
+                                    label="Reschedule booking"
                                     onClick={() => {
                                       setSelectedBooking(booking);
                                       setRescheduleDate(
@@ -1315,8 +1359,8 @@ const BookingPage: React.FC = () => {
                                       setRescheduleOpen(true);
                                     }}
                                   >
-                                    Reschedule
-                                  </Button>
+                                    <CalendarCheck className="h-4 w-4" />
+                                  </IconActionButton>
                                 )}
                                 {booking.paymentType === "Membership" &&
                                   booking.bookingKind !== "Complimentary" &&
@@ -1325,9 +1369,8 @@ const BookingPage: React.FC = () => {
                                   ) &&
                                   (!booking.workStatus ||
                                     booking.workStatus === "NotStarted") && (
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
+                                    <IconActionButton
+                                      label="Schedule make-up wash"
                                       disabled={makeUpState.isLoading}
                                       onClick={() => {
                                         const defaultDate = new Date();
@@ -1352,8 +1395,8 @@ const BookingPage: React.FC = () => {
                                         setMakeUpOpen(true);
                                       }}
                                     >
-                                      Make-up wash
-                                    </Button>
+                                      <Clock className="h-4 w-4" />
+                                    </IconActionButton>
                                   )}
 
                                 <Select
@@ -1384,10 +1427,8 @@ const BookingPage: React.FC = () => {
                                   </SelectContent>
                                 </Select>
 
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  title="Delete Booking"
+                                <IconActionButton
+                                  label="Delete booking"
                                   className="text-red-600 hover:text-red-700"
                                   disabled={!bookingId || deleteState.isLoading}
                                   onClick={() => {
@@ -1397,7 +1438,7 @@ const BookingPage: React.FC = () => {
                                   }}
                                 >
                                   <Trash2 className="h-4 w-4" />
-                                </Button>
+                                </IconActionButton>
                               </SupportWriteAction>
                             </div>
                           </TableCell>
@@ -1414,7 +1455,7 @@ const BookingPage: React.FC = () => {
             page={Number(meta.page ?? page)}
             totalPages={totalPages}
             totalItems={totalRecords}
-            pageSize={10}
+            pageSize={pageSize}
             isLoading={isFetching}
             itemLabel="bookings"
             onPageChange={setPage}

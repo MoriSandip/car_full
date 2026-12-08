@@ -16,6 +16,10 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import IconActionButton from "@/components/IconActionButton";
+import ListPagination from "@/components/ListPagination";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
@@ -56,11 +60,13 @@ import {
   useCreateFlatMutation,
   useDeleteFlatMutation,
   useGetFlatsQuery,
+  useLazyGetFlatsQuery,
   useUpdateFlatMutation,
   useVerifyFlatMutation,
   useRejectFlatMutation,
   type TFlat,
   type TFlatPayload,
+  type TFlatStatus,
   type TFlatVerificationStatus,
 } from "@/redux/features/flat/flatApi";
 import {
@@ -94,8 +100,31 @@ const getFlats = (response: unknown): TFlat[] => {
   return [];
 };
 
-const getSocietyId = (society: TFlat["societyId"]): string => {
-  return typeof society === "string" ? society : society?._id || "";
+const getFlatMeta = (response: unknown) => {
+  if (!response || typeof response !== "object") return undefined;
+
+  const value = response as {
+    meta?: {
+      total?: number;
+      totalPages?: number;
+      allTotal?: number;
+      pending?: number;
+      verified?: number;
+      rejected?: number;
+    };
+    data?: {
+      meta?: {
+        total?: number;
+        totalPages?: number;
+        allTotal?: number;
+        pending?: number;
+        verified?: number;
+        rejected?: number;
+      };
+    };
+  };
+
+  return value.data?.meta || value.meta;
 };
 
 const getSocietyName = (society: TFlat["societyId"]): string => {
@@ -158,12 +187,6 @@ const flatStatusBadge = (status: TFlat["status"]) => {
 
 const Flat: React.FC = () => {
   const {
-    data: flatResponse,
-    isLoading,
-    isFetching,
-    refetch,
-  } = useGetFlatsQuery();
-  const {
     data: societyResponse,
     isError: societiesError,
   } = useGetSocietiesQuery();
@@ -174,12 +197,37 @@ const Flat: React.FC = () => {
   const [verifyFlat, { isLoading: isVerifying }] = useVerifyFlatMutation();
   const [rejectFlat, { isLoading: isRejecting }] = useRejectFlatMutation();
 
-  const flats = useMemo(() => getFlats(flatResponse), [flatResponse]);
-
   const [searchTerm, setSearchTerm] = useState("");
   const [societyFilter, setSocietyFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [verificationFilter, setVerificationFilter] = useState("all");
+  const table = useServerTable("createdAt");
+  const [isExporting, setIsExporting] = useState(false);
+
+  const {
+    data: flatResponse,
+    isLoading,
+    isFetching,
+    refetch,
+  } = useGetFlatsQuery({
+    page: table.page,
+    limit: table.pageSize,
+    search: searchTerm.trim() || undefined,
+    societyId: societyFilter === "all" ? undefined : societyFilter,
+    status: statusFilter === "all" ? undefined : (statusFilter as TFlatStatus),
+    verificationStatus:
+      verificationFilter === "all"
+        ? undefined
+        : (verificationFilter as TFlatVerificationStatus),
+    sortBy: table.sortBy,
+    sortOrder: table.sortOrder,
+  });
+  const [loadFlatsPage] = useLazyGetFlatsQuery();
+  const flats = useMemo(() => getFlats(flatResponse), [flatResponse]);
+  const flatMeta = getFlatMeta(flatResponse);
+  const flatsTotal = flatMeta?.total ?? flats.length;
+  const flatsTotalPages =
+    flatMeta?.totalPages ?? Math.ceil(flatsTotal / table.pageSize);
 
   const [formOpen, setFormOpen] = useState(false);
   const [formMode, setFormMode] = useState<"add" | "edit" | "view">("add");
@@ -200,54 +248,15 @@ const Flat: React.FC = () => {
     [societyResponse],
   );
 
-  const filteredFlats = useMemo(() => {
-    const query = searchTerm.trim().toLowerCase();
-
-    return flats.filter((flat) => {
-      const matchesSearch =
-        !query ||
-        flat.flatNumber?.toLowerCase().includes(query) ||
-        flat.block?.toLowerCase().includes(query) ||
-        flat.flatType?.toLowerCase().includes(query) ||
-        getSocietyName(flat.societyId).toLowerCase().includes(query);
-
-      const matchesSociety =
-        societyFilter === "all" ||
-        getSocietyId(flat.societyId) === societyFilter;
-
-      const matchesStatus =
-        statusFilter === "all" || flat.status === statusFilter;
-
-      const matchesVerification =
-        verificationFilter === "all" ||
-        getVerificationStatus(flat) === verificationFilter;
-
-      return (
-        matchesSearch &&
-        matchesSociety &&
-        matchesStatus &&
-        matchesVerification
-      );
-    });
-  }, [
-    flats,
-    searchTerm,
-    societyFilter,
-    statusFilter,
-    verificationFilter,
-  ]);
-
-  const pendingCount = flats.filter(
-    (flat) => getVerificationStatus(flat) === "PENDING",
-  ).length;
-
-  const verifiedCount = flats.filter(
-    (flat) => getVerificationStatus(flat) === "VERIFIED",
-  ).length;
-
-  const rejectedCount = flats.filter(
-    (flat) => getVerificationStatus(flat) === "REJECTED",
-  ).length;
+  const pendingCount =
+    flatMeta?.pending ??
+    flats.filter((flat) => getVerificationStatus(flat) === "PENDING").length;
+  const verifiedCount =
+    flatMeta?.verified ??
+    flats.filter((flat) => getVerificationStatus(flat) === "VERIFIED").length;
+  const rejectedCount =
+    flatMeta?.rejected ??
+    flats.filter((flat) => getVerificationStatus(flat) === "REJECTED").length;
 
   const clearMessages = () => {
     setActionError("");
@@ -390,50 +399,85 @@ const Flat: React.FC = () => {
     }
   };
 
-  const exportCSV = () => {
-    const headers = [
-      "Society",
-      "Flat Number",
-      "Block",
-      "Floor",
-      "Flat Type",
-      "Area",
-      "Flat Status",
-      "Verification Status",
-      "Verification Note",
-    ];
+  const exportCSV = async () => {
+    setIsExporting(true);
+    try {
+      const query = {
+        limit: 100,
+        search: searchTerm.trim() || undefined,
+        societyId: societyFilter === "all" ? undefined : societyFilter,
+        status: statusFilter === "all" ? undefined : (statusFilter as TFlatStatus),
+        verificationStatus:
+          verificationFilter === "all"
+            ? undefined
+            : (verificationFilter as TFlatVerificationStatus),
+        sortBy: table.sortBy,
+        sortOrder: table.sortOrder,
+      };
+      const firstPage = await loadFlatsPage({ ...query, page: 1 }).unwrap();
+      const allFlats = getFlats(firstPage);
+      const pageCount = getFlatMeta(firstPage)?.totalPages ?? 1;
+      for (let page = 2; page <= pageCount; page += 1) {
+        const response = await loadFlatsPage({ ...query, page }).unwrap();
+        allFlats.push(...getFlats(response));
+      }
 
-    const rows = filteredFlats.map((flat) => [
-      getSocietyName(flat.societyId),
-      flat.flatNumber,
-      flat.block || "",
-      flat.floorNumber ?? "",
-      flat.flatType || "",
-      flat.area ?? "",
-      flat.status,
-      getVerificationStatus(flat),
-      flat.verificationNote || "",
-    ]);
+      const headers = [
+        "Society",
+        "Flat Number",
+        "Block",
+        "Floor",
+        "Flat Type",
+        "Area",
+        "Flat Status",
+        "Verification Status",
+        "Verification Note",
+      ];
 
-    const escapeCSV = (value: string | number) =>
-      `"${String(value).replace(/"/g, '""')}"`;
+      const rows = allFlats.map((flat) => [
+        getSocietyName(flat.societyId),
+        flat.flatNumber,
+        flat.block || "",
+        flat.floorNumber ?? "",
+        flat.flatType || "",
+        flat.area ?? "",
+        flat.status,
+        getVerificationStatus(flat),
+        flat.verificationNote || "",
+      ]);
 
-    const csvContent = [headers, ...rows]
-      .map((row) => row.map(escapeCSV).join(","))
-      .join("\r\n");
+      const escapeCSV = (value: string | number) =>
+        `"${String(value).replace(/"/g, '""')}"`;
 
-    const blob = new Blob([csvContent], {
-      type: "text/csv;charset=utf-8;",
-    });
+      const csvContent = [headers, ...rows]
+        .map((row) => row.map(escapeCSV).join(","))
+        .join("\r\n");
 
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
+      const blob = new Blob([csvContent], {
+        type: "text/csv;charset=utf-8;",
+      });
 
-    link.href = url;
-    link.download = "flats.csv";
-    link.click();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
 
-    URL.revokeObjectURL(url);
+      link.href = url;
+      link.download = "flats.csv";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      URL.revokeObjectURL(url);
+    } catch (error: unknown) {
+      const err = error as {
+        data?: { message?: string };
+        message?: string;
+      };
+      setActionError(
+        err?.data?.message || err?.message || "Unable to export flats.",
+      );
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   return (
@@ -461,9 +505,13 @@ const Flat: React.FC = () => {
             Refresh
           </Button>
 
-          <Button variant="outline" onClick={exportCSV}>
+          <Button
+            variant="outline"
+            onClick={exportCSV}
+            disabled={isExporting}
+          >
             <Download className="mr-2 h-4 w-4" />
-            Export CSV
+            {isExporting ? "Exporting..." : "Export CSV"}
           </Button>
 
           <SupportWriteAction>
@@ -508,7 +556,9 @@ const Flat: React.FC = () => {
             <Building2 className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{flats.length}</div>
+            <div className="text-2xl font-bold">
+              {flatMeta?.allTotal ?? flatsTotal}
+            </div>
           </CardContent>
         </Card>
 
@@ -565,13 +615,22 @@ const Flat: React.FC = () => {
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 className="pl-9"
-                placeholder="Search flat, block, society..."
+                placeholder="Search flat, block or type..."
                 value={searchTerm}
-                onChange={(event) => setSearchTerm(event.target.value)}
+                onChange={(event) => {
+                  setSearchTerm(event.target.value);
+                  table.setPage(1);
+                }}
               />
               </div>
 
-            <Select value={societyFilter} onValueChange={setSocietyFilter}>
+            <Select
+              value={societyFilter}
+              onValueChange={(value) => {
+                setSocietyFilter(value);
+                table.setPage(1);
+              }}
+            >
               <SelectTrigger>
                 <SelectValue placeholder="Filter by society" />
               </SelectTrigger>
@@ -591,7 +650,13 @@ const Flat: React.FC = () => {
               </p>
             ) : null}
 
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <Select
+              value={statusFilter}
+              onValueChange={(value) => {
+                setStatusFilter(value);
+                table.setPage(1);
+              }}
+            >
               <SelectTrigger>
                 <SelectValue placeholder="Filter flat status" />
               </SelectTrigger>
@@ -605,7 +670,10 @@ const Flat: React.FC = () => {
 
             <Select
               value={verificationFilter}
-              onValueChange={setVerificationFilter}
+              onValueChange={(value) => {
+                setVerificationFilter(value);
+                table.setPage(1);
+              }}
             >
               <SelectTrigger>
                 <SelectValue placeholder="Filter verification" />
@@ -621,17 +689,18 @@ const Flat: React.FC = () => {
           </CollapsibleFilterPanel>
 
           <div className="overflow-x-auto rounded-md border">
-            <Table>
+            <Table className="w-full min-w-max">
               <TableHeader>
                 <TableRow>
-                  <TableHead>Society</TableHead>
-                  <TableHead>Flat Number</TableHead>
-                  <TableHead>Block / Wing</TableHead>
-                  <TableHead>Floor</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Area</TableHead>
-                  <TableHead>Flat Status</TableHead>
-                  <TableHead>Verification</TableHead>
+                  <SortableTableHead label="Society" sortKey="societyId" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Flat Number" sortKey="flatNumber" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Block / Wing" sortKey="block" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Floor" sortKey="floorNumber" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Type" sortKey="flatType" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Area" sortKey="area" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Flat Status" sortKey="status" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Verification" sortKey="verificationStatus" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Verification Note" sortKey="verificationNote" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                   <TableHead className="min-w-[190px] text-right">
                     Actions
                   </TableHead>
@@ -642,23 +711,23 @@ const Flat: React.FC = () => {
                 {isLoading ? (
                   <TableRow>
                     <TableCell
-                      colSpan={9}
+                      colSpan={10}
                       className="h-28 text-center text-muted-foreground"
                     >
                       Loading flats...
                     </TableCell>
                   </TableRow>
-                ) : filteredFlats.length === 0 ? (
+                ) : flats.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={9}
+                      colSpan={10}
                       className="h-28 text-center text-muted-foreground"
                     >
                       No flats found.
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filteredFlats.map((flat) => {
+                  flats.map((flat) => {
                     const verification = getVerificationStatus(flat);
 
                     return (
@@ -680,75 +749,58 @@ const Flat: React.FC = () => {
 
                         <TableCell>{flatStatusBadge(flat.status)}</TableCell>
 
-                        <TableCell>
-                          <div className="space-y-1">
-                            {verificationBadge(verification)}
-                            {verification === "REJECTED" &&
-                              flat.verificationNote && (
-                                <p
-                                  className="max-w-[180px] truncate text-xs text-red-600"
-                                  title={flat.verificationNote}
-                                >
-                                  Reason: {flat.verificationNote}
-                                </p>
-                              )}
-                          </div>
+                        <TableCell>{verificationBadge(verification)}</TableCell>
+                        <TableCell
+                          className="max-w-[220px] truncate"
+                          title={flat.verificationNote || undefined}
+                        >
+                          {flat.verificationNote || "—"}
                         </TableCell>
 
                         <TableCell>
                           <div className="flex justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="View flat"
+                            <IconActionButton
+                              label="View flat"
                               onClick={() => openViewForm(flat)}
                             >
                               <Eye className="h-4 w-4" />
-                            </Button>
+                            </IconActionButton>
 
                             <SupportWriteAction>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="Edit flat"
+                              <IconActionButton
+                                label="Edit flat"
                                 onClick={() => openEditForm(flat)}
                               >
                                 <Pencil className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="Delete flat"
+                              </IconActionButton>
+                              <IconActionButton
+                                label="Delete flat"
                                 className="text-red-600 hover:text-red-700"
                                 onClick={() => openDeleteDialog(flat)}
                               >
                                 <Trash2 className="h-4 w-4" />
-                              </Button>
+                              </IconActionButton>
                             </SupportWriteAction>
 
                             {verification === "PENDING" && (
                               <SupportWriteAction>
                               <>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  title="Approve flat"
+                                <IconActionButton
+                                  label="Approve flat"
                                   className="text-green-600 hover:text-green-700"
                                   disabled={isVerifying}
                                   onClick={() => handleVerifyFlat(flat)}
                                 >
                                   <CheckCircle2 className="h-4 w-4" />
-                                </Button>
+                                </IconActionButton>
 
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  title="Reject flat"
+                                <IconActionButton
+                                  label="Reject flat"
                                   className="text-red-600 hover:text-red-700"
                                   onClick={() => openRejectDialog(flat)}
                                 >
                                   <XCircle className="h-4 w-4" />
-                                </Button>
+                                </IconActionButton>
                               </>
                               </SupportWriteAction>
                             )}
@@ -762,9 +814,15 @@ const Flat: React.FC = () => {
             </Table>
           </div>
 
-          <p className="text-sm text-muted-foreground">
-            Showing {filteredFlats.length} of {flats.length} flats.
-          </p>
+          <ListPagination
+            page={table.page}
+            totalPages={Math.max(1, flatsTotalPages)}
+            totalItems={flatsTotal}
+            pageSize={table.pageSize}
+            isLoading={isFetching}
+            itemLabel="flats"
+            onPageChange={table.setPage}
+          />
         </CardContent>
       </Card>
 

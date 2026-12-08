@@ -49,6 +49,12 @@ export const listWorkerShiftsValidation = z.object({
     .object({
       date: dateKey.optional(),
       month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
+      page: z.coerce.number().int().min(1).optional(),
+      limit: z.coerce.number().int().min(1).max(100).optional(),
+      sortBy: z
+        .enum(["shiftDate", "workerName", "societyName", "startTime", "endTime"])
+        .optional(),
+      sortOrder: z.enum(["asc", "desc"]).optional(),
     })
     .strict()
     .refine(({ date, month }) => Boolean(date) !== Boolean(month), {

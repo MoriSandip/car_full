@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import { UserActivityLog } from "./activityLog.model";
 import { escapeActivitySearch } from "./activityLog.utils";
+import { Company } from "../Company/company.model";
 
 type ActivityLogFilters = {
   page: number;
@@ -13,6 +14,8 @@ type ActivityLogFilters = {
   to?: string;
   search?: string;
   companyId?: string;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
 };
 
 const getActivityLogs = async (filters: ActivityLogFilters) => {
@@ -42,13 +45,45 @@ const getActivityLogs = async (filters: ActivityLogFilters) => {
     ];
   }
 
+  const sortFields: Record<string, string> = {
+    createdAt: "createdAt",
+    actorName: "actorName",
+    actorEmail: "actorEmail",
+    actorRole: "actorRole",
+    actorId: "actorId",
+    method: "method",
+    path: "path",
+    statusCode: "statusCode",
+    source: "source",
+    companyId: "companyId.name",
+    ip: "ip",
+    durationMs: "durationMs",
+    userAgent: "userAgent",
+  };
+  const sortField = sortFields[filters.sortBy ?? "createdAt"] ?? "createdAt";
+  const sortDirection = filters.sortOrder === "asc" ? 1 : -1;
   const [items, total] = await Promise.all([
-    UserActivityLog.find(query)
-      .sort({ createdAt: -1, _id: -1 })
-      .skip((filters.page - 1) * filters.limit)
-      .limit(filters.limit)
-      .populate("companyId", "name")
-      .lean(),
+    UserActivityLog.aggregate([
+      { $match: query },
+      {
+        $lookup: {
+          from: Company.collection.name,
+          localField: "companyId",
+          foreignField: "_id",
+          pipeline: [{ $project: { name: 1 } }],
+          as: "companyLookup",
+        },
+      },
+      {
+        $addFields: {
+          companyId: { $ifNull: [{ $arrayElemAt: ["$companyLookup", 0] }, null] },
+        },
+      },
+      { $sort: { [sortField]: sortDirection, _id: sortDirection } },
+      { $skip: (filters.page - 1) * filters.limit },
+      { $limit: filters.limit },
+      { $project: { companyLookup: 0 } },
+    ]),
     UserActivityLog.countDocuments(query),
   ]);
   return {

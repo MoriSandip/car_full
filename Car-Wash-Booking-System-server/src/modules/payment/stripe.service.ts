@@ -16,6 +16,8 @@ import { currentTenantContext } from '../../app/tenancy/tenantContext';
 import { WalletService } from './wallet.service';
 import { isValidRechargeAmount } from './wallet.utils';
 import { OfferServices } from '../Offer/offer.service';
+import { Worker } from '../Worker/worker.model';
+import { User } from '../Auth/auth.model';
 
 const stripeClient = () => {
   if (!config.stripe_secret_key) {
@@ -934,6 +936,8 @@ const listPaymentTransactions = async (filters: {
   limit?: number;
   status?: string;
   provider?: string;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
 }) => {
   const page = Math.max(1, Math.floor(Number(filters.page) || 1));
   const limit = Math.min(
@@ -945,19 +949,92 @@ const listPaymentTransactions = async (filters: {
   if (filters.provider) query.provider = filters.provider;
   const societyFilter = await getSocietyPaymentFilter();
   if (societyFilter) query.$and = [societyFilter];
-  const [data, total] = await Promise.all([
-    PaymentTransaction.find(query)
+  const sortFields: Record<string, string> = {
+    createdAt: 'createdAt',
+    purpose: 'purpose',
+    amount: 'amount',
+    refundedAmount: 'refundedAmount',
+    provider: 'provider',
+    status: 'status',
+    refundRequestStatus: 'refundRequestStatus',
+    reference: 'reference',
+    refundReference: 'refundReference',
+  };
+  const sortBy = filters.sortBy === 'customer' || filters.sortBy === 'serviceName'
+    ? filters.sortBy
+    : sortFields[filters.sortBy ?? 'createdAt']
+      ? filters.sortBy ?? 'createdAt'
+      : 'createdAt';
+  const sortOrder = filters.sortOrder === 'asc' ? 1 : -1;
+  let data;
+  if (sortBy === 'customer' || sortBy === 'serviceName') {
+    const orderedIds = await PaymentTransaction.aggregate([
+      { $match: query },
+      {
+        $lookup: {
+          from: Customer.collection.name,
+          localField: 'customerId',
+          foreignField: '_id',
+          as: '_sortCustomer',
+        },
+      },
+      {
+        $lookup: {
+          from: Booking.collection.name,
+          localField: 'bookingId',
+          foreignField: '_id',
+          as: '_sortBooking',
+        },
+      },
+      {
+        $addFields: {
+          _sortServiceName: {
+            $ifNull: [
+              { $arrayElemAt: ['$_sortBooking.serviceNameSnapshot', 0] },
+              '$purpose',
+            ],
+          },
+        },
+      },
+      { $unwind: { path: '$_sortCustomer', preserveNullAndEmptyArrays: true } },
+      {
+        $sort: {
+          [sortBy === 'customer' ? '_sortCustomer.name' : '_sortServiceName']:
+            sortOrder,
+          _id: sortOrder,
+        },
+      },
+      { $skip: (page - 1) * limit },
+      { $limit: limit },
+      { $project: { _id: 1 } },
+    ]).exec();
+    const transactions = await PaymentTransaction.find({
+      ...query,
+      _id: { $in: orderedIds.map(({ _id }) => _id) },
+    })
+      .populate('bookingId')
+      .populate('membershipId')
+      .populate('customerId', 'name email phone')
+      .populate('recordedBy', 'name email')
+      .populate('recordedByWorker', 'name email')
+      .populate('refundedBy', 'name email');
+    const byId = new Map(transactions.map((transaction) => [String(transaction._id), transaction]));
+    data = orderedIds
+      .map(({ _id }) => byId.get(String(_id)))
+      .filter((transaction) => transaction !== undefined);
+  } else {
+    data = await PaymentTransaction.find(query)
       .populate('bookingId')
       .populate('membershipId')
       .populate('customerId', 'name email phone')
       .populate('recordedBy', 'name email')
       .populate('recordedByWorker', 'name email')
       .populate('refundedBy', 'name email')
-      .sort({ createdAt: -1 })
+      .sort({ [sortFields[sortBy]]: sortOrder, _id: sortOrder })
       .skip((page - 1) * limit)
-      .limit(limit),
-    PaymentTransaction.countDocuments(query),
-  ]);
+      .limit(limit);
+  }
+  const total = await PaymentTransaction.countDocuments(query);
   return {
     data,
     meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
@@ -973,6 +1050,8 @@ const listCustomerPaymentTransactions = async (
     provider?: string;
     from?: string;
     to?: string;
+    sortBy?: string;
+    sortOrder?: 'asc' | 'desc';
   },
 ) => {
   if (!Types.ObjectId.isValid(customerId)) {
@@ -996,8 +1075,86 @@ const listCustomerPaymentTransactions = async (
   }
   if (Object.keys(createdAt).length) query.createdAt = createdAt;
 
-  const [data, total, totals] = await Promise.all([
-    PaymentTransaction.find(query)
+  const sortFields: Record<string, string> = {
+    createdAt: 'createdAt',
+    purpose: 'purpose',
+    provider: 'provider',
+    amount: 'amount',
+    refundedAmount: 'refundedAmount',
+    status: 'status',
+    refundRequestStatus: 'refundRequestStatus',
+    refundRequestDecisionReason: 'refundRequestDecisionReason',
+    reference: 'reference',
+  };
+  const relatedSortFields: Record<string, string> = {
+    serviceName: '_sortServiceName',
+    scheduleDate: '_sortScheduleDate',
+    scheduleEndDate: '_sortScheduleEndDate',
+    scheduleTime: '_sortScheduleTime',
+    collector: '_sortCollector',
+  };
+  const sortBy = filters.sortBy &&
+    (sortFields[filters.sortBy] || relatedSortFields[filters.sortBy])
+    ? filters.sortBy
+    : 'createdAt';
+  const sortOrder = filters.sortOrder === 'asc' ? 1 : -1;
+  let data;
+  if (relatedSortFields[sortBy]) {
+    const orderedIds = await PaymentTransaction.aggregate([
+      { $match: query },
+      {
+        $lookup: {
+          from: Booking.collection.name,
+          localField: 'bookingId',
+          foreignField: '_id',
+          as: '_sortBooking',
+        },
+      },
+      {
+        $lookup: {
+          from: Membership.collection.name,
+          localField: 'membershipId',
+          foreignField: '_id',
+          as: '_sortMembership',
+        },
+      },
+      {
+        $lookup: {
+          from: Worker.collection.name,
+          localField: 'recordedByWorker',
+          foreignField: '_id',
+          as: '_sortWorker',
+        },
+      },
+      {
+        $addFields: {
+          _sortServiceName: {
+            $arrayElemAt: ['$_sortBooking.serviceNameSnapshot', 0],
+          },
+          _sortScheduleDate: {
+            $ifNull: [
+              { $arrayElemAt: ['$_sortBooking.bookingDate', 0] },
+              { $arrayElemAt: ['$_sortMembership.startDate', 0] },
+            ],
+          },
+          _sortScheduleEndDate: {
+            $arrayElemAt: ['$_sortMembership.endDate', 0],
+          },
+          _sortScheduleTime: {
+            $arrayElemAt: ['$_sortBooking.bookingTime', 0],
+          },
+          _sortCollector: { $arrayElemAt: ['$_sortWorker.name', 0] },
+        },
+      },
+      { $sort: { [relatedSortFields[sortBy]]: sortOrder, _id: sortOrder } },
+      { $skip: (page - 1) * limit },
+      { $limit: limit },
+      { $project: { _id: 1 } },
+    ]).exec();
+    const transactions = await PaymentTransaction.find({
+      ...query,
+      _id: { $in: orderedIds.map(({ _id }) => _id) },
+    })
       .populate({
         path: 'bookingId',
         select: 'bookingDate bookingTime serviceNameSnapshot status paymentType paymentMethod',
@@ -1007,9 +1164,27 @@ const listCustomerPaymentTransactions = async (
         select: 'startDate endDate status paymentStatus totalAmount',
       })
       .populate('recordedByWorker', 'name')
-      .sort({ createdAt: -1 })
+      ;
+    const byId = new Map(transactions.map((transaction) => [String(transaction._id), transaction]));
+    data = orderedIds
+      .map(({ _id }) => byId.get(String(_id)))
+      .filter((transaction) => transaction !== undefined);
+  } else {
+    data = await PaymentTransaction.find(query)
+      .populate({
+        path: 'bookingId',
+        select: 'bookingDate bookingTime serviceNameSnapshot status paymentType paymentMethod',
+      })
+      .populate({
+        path: 'membershipId',
+        select: 'startDate endDate status paymentStatus totalAmount',
+      })
+      .populate('recordedByWorker', 'name')
+      .sort({ [sortFields[sortBy]]: sortOrder, _id: sortOrder })
       .skip((page - 1) * limit)
-      .limit(limit),
+      .limit(limit);
+  }
+  const [total, totals] = await Promise.all([
     PaymentTransaction.countDocuments(query),
     PaymentTransaction.aggregate([
       { $match: query },
@@ -1105,6 +1280,8 @@ const listCashCollections = async (filters: {
   status?: 'NotRecorded' | 'Received' | 'NotReceived';
   from?: string;
   to?: string;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
 }) => {
   const page = Math.max(1, Math.floor(Number(filters.page) || 1));
   const limit = Math.min(100, Math.max(1, Math.floor(Number(filters.limit) || 20)));
@@ -1143,8 +1320,155 @@ const listCashCollections = async (filters: {
   }
   if (Object.keys(bookingDate).length) query.bookingDate = bookingDate;
 
-  const [data, total, totals] = await Promise.all([
-    Booking.find(query)
+  const sortFields: Record<string, string> = {
+    bookingDate: 'bookingDate',
+    bookingTime: 'bookingTime',
+    serviceNameSnapshot: 'serviceNameSnapshot',
+    cashCollectionReportedStatus: 'cashCollectionReportedStatus',
+    cashCollectionReportedAt: 'cashCollectionReportedAt',
+    cashCollectionUpdatedAt: 'cashCollectionUpdatedAt',
+    amountPayable: 'amountPayable',
+    cashCollectionStatus: 'cashCollectionStatus',
+    paymentStatus: 'paymentStatus',
+    cashSettlementStatus: 'cashSettlementStatus',
+    cashSettlementNote: 'cashSettlementNote',
+    cashSettlementReference: 'cashSettlementReference',
+    cashSettlementUpdatedAt: 'cashSettlementUpdatedAt',
+  };
+  const sortBy = filters.sortBy && (sortFields[filters.sortBy] ||
+    ['customer', 'customerPhone', 'car', 'worker', 'collector', 'settlementReviewer'].includes(filters.sortBy))
+    ? filters.sortBy
+    : 'bookingDate';
+  const sortOrder = filters.sortOrder === 'asc' ? 1 : -1;
+  const relatedSortFields: Record<string, string> = {
+    customer: '_sortCustomer.name',
+    customerPhone: '_sortCustomerContact',
+    car: '_sortCarValue',
+    worker: '_sortWorker.name',
+    collector: '_sortCollector',
+    settlementReviewer: '_sortSettlementReviewer',
+    cashCollectionStatus: '_sortCollectionStatus',
+    cashSettlementStatus: '_sortSettlementStatus',
+  };
+  let data;
+  if (relatedSortFields[sortBy]) {
+    const orderedIds = await Booking.aggregate([
+      { $match: query },
+      {
+        $lookup: {
+          from: Customer.collection.name,
+          localField: 'customerId',
+          foreignField: '_id',
+          as: '_sortCustomer',
+        },
+      },
+      {
+        $lookup: {
+          from: Car.collection.name,
+          localField: 'carId',
+          foreignField: '_id',
+          as: '_sortCar',
+        },
+      },
+      {
+        $lookup: {
+          from: Worker.collection.name,
+          localField: 'workerId',
+          foreignField: '_id',
+          as: '_sortWorker',
+        },
+      },
+      {
+        $lookup: {
+          from: Worker.collection.name,
+          localField: 'cashCollectionUpdatedByWorker',
+          foreignField: '_id',
+          as: '_sortCollectorWorker',
+        },
+      },
+      {
+        $lookup: {
+          from: User.collection.name,
+          localField: 'cashCollectionUpdatedByAdmin',
+          foreignField: '_id',
+          as: '_sortCollectorAdmin',
+        },
+      },
+      {
+        $lookup: {
+          from: User.collection.name,
+          localField: 'cashSettlementUpdatedBy',
+          foreignField: '_id',
+          as: '_sortReviewer',
+        },
+      },
+      {
+        $addFields: {
+          _sortCarValue: {
+            $ifNull: [
+              { $arrayElemAt: ['$_sortCar.registrationNumber', 0] },
+              {
+                $ifNull: [
+                  { $arrayElemAt: ['$_sortCar.carNumber', 0] },
+                  { $arrayElemAt: ['$_sortCar.plateNumber', 0] },
+                ],
+              },
+            ],
+          },
+          _sortCollector: {
+            $ifNull: [
+              { $arrayElemAt: ['$_sortCollectorWorker.name', 0] },
+              { $arrayElemAt: ['$_sortCollectorAdmin.name', 0] },
+            ],
+          },
+          _sortSettlementReviewer: {
+            $arrayElemAt: ['$_sortReviewer.name', 0],
+          },
+          _sortCustomerContact: {
+            $ifNull: [
+              { $arrayElemAt: ['$_sortCustomer.phone', 0] },
+              { $arrayElemAt: ['$_sortCustomer.email', 0] },
+            ],
+          },
+          _sortCollectionStatus: {
+            $ifNull: [
+              '$cashCollectionStatus',
+              {
+                $cond: [
+                  { $eq: ['$paymentStatus', 'Paid'] },
+                  'Received',
+                  'NotRecorded',
+                ],
+              },
+            ],
+          },
+          _sortSettlementStatus: {
+            $ifNull: ['$cashSettlementStatus', 'Pending review'],
+          },
+        },
+      },
+      { $sort: { [relatedSortFields[sortBy]]: sortOrder, _id: sortOrder } },
+      { $skip: (page - 1) * limit },
+      { $limit: limit },
+      { $project: { _id: 1 } },
+    ]).exec();
+    const bookings = await Booking.find({
+      ...query,
+      _id: { $in: orderedIds.map(({ _id }) => _id) },
+    })
+      .populate('customerId', 'name email phone')
+      .populate('workerId', 'name email')
+      .populate('cashCollectionUpdatedByWorker', 'name email')
+      .populate('cashCollectionUpdatedByAdmin', 'name email')
+      .populate('cashCollectionReportedByWorker', 'name email')
+      .populate('cashSettlementUpdatedBy', 'name email')
+      .populate('carId', 'registrationNumber carNumber plateNumber');
+    const byId = new Map(bookings.map((booking) => [String(booking._id), booking]));
+    data = orderedIds
+      .map(({ _id }) => byId.get(String(_id)))
+      .filter((booking) => booking !== undefined);
+  } else {
+    data = await Booking.find(query)
       .populate('customerId', 'name email phone')
       .populate('workerId', 'name email')
       .populate('cashCollectionUpdatedByWorker', 'name email')
@@ -1152,9 +1476,11 @@ const listCashCollections = async (filters: {
       .populate('cashCollectionReportedByWorker', 'name email')
       .populate('cashSettlementUpdatedBy', 'name email')
       .populate('carId', 'registrationNumber carNumber plateNumber')
-      .sort({ bookingDate: -1, createdAt: -1 })
+      .sort({ [sortFields[sortBy]]: sortOrder, _id: sortOrder })
       .skip((page - 1) * limit)
-      .limit(limit),
+      .limit(limit);
+  }
+  const [total, totals] = await Promise.all([
     Booking.countDocuments(query),
     Booking.aggregate([
       { $match: query },

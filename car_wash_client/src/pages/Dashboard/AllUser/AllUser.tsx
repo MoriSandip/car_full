@@ -1,9 +1,10 @@
-import { useState } from "react";
-import { MoreHorizontal } from "lucide-react";
+import { Ban, CircleCheck, ShieldCheck, UserRound } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 
-import { Button } from "@/components/ui/button";
+import IconActionButton from "@/components/IconActionButton";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import {
   Card,
@@ -13,12 +14,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import {
   Table,
   TableBody,
@@ -32,22 +27,24 @@ import {
   useGetAllUserQuery,
   useUpdateUserMutation,
 } from "@/redux/features/user/user";
-import { User } from "@/types/ServiceType";
+import type { User } from "@/types/ServiceType";
 import ListImage from "@/components/ListImage";
 import ListPagination from "@/components/ListPagination";
 
 const AllUser = () => {
-  const [page, setPage] = useState(1);
-  const { data } = useGetAllUserQuery(undefined);
+  const table = useServerTable("createdAt");
+  const { data } = useGetAllUserQuery({
+    page: table.page,
+    limit: table.pageSize,
+    sortBy: table.sortBy,
+    sortOrder: table.sortOrder,
+  });
   const [UpdateUser] = useUpdateUserMutation();
   const AllUserFromDb = Array.isArray(data?.data) ? data.data : [];
-  const pageSize = 10;
-  const totalPages = Math.max(1, Math.ceil(AllUserFromDb.length / pageSize));
-  const currentPage = Math.min(page, totalPages);
-  const visibleUsers = AllUserFromDb.slice(
-    (currentPage - 1) * pageSize,
-    currentPage * pageSize,
-  );
+  const pageSize = data?.meta?.limit ?? table.pageSize;
+  const totalItems = data?.meta?.total ?? AllUserFromDb.length;
+  const totalPages = Math.max(1, data?.meta?.totalPages ?? Math.ceil(totalItems / pageSize));
+  const currentPage = Math.min(table.page, totalPages);
 
   const handleAdmin = (id: string) => {
     const data = {
@@ -94,20 +91,17 @@ const AllUser = () => {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Table>
+                  <div className="overflow-x-auto rounded-md border">
+                  <Table className="min-w-[900px]">
                     <TableHeader>
                       <TableRow>
-                        <TableHead className="hidden w-[100px] sm:table-cell">
+                        <TableHead className="w-[100px]">
                           <span className="sr-only">Image</span>
                         </TableHead>
-                        <TableHead>Email</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead className="hidden md:table-cell">
-                          Role
-                        </TableHead>
-                        <TableHead className="hidden md:table-cell">
-                          Created at
-                        </TableHead>
+                        <SortableTableHead label="Email" sortKey="email" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                        <SortableTableHead label="Status" sortKey="userStatus" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                        <SortableTableHead label="Role" sortKey="role" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                        <SortableTableHead label="Created at" sortKey="createdAt" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
 
                         <TableHead>
                           <span className="sr-only">Actions</span>
@@ -115,9 +109,9 @@ const AllUser = () => {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {visibleUsers.map((user: User) => (
+                      {AllUserFromDb.map((user: User) => (
                         <TableRow key={user._id}>
-                          <TableCell className="hidden sm:table-cell">
+                          <TableCell>
                             <ListImage
                               source={user?.imageUrl}
                               alt={`${user?.email || "User"} profile`}
@@ -135,7 +129,7 @@ const AllUser = () => {
                               <Badge variant="outline">Active</Badge>
                             )}
                           </TableCell>
-                          <TableCell className="hidden md:table-cell">
+                          <TableCell>
                             {user?.role === "admin" ? (
                               <Badge className="bg-green-500">Admin</Badge>
                             ) : (
@@ -143,50 +137,26 @@ const AllUser = () => {
                             )}
                           </TableCell>
 
-                          <TableCell className="hidden md:table-cell">
+                          <TableCell>
                             {user?.createdAt?.split("T")[0]}
                           </TableCell>
                           <TableCell>
-                            <SupportWriteAction>
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button
-                                    aria-haspopup="true"
-                                    size="icon"
-                                    variant="ghost"
-                                  >
-                                    <MoreHorizontal className="h-4 w-4" />
-                                    <span className="sr-only">Toggle menu</span>
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                  <DropdownMenuItem
-                                    onClick={() => handleAdmin(user?._id)}
-                                  >
-                                    MakeAdmin
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem
-                                    onClick={() => handleUser(user?._id)}
-                                  >
-                                    MakeUser
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem
-                                    onClick={() => handleBlock(user?._id)}
-                                  >
-                                    Block
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem
-                                    onClick={() => handleUnBlock(user?._id)}
-                                  >
-                                    UnBlock
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-                            </SupportWriteAction>
+                            <div className="flex justify-end gap-1">
+                              <SupportWriteAction>
+                                <IconActionButton label={`Make ${user.role === "admin" ? "user" : "admin"}: ${user.email}`} onClick={() => user.role === "admin" ? handleUser(user._id) : handleAdmin(user._id)}>
+                                  {user.role === "admin" ? <UserRound className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
+                                </IconActionButton>
+                              </SupportWriteAction>
+                              <SupportWriteAction>
+                                <IconActionButton label={`${user.userStatus === "blocked" || user.userStatus === "block" ? "Unblock" : "Block"} ${user.email}`} onClick={() => user.userStatus === "blocked" || user.userStatus === "block" ? handleUnBlock(user._id) : handleBlock(user._id)}>
+                                  {user.userStatus === "blocked" || user.userStatus === "block" ? <CircleCheck className="h-4 w-4" /> : <Ban className="h-4 w-4" />}
+                                </IconActionButton>
+                              </SupportWriteAction>
+                            </div>
                           </TableCell>
                         </TableRow>
                       ))}
-                      {!visibleUsers.length && (
+                      {!AllUserFromDb.length && (
                         <TableRow>
                           <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
                             No users found.
@@ -195,15 +165,16 @@ const AllUser = () => {
                       )}
                     </TableBody>
                   </Table>
+                  </div>
                 </CardContent>
                 <CardFooter>
                   <ListPagination
                     page={currentPage}
                     totalPages={totalPages}
-                    totalItems={AllUserFromDb.length}
+                    totalItems={totalItems}
                     pageSize={pageSize}
                     itemLabel="users"
-                    onPageChange={setPage}
+                    onPageChange={table.setPage}
                   />
                 </CardFooter>
               </Card>

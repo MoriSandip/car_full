@@ -37,8 +37,8 @@ const createSociety = catchAsync(async (req, res) => {
   });
 });
 
-const getAllSociety = catchAsync(async (_req, res) => {
-  const result = await SocietyServices.getAllSocietyFromDB();
+const getAllSociety = catchAsync(async (req, res) => {
+  const result = await SocietyServices.getAllSocietyFromDB(req.query);
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
@@ -166,7 +166,7 @@ const getMySocieties = catchAsync(async (req, res) => {
   }
 
   const result =
-    await SocietyServices.getMySocietiesFromDB(customerId);
+    await SocietyServices.getMySocietiesFromDB(customerId, req.query);
 
   sendResponse(res, {
     statusCode: httpStatus.OK,

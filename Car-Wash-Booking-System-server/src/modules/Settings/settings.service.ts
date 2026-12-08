@@ -386,13 +386,100 @@ const deleteRole = async (id: string) => {
   return role;
 };
 
-const listAdminUsers = async () =>
-  User.find({ role: "admin", isDeleted: { $ne: true } })
+const listAdminUsers = async (options?: {
+  page?: number;
+  limit?: number;
+  search?: string;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
+}) => {
+  const search = options?.search?.trim();
+  const filter: Record<string, unknown> = {
+    role: "admin",
+    isDeleted: { $ne: true },
+  };
+  if (search) {
+    const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const expression = new RegExp(escapedSearch, "i");
+    const [companyIds, roleIds] = await Promise.all([
+      Company.find({ name: expression }).distinct("_id"),
+      AdminRole.find({ name: expression }).distinct("_id"),
+    ]);
+    filter.$or = [
+      { name: expression },
+      { email: expression },
+      { userStatus: expression },
+      { companyId: { $in: companyIds } },
+      { adminRoleId: { $in: roleIds } },
+    ];
+  }
+  const sortFields: Record<string, string> = {
+    name: "name",
+    email: "email",
+    companyId: "companyId.name",
+    adminRoleId: "adminRoleId.name",
+    userStatus: "userStatus",
+  };
+  const sortField = sortFields[options?.sortBy ?? "name"] ?? "name";
+  const sortDirection = options?.sortOrder === "desc" ? -1 : 1;
+  const query = User.find(filter)
     .select("name email phone userStatus adminRoleId companyId societyIds")
     .populate("adminRoleId", "name")
     .populate("companyId", "name")
-    .sort({ name: 1 })
-    .lean();
+    .sort({ name: 1, _id: 1 });
+
+  if (!options || (options.page === undefined && options.limit === undefined)) {
+    return query.lean();
+  }
+
+  const page = options.page ?? 1;
+  const limit = options.limit ?? 25;
+  const [items, total] = await Promise.all([
+    User.aggregate([
+      { $match: filter },
+      {
+        $lookup: {
+          from: Company.collection.name,
+          localField: "companyId",
+          foreignField: "_id",
+          pipeline: [{ $project: { name: 1 } }],
+          as: "companyLookup",
+        },
+      },
+      {
+        $lookup: {
+          from: AdminRole.collection.name,
+          localField: "adminRoleId",
+          foreignField: "_id",
+          pipeline: [{ $project: { name: 1 } }],
+          as: "roleLookup",
+        },
+      },
+      {
+        $addFields: {
+          companyId: { $ifNull: [{ $arrayElemAt: ["$companyLookup", 0] }, null] },
+          adminRoleId: { $ifNull: [{ $arrayElemAt: ["$roleLookup", 0] }, null] },
+        },
+      },
+      { $sort: { [sortField]: sortDirection, _id: sortDirection } },
+      { $skip: (page - 1) * limit },
+      { $limit: limit },
+      {
+        $project: {
+          name: 1,
+          email: 1,
+          phone: 1,
+          userStatus: 1,
+          adminRoleId: 1,
+          companyId: 1,
+          societyIds: 1,
+        },
+      },
+    ]),
+    User.countDocuments(filter),
+  ]);
+  return { items, total, page, limit, pages: Math.max(1, Math.ceil(total / limit)) };
+};
 
 const updateAdminAccount = async (
   userId: string,

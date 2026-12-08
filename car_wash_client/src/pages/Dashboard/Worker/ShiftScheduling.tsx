@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { CalendarClock, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
+import IconActionButton from "@/components/IconActionButton";
+import ListPagination from "@/components/ListPagination";
+import SortableTableHead from "@/components/SortableTableHead";
 import { Button } from "@/components/ui/button";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
@@ -22,9 +25,11 @@ import {
   useGetWorkersQuery,
   useUpdateWorkerShiftMutation,
   type WorkerShift,
+  type WorkerShiftList,
   type WorkerShiftPayload,
 } from "@/redux/features/worker/workerApi";
 import { useGetMyAdminAccessQuery } from "@/redux/features/settings/settingsApi";
+import useServerTable from "@/components/useServerTable";
 
 const todayInIndia = () =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(
@@ -72,6 +77,7 @@ const errorMessage = (error: unknown) => {
 };
 
 const ShiftScheduling = () => {
+  const table = useServerTable("shiftDate");
   const [searchParams, setSearchParams] = useSearchParams();
   const activeView =
     searchParams.get("view") === "shifts" ? "shifts" : "schedule";
@@ -95,9 +101,22 @@ const ShiftScheduling = () => {
   const workersQuery = useGetWorkersQuery({ page: 1, limit: 1000, status: "ACTIVE" });
   const accessQuery = useGetMyAdminAccessQuery();
   const shiftsQuery = useGetWorkerShiftsQuery(
-    { month: selectedMonth },
+    {
+      month: selectedMonth,
+      page: table.page,
+      limit: table.pageSize,
+      sortBy: table.sortBy,
+      sortOrder: table.sortOrder,
+    },
     { skip: !selectedMonth },
   );
+  const shiftList = shiftsQuery.data;
+  const shiftRows = Array.isArray(shiftList)
+    ? shiftList
+    : (shiftList as WorkerShiftList | undefined)?.data ?? [];
+  const shiftMeta = Array.isArray(shiftList)
+    ? undefined
+    : (shiftList as WorkerShiftList | undefined)?.meta;
   const [createShiftsInRange, createRangeState] =
     useCreateWorkerShiftsInRangeMutation();
   const [updateShift, updateState] = useUpdateWorkerShiftMutation();
@@ -155,6 +174,7 @@ const ShiftScheduling = () => {
         setSuccess("Worker shift updated.");
         setSelectedDate(form.shiftDate);
         setSelectedMonth(form.shiftDate.slice(0, 7));
+        table.setPage(1);
         resetForm(form.shiftDate);
         setSearchParams({ view: "shifts" });
       } else {
@@ -182,6 +202,7 @@ const ShiftScheduling = () => {
           if (firstCreatedDate) {
             setSelectedDate(firstCreatedDate);
             setSelectedMonth(firstCreatedDate.slice(0, 7));
+            table.setPage(1);
             resetForm(firstCreatedDate);
             setSearchParams({ view: "shifts" });
           }
@@ -212,6 +233,7 @@ const ShiftScheduling = () => {
     setToDate(shift.shiftDate);
     setSelectedDate(shift.shiftDate);
     setSelectedMonth(shift.shiftDate.slice(0, 7));
+    table.setPage(1);
     setError("");
     setSuccess("");
     setSearchParams({ view: "schedule" });
@@ -223,6 +245,7 @@ const ShiftScheduling = () => {
     setSuccess("");
     try {
       await deleteShift(shift._id).unwrap();
+      table.setPage(1);
       if (editing?._id === shift._id) resetForm();
       setSuccess("Worker shift deleted.");
     } catch (cause) {
@@ -421,15 +444,13 @@ const ShiftScheduling = () => {
                   <h2 className="font-semibold text-slate-900">Scheduled shifts</h2>
                   <p className="text-sm text-slate-500">{selectedMonth}</p>
                 </div>
-                <Button
-                  type="button"
-                  variant="outline"
+                <IconActionButton
+                  label="Refresh worker shifts"
                   onClick={() => shiftsQuery.refetch()}
                   disabled={shiftsQuery.isFetching}
-                  aria-label="Refresh worker shifts"
                 >
                   <RefreshCw className={`h-4 w-4 ${shiftsQuery.isFetching ? "animate-spin" : ""}`} />
-                </Button>
+                </IconActionButton>
               </div>
             }
             hasActiveFilters={selectedMonth !== todayInIndia().slice(0, 7)}
@@ -440,7 +461,10 @@ const ShiftScheduling = () => {
                   type="month"
                   required
                   value={selectedMonth}
-                  onChange={(event) => setSelectedMonth(event.target.value)}
+                  onChange={(event) => {
+                    setSelectedMonth(event.target.value);
+                    table.setPage(1);
+                  }}
                 />
               </label>
           </CollapsibleFilterPanel>
@@ -455,50 +479,63 @@ const ShiftScheduling = () => {
             </p>
           ) : shiftsQuery.isLoading ? (
             <p role="status" className="py-6 text-sm text-muted-foreground">Loading shifts…</p>
-          ) : shiftsQuery.isError ? null : shiftsQuery.data?.length ? (
-            <Table className="min-w-[700px]">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Worker</TableHead>
-                  <TableHead>Society</TableHead>
-                  <TableHead>Shift</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {shiftsQuery.data.map((shift) => (
-                  <TableRow key={shift._id}>
-                    <TableCell>{shift.shiftDate}</TableCell>
-                    <TableCell>
-                      {typeof shift.workerId === "object" ? shift.workerId.name : "Worker"}
-                    </TableCell>
-                    <TableCell>
-                      {typeof shift.societyId === "object" ? shift.societyId.name : "Society"}
-                    </TableCell>
-                    <TableCell>{shift.startTime}–{shift.endTime}</TableCell>
-                    <TableCell className="text-right">
-                      <SupportWriteAction>
-                        <div className="inline-flex gap-2">
-                          <Button type="button" size="sm" variant="outline" onClick={() => edit(shift)}>
-                            <Pencil className="mr-1 h-3.5 w-3.5" /> Edit
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => void remove(shift)}
-                            disabled={deleteState.isLoading}
-                          >
-                            <Trash2 className="mr-1 h-3.5 w-3.5" /> Delete
-                          </Button>
-                        </div>
-                      </SupportWriteAction>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+          ) : shiftsQuery.isError ? null : shiftRows.length ? (
+            <>
+              <div className="overflow-x-auto">
+                <Table className="w-full min-w-max">
+                  <TableHeader>
+                    <TableRow>
+                      <SortableTableHead label="Date" sortKey="shiftDate" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Worker" sortKey="workerName" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Society" sortKey="societyName" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Starts" sortKey="startTime" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Ends" sortKey="endTime" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {shiftRows.map((shift) => (
+                      <TableRow key={shift._id}>
+                        <TableCell>{shift.shiftDate}</TableCell>
+                        <TableCell>
+                          {typeof shift.workerId === "object" ? shift.workerId.name : "Worker"}
+                        </TableCell>
+                        <TableCell>
+                          {typeof shift.societyId === "object" ? shift.societyId.name : "Society"}
+                        </TableCell>
+                        <TableCell>{shift.startTime}</TableCell>
+                        <TableCell>{shift.endTime}</TableCell>
+                        <TableCell className="text-right">
+                          <SupportWriteAction>
+                            <div className="inline-flex gap-1">
+                              <IconActionButton label={`Edit shift for ${shift.shiftDate}`} onClick={() => edit(shift)}>
+                                <Pencil className="h-4 w-4" />
+                              </IconActionButton>
+                              <IconActionButton
+                                label={`Delete shift for ${shift.shiftDate}`}
+                                onClick={() => void remove(shift)}
+                                disabled={deleteState.isLoading}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </IconActionButton>
+                            </div>
+                          </SupportWriteAction>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              <ListPagination
+                page={table.page}
+                totalPages={Math.max(1, shiftMeta?.totalPages ?? 1)}
+                totalItems={shiftMeta?.total ?? shiftRows.length}
+                pageSize={table.pageSize}
+                isLoading={shiftsQuery.isFetching}
+                itemLabel="scheduled shifts"
+                onPageChange={table.setPage}
+              />
+            </>
           ) : (
             <p className="py-6 text-sm text-muted-foreground">No shifts scheduled for this month.</p>
           )}

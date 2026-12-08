@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   adminUserRoleSchema,
+  adminUsersQuerySchema,
+  adminAuditLogQuerySchema,
+  activityLogQuerySchema,
   updateConfigSchema,
   updateAdminAccountSchema,
 } from "./settings.validation";
@@ -51,6 +54,39 @@ test("administrator edits accept profile fields and require company and role tog
       body: { companyId: id, adminRoleId: id },
     }).success,
     true,
+  );
+});
+
+test("administrator and log listing queries allow only supported sort fields", () => {
+  assert.equal(
+    adminUsersQuerySchema.safeParse({
+      query: { page: 1, limit: 25, sortBy: "email", sortOrder: "asc" },
+    }).success,
+    true,
+  );
+  assert.equal(
+    adminUsersQuerySchema.safeParse({
+      query: { page: 1, limit: 25, sortBy: "password" },
+    }).success,
+    false,
+  );
+  assert.equal(
+    adminAuditLogQuerySchema.safeParse({
+      query: { page: 1, limit: 25, sortBy: "action", sortOrder: "desc" },
+    }).success,
+    true,
+  );
+  assert.equal(
+    activityLogQuerySchema.safeParse({
+      query: { page: 1, limit: 25, sortBy: "path", sortOrder: "asc" },
+    }).success,
+    true,
+  );
+  assert.equal(
+    activityLogQuerySchema.safeParse({
+      query: { page: 1, limit: 25, sortBy: "password" },
+    }).success,
+    false,
   );
 });
 

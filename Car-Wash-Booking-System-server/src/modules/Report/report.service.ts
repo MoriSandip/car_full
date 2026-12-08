@@ -16,6 +16,8 @@ type TReportFilters = {
 type TBookingFilters = TReportFilters & {
   page: number;
   limit: number;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
 };
 
 const parseDateRange = ({ from, to, societyId }: TReportFilters) => {
@@ -474,6 +476,24 @@ const getBookings = async (filters: TBookingFilters) => {
   const query = bookingMatch(start, endExclusive, societyObjectId);
   const page = Math.max(1, Math.floor(filters.page));
   const limit = Math.min(500, Math.max(1, Math.floor(filters.limit)));
+  const allowedSortFields = [
+    "bookingDate",
+    "bookingTime",
+    "societyId",
+    "serviceNameSnapshot",
+    "carId",
+    "workerId",
+    "status",
+    "paymentType",
+    "paymentStatus",
+    "paymentMethod",
+    "amountPayable",
+  ];
+  const sortBy =
+    filters.sortBy && allowedSortFields.includes(filters.sortBy)
+      ? filters.sortBy
+      : "bookingDate";
+  const sortDirection: 1 | -1 = filters.sortOrder === "asc" ? 1 : -1;
   const [data, total] = await Promise.all([
     Booking.find(query)
       .select(
@@ -482,7 +502,7 @@ const getBookings = async (filters: TBookingFilters) => {
       .populate("societyId", "name")
       .populate("workerId", "name")
       .populate("carId", "registrationNumber")
-      .sort({ bookingDate: -1, bookingTime: -1, _id: -1 })
+      .sort({ [sortBy]: sortDirection, _id: sortDirection })
       .skip((page - 1) * limit)
       .limit(limit)
       .lean(),

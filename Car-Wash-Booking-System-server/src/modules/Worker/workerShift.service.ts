@@ -89,9 +89,17 @@ const duplicateShiftError = (error: unknown) => {
 const listShifts = async ({
   date,
   month,
+  page: pageValue,
+  limit: limitValue,
+  sortBy: sortByValue,
+  sortOrder: sortOrderValue,
 }: {
   date?: string;
   month?: string;
+  page?: number;
+  limit?: number;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
 }) => {
   if (date && !isValidDateKey(date)) {
     throw new AppError(httpStatus.BAD_REQUEST, "Date must be a valid YYYY-MM-DD date.");
@@ -115,11 +123,55 @@ const listShifts = async ({
   } else {
     throw new AppError(httpStatus.BAD_REQUEST, "Choose a shift date or month.");
   }
-  return WorkerShift.find({ shiftDate: shiftDateFilter })
+  const shifts = await WorkerShift.find({ shiftDate: shiftDateFilter })
     .populate("workerId", "name email phone status")
     .populate("societyId", "name address city")
     .sort({ shiftDate: 1, startTime: 1, _id: 1 })
     .lean();
+  if (limitValue === undefined) return shifts;
+
+  const page = Math.max(1, Math.floor(pageValue ?? 1));
+  const limit = Math.min(100, Math.max(1, Math.floor(limitValue)));
+  const sortBy =
+    sortByValue ??
+    "shiftDate";
+  const direction = sortOrderValue === "desc" ? -1 : 1;
+  const getValue = (shift: (typeof shifts)[number]): unknown => {
+    if (sortBy === "workerName" || sortBy === "societyName") {
+      const reference =
+        sortBy === "workerName" ? shift.workerId : shift.societyId;
+      return typeof reference === "object" && reference && "name" in reference
+        ? String(reference.name)
+        : "";
+    }
+    return shift[sortBy as keyof typeof shift];
+  };
+  const sorted = [...shifts].sort((left, right) => {
+    const leftValue = getValue(left);
+    const rightValue = getValue(right);
+    const comparison =
+      typeof leftValue === "number" && typeof rightValue === "number"
+        ? leftValue - rightValue
+        : String(leftValue ?? "").localeCompare(String(rightValue ?? ""), undefined, {
+            numeric: true,
+            sensitivity: "base",
+          });
+    if (comparison) return comparison * direction;
+    return (
+      left.shiftDate.localeCompare(right.shiftDate) ||
+      left.startTime.localeCompare(right.startTime) ||
+      String(left._id).localeCompare(String(right._id))
+    );
+  });
+  return {
+    data: sorted.slice((page - 1) * limit, page * limit),
+    meta: {
+      page,
+      limit,
+      total: shifts.length,
+      totalPages: Math.ceil(shifts.length / limit),
+    },
+  };
 };
 
 const getMyShift = async (workerId: string, date: string) => {

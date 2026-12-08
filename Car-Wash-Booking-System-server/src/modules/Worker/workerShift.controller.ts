@@ -8,6 +8,10 @@ const listShifts = catchAsync(async (req, res) => {
   const data = await WorkerShiftService.listShifts({
     date: typeof req.query.date === "string" ? req.query.date : undefined,
     month: typeof req.query.month === "string" ? req.query.month : undefined,
+    page: req.query.page ? Number(req.query.page) : undefined,
+    limit: req.query.limit ? Number(req.query.limit) : undefined,
+    sortBy: req.query.sortBy ? String(req.query.sortBy) : undefined,
+    sortOrder: req.query.sortOrder === "desc" ? "desc" : "asc",
   });
   sendResponse(res, {
     success: true,

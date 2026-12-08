@@ -1,6 +1,9 @@
 import {RefreshCw} from "lucide-react";
 import {useState} from "react";
 import ListPagination from "@/components/ListPagination";
+import SortableTableHead from "@/components/SortableTableHead";
+import IconActionButton from "@/components/IconActionButton";
+import useServerTable from "@/components/useServerTable";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import {
   Card,
@@ -12,7 +15,6 @@ import {
   Table,
   TableBody,
   TableCell,
-  TableHead,
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
@@ -39,6 +41,19 @@ const formatDateTime = (value?: string) => {
       });
 };
 
+const formatDate = (value?: string) => {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "—"
+    : date.toLocaleDateString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
+};
+
 const statusClass: Record<WorkerCashTransaction["status"], string> = {
   Paid: "bg-emerald-100 text-emerald-700",
   Pending: "bg-amber-100 text-amber-700",
@@ -47,7 +62,7 @@ const statusClass: Record<WorkerCashTransaction["status"], string> = {
 };
 
 const WorkerCashTransactions = () => {
-  const [page, setPage] = useState(1);
+  const table = useServerTable("receivedAt");
   const [status, setStatus] = useState<
     "" | WorkerCashTransaction["status"]
   >("");
@@ -55,8 +70,10 @@ const WorkerCashTransactions = () => {
   const [to, setTo] = useState("");
   const {data, isLoading, isFetching, isError, refetch} =
     useGetMyCashTransactionsQuery({
-      page,
-      limit: 20,
+      page: table.page,
+      limit: table.pageSize,
+      sortBy: table.sortBy,
+      sortOrder: table.sortOrder,
       ...(status ? {status} : {}),
       ...(from ? {from} : {}),
       ...(to ? {to} : {}),
@@ -76,17 +93,15 @@ const WorkerCashTransactions = () => {
             Cash collections recorded for your assigned bookings.
           </p>
         </div>
-        <button
-          type="button"
+        <IconActionButton
+          label="Refresh cash transactions"
           onClick={() => refetch()}
           disabled={isFetching}
-          aria-label="Refresh cash transactions"
-          className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 shadow-sm hover:bg-slate-50 disabled:opacity-50"
         >
           <RefreshCw
             className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`}
           />
-        </button>
+        </IconActionButton>
       </header>
 
       <div className="counter-card-grid">
@@ -129,7 +144,7 @@ const WorkerCashTransactions = () => {
                       ? value
                       : "",
                   );
-                  setPage(1);
+                  table.setPage(1);
                 }}
                 className="h-10 min-w-40 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-800"
               >
@@ -148,7 +163,7 @@ const WorkerCashTransactions = () => {
                 max={to || undefined}
                 onChange={(event) => {
                   setFrom(event.target.value);
-                  setPage(1);
+                  table.setPage(1);
                 }}
                 className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-800"
               />
@@ -161,7 +176,7 @@ const WorkerCashTransactions = () => {
                 min={from || undefined}
                 onChange={(event) => {
                   setTo(event.target.value);
-                  setPage(1);
+                  table.setPage(1);
                 }}
                 className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-800"
               />
@@ -180,28 +195,27 @@ const WorkerCashTransactions = () => {
           ) : transactions.length ? (
             <>
               <div className="overflow-x-auto">
-                <Table>
+                <Table className="min-w-[1700px]">
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Received</TableHead>
-                      <TableHead>Customer</TableHead>
-                      <TableHead>Booking</TableHead>
-                      <TableHead>Vehicle</TableHead>
-                      <TableHead>Recorded by</TableHead>
-                      <TableHead>Amount</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Reference</TableHead>
+                      <SortableTableHead label="Received" sortKey="receivedAt" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Customer" sortKey="customerName" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Phone" sortKey="customerPhone" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Email" sortKey="customerEmail" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Service" sortKey="serviceName" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Booking date" sortKey="bookingDate" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Booking time" sortKey="bookingTime" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Registration" sortKey="registrationNumber" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Make" sortKey="carMake" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Model" sortKey="carModel" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Recorded by" sortKey="recordedBy" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Amount" sortKey="amount" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Status" sortKey="status" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                      <SortableTableHead label="Reference" sortKey="reference" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {transactions.map((transaction) => {
-                      const vehicle = [
-                        transaction.bookingId?.carId?.registrationNumber,
-                        transaction.bookingId?.carId?.make,
-                        transaction.bookingId?.carId?.model,
-                      ]
-                        .filter(Boolean)
-                        .join(" ");
                       return (
                         <TableRow key={transaction._id}>
                           <TableCell className="whitespace-nowrap">
@@ -209,31 +223,29 @@ const WorkerCashTransactions = () => {
                               transaction.verifiedAt || transaction.createdAt,
                             )}
                           </TableCell>
+                          <TableCell className="font-medium text-slate-900">
+                            {transaction.customerId?.name || "Customer"}
+                          </TableCell>
+                          <TableCell>{transaction.customerId?.phone || "—"}</TableCell>
+                          <TableCell>{transaction.customerId?.email || "—"}</TableCell>
                           <TableCell>
-                            <div className="font-medium text-slate-900">
-                              {transaction.customerId?.name || "Customer"}
-                            </div>
-                            <div className="text-xs text-slate-500">
-                              {transaction.customerId?.phone ||
-                                transaction.customerId?.email ||
-                                ""}
-                            </div>
+                            {transaction.bookingId?.serviceNameSnapshot || "Car wash"}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            {formatDate(transaction.bookingId?.bookingDate)}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            {transaction.bookingId?.bookingTime || "—"}
                           </TableCell>
                           <TableCell>
-                            <div>
-                              {transaction.bookingId?.serviceNameSnapshot ||
-                                "Car wash"}
-                            </div>
-                            {transaction.bookingId ? (
-                              <div className="text-xs text-slate-500">
-                                {formatDateTime(
-                                  transaction.bookingId.bookingDate,
-                                )}{" "}
-                                · {transaction.bookingId.bookingTime}
-                              </div>
-                            ) : null}
+                            {transaction.bookingId?.carId?.registrationNumber || "—"}
                           </TableCell>
-                          <TableCell>{vehicle || "—"}</TableCell>
+                          <TableCell>
+                            {transaction.bookingId?.carId?.make || "—"}
+                          </TableCell>
+                          <TableCell>
+                            {transaction.bookingId?.carId?.model || "—"}
+                          </TableCell>
                           <TableCell>
                             {transaction.recordedByWorker?.name ||
                               transaction.recordedBy?.name ||
@@ -259,13 +271,13 @@ const WorkerCashTransactions = () => {
                 </Table>
               </div>
               <ListPagination
-                page={data?.meta?.page ?? page}
+                page={data?.meta?.page ?? table.page}
                 totalPages={totalPages}
                 totalItems={data?.meta?.total ?? 0}
-                pageSize={20}
+                pageSize={table.pageSize}
                 isLoading={isFetching}
                 itemLabel="transactions"
-                onPageChange={setPage}
+                onPageChange={table.setPage}
               />
             </>
           ) : (

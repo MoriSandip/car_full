@@ -1,7 +1,11 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Building2, CircleCheck, CircleX, CreditCard, Pencil, Search, TriangleAlert, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
+import IconActionButton from "@/components/IconActionButton";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
+import ListPagination from "@/components/ListPagination";
 import {
   Card,
   CardContent,
@@ -47,18 +51,24 @@ export const CompanyDirectoryPage = ({
 }) => {
   const [search, setSearch] = useState("");
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
-  const query = useGetCompaniesQuery();
-  const companies = (query.data?.data ?? []).filter(
+  const table = useServerTable("name");
+  const metricsQuery = useGetCompaniesQuery();
+  const query = useGetCompaniesQuery({
+    page: table.page,
+    limit: table.pageSize,
+    sortBy: table.sortBy,
+    sortOrder: table.sortOrder,
+    search: search.trim() || undefined,
+    excludeDefault: true,
+  });
+  const companies = (metricsQuery.data?.data ?? []).filter(
     (company) => !company.isDefault,
   );
-  const filteredCompanies = useMemo(() => {
-    const value = search.trim().toLowerCase();
-    return value
-      ? companies.filter((company) =>
-          `${company.name} ${company.email}`.toLowerCase().includes(value),
-        )
-      : companies;
-  }, [companies, search]);
+  const listedCompanies = (query.data?.data ?? []).filter(
+    (company) => !company.isDefault,
+  );
+  const total = query.data?.meta?.total ?? listedCompanies.length;
+  const totalPages = Math.max(1, Math.ceil(total / table.pageSize));
   const activeCompanies = companies.filter(({ status }) => status === "ACTIVE");
   const activeSubscriptions = companies.filter(
     ({ subscriptionStatus }) => subscriptionStatus === "ACTIVE",
@@ -94,7 +104,7 @@ export const CompanyDirectoryPage = ({
               <div>
                 <CardTitle>{sectionTitle}</CardTitle>
                 <CardDescription>
-                  {companies.length} {companies.length === 1 ? "company" : "companies"}
+                  {query.data?.meta?.total ?? companies.length} {((query.data?.meta?.total ?? companies.length) === 1) ? "company" : "companies"}
                 </CardDescription>
               </div>
             }
@@ -104,7 +114,10 @@ export const CompanyDirectoryPage = ({
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <Input
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  table.setPage(1);
+                }}
                 placeholder="Search companies"
                 className="pl-9"
               />
@@ -123,43 +136,47 @@ export const CompanyDirectoryPage = ({
                 Retry
               </Button>
             </div>
-          ) : filteredCompanies.length ? (
+          ) : listedCompanies.length ? (
             <div className="overflow-x-auto rounded-md border">
-              <Table>
+              <Table className="min-w-[760px]">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Company</TableHead>
-                    <TableHead>Location</TableHead>
-                    <TableHead>Status</TableHead>
+                    <SortableTableHead label="Company" sortKey="name" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Email" sortKey="email" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="City" sortKey="city" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="State" sortKey="state" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Status" sortKey="status" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredCompanies.map((company) => (
+                  {listedCompanies.map((company) => (
                     <TableRow key={company._id}>
-                      <TableCell>
-                        <p className="font-medium text-slate-900">{company.name}</p>
-                        <p className="text-xs text-slate-500">{company.email}</p>
-                      </TableCell>
-                      <TableCell>
-                        {[company.city, company.state].filter(Boolean).join(", ") || "—"}
-                      </TableCell>
+                      <TableCell className="font-medium text-slate-900">{company.name}</TableCell>
+                      <TableCell>{company.email}</TableCell>
+                      <TableCell>{company.city || "—"}</TableCell>
+                      <TableCell>{company.state || "—"}</TableCell>
                       <TableCell>{company.status}</TableCell>
                       <TableCell className="text-right">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
+                        <IconActionButton
+                          label={`Manage ${company.name}`}
                           onClick={() => setSelectedCompany(company)}
                         >
-                          <Pencil className="mr-2 h-4 w-4" />
-                          Manage
-                        </Button>
+                          <Pencil className="h-4 w-4" />
+                        </IconActionButton>
                       </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
+              <ListPagination
+                page={table.page}
+                totalPages={totalPages}
+                totalItems={total}
+                pageSize={table.pageSize}
+                itemLabel="companies"
+                onPageChange={table.setPage}
+              />
             </div>
           ) : (
             <p className="py-8 text-center text-sm text-slate-500">

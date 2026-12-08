@@ -125,8 +125,19 @@ const deleteRole = catchAsync(async (req, res) => {
   });
 });
 
-const listAdminUsers = catchAsync(async (_req, res) => {
-  const users = await SettingsService.listAdminUsers();
+const listAdminUsers = catchAsync(async (req, res) => {
+  const hasPagination = req.query.page !== undefined || req.query.limit !== undefined;
+  const users = await SettingsService.listAdminUsers(
+    hasPagination
+      ? {
+          page: Number(req.query.page ?? 1),
+          limit: Number(req.query.limit ?? 25),
+          search: typeof req.query.search === "string" ? req.query.search : undefined,
+          sortBy: typeof req.query.sortBy === "string" ? req.query.sortBy : undefined,
+          sortOrder: req.query.sortOrder === "desc" ? "desc" : "asc",
+        }
+      : undefined,
+  );
   sendResponse(res, {
     success: true,
     statusCode: httpStatus.OK,
@@ -224,6 +235,8 @@ const getAdminAuditLogs = catchAsync(async (req, res) => {
   const logs = await AdminAuditLogService.getAdminAuditLogs({
     page: Number(req.query.page ?? 1),
     limit: Number(req.query.limit ?? 50),
+    sortBy: typeof req.query.sortBy === "string" ? req.query.sortBy : undefined,
+    sortOrder: req.query.sortOrder === "asc" ? "asc" : "desc",
     companyId:
       typeof req.query.companyId === "string" ? req.query.companyId : undefined,
   });
@@ -250,6 +263,8 @@ const getActivityLogs = catchAsync(async (req, res) => {
     search: typeof req.query.search === "string" ? req.query.search : undefined,
     companyId:
       typeof req.query.companyId === "string" ? req.query.companyId : undefined,
+    sortBy: typeof req.query.sortBy === "string" ? req.query.sortBy : undefined,
+    sortOrder: req.query.sortOrder === "asc" ? "asc" : "desc",
   });
   sendResponse(res, {
     success: true,

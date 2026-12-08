@@ -6,6 +6,7 @@ import {
   adminUserRoleSchema,
   adminUserStatusSchema,
   adminAuditLogQuerySchema,
+  adminUsersQuerySchema,
   activityLogQuerySchema,
   configQuerySchema,
   createRoleSchema,
@@ -64,6 +65,7 @@ router.delete(
 router.get(
   "/admin-users",
   auth("admin"),
+  validateRequest(adminUsersQuerySchema),
   SettingsController.listAdminUsers,
 );
 router.patch(

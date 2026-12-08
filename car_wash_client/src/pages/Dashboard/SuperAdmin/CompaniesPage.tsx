@@ -1,9 +1,13 @@
-import { FormEvent, useMemo, useState } from "react";
-import { Building2, CircleCheck, CircleX, CreditCard, Plus, Search, TriangleAlert, Users } from "lucide-react";
+import { FormEvent, useState } from "react";
+import { Building2, CircleCheck, CircleX, CreditCard, Plus, Power, PowerOff, Search, TriangleAlert, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import IconActionButton from "@/components/IconActionButton";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
+import ListPagination from "@/components/ListPagination";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -65,20 +69,21 @@ const CompaniesPage = () => {
   const [createOpen, setCreateOpen] = useState(false);
   const [pendingStatusCompany, setPendingStatusCompany] =
     useState<Company | null>(null);
-  const { data, isLoading, isError, refetch } = useGetCompaniesQuery();
+  const table = useServerTable("name");
+  const metricsQuery = useGetCompaniesQuery();
+  const { data, isLoading, isError, refetch } = useGetCompaniesQuery({
+    page: table.page,
+    limit: table.pageSize,
+    sortBy: table.sortBy,
+    sortOrder: table.sortOrder,
+    search: search.trim() || undefined,
+  });
   const [createCompany, createState] = useCreateCompanyMutation();
   const [updateCompanyStatus, updateState] = useUpdateCompanyStatusMutation();
-  const companies = data?.data ?? EMPTY_COMPANIES;
-  const filteredCompanies = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    if (!query) return companies;
-    return companies.filter((company) =>
-      [company.name, company.email, company.city, company.status]
-        .join(" ")
-        .toLowerCase()
-        .includes(query),
-    );
-  }, [companies, search]);
+  const companies = metricsQuery.data?.data ?? EMPTY_COMPANIES;
+  const listedCompanies = data?.data ?? EMPTY_COMPANIES;
+  const total = data?.meta?.total ?? listedCompanies.length;
+  const totalPages = Math.max(1, Math.ceil(total / table.pageSize));
   const activeCompanies = companies.filter(({ status }) => status === "ACTIVE");
   const unassignedSubscriptions = companies.filter(
     ({ subscriptionStatus }) =>
@@ -167,7 +172,7 @@ const CompaniesPage = () => {
                   Company directory
                 </CardTitle>
                 <CardDescription>
-                  {companies.length} {companies.length === 1 ? "company" : "companies"} registered
+                  {data?.meta?.total ?? companies.length} {(data?.meta?.total ?? companies.length) === 1 ? "company" : "companies"} registered
                 </CardDescription>
               </div>
             }
@@ -175,7 +180,7 @@ const CompaniesPage = () => {
           >
             <div className="relative w-full sm:max-w-xs">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <Input value={search} onChange={(event) => setSearch(event.target.value)}
+              <Input value={search} onChange={(event) => { setSearch(event.target.value); table.setPage(1); }}
                 placeholder="Search companies" className="pl-9" />
             </div>
           </CollapsibleFilterPanel>
@@ -192,33 +197,38 @@ const CompaniesPage = () => {
                 Retry
               </Button>
             </div>
-          ) : filteredCompanies.length === 0 ? (
+          ) : listedCompanies.length === 0 ? (
             <p className="py-8 text-center text-sm text-slate-500">
               {search ? "No companies match your search." : "No companies registered yet."}
             </p>
           ) : (
             <div className="overflow-x-auto rounded-md border">
-              <Table>
+              <Table className="min-w-[1050px]">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Company</TableHead>
-                    <TableHead>Location</TableHead>
-                    <TableHead>Workspace status</TableHead>
-                    <TableHead>Subscription</TableHead>
+                    <SortableTableHead label="Company" sortKey="name" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Email" sortKey="email" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Phone" sortKey="phone" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="City" sortKey="city" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="State" sortKey="state" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Workspace status" sortKey="status" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Subscription" sortKey="subscriptionStatus" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredCompanies.map((company) => (
+                  {listedCompanies.map((company) => (
                     <TableRow key={company._id}>
-                      <TableCell>
-                        <p className="font-medium text-slate-900">{company.name}</p>
-                        <p className="text-xs text-slate-500">{company.email}</p>
+                      <TableCell className="font-medium text-slate-900">
+                        {company.name}
                         {company.isDefault ? (
                           <Badge variant="outline" className="mt-1">Default workspace</Badge>
                         ) : null}
                       </TableCell>
-                      <TableCell>{company.city}{company.state ? `, ${company.state}` : ""}</TableCell>
+                      <TableCell>{company.email}</TableCell>
+                      <TableCell>{company.phone}</TableCell>
+                      <TableCell>{company.city || "—"}</TableCell>
+                      <TableCell>{company.state || "—"}</TableCell>
                       <TableCell>
                         <Badge variant={company.status === "ACTIVE" ? "default" : "destructive"}>
                           {company.status}
@@ -227,16 +237,27 @@ const CompaniesPage = () => {
                       <TableCell>{companyStatus(company)}</TableCell>
                       <TableCell className="text-right">
                         {!company.isDefault ? (
-                          <Button type="button" variant="outline" size="sm" disabled={updateState.isLoading}
-                            onClick={() => setPendingStatusCompany(company)}>
-                            {company.status === "ACTIVE" ? "Deactivate" : "Activate"}
-                          </Button>
+                          <IconActionButton
+                            label={`${company.status === "ACTIVE" ? "Deactivate" : "Activate"} ${company.name}`}
+                            disabled={updateState.isLoading}
+                            onClick={() => setPendingStatusCompany(company)}
+                          >
+                            {company.status === "ACTIVE" ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
+                          </IconActionButton>
                         ) : <span className="text-xs text-slate-400">Protected</span>}
                       </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
+              <ListPagination
+                page={table.page}
+                totalPages={totalPages}
+                totalItems={total}
+                pageSize={table.pageSize}
+                itemLabel="companies"
+                onPageChange={table.setPage}
+              />
             </div>
           )}
         </CardContent>

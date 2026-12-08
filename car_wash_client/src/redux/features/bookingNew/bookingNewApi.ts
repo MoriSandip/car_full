@@ -156,6 +156,11 @@ type ListResponse = {
     limit: number;
     total: number;
     totalPage: number;
+    summary?: {
+      total?: number;
+      active?: number;
+      completed?: number;
+    };
   };
 };
 
@@ -220,6 +225,9 @@ export const bookingNewApi = baseApi.injectEndpoints({
         societyId?: string;
         from?: string;
         to?: string;
+        toExclusive?: string;
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
       } | void
     >({
       query: (params) => ({
@@ -429,6 +437,7 @@ export const {
   useCreateMonthlyBookingReminderMutation,
   useCancelMonthlyBookingReminderMutation,
   useGetBookingsQuery,
+  useLazyGetBookingsQuery,
   useGetBookingStatsQuery,
   useCreateBookingMutation,
   useCreateBookingsBatchMutation,

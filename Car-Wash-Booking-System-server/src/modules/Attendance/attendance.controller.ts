@@ -32,6 +32,8 @@ const getMyAttendanceHistory = catchAsync(async (req, res) => {
     getWorkerId(req),
     req.query.page,
     req.query.limit,
+    req.query.sortBy,
+    req.query.sortOrder,
   );
   sendResponse(res, {
     success: true,
@@ -77,6 +79,10 @@ const getDailyReport = catchAsync(async (req, res) => {
   const report = await AttendanceServices.getDailyReport(
     req.query.date,
     req.query.workerId,
+    req.query.page,
+    req.query.limit,
+    req.query.sortBy,
+    req.query.sortOrder,
   );
   sendResponse(res, {
     success: true,

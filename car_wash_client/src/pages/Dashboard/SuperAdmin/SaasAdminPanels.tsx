@@ -9,13 +9,19 @@ import {
   Layers3,
   Pencil,
   Plus,
+  Power,
+  PowerOff,
   Save,
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import IconActionButton from "@/components/IconActionButton";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
+import ListPagination from "@/components/ListPagination";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
 import {
   Card,
   CardContent,
@@ -156,7 +162,14 @@ const nullableLimit = (value: string) =>
   value.trim() === "" ? null : Number(value);
 
 export const PlanCatalog = () => {
+  const table = useServerTable("price");
   const plansQuery = useGetPlatformPlansQuery();
+  const tablePlansQuery = useGetPlatformPlansQuery({
+    page: table.page,
+    limit: table.pageSize,
+    sortBy: table.sortBy,
+    sortOrder: table.sortOrder,
+  });
   const [createPlan, createState] = useCreatePlatformPlanMutation();
   const [updatePlan, updateState] = useUpdatePlatformPlanMutation();
   const [formOpen, setFormOpen] = useState(false);
@@ -174,6 +187,9 @@ export const PlanCatalog = () => {
     features: { ...defaultFeatures },
   });
   const plans = plansQuery.data?.data ?? [];
+  const listedPlans = tablePlansQuery.data?.data ?? [];
+  const total = tablePlansQuery.data?.meta?.total ?? listedPlans.length;
+  const totalPages = Math.max(1, Math.ceil(total / table.pageSize));
   const activePlans = plans.filter(({ isActive }) => isActive);
   const unlimitedPlans = plans.filter(
     ({ limits }) =>
@@ -291,51 +307,51 @@ export const PlanCatalog = () => {
           </Button>
         </CardHeader>
         <CardContent>
-          {plansQuery.isLoading ? (
+          {tablePlansQuery.isLoading ? (
             <p className="py-8 text-center text-sm text-slate-500">Loading plans...</p>
-          ) : plansQuery.isError ? (
+          ) : tablePlansQuery.isError ? (
             <div className="space-y-3 py-8 text-center">
               <p role="alert" className="text-sm text-red-600">
                 Could not load subscription plans.
               </p>
-              <Button type="button" variant="outline" onClick={() => void plansQuery.refetch()}>
+              <Button type="button" variant="outline" onClick={() => void tablePlansQuery.refetch()}>
                 Retry
               </Button>
             </div>
-          ) : plans.length === 0 ? (
+          ) : listedPlans.length === 0 ? (
             <p className="py-8 text-center text-sm text-slate-500">No plans created yet.</p>
           ) : (
             <div className="overflow-x-auto rounded-md border">
-              <Table>
+              <Table className="min-w-[1100px]">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Plan</TableHead>
-                    <TableHead>Price</TableHead>
-                    <TableHead>Limits</TableHead>
-                    <TableHead>Status</TableHead>
+                    <SortableTableHead label="Plan" sortKey="name" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Description" sortKey="description" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Price" sortKey="price" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Interval" sortKey="billingInterval" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Bookings / month" sortKey="maxBookingsPerMonth" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Workers" sortKey="maxWorkers" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Societies" sortKey="maxSocieties" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Status" sortKey="isActive" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {plans.map((plan) => (
+                  {listedPlans.map((plan) => (
                     <TableRow key={plan._id}>
-                      <TableCell>
-                        <p className="font-medium text-slate-900">{plan.name}</p>
-                        <p className="text-xs text-slate-500">{plan.description || "—"}</p>
-                      </TableCell>
+                      <TableCell className="font-medium text-slate-900">{plan.name}</TableCell>
+                      <TableCell>{plan.description || "—"}</TableCell>
                       <TableCell>
                         {new Intl.NumberFormat("en-IN", {
                           style: "currency",
                           currency: plan.currency || "INR",
                           maximumFractionDigits: 2,
-                        }).format(plan.price)}{" "}
-                        / {plan.billingInterval.toLowerCase()}
+                        }).format(plan.price)}
                       </TableCell>
-                      <TableCell className="text-xs text-slate-600">
-                        {plan.limits.maxBookingsPerMonth ?? "Unlimited"} bookings ·{" "}
-                        {plan.limits.maxWorkers ?? "Unlimited"} workers ·{" "}
-                        {plan.limits.maxSocieties ?? "Unlimited"} societies
-                      </TableCell>
+                      <TableCell>{plan.billingInterval.toLowerCase()}</TableCell>
+                      <TableCell>{plan.limits.maxBookingsPerMonth ?? "Unlimited"}</TableCell>
+                      <TableCell>{plan.limits.maxWorkers ?? "Unlimited"}</TableCell>
+                      <TableCell>{plan.limits.maxSocieties ?? "Unlimited"}</TableCell>
                       <TableCell>
                         <Badge variant={plan.isActive ? "default" : "outline"}>
                           {plan.isActive ? "ACTIVE" : "INACTIVE"}
@@ -343,21 +359,29 @@ export const PlanCatalog = () => {
                       </TableCell>
                       <TableCell>
                         <div className="flex justify-end gap-2">
-                          <Button type="button" variant="outline" size="sm" onClick={() => editPlan(plan)}>
-                            <Pencil className="mr-2 h-4 w-4" />
-                            Edit
-                          </Button>
-                          <Button type="button" variant="outline" size="sm"
+                          <IconActionButton label={`Edit ${plan.name}`} onClick={() => editPlan(plan)}>
+                            <Pencil className="h-4 w-4" />
+                          </IconActionButton>
+                          <IconActionButton
+                            label={`${plan.isActive ? "Deactivate" : "Activate"} ${plan.name}`}
                             disabled={updateState.isLoading}
                             onClick={() => setPendingPlan(plan)}>
-                            {plan.isActive ? "Deactivate" : "Activate"}
-                          </Button>
+                            {plan.isActive ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
+                          </IconActionButton>
                         </div>
                       </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
+              <ListPagination
+                page={table.page}
+                totalPages={totalPages}
+                totalItems={total}
+                pageSize={table.pageSize}
+                itemLabel="plans"
+                onPageChange={table.setPage}
+              />
             </div>
           )}
         </CardContent>

@@ -64,6 +64,15 @@ type TOfferResponse = {
   success: boolean;
   message: string;
   data: TOffer | { result: TOffer[]; total: number };
+  meta?: { page: number; limit: number; total: number; totalPages: number };
+};
+
+export type TOfferListQuery = {
+  page: number;
+  limit: number;
+  sortBy: string;
+  sortOrder: "asc" | "desc";
+  search?: string;
 };
 
 export const offerApi = baseApi.injectEndpoints({
@@ -106,13 +115,23 @@ export const offerApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["Offer"],
     }),
-    getReferrals: builder.query<{ success: boolean; data: TReferral[] }, void>({
-      query: () => ({ url: "/offers/referrals" }),
+    getReferrals: builder.query<
+      {
+        success: boolean;
+        data: TReferral[];
+        meta?: { page: number; limit: number; total: number; totalPages: number };
+      },
+      TOfferListQuery | void
+    >({
+      query: (params) => ({ url: "/offers/referrals", params: params || undefined }),
       providesTags: ["Offer"],
     }),
     getOffers: builder.query<
       TOfferResponse,
-      { planId?: string; status?: TOfferStatus; search?: string } | void
+      (Partial<TOfferListQuery> & {
+        planId?: string;
+        status?: TOfferStatus;
+      }) | void
     >({
       query: (params) => ({
         url: "/offers",

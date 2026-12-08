@@ -196,7 +196,14 @@ export const transactionsApi = baseApi.injectEndpoints({
     }),
     getPaymentTransactions: builder.query<
       TransactionList,
-      { page?: number; limit?: number; status?: string; provider?: string } | void
+      {
+        page?: number;
+        limit?: number;
+        status?: string;
+        provider?: string;
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
+      } | void
     >({
       query: (params) => ({ url: "/payment/transactions", params: params || {} }),
       transformResponse: (response: unknown): TransactionList => {
@@ -219,6 +226,8 @@ export const transactionsApi = baseApi.injectEndpoints({
         provider?: string;
         from?: string;
         to?: string;
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
       } | void
     >({
       query: (params) => ({
@@ -244,6 +253,8 @@ export const transactionsApi = baseApi.injectEndpoints({
         status?: string;
         from?: string;
         to?: string;
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
       } | void
     >({
       query: (params) => ({

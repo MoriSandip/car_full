@@ -99,6 +99,10 @@ export interface TCarListResponse {
         total?: number;
         page?: number;
         limit?: number;
+        meta?: {
+          total?: number;
+          totalPages?: number;
+        };
       };
 
   result?: TCar[];
@@ -110,24 +114,40 @@ export interface TCarListResponse {
     limit?: number;
     total?: number;
     totalPage?: number;
+    totalPages?: number;
+    allTotal?: number;
+    pending?: number;
+    verified?: number;
+    rejected?: number;
   };
 }
 
+export interface TCarListParams {
+  page?: number;
+  limit?: number;
+  search?: string;
+  societyId?: string;
+  flatId?: string;
+  status?: TCarStatus;
+  verificationStatus?: string;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
+}
+
 export interface TCarStats {
-  totalCars?: number;
-  activeCars?: number;
-  inactiveCars?: number;
-  maintenanceCars?: number;
-  pendingCars?: number;
-  verifiedCars?: number;
-  rejectedCars?: number;
-  [key: string]: unknown;
+  total?: number;
+  active?: number;
+  inactive?: number;
+  maintenance?: number;
+  pending?: number;
+  verified?: number;
+  rejected?: number;
 }
 
 export interface TCarStatsResponse {
   success?: boolean;
   message?: string;
-  data?: TCarStats | { result?: TCarStats };
+  data?: TCarStats | { result: TCarStats };
   result?: TCarStats;
 }
 
@@ -142,10 +162,11 @@ export interface TCarQrResponse {
 export const carApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     // Admin: get all cars
-    getCars: builder.query<TCarListResponse, void>({
-      query: () => ({
+    getCars: builder.query<TCarListResponse, TCarListParams | void>({
+      query: (params) => ({
         url: "/cars",
         method: "GET",
+        params: params ?? undefined,
       }),
       providesTags: ["car"],
     }),
@@ -160,10 +181,11 @@ export const carApi = baseApi.injectEndpoints({
     }),
 
     // Customer: get only the logged-in customer's cars
-    getMyCars: builder.query<TCarListResponse, void>({
-      query: () => ({
+    getMyCars: builder.query<TCarListResponse, TCarListParams | void>({
+      query: (params) => ({
         url: "/cars/my",
         method: "GET",
+        params: params ?? undefined,
       }),
       providesTags: ["car"],
     }),
@@ -262,6 +284,7 @@ export const carApi = baseApi.injectEndpoints({
 
 export const {
   useGetCarsQuery,
+  useLazyGetCarsQuery,
   useGetPendingCarsQuery,
   useGetMyCarsQuery,
   useGetMyCarQrQuery,

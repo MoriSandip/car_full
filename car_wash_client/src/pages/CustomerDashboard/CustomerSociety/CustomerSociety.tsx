@@ -6,7 +6,6 @@ import {
   MapPin,
   Phone,
   Mail,
-  UserRound,
   RefreshCw,
   Clock,
   CheckCircle2,
@@ -14,7 +13,6 @@ import {
   Eye,
   Search,
   ShieldCheck,
-  CalendarDays,
 } from "lucide-react";
 
 import { toast } from "sonner";
@@ -39,6 +37,10 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import ListPagination from "@/components/ListPagination";
+import SortableTableHead from "@/components/SortableTableHead";
+import IconActionButton from "@/components/IconActionButton";
+import useServerTable from "@/components/useServerTable";
 
 import CSocietyForm from "./CSocietyForm";
 
@@ -169,6 +171,64 @@ const getCustomerSocieties = (
   return [];
 };
 
+const getSocietyTotal = (response: unknown, fallback: number): number => {
+  if (!response || typeof response !== "object") return fallback;
+  const body = response as {
+    data?: {
+      total?: number;
+      meta?: {
+        total?: number;
+        allTotal?: number;
+        pending?: number;
+        verified?: number;
+        rejected?: number;
+      };
+    };
+  };
+  return body.data?.meta?.total ?? body.data?.total ?? fallback;
+};
+
+const getSocietyAllTotal = (response: unknown, fallback: number): number => {
+  if (!response || typeof response !== "object") return fallback;
+  const body = response as {
+    data?: { meta?: { allTotal?: number } };
+  };
+  return body.data?.meta?.allTotal ?? fallback;
+};
+
+const getSocietyStatusCounts = (
+  response: unknown,
+  societies: TCustomerSociety[],
+) => {
+  const body =
+    response && typeof response === "object"
+      ? (response as {
+          data?: {
+            meta?: {
+              pending?: number;
+              verified?: number;
+              rejected?: number;
+            };
+          };
+        })
+      : undefined;
+  const counts = body?.data?.meta;
+  return {
+    pending:
+      counts?.pending ??
+      societies.filter((society) => getSocietyStatus(society) === "PENDING")
+        .length,
+    verified:
+      counts?.verified ??
+      societies.filter((society) => getSocietyStatus(society) === "VERIFIED")
+        .length,
+    rejected:
+      counts?.rejected ??
+      societies.filter((society) => getSocietyStatus(society) === "REJECTED")
+        .length,
+  };
+};
+
 const formatDate = (date?: string | null) => {
   if (!date) return "—";
 
@@ -186,12 +246,20 @@ const formatDate = (date?: string | null) => {
 };
 
 const CustomerSociety: React.FC = () => {
+  const [search, setSearch] = useState("");
+  const table = useServerTable("createdAt");
   const {
     data: societyResponse,
     isLoading,
     isFetching,
     refetch,
-  } = useGetMySocietiesQuery();
+  } = useGetMySocietiesQuery({
+    page: table.page,
+    limit: table.pageSize,
+    search: search.trim() || undefined,
+    sortBy: table.sortBy,
+    sortOrder: table.sortOrder,
+  });
 
   const [createSociety, { isLoading: isCreating }] =
     useCreateSocietyMutation();
@@ -200,13 +268,18 @@ const CustomerSociety: React.FC = () => {
   const [viewOpen, setViewOpen] = useState(false);
   const [selectedSociety, setSelectedSociety] =
     useState<TCustomerSociety | null>(null);
-  const [search, setSearch] = useState("");
 
   const societies = useMemo(() => {
     return getCustomerSocieties(societyResponse).filter(
       (society) => !society.isDeleted,
     );
   }, [societyResponse]);
+  const societyTotal = getSocietyTotal(societyResponse, societies.length);
+  const societyAllTotal = getSocietyAllTotal(
+    societyResponse,
+    societies.length,
+  );
+  const statusCounts = getSocietyStatusCounts(societyResponse, societies);
 
   const filteredSocieties = useMemo(() => {
     const searchText = search.trim().toLowerCase();
@@ -228,18 +301,6 @@ const CustomerSociety: React.FC = () => {
       );
     });
   }, [societies, search]);
-
-  const pendingCount = societies.filter(
-    (society) => getSocietyStatus(society) === "PENDING",
-  ).length;
-
-  const verifiedCount = societies.filter(
-    (society) => getSocietyStatus(society) === "VERIFIED",
-  ).length;
-
-  const rejectedCount = societies.filter(
-    (society) => getSocietyStatus(society) === "REJECTED",
-  ).length;
 
   const handleCreateSociety = async (payload: TSocietyPayload) => {
     try {
@@ -323,7 +384,7 @@ const CustomerSociety: React.FC = () => {
                 Total Societies
               </p>
               <p className="mt-2 text-3xl font-bold">
-                {societies.length}
+                {societyAllTotal}
               </p>
             </div>
 
@@ -340,7 +401,7 @@ const CustomerSociety: React.FC = () => {
                 Pending
               </p>
               <p className="mt-2 text-3xl font-bold text-amber-600">
-                {pendingCount}
+                {statusCounts.pending}
               </p>
             </div>
 
@@ -357,7 +418,7 @@ const CustomerSociety: React.FC = () => {
                 Verified
               </p>
               <p className="mt-2 text-3xl font-bold text-emerald-600">
-                {verifiedCount}
+                {statusCounts.verified}
               </p>
             </div>
 
@@ -374,7 +435,7 @@ const CustomerSociety: React.FC = () => {
                 Rejected
               </p>
               <p className="mt-2 text-3xl font-bold text-red-600">
-                {rejectedCount}
+                {statusCounts.rejected}
               </p>
             </div>
 
@@ -404,7 +465,10 @@ const CustomerSociety: React.FC = () => {
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   value={search}
-                  onChange={(event) => setSearch(event.target.value)}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    table.setPage(1);
+                  }}
                   placeholder="Search society..."
                   className="pl-9"
                 />
@@ -454,21 +518,15 @@ const CustomerSociety: React.FC = () => {
               <table className="list-table">
                 <thead>
                   <tr className="border-b bg-muted/40 text-left">
-                    <th className="px-4 py-3 font-semibold">
-                      Society
-                    </th>
-                    <th className="px-4 py-3 font-semibold">
-                      Contact Person
-                    </th>
-                    <th className="px-4 py-3 font-semibold">
-                      Contact Details
-                    </th>
-                    <th className="px-4 py-3 font-semibold">
-                      Registration Date
-                    </th>
-                    <th className="px-4 py-3 font-semibold">
-                      Status
-                    </th>
+                    <SortableTableHead label="Society" sortKey="name" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="City" sortKey="city" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="State" sortKey="state" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Address" sortKey="address" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Contact Person" sortKey="contactPerson" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Phone" sortKey="phone" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Email" sortKey="email" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Registration Date" sortKey="createdAt" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Status" sortKey="status" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                     <th className="px-4 py-3 text-right font-semibold">
                       Action
                     </th>
@@ -485,65 +543,14 @@ const CustomerSociety: React.FC = () => {
                         key={society._id}
                         className="border-b transition-colors hover:bg-muted/30"
                       >
-                        <td className="px-4 py-4">
-                          <div className="flex items-start gap-3">
-                            <div className="rounded-lg bg-primary/10 p-2">
-                              <Building2 className="h-5 w-5 text-primary" />
-                            </div>
-
-                            <div>
-                              <p className="font-semibold">
-                                {society.name}
-                              </p>
-
-                              <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
-                                <MapPin className="h-3 w-3 shrink-0" />
-                                {[
-                                  society.city,
-                                  society.state,
-                                ]
-                                  .filter(Boolean)
-                                  .join(", ") || "—"}
-                              </p>
-                            </div>
-                          </div>
-                        </td>
-
-                        <td className="px-4 py-4">
-                          <div className="flex items-center gap-2">
-                            <UserRound className="h-4 w-4 text-muted-foreground" />
-                            <span>
-                              {society.contactPerson || "—"}
-                            </span>
-                          </div>
-                        </td>
-
-                        <td className="px-4 py-4">
-                          <div className="space-y-1.5">
-                            {society.phone && (
-                              <p className="flex items-center gap-2">
-                                <Phone className="h-3.5 w-3.5 text-muted-foreground" />
-                                {society.phone}
-                              </p>
-                            )}
-
-                            {society.email && (
-                              <p className="flex items-center gap-2">
-                                <Mail className="h-3.5 w-3.5 text-muted-foreground" />
-                                {society.email}
-                              </p>
-                            )}
-
-                            {!society.phone && !society.email && "—"}
-                          </div>
-                        </td>
-
-                        <td className="px-4 py-4">
-                          <div className="flex items-center gap-2 text-muted-foreground">
-                            <CalendarDays className="h-4 w-4" />
-                            {formatDate(society.createdAt)}
-                          </div>
-                        </td>
+                        <td className="px-4 py-4 font-semibold">{society.name}</td>
+                        <td className="px-4 py-4">{society.city || "—"}</td>
+                        <td className="px-4 py-4">{society.state || "—"}</td>
+                        <td className="px-4 py-4">{society.address || "—"}</td>
+                        <td className="px-4 py-4">{society.contactPerson || "—"}</td>
+                        <td className="px-4 py-4">{society.phone || "—"}</td>
+                        <td className="px-4 py-4">{society.email || "—"}</td>
+                        <td className="px-4 py-4">{formatDate(society.createdAt)}</td>
 
                         <td className="px-4 py-4">
                           <Badge
@@ -556,16 +563,12 @@ const CustomerSociety: React.FC = () => {
                         </td>
 
                         <td className="px-4 py-4 text-right">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
+                          <IconActionButton
+                            label={`View ${society.name}`}
                             onClick={() => handleViewSociety(society)}
-                            className="gap-2"
                           >
                             <Eye className="h-4 w-4" />
-                            View
-                          </Button>
+                          </IconActionButton>
                         </td>
                       </tr>
                     );
@@ -573,10 +576,15 @@ const CustomerSociety: React.FC = () => {
                 </tbody>
               </table>
 
-              <div className="mt-4 text-xs text-muted-foreground">
-                Showing {filteredSocieties.length} of {societies.length}{" "}
-                societies
-              </div>
+              <ListPagination
+                page={table.page}
+                totalPages={Math.max(1, Math.ceil(societyTotal / table.pageSize))}
+                totalItems={societyTotal}
+                pageSize={table.pageSize}
+                isLoading={isFetching}
+                itemLabel="societies"
+                onPageChange={table.setPage}
+              />
             </div>
           )}
         </CardContent>

@@ -22,11 +22,13 @@ const createOffer = async (req: Request, res: Response) => {
 
 const getOffers = async (req: Request, res: Response) => {
   try {
-    const result = await OfferServices.getOffers(req.query);
+    const listed = await OfferServices.getOffers(req.query);
+    const result = Array.isArray(listed) ? listed : listed.result;
     return res.status(200).json({
       success: true,
       message: "Offers fetched successfully",
-      data: { result, total: result.length },
+      data: { result, total: Array.isArray(listed) ? result.length : listed.meta.total },
+      ...(!Array.isArray(listed) ? { meta: listed.meta } : {}),
     });
   } catch (error) {
     return sendError(res, error);
@@ -94,10 +96,15 @@ const redeemReferralCode = async (req: Request, res: Response) => {
   }
 };
 
-const getReferralList = async (_req: Request, res: Response) => {
+const getReferralList = async (req: Request, res: Response) => {
   try {
-    const data = await OfferServices.getReferralList();
-    return res.status(200).json({ success: true, message: "Referrals retrieved", data });
+    const listed = await OfferServices.getReferralList(req.query);
+    return res.status(200).json({
+      success: true,
+      message: "Referrals retrieved",
+      data: Array.isArray(listed) ? listed : listed.result,
+      ...(!Array.isArray(listed) ? { meta: listed.meta } : {}),
+    });
   } catch (error) {
     return sendError(res, error);
   }

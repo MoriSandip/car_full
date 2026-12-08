@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import {
   Building2,
   CircleCheck,
@@ -9,6 +9,8 @@ import {
   ShieldCheck,
   UserPlus,
   Users,
+  UserRoundCheck,
+  UserRoundX,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -33,8 +35,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import IconActionButton from "@/components/IconActionButton";
+import ListPagination from "@/components/ListPagination";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
 import {
-  useGetAdminAccountsQuery,
+  useGetAdminAccountsPageQuery,
   useGetAdminRolesQuery,
   useGetCompaniesQuery,
   useRequestAdminPasswordResetMutation,
@@ -45,8 +51,6 @@ import {
 import { useCreateUserMutation } from "@/redux/features/auth/authApi";
 import { SuperAdminPageHeader } from "./SuperAdminRouteGuard";
 import SuperAdminMetrics from "./SuperAdminMetrics";
-
-const EMPTY_ACCOUNTS: AdminAccount[] = [];
 
 type AdminForm = {
   name: string;
@@ -105,6 +109,8 @@ const isDisabled = (admin: AdminAccount) =>
   ["blocked", "block", "inactive"].includes(admin.userStatus.toLowerCase());
 
 const AdministratorsPage = () => {
+  const { page, setPage, pageSize, sortBy, sortOrder, sortByColumn } =
+    useServerTable("name");
   const [form, setForm] = useState<AdminForm>(initialForm);
   const [search, setSearch] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
@@ -116,14 +122,21 @@ const AdministratorsPage = () => {
     adminRoleId: "",
   });
   const [pendingAction, setPendingAction] = useState<PendingAdminAction>(null);
-  const accountsQuery = useGetAdminAccountsQuery();
+  const accountsQuery = useGetAdminAccountsPageQuery({
+    page,
+    limit: pageSize,
+    search: search.trim() || undefined,
+    sortBy,
+    sortOrder,
+  });
   const rolesQuery = useGetAdminRolesQuery();
   const companiesQuery = useGetCompaniesQuery();
   const [createUser, createUserState] = useCreateUserMutation();
   const [updateAdminAccount, editAdminState] = useUpdateAdminAccountMutation();
   const [updateAdminStatus, updateStatusState] = useUpdateAdminStatusMutation();
   const [requestPasswordReset, resetState] = useRequestAdminPasswordResetMutation();
-  const accounts = accountsQuery.data?.data ?? EMPTY_ACCOUNTS;
+  const accountPage = accountsQuery.data?.data;
+  const accounts = accountPage?.items ?? [];
   const allRoles = rolesQuery.data?.data ?? [];
   const roles = allRoles.filter((role) => role.isActive);
   const allCompanies = companiesQuery.data?.data ?? [];
@@ -143,16 +156,6 @@ const AdministratorsPage = () => {
     editingAdmin && typeof editingAdmin.adminRoleId === "object"
       ? editingAdmin.adminRoleId
       : null;
-  const filteredAccounts = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    if (!query) return accounts;
-    return accounts.filter((admin) =>
-      [admin.name, admin.email, admin.userStatus, companyName(admin), roleName(admin)]
-        .join(" ")
-        .toLowerCase()
-        .includes(query),
-    );
-  }, [accounts, search]);
   const activeAccounts = accounts.filter((admin) => !isDisabled(admin));
   const assignedAccounts = accounts.filter((admin) => Boolean(idOf(admin.adminRoleId)));
 
@@ -253,9 +256,9 @@ const AdministratorsPage = () => {
 
       <SuperAdminMetrics
         metrics={[
-          { label: "Administrators", value: accounts.length, detail: "Company accounts", Icon: Users },
-          { label: "Active", value: activeAccounts.length, detail: "Can sign in", Icon: CircleCheck },
-          { label: "Disabled", value: accounts.length - activeAccounts.length, detail: "Sign-in blocked", Icon: CircleX },
+          { label: "Administrators", value: accountPage?.total ?? 0, detail: "Matching company accounts", Icon: Users },
+          { label: "Active", value: activeAccounts.length, detail: "Current page", Icon: CircleCheck },
+          { label: "Disabled", value: accounts.length - activeAccounts.length, detail: "Current page", Icon: CircleX },
           { label: "Companies", value: allCompanies.filter((company) => !company.isDefault).length, detail: "Customer workspaces", Icon: Building2 },
           { label: "Active roles", value: roles.length, detail: "Available access roles", Icon: ShieldCheck },
           { label: "Role assigned", value: assignedAccounts.length, detail: "Administrators configured", Icon: KeyRound },
@@ -366,7 +369,7 @@ const AdministratorsPage = () => {
               <div>
                 <CardTitle>Administrator directory</CardTitle>
                 <CardDescription>
-                  {accounts.length} company administrator{accounts.length === 1 ? "" : "s"}
+                  {accountPage?.total ?? 0} matching company administrator{accountPage?.total === 1 ? "" : "s"}
                 </CardDescription>
               </div>
             }
@@ -374,7 +377,10 @@ const AdministratorsPage = () => {
           >
             <div className="relative w-full sm:max-w-xs">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <Input value={search} onChange={(event) => setSearch(event.target.value)}
+              <Input value={search} onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
                 placeholder="Search administrators" className="pl-9" />
             </div>
           </CollapsibleFilterPanel>
@@ -391,28 +397,29 @@ const AdministratorsPage = () => {
                 Retry
               </Button>
             </div>
-          ) : filteredAccounts.length === 0 ? (
+          ) : accounts.length === 0 ? (
             <p className="py-8 text-center text-sm text-slate-500">
               {search ? "No administrators match your search." : "No company administrators found."}
             </p>
           ) : (
-            <Table className="min-w-[850px]">
+            <div className="space-y-4">
+            <div className="w-full overflow-x-auto">
+            <Table className="w-full min-w-[1050px]">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Administrator</TableHead>
-                    <TableHead>Company</TableHead>
-                    <TableHead>Access role</TableHead>
-                    <TableHead>Status</TableHead>
+                    <SortableTableHead label="Administrator" sortKey="name" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Email" sortKey="email" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Company" sortKey="companyId" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Access role" sortKey="adminRoleId" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Status" sortKey="userStatus" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredAccounts.map((admin) => (
+                  {accounts.map((admin) => (
                     <TableRow key={admin._id}>
-                      <TableCell>
-                        <p className="font-medium text-slate-900">{admin.name}</p>
-                        <p className="text-xs text-slate-500">{admin.email}</p>
-                      </TableCell>
+                      <TableCell className="font-medium text-slate-900">{admin.name}</TableCell>
+                      <TableCell>{admin.email}</TableCell>
                       <TableCell>{companyName(admin)}</TableCell>
                       <TableCell>{roleName(admin)}</TableCell>
                       <TableCell>
@@ -422,29 +429,33 @@ const AdministratorsPage = () => {
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1">
-                          <Button type="button" variant="ghost" size="icon"
-                            aria-label={`Edit ${admin.name}`} title="Edit administrator"
+                          <IconActionButton label={`Edit ${admin.name}`}
                             disabled={editAdminState.isLoading}
                             onClick={() => openEdit(admin)}>
                             <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button type="button" variant="outline" size="sm"
+                          </IconActionButton>
+                          <IconActionButton label={`${isDisabled(admin) ? "Enable" : "Disable"} ${admin.name}`}
                             disabled={updateStatusState.isLoading}
                             onClick={() => setPendingAction({ kind: "status", admin })}>
-                            {isDisabled(admin) ? "Enable" : "Disable"}
-                          </Button>
-                          <Button type="button" variant="outline" size="sm"
+                            {isDisabled(admin) ? <UserRoundCheck className="h-4 w-4" /> : <UserRoundX className="h-4 w-4" />}
+                          </IconActionButton>
+                          <IconActionButton label={`Send password reset email to ${admin.email}`}
                             disabled={resetState.isLoading || isDisabled(admin)}
                             onClick={() => setPendingAction({ kind: "password-reset", admin })}>
-                            <KeyRound className="mr-1 h-4 w-4" />
-                            Reset email
-                          </Button>
+                            <KeyRound className="h-4 w-4" />
+                          </IconActionButton>
                         </div>
                       </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
+              </div>
+              <ListPagination page={page} totalPages={accountPage?.pages ?? 1}
+                totalItems={accountPage?.total ?? 0} pageSize={pageSize}
+                isLoading={accountsQuery.isFetching} itemLabel="administrators"
+                onPageChange={setPage} />
+            </div>
           )}
         </CardContent>
       </Card>

@@ -1,12 +1,16 @@
 import { useMemo, useState } from "react";
 import { addMonths, endOfMonth, format, startOfMonth } from "date-fns";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
+import IconActionButton from "@/components/IconActionButton";
+import ListPagination from "@/components/ListPagination";
 import {
   useGetDailyAttendanceReportQuery,
   useGetWorkersQuery,
 } from "@/redux/features/worker/workerApi";
 import ListImage from "@/components/ListImage";
+import SortableTableHead from "@/components/SortableTableHead";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
+import useServerTable from "@/components/useServerTable";
 
 const today = () => {
   const now = new Date();
@@ -24,12 +28,11 @@ const time = (value?: string | null) =>
       })
     : "—";
 
-const coordinates = (latitude?: number | null, longitude?: number | null) =>
-  typeof latitude === "number" && typeof longitude === "number"
-    ? `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`
-    : null;
+const coordinate = (value?: number | null) =>
+  typeof value === "number" ? value.toFixed(6) : "—";
 
 const AttendanceReport = () => {
+  const table = useServerTable("workerName");
   const [date, setDate] = useState(today);
   const [selectedMonth, setSelectedMonth] = useState(() =>
     startOfMonth(parseDate(today())),
@@ -37,7 +40,14 @@ const AttendanceReport = () => {
   const [workerId, setWorkerId] = useState("");
   const workersQuery = useGetWorkersQuery({ limit: 1000, status: "ACTIVE" });
   const { data, isLoading, isError, refetch, isFetching } =
-    useGetDailyAttendanceReportQuery({ date, workerId: workerId || undefined });
+    useGetDailyAttendanceReportQuery({
+      date,
+      workerId: workerId || undefined,
+      page: table.page,
+      limit: table.pageSize,
+      sortBy: table.sortBy,
+      sortOrder: table.sortOrder,
+    });
   const monthDays = useMemo(
     () =>
       Array.from(
@@ -56,11 +66,18 @@ const AttendanceReport = () => {
     const nextMonth = startOfMonth(addMonths(selectedMonth, amount));
     setSelectedMonth(nextMonth);
     setDate(format(nextMonth, "yyyy-MM-dd"));
+    table.setPage(1);
   };
 
   const handleDateChange = (nextDate: string) => {
     setDate(nextDate);
+    table.setPage(1);
     if (nextDate) setSelectedMonth(startOfMonth(parseDate(nextDate)));
+  };
+
+  const handleDaySelect = (nextDate: string) => {
+    setDate(nextDate);
+    table.setPage(1);
   };
 
   return (
@@ -79,14 +96,13 @@ const AttendanceReport = () => {
       <div className="space-y-4">
       <section className="space-y-4">
         <div className="flex items-center justify-between gap-3">
-          <button
-            type="button"
-            aria-label="Previous month"
+          <IconActionButton
+            label="Previous month"
             onClick={() => changeMonth(-1)}
             className="rounded-md border border-slate-300 p-2 text-slate-700 hover:bg-slate-50"
           >
             <ChevronLeft className="h-4 w-4" />
-          </button>
+          </IconActionButton>
           <div className="text-center">
             <h2 className="text-base font-semibold text-slate-900">
               Monthly Schedule
@@ -96,14 +112,13 @@ const AttendanceReport = () => {
               {format(endOfMonth(selectedMonth), "MMM d, yyyy")}
             </p>
           </div>
-          <button
-            type="button"
-            aria-label="Next month"
+          <IconActionButton
+            label="Next month"
             onClick={() => changeMonth(1)}
             className="rounded-md border border-slate-300 p-2 text-slate-700 hover:bg-slate-50"
           >
             <ChevronRight className="h-4 w-4" />
-          </button>
+          </IconActionButton>
         </div>
         <div
           className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2"
@@ -120,7 +135,7 @@ const AttendanceReport = () => {
                 type="button"
                 aria-pressed={selected}
                 aria-label={format(day, "MMMM d, yyyy")}
-                onClick={() => setDate(dayKey)}
+                onClick={() => handleDaySelect(dayKey)}
                 className={`flex min-h-16 w-16 shrink-0 flex-col items-center justify-center rounded-md border p-1 text-center transition-colors ${
                   selected
                     ? "border-primary bg-primary text-primary-foreground"
@@ -155,7 +170,10 @@ const AttendanceReport = () => {
           Worker
           <select
             value={workerId}
-            onChange={(event) => setWorkerId(event.target.value)}
+            onChange={(event) => {
+              setWorkerId(event.target.value);
+              table.setPage(1);
+            }}
             className="h-10 min-w-48 rounded-md border border-slate-300 px-3"
           >
             <option value="">All active workers</option>
@@ -166,14 +184,14 @@ const AttendanceReport = () => {
             ))}
           </select>
         </label>
-        <button
-          type="button"
+        <IconActionButton
+          label={isFetching ? "Refreshing attendance report" : "Refresh attendance report"}
           onClick={() => refetch()}
           disabled={isFetching}
-          className="h-10 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+          className="h-10 w-10 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
-          {isFetching ? "Refreshing…" : "Refresh"}
-        </button>
+          <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
+        </IconActionButton>
       </section>
       </div>
       </CollapsibleFilterPanel>
@@ -213,41 +231,65 @@ const AttendanceReport = () => {
               </h2>
             </div>
             <div className="overflow-x-auto">
-              <table className="list-table">
+              <table className="list-table w-full min-w-max">
                 <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                   <tr>
-                    <th className="px-4 py-3">Worker</th>
-                    <th className="px-4 py-3">Shift</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Punch in</th>
-                    <th className="px-4 py-3">In selfie</th>
-                    <th className="px-4 py-3">Punch out</th>
-                    <th className="px-4 py-3">Out selfie</th>
+                    {[
+                      ["Worker", "workerName"],
+                      ["Phone", "workerPhone"],
+                      ["Email", "workerEmail"],
+                      ["Shift start", "shiftStartTime"],
+                      ["Shift end", "shiftEndTime"],
+                      ["Society", "societyName"],
+                      ["Status", "status"],
+                      ["Punch in", "punchInAt"],
+                      ["In distance (m)", "punchInDistanceMeters"],
+                      ["In latitude", "punchInLatitude"],
+                      ["In longitude", "punchInLongitude"],
+                      ["In selfie", "punchInSelfie"],
+                      ["Punch out", "punchOutAt"],
+                      ["Out distance (m)", "punchOutDistanceMeters"],
+                      ["Out latitude", "punchOutLatitude"],
+                      ["Out longitude", "punchOutLongitude"],
+                      ["Out selfie", "punchOutSelfie"],
+                    ].map(([label, key]) => (
+                      <SortableTableHead
+                        key={key}
+                        label={label}
+                        sortKey={key}
+                        activeSortKey={table.sortBy}
+                        sortDirection={table.sortOrder}
+                        onSort={table.sortByColumn}
+                        className="whitespace-nowrap px-4 py-3"
+                      />
+                    ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {isLoading ? (
-                    <tr><td className="px-4 py-8 text-slate-500" colSpan={7}>Loading report…</td></tr>
+                    <tr>
+                      <td className="px-4 py-8 text-slate-500" colSpan={17}>
+                        Loading report…
+                      </td>
+                    </tr>
                   ) : data.records.length ? (
                     data.records.map(({ worker, shift, attendance, status }) => (
                       <tr key={worker._id}>
-                        <td className="px-4 py-3">
-                          <p className="font-medium text-slate-900">{worker.name}</p>
-                          <p className="text-xs text-slate-500">{worker.phone || worker.email}</p>
+                        <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-900">
+                          {worker.name}
                         </td>
-                        <td className="px-4 py-3">
-                          {shift ? (
-                            <>
-                              <p>{shift.startTime}–{shift.endTime}</p>
-                              <p className="text-xs text-slate-500">
-                                {typeof shift.societyId === "object"
-                                  ? shift.societyId.name
-                                  : "Society"}
-                              </p>
-                            </>
-                          ) : "—"}
+                        <td className="whitespace-nowrap px-4 py-3">{worker.phone || "—"}</td>
+                        <td className="whitespace-nowrap px-4 py-3">{worker.email || "—"}</td>
+                        <td className="whitespace-nowrap px-4 py-3">{shift?.startTime ?? "—"}</td>
+                        <td className="whitespace-nowrap px-4 py-3">{shift?.endTime ?? "—"}</td>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          {shift
+                            ? typeof shift.societyId === "object"
+                              ? shift.societyId.name
+                              : "Society"
+                            : "—"}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="whitespace-nowrap px-4 py-3">
                           <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
                             status === "PRESENT"
                               ? "bg-emerald-100 text-emerald-700"
@@ -256,24 +298,17 @@ const AttendanceReport = () => {
                                 : "bg-slate-100 text-slate-600"
                           }`}>{status.replace("_", " ")}</span>
                         </td>
-                        <td className="px-4 py-3">
-                          {time(attendance?.punchInAt)}
-                          {attendance?.punchInDistanceMeters != null ? (
-                            <p className="text-xs text-slate-500">
-                              {Math.round(attendance.punchInDistanceMeters)}m from site
-                            </p>
-                          ) : null}
-                          {coordinates(
-                            attendance?.punchInLatitude,
-                            attendance?.punchInLongitude,
-                          ) ? (
-                            <p className="text-xs text-slate-500">
-                              GPS: {coordinates(
-                                attendance?.punchInLatitude,
-                                attendance?.punchInLongitude,
-                              )}
-                            </p>
-                          ) : null}
+                        <td className="whitespace-nowrap px-4 py-3">{time(attendance?.punchInAt)}</td>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          {attendance?.punchInDistanceMeters != null
+                            ? Math.round(attendance.punchInDistanceMeters)
+                            : "—"}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          {coordinate(attendance?.punchInLatitude)}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          {coordinate(attendance?.punchInLongitude)}
                         </td>
                         <td className="px-4 py-3">
                           {attendance?.punchInSelfie ? (
@@ -286,24 +321,17 @@ const AttendanceReport = () => {
                             </a>
                           ) : "—"}
                         </td>
-                        <td className="px-4 py-3">
-                          {time(attendance?.punchOutAt)}
-                          {attendance?.punchOutDistanceMeters != null ? (
-                            <p className="text-xs text-slate-500">
-                              {Math.round(attendance.punchOutDistanceMeters)}m from site
-                            </p>
-                          ) : null}
-                          {coordinates(
-                            attendance?.punchOutLatitude,
-                            attendance?.punchOutLongitude,
-                          ) ? (
-                            <p className="text-xs text-slate-500">
-                              GPS: {coordinates(
-                                attendance?.punchOutLatitude,
-                                attendance?.punchOutLongitude,
-                              )}
-                            </p>
-                          ) : null}
+                        <td className="whitespace-nowrap px-4 py-3">{time(attendance?.punchOutAt)}</td>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          {attendance?.punchOutDistanceMeters != null
+                            ? Math.round(attendance.punchOutDistanceMeters)
+                            : "—"}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          {coordinate(attendance?.punchOutLatitude)}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          {coordinate(attendance?.punchOutLongitude)}
                         </td>
                         <td className="px-4 py-3">
                           {attendance?.punchOutSelfie ? (
@@ -319,10 +347,25 @@ const AttendanceReport = () => {
                       </tr>
                     ))
                   ) : (
-                    <tr><td className="px-4 py-8 text-slate-500" colSpan={7}>No active workers found.</td></tr>
+                    <tr>
+                      <td className="px-4 py-8 text-slate-500" colSpan={17}>
+                        No active workers found.
+                      </td>
+                    </tr>
                   )}
                 </tbody>
               </table>
+            </div>
+            <div className="border-t border-slate-100 p-4">
+              <ListPagination
+                page={table.page}
+                totalPages={Math.max(1, data.meta?.totalPages ?? 1)}
+                totalItems={data.meta?.total ?? data.summary.totalWorkers}
+                pageSize={table.pageSize}
+                isLoading={isFetching}
+                itemLabel="attendance records"
+                onPageChange={table.setPage}
+              />
             </div>
           </section>
         </>

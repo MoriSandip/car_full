@@ -5,6 +5,8 @@ import {
   useCreateWorkerMutation,
   useDeleteWorkerMutation,
   useGetWorkersQuery,
+  useGetWorkerStatsQuery,
+  useLazyGetWorkersQuery,
   useUpdateWorkerMutation,
   useVerifyWorkerMutation,
   type TWorker,
@@ -26,6 +28,10 @@ import { Button } from "@/components/ui/button";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
+import ListPagination from "@/components/ListPagination";
+import SortableTableHead from "@/components/SortableTableHead";
+import IconActionButton from "@/components/IconActionButton";
+import useServerTable from "@/components/useServerTable";
 
 import {
   Table,
@@ -114,6 +120,8 @@ const statusClass = (status: TWorkerStatus) => {
 const Worker: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const table = useServerTable("createdAt");
+  const [isExporting, setIsExporting] = useState(false);
 
   const [formOpen, setFormOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -131,7 +139,19 @@ const Worker: React.FC = () => {
     isFetching,
     isError,
     refetch,
-  } = useGetWorkersQuery({}, { pollingInterval: 30_000 });
+  } = useGetWorkersQuery(
+    {
+      page: table.page,
+      limit: table.pageSize,
+      searchTerm: searchTerm.trim() || undefined,
+      status: statusFilter === "all" ? undefined : statusFilter as TWorkerStatus,
+      sortBy: table.sortBy,
+      sortOrder: table.sortOrder,
+    },
+    { pollingInterval: 30_000 },
+  );
+  const { data: workerStats } = useGetWorkerStatsQuery();
+  const [fetchWorkers] = useLazyGetWorkersQuery();
   const accessQuery = useGetMyAdminAccessQuery();
   const societies = accessQuery.data?.data.societies ?? [];
 
@@ -151,38 +171,9 @@ const Worker: React.FC = () => {
     () => workerResponse?.data ?? [],
     [workerResponse],
   );
-
-  const filteredWorkers = useMemo(() => {
-    const search = searchTerm.trim().toLowerCase();
-
-    return workers.filter((worker) => {
-      const matchesSearch =
-        !search ||
-        [
-          worker.name,
-          worker.email,
-          worker.phone,
-          worker.address || "",
-          worker.monthlySalary,
-          worker.status,
-        ].some((value) =>
-          String(value || "").toLowerCase().includes(search),
-        );
-
-      const matchesStatus =
-        statusFilter === "all" || worker.status === statusFilter;
-
-      return matchesSearch && matchesStatus;
-    });
-  }, [workers, searchTerm, statusFilter]);
-
-  const activeCount = workers.filter(
-    (worker) => worker.status === "ACTIVE",
-  ).length;
-
-  const inactiveCount = workers.filter(
-    (worker) => worker.status === "INACTIVE",
-  ).length;
+  const totalWorkers = workerStats?.total ?? workerResponse?.meta?.total ?? 0;
+  const activeCount = workerStats?.active ?? 0;
+  const inactiveCount = workerStats?.inactive ?? 0;
 
   const openAddForm = () => {
     setSelectedWorker(null);
@@ -230,7 +221,7 @@ const Worker: React.FC = () => {
 
       setFormOpen(false);
       setSelectedWorker(null);
-    } catch (error: any) {
+    } catch (error: unknown) {
       const message = getErrorMessage(error);
       setActionError(message);
       throw error;
@@ -271,7 +262,42 @@ const Worker: React.FC = () => {
     }
   };
 
-  const exportCSV = () => {
+  const exportCSV = async () => {
+    setIsExporting(true);
+    setActionError("");
+    let matchingWorkers: TWorker[] = [];
+    try {
+      const exportParams = {
+        limit: 100,
+        searchTerm: searchTerm.trim() || undefined,
+        status: statusFilter === "all" ? undefined : statusFilter as TWorkerStatus,
+        sortBy: table.sortBy,
+        sortOrder: table.sortOrder,
+      };
+      const firstPage = await fetchWorkers({
+        ...exportParams,
+        page: 1,
+      }).unwrap();
+      const totalPages = Math.max(
+        1,
+        firstPage.meta?.totalPages ??
+          Math.ceil((firstPage.meta?.total ?? firstPage.data.length) / 100),
+      );
+      const remainingPages = await Promise.all(
+        Array.from({ length: totalPages - 1 }, (_, index) =>
+          fetchWorkers({ ...exportParams, page: index + 2 }).unwrap(),
+        ),
+      );
+      matchingWorkers = [
+        ...firstPage.data,
+        ...remainingPages.flatMap((page) => page.data),
+      ];
+    } catch (error: unknown) {
+      setActionError(getErrorMessage(error));
+      setIsExporting(false);
+      return;
+    }
+
     const headers = [
       "Name",
       "Email",
@@ -284,7 +310,7 @@ const Worker: React.FC = () => {
       "Last Active",
     ];
 
-    const rows = filteredWorkers.map((worker) => [
+    const rows = matchingWorkers.map((worker) => [
       worker.name,
       worker.email,
       worker.phone,
@@ -318,6 +344,7 @@ const Worker: React.FC = () => {
     link.remove();
 
     URL.revokeObjectURL(url);
+    setIsExporting(false);
   };
 
   return (
@@ -348,10 +375,10 @@ const Worker: React.FC = () => {
           <Button
             variant="outline"
             onClick={exportCSV}
-            disabled={filteredWorkers.length === 0}
+            disabled={isExporting || workers.length === 0}
           >
             <Download className="mr-2 h-4 w-4" />
-            Export CSV
+            {isExporting ? "Exporting..." : "Export CSV"}
           </Button>
 
           <SupportWriteAction>
@@ -373,7 +400,7 @@ const Worker: React.FC = () => {
           </CardHeader>
           <CardContent>
             <div className="flex items-center justify-between">
-              <p className="text-2xl font-bold">{workers.length}</p>
+              <p className="text-2xl font-bold">{totalWorkers}</p>
               <Users className="h-5 w-5 text-muted-foreground" />
             </div>
           </CardContent>
@@ -427,13 +454,19 @@ const Worker: React.FC = () => {
                 className="pl-9"
                 placeholder="Search name, email, phone..."
                 value={searchTerm}
-                onChange={(event) => setSearchTerm(event.target.value)}
+                onChange={(event) => {
+                  setSearchTerm(event.target.value);
+                  table.setPage(1);
+                }}
               />
               </div>
 
             <Select
               value={statusFilter}
-              onValueChange={setStatusFilter}
+              onValueChange={(value) => {
+                setStatusFilter(value);
+                table.setPage(1);
+              }}
             >
               <SelectTrigger>
                 <SelectValue placeholder="Filter by status" />
@@ -464,17 +497,18 @@ const Worker: React.FC = () => {
             </div>
           ) : (
             <div className="overflow-x-auto rounded-md border">
-              <Table>
+              <Table className="min-w-[1450px]">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Worker</TableHead>
-                    <TableHead>Phone</TableHead>
-                    <TableHead>Address</TableHead>
-                    <TableHead>Monthly salary</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Verification</TableHead>
-                    <TableHead>Registered</TableHead>
-                    <TableHead>Last active</TableHead>
+                    <SortableTableHead label="Worker" sortKey="name" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Email" sortKey="email" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Phone" sortKey="phone" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Address" sortKey="address" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Monthly salary" sortKey="monthlySalary" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Status" sortKey="status" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Verification" sortKey="verificationStatus" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Registered" sortKey="createdAt" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Last active" sortKey="lastActiveAt" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                     <TableHead className="text-right">
                       Actions
                     </TableHead>
@@ -482,27 +516,21 @@ const Worker: React.FC = () => {
                 </TableHeader>
 
                 <TableBody>
-                  {filteredWorkers.length === 0 ? (
+                  {workers.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={9}
+                        colSpan={10}
                         className="h-24 text-center text-muted-foreground"
                       >
                         No workers found.
                       </TableCell>
                     </TableRow>
                   ) : (
-                    filteredWorkers.map((worker) => (
+                    workers.map((worker) => (
                       <TableRow key={worker._id}>
-                        <TableCell>
-                          <div className="font-medium">
-                            {worker.name}
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            {worker.email}
-                          </div>
-                        </TableCell>
+                        <TableCell className="font-medium">{worker.name}</TableCell>
 
+                        <TableCell>{worker.email}</TableCell>
                         <TableCell>{worker.phone}</TableCell>
 
                         <TableCell className="max-w-[220px] truncate">
@@ -547,39 +575,31 @@ const Worker: React.FC = () => {
                           <div className="flex justify-end gap-1">
                             {worker.verificationStatus === "Pending" && (
                               <SupportWriteAction>
-                                <Button
-                                  variant="outline"
-                                  size="sm"
+                                <IconActionButton
+                                  label="Verify worker"
                                   disabled={isVerifying}
                                   onClick={() => handleVerifyWorker(worker)}
                                 >
-                                  <CheckCircle2 className="mr-1 h-4 w-4" />
-                                  Verify
-                                </Button>
+                                  <CheckCircle2 className="h-4 w-4" />
+                                </IconActionButton>
                               </SupportWriteAction>
                             )}
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="View Worker"
+                            <IconActionButton
+                              label="View worker"
                               onClick={() => openViewForm(worker)}
                             >
                               <Eye className="h-4 w-4" />
-                            </Button>
+                            </IconActionButton>
 
                             <SupportWriteAction>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="Edit Worker"
+                              <IconActionButton
+                                label="Edit worker"
                                 onClick={() => openEditForm(worker)}
                               >
                                 <Pencil className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="Deactivate Worker"
+                              </IconActionButton>
+                              <IconActionButton
+                                label="Deactivate worker"
                                 className="text-red-600 hover:text-red-700"
                                 onClick={() => {
                                   setSelectedWorker(worker);
@@ -588,7 +608,7 @@ const Worker: React.FC = () => {
                                 }}
                               >
                                 <Trash2 className="h-4 w-4" />
-                              </Button>
+                              </IconActionButton>
                             </SupportWriteAction>
                           </div>
                         </TableCell>
@@ -597,6 +617,19 @@ const Worker: React.FC = () => {
                   )}
                 </TableBody>
               </Table>
+              <ListPagination
+                page={workerResponse?.meta?.page ?? table.page}
+                totalPages={Math.max(
+                  1,
+                  workerResponse?.meta?.totalPages ??
+                    Math.ceil((workerResponse?.meta?.total ?? workers.length) / table.pageSize),
+                )}
+                totalItems={workerResponse?.meta?.total ?? workers.length}
+                pageSize={table.pageSize}
+                isLoading={isFetching}
+                itemLabel="workers"
+                onPageChange={table.setPage}
+              />
             </div>
           )}
 

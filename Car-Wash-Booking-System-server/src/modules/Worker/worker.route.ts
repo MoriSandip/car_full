@@ -20,7 +20,9 @@ import {
 import {
   createLeaveValidation,
   generatePayrollValidation,
+  leaveListQueryValidation,
   leaveIdValidation,
+  payrollListQueryValidation,
   reviewLeaveValidation,
   updatePayrollValidation,
 } from './leavePayroll.validation';
@@ -163,7 +165,12 @@ router.delete(
   validateRequest(leaveIdValidation),
   LeavePayrollControllers.cancelLeave,
 );
-router.get('/leaves', auth('admin'), LeavePayrollControllers.getLeaves);
+router.get(
+  '/leaves',
+  auth('admin'),
+  validateRequest(leaveListQueryValidation),
+  LeavePayrollControllers.getLeaves,
+);
 router.patch(
   '/leaves/:id/review',
   auth('admin'),
@@ -171,7 +178,12 @@ router.patch(
   LeavePayrollControllers.reviewLeave,
 );
 router.get('/payroll/mine', auth('WORKER'), LeavePayrollControllers.getPayroll);
-router.get('/payroll', auth('admin'), LeavePayrollControllers.getPayroll);
+router.get(
+  '/payroll',
+  auth('admin'),
+  validateRequest(payrollListQueryValidation),
+  LeavePayrollControllers.getPayroll,
+);
 router.post(
   '/payroll/generate',
   auth('admin'),

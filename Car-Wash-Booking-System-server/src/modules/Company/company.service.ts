@@ -33,11 +33,58 @@ const countPipeline = (companyIds: Types.ObjectId[], filter = {}) => [
   { $group: { _id: "$companyId", count: { $sum: 1 } } },
 ];
 
-const listCompanies = async () =>
-  Company.find()
+const listCompanies = async (query: Record<string, unknown> = {}) => {
+  const search =
+    typeof query.search === "string" ? query.search.trim().slice(0, 100) : "";
+  const filter: Record<string, unknown> = {};
+  if (query.excludeDefault === "true" || query.excludeDefault === true) {
+    filter.isDefault = { $ne: true };
+  }
+  if (search) {
+    const literalSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    filter.$or = [
+      { name: { $regex: literalSearch, $options: "i" } },
+      { email: { $regex: literalSearch, $options: "i" } },
+      { city: { $regex: literalSearch, $options: "i" } },
+      { state: { $regex: literalSearch, $options: "i" } },
+      { status: { $regex: literalSearch, $options: "i" } },
+    ];
+  }
+  const sortFields: Record<string, string> = {
+    name: "name",
+    email: "email",
+    phone: "phone",
+    city: "city",
+    state: "state",
+    status: "status",
+    subscriptionStatus: "subscriptionStatus",
+  };
+  const sortField =
+    typeof query.sortBy === "string" && sortFields[query.sortBy]
+      ? sortFields[query.sortBy]
+      : "name";
+  const sortDirection: 1 | -1 = query.sortOrder === "desc" ? -1 : 1;
+  const sort: Record<string, 1 | -1> = {
+    isDefault: -1,
+    [sortField]: sortDirection,
+  };
+  const paginated = query.page !== undefined || query.limit !== undefined;
+  const companiesQuery = Company.find(filter)
     .populate("planId", "name price currency billingInterval")
-    .sort({ isDefault: -1, name: 1 })
-    .lean();
+    .sort(sort);
+  if (!paginated) return companiesQuery.lean();
+
+  const page = Math.max(1, Number(query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(query.limit) || 25));
+  const [result, total] = await Promise.all([
+    companiesQuery.skip((page - 1) * limit).limit(limit).lean(),
+    Company.countDocuments(filter),
+  ]);
+  return {
+    result,
+    meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+  };
+};
 
 const listActiveCompaniesForRegistration = async () =>
   Company.find({ status: "ACTIVE" })

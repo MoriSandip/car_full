@@ -14,6 +14,14 @@ import {
 } from "./leavePayroll.utils";
 
 type TReassignment = { bookingId: string; workerId: string };
+type TLeaveListOptions = {
+  status?: "Pending" | "Reviewed";
+  page?: number;
+  limit?: number;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
+};
+type TPayrollListOptions = Omit<TLeaveListOptions, "status">;
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const parseDate = (value: string) => {
   const date = new Date(`${value}T00:00:00.000Z`);
@@ -34,6 +42,32 @@ const getAssignedWorkerIds = async () => {
     societyIds ? { societyIds: { $in: societyIds } } : {},
   );
 };
+const compareListValues = (
+  left: unknown,
+  right: unknown,
+  direction: "asc" | "desc",
+) => {
+  if (left == null || right == null) {
+    if (left == null && right == null) return 0;
+    return left == null ? 1 : -1;
+  }
+  const comparison =
+    left instanceof Date && right instanceof Date
+      ? left.getTime() - right.getTime()
+      : typeof left === "number" && typeof right === "number"
+        ? left - right
+        : typeof left === "boolean" && typeof right === "boolean"
+          ? Number(left) - Number(right)
+          : String(left).localeCompare(String(right), undefined, {
+              numeric: true,
+              sensitivity: "base",
+            });
+  return comparison * (direction === "asc" ? 1 : -1);
+};
+const populatedName = (value: unknown) =>
+  typeof value === "object" && value !== null && "name" in value
+    ? String(value.name)
+    : "";
 
 const createLeaveRequest = async (
   workerId: string,
@@ -65,16 +99,50 @@ const createLeaveRequest = async (
   return LeaveRequest.create({ ...payload, workerId, status: "Pending" });
 };
 
-const listLeaves = async (workerId?: string) => {
+const listLeaves = async (
+  workerId?: string,
+  options?: TLeaveListOptions,
+) => {
   const workerIds = workerId ? [new Types.ObjectId(workerId)] : await getAssignedWorkerIds();
+  const statusFilter =
+    options?.status === "Pending"
+      ? "Pending"
+      : options?.status === "Reviewed"
+        ? { $in: ["Approved", "Rejected", "Cancelled"] }
+        : undefined;
   const leaves = await LeaveRequest.find({ workerId: { $in: workerIds } })
+    .where(statusFilter ? { status: statusFilter } : {})
     .populate("workerId", "name email phone")
     .populate("reviewedBy", "name")
     .sort({ createdAt: -1 })
     .lean();
   if (workerId) return leaves;
-  return Promise.all(
-    leaves.map(async (leave) => {
+
+  const needsPagination = options?.limit !== undefined;
+  const sortBy = options?.sortBy ?? "createdAt";
+  const direction = options?.sortOrder === "asc" ? "asc" : "desc";
+  const getLeaveSortValue = (leave: (typeof leaves)[number]): unknown => {
+    if (sortBy === "workerName") {
+      return populatedName(leave.workerId);
+    }
+    return leave[sortBy as keyof typeof leave];
+  };
+  const sortedLeaves = needsPagination
+    ? [...leaves].sort((left, right) =>
+        compareListValues(
+          getLeaveSortValue(left),
+          getLeaveSortValue(right),
+          direction,
+        ),
+      )
+    : leaves;
+  const page = Math.max(1, Math.floor(options?.page ?? 1));
+  const limit = Math.min(100, Math.max(1, Math.floor(options?.limit ?? 25)));
+  const records = needsPagination
+    ? sortedLeaves.slice((page - 1) * limit, page * limit)
+    : sortedLeaves;
+  const enriched = await Promise.all(
+    records.map(async (leave) => {
       const start = parseDate(leave.startDate);
       const endExclusive = addDays(parseDate(leave.endDate), 1);
       const assignedWorkerId =
@@ -97,6 +165,16 @@ const listLeaves = async (workerId?: string) => {
       return { ...leave, affectedBookings: bookings };
     }),
   );
+  if (!needsPagination) return enriched;
+  return {
+    data: enriched,
+    meta: {
+      page,
+      limit,
+      total: leaves.length,
+      totalPages: Math.ceil(leaves.length / limit),
+    },
+  };
 };
 
 const reviewLeave = async (
@@ -323,14 +401,45 @@ const generatePayroll = async (adminId: string, periodStart: string, periodEnd: 
   }
 };
 
-const listPayroll = async (workerId?: string) => {
+const listPayroll = async (
+  workerId?: string,
+  options?: TPayrollListOptions,
+) => {
   const workerIds = workerId
     ? [new Types.ObjectId(workerId)]
     : await getAssignedWorkerIds();
-  return Payroll.find(buildPayrollListFilter(workerIds, Boolean(workerId)))
+  const payroll = await Payroll.find(
+    buildPayrollListFilter(workerIds, Boolean(workerId)),
+  )
     .populate("workerId", "name email phone monthlySalary")
     .sort({ periodStart: -1, createdAt: -1 })
     .lean();
+  if (workerId || options?.limit === undefined) return payroll;
+
+  const page = Math.max(1, Math.floor(options.page ?? 1));
+  const limit = Math.min(100, Math.max(1, Math.floor(options.limit)));
+  const sortBy = options.sortBy ?? "periodStart";
+  const direction = options.sortOrder === "asc" ? "asc" : "desc";
+  const sorted = [...payroll].sort((left, right) => {
+    const leftValue =
+      sortBy === "workerName"
+        ? populatedName(left.workerId)
+        : left[sortBy as keyof typeof left];
+    const rightValue =
+      sortBy === "workerName"
+        ? populatedName(right.workerId)
+        : right[sortBy as keyof typeof right];
+    return compareListValues(leftValue, rightValue, direction);
+  });
+  return {
+    data: sorted.slice((page - 1) * limit, page * limit),
+    meta: {
+      page,
+      limit,
+      total: payroll.length,
+      totalPages: Math.ceil(payroll.length / limit),
+    },
+  };
 };
 
 const updatePayroll = async (

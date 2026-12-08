@@ -106,6 +106,15 @@ export type CompanySupportRequestInput = {
   description: string;
 };
 
+export type CompanySupportRequestPage = {
+  items: CompanySupportRequest[];
+  total: number;
+  page: number;
+  limit: number;
+  pages: number;
+  counts: Record<CompanySupportRequest["status"], number>;
+};
+
 export type AdminAccount = {
   _id: string;
   name: string;
@@ -115,6 +124,14 @@ export type AdminAccount = {
   adminRoleId: string | { _id: string; name: string } | null;
   companyId: string | { _id: string; name: string } | null;
   societyIds: string[];
+};
+
+export type AdminAccountPage = {
+  items: AdminAccount[];
+  total: number;
+  page: number;
+  limit: number;
+  pages: number;
 };
 
 export type AdminAccountUpdate = {
@@ -336,7 +353,16 @@ type ApiResponse<T> = {
   data: T;
 };
 
-type ListResponse<T> = ApiResponse<T[]>;
+type ListMeta = { page: number; limit: number; total: number; totalPages: number };
+type ListQuery = {
+  page: number;
+  limit: number;
+  sortBy: string;
+  sortOrder: "asc" | "desc";
+  search?: string;
+  excludeDefault?: boolean;
+};
+type ListResponse<T> = ApiResponse<T[]> & { meta?: ListMeta };
 
 export const settingsApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
@@ -362,12 +388,12 @@ export const settingsApi = baseApi.injectEndpoints({
         params: companyId ? { companyId } : {},
       }),
     }),
-    getCompanies: builder.query<ListResponse<Company>, void>({
-      query: () => ({ url: "/companies" }),
+    getCompanies: builder.query<ListResponse<Company>, ListQuery | void>({
+      query: (params) => ({ url: "/companies", params: params || undefined }),
       providesTags: ["Companies"],
     }),
-    getPlatformPlans: builder.query<ListResponse<PlatformPlan>, void>({
-      query: () => ({ url: "/companies/plans" }),
+    getPlatformPlans: builder.query<ListResponse<PlatformPlan>, ListQuery | void>({
+      query: (params) => ({ url: "/companies/plans", params: params || undefined }),
       providesTags: ["CompanyPlans"],
     }),
     createPlatformPlan: builder.mutation<
@@ -474,10 +500,19 @@ export const settingsApi = baseApi.injectEndpoints({
       invalidatesTags: ["Companies"],
     }),
     getMyCompanySupportRequests: builder.query<
-      ApiResponse<CompanySupportRequest[]>,
-      void
+      ApiResponse<CompanySupportRequest[] | CompanySupportRequestPage>,
+      | {
+          page: number;
+          limit: number;
+          sortBy: string;
+          sortOrder: "asc" | "desc";
+        }
+      | void
     >({
-      query: () => ({ url: "/companies/support-requests/mine" }),
+      query: (params) => ({
+        url: "/companies/support-requests/mine",
+        params: params ?? {},
+      }),
       providesTags: ["Companies"],
     }),
     closeMyCompanySupportRequest: builder.mutation<
@@ -491,8 +526,15 @@ export const settingsApi = baseApi.injectEndpoints({
       invalidatesTags: ["Companies"],
     }),
     getCompanySupportRequests: builder.query<
-      ApiResponse<CompanySupportRequest[]>,
-      { status?: CompanySupportRequest["status"] } | void
+      ApiResponse<CompanySupportRequest[] | CompanySupportRequestPage>,
+      | {
+          status?: CompanySupportRequest["status"];
+          page?: number;
+          limit?: number;
+          sortBy?: string;
+          sortOrder?: "asc" | "desc";
+        }
+      | void
     >({
       query: (params) => ({
         url: "/companies/support-requests",
@@ -592,6 +634,19 @@ export const settingsApi = baseApi.injectEndpoints({
       query: () => ({ url: "/settings/admin-users" }),
       providesTags: ["AdminUsers"],
     }),
+    getAdminAccountsPage: builder.query<
+      ApiResponse<AdminAccountPage>,
+      {
+        page: number;
+        limit: number;
+        search?: string;
+        sortBy: string;
+        sortOrder: "asc" | "desc";
+      }
+    >({
+      query: (params) => ({ url: "/settings/admin-users", params }),
+      providesTags: ["AdminUsers"],
+    }),
     updateAdminAccount: builder.mutation<
       ApiResponse<AdminAccount>,
       { id: string; body: AdminAccountUpdate }
@@ -623,7 +678,13 @@ export const settingsApi = baseApi.injectEndpoints({
     }),
     getAdminAuditLogs: builder.query<
       ApiResponse<AdminAuditLogPage>,
-      { page?: number; limit?: number; companyId?: string } | void
+      {
+        page?: number;
+        limit?: number;
+        companyId?: string;
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
+      } | void
     >({
       query: (params) => ({ url: "/settings/audit-logs", params: params ?? {} }),
       providesTags: ["AuditLogs"],
@@ -641,6 +702,8 @@ export const settingsApi = baseApi.injectEndpoints({
         to?: string;
         search?: string;
         companyId?: string;
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
       } | void
     >({
       query: (params) => ({ url: "/settings/activity-logs", params: params ?? {} }),
@@ -737,6 +800,7 @@ export const {
   useUpdateAdminRoleMutation,
   useDeleteAdminRoleMutation,
   useGetAdminAccountsQuery,
+  useGetAdminAccountsPageQuery,
   useUpdateAdminAccountMutation,
   useUpdateAdminStatusMutation,
   useRequestAdminPasswordResetMutation,

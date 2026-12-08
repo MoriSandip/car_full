@@ -1,10 +1,12 @@
-import { RefreshCw } from "lucide-react";
+import { Check, Flag, RefreshCw, WalletCards } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import ListPagination from "@/components/ListPagination";
+import IconActionButton from "@/components/IconActionButton";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
 import {
   Card,
   CardContent,
@@ -28,14 +30,17 @@ import {
 const today = () => new Date().toISOString().slice(0, 10);
 
 const CashCollections = () => {
-  const [page, setPage] = useState(1);
+  const { page, setPage, sortBy, sortOrder, sortByColumn, pageSize } =
+    useServerTable("bookingDate");
   const [status, setStatus] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const { data, isLoading, isFetching, isError, refetch } =
     useGetCashCollectionsQuery({
       page,
-      limit: 100,
+      limit: pageSize,
+      sortBy,
+      sortOrder,
       ...(status ? { status } : {}),
       ...(from ? { from } : {}),
       ...(to ? { to } : {}),
@@ -122,15 +127,13 @@ const CashCollections = () => {
             title={
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <CardTitle>Cash bookings</CardTitle>
-                <Button
-                  variant="outline"
-                  size="sm"
+                <IconActionButton
+                  label="Refresh cash collections"
                   onClick={() => refetch()}
                   disabled={isFetching}
                 >
-                  <RefreshCw className="mr-2 h-4 w-4" />
-                  Refresh
-                </Button>
+                  <RefreshCw className="h-4 w-4" />
+                </IconActionButton>
               </div>
             }
             hasActiveFilters={Boolean(status || from || to)}
@@ -190,17 +193,29 @@ const CashCollections = () => {
           ) : (
             <>
               <div className="overflow-x-auto">
-                <Table>
+                <Table className="min-w-max w-full">
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Booking date</TableHead>
-                      <TableHead>Customer</TableHead>
-                      <TableHead>Service / car</TableHead>
-                      <TableHead>Assigned worker</TableHead>
-                      <TableHead>Collector / reporter</TableHead>
-                      <TableHead>Amount</TableHead>
-                      <TableHead>Collection status</TableHead>
-                      <TableHead>Settlement verification</TableHead>
+                      <SortableTableHead label="Booking date" sortKey="bookingDate" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Time" sortKey="bookingTime" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Customer" sortKey="customer" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Contact" sortKey="customerPhone" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Service" sortKey="serviceNameSnapshot" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Car" sortKey="car" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Assigned worker" sortKey="worker" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Collector" sortKey="collector" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Worker report" sortKey="cashCollectionReportedStatus" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Reported at" sortKey="cashCollectionReportedAt" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Collected at" sortKey="cashCollectionUpdatedAt" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Amount" sortKey="amountPayable" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Collection status" sortKey="cashCollectionStatus" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Payment status" sortKey="paymentStatus" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Settlement status" sortKey="cashSettlementStatus" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Settlement note" sortKey="cashSettlementNote" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Settlement reference" sortKey="cashSettlementReference" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Reviewed at" sortKey="cashSettlementUpdatedAt" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Reviewed by" sortKey="settlementReviewer" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <TableHead>Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -231,77 +246,37 @@ const CashCollections = () => {
                         ];
                       return (
                         <TableRow key={booking._id}>
-                          <TableCell className="whitespace-nowrap">
-                            {new Date(booking.bookingDate).toLocaleDateString()}
-                            <div className="text-xs text-muted-foreground">
-                              {booking.bookingTime}
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            <div className="font-medium">
-                              {booking.customerId?.name || "Customer"}
-                            </div>
-                            <div className="text-xs text-muted-foreground">
-                              {booking.customerId?.phone || booking.customerId?.email || ""}
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            <div>{booking.serviceNameSnapshot || "Car wash"}</div>
-                            <div className="text-xs text-muted-foreground">{car}</div>
-                          </TableCell>
+                          <TableCell className="whitespace-nowrap">{new Date(booking.bookingDate).toLocaleDateString()}</TableCell>
+                          <TableCell className="whitespace-nowrap">{booking.bookingTime}</TableCell>
+                          <TableCell>{booking.customerId?.name || "Customer"}</TableCell>
+                          <TableCell>{booking.customerId?.phone || booking.customerId?.email || "—"}</TableCell>
+                          <TableCell>{booking.serviceNameSnapshot || "Car wash"}</TableCell>
+                          <TableCell>{car}</TableCell>
                           <TableCell>{booking.workerId?.name || "Unassigned"}</TableCell>
-                          <TableCell>
-                            <div>{collector}</div>
-                            {booking.cashCollectionReportedStatus && (
-                              <div className="text-xs text-muted-foreground">
-                                Worker reported: {booking.cashCollectionReportedStatus}
-                              </div>
-                            )}
-                            <div className="text-xs text-muted-foreground">
-                              {booking.cashCollectionUpdatedAt
-                                ? new Date(
-                                    booking.cashCollectionUpdatedAt,
-                                  ).toLocaleString()
-                                : "Not reported"}
-                            </div>
-                          </TableCell>
+                          <TableCell>{collector}</TableCell>
+                          <TableCell>{booking.cashCollectionReportedStatus || "—"}</TableCell>
+                          <TableCell>{booking.cashCollectionReportedAt ? new Date(booking.cashCollectionReportedAt).toLocaleString() : "—"}</TableCell>
+                          <TableCell>{booking.cashCollectionUpdatedAt ? new Date(booking.cashCollectionUpdatedAt).toLocaleString() : "—"}</TableCell>
                           <TableCell>₹{Number(booking.amountPayable || 0).toFixed(2)}</TableCell>
-                          <TableCell>
-                            <div>{statusLabel}</div>
-                            <div className="text-xs text-muted-foreground">
-                              Payment: {booking.paymentStatus}
-                            </div>
-                            {canRecordAdminPayment && (
-                              <SupportWriteAction>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="mt-2"
-                                disabled={paymentState.isLoading}
-                                onClick={() => recordCashAsAdmin(booking._id)}
-                              >
-                                Record cash received
-                              </Button>
-                              </SupportWriteAction>
-                            )}
-                          </TableCell>
+                          <TableCell>{statusLabel}</TableCell>
+                          <TableCell>{booking.paymentStatus}</TableCell>
+                          <TableCell>{booking.cashSettlementStatus ?? "Pending review"}</TableCell>
+                          <TableCell>{booking.cashSettlementNote || latestSettlement?.note || "—"}</TableCell>
+                          <TableCell>{booking.cashSettlementReference || latestSettlement?.reference || "—"}</TableCell>
+                          <TableCell>{booking.cashSettlementUpdatedAt ? new Date(booking.cashSettlementUpdatedAt).toLocaleString() : "—"}</TableCell>
+                          <TableCell>{booking.cashSettlementUpdatedBy?.name || "—"}</TableCell>
                           <TableCell className="min-w-64">
-                            <div>
-                              {booking.cashSettlementStatus ?? "Pending review"}
-                            </div>
-                            {latestSettlement && (
-                              <div className="mt-1 text-xs text-muted-foreground">
-                                {latestSettlement.note}
-                                {latestSettlement.reference
-                                  ? ` · Ref: ${latestSettlement.reference}`
-                                  : ""}
-                              </div>
-                            )}
-                            {booking.cashSettlementUpdatedBy?.name && (
-                              <div className="text-xs text-muted-foreground">
-                                Reviewed by {booking.cashSettlementUpdatedBy.name}
-                              </div>
-                            )}
+                            <SupportWriteAction>
+                              {canRecordAdminPayment && (
+                                <IconActionButton
+                                  label="Record cash received"
+                                  disabled={paymentState.isLoading}
+                                  onClick={() => recordCashAsAdmin(booking._id)}
+                                >
+                                  <WalletCards className="h-4 w-4" />
+                                </IconActionButton>
+                              )}
+                            </SupportWriteAction>
                             <input
                               value={settlementNotes[booking._id] ?? ""}
                               onChange={(event) =>
@@ -331,27 +306,25 @@ const CashCollections = () => {
                             <SupportWriteAction>
                               <div className="mt-2 flex flex-wrap gap-2">
                                 {canVerifySettlement && (
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
+                                  <IconActionButton
+                                    label="Verify cash settlement"
                                     disabled={settlementState.isLoading}
                                     onClick={() =>
                                       recordSettlementDecision(booking._id, "Verified")
                                     }
                                   >
-                                    Verify
-                                  </Button>
+                                    <Check className="h-4 w-4" />
+                                  </IconActionButton>
                                 )}
-                                <Button
-                                  size="sm"
-                                  variant="outline"
+                                <IconActionButton
+                                  label="Flag settlement dispute"
                                   disabled={settlementState.isLoading}
                                   onClick={() =>
                                     recordSettlementDecision(booking._id, "Disputed")
                                   }
                                 >
-                                  Flag dispute
-                                </Button>
+                                  <Flag className="h-4 w-4" />
+                                </IconActionButton>
                               </div>
                             </SupportWriteAction>
                           </TableCell>
@@ -361,7 +334,7 @@ const CashCollections = () => {
                     {!data?.data.length && (
                       <TableRow>
                         <TableCell
-                          colSpan={8}
+                          colSpan={20}
                           className="py-8 text-center text-muted-foreground"
                         >
                           No cash bookings match these filters.
@@ -375,7 +348,7 @@ const CashCollections = () => {
                 page={data?.meta?.page ?? page}
                 totalPages={totalPages}
                 totalItems={data?.meta?.total ?? 0}
-                pageSize={100}
+                pageSize={pageSize}
                 isLoading={isFetching}
                 itemLabel="bookings"
                 onPageChange={setPage}

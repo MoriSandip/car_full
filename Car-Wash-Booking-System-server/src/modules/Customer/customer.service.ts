@@ -159,11 +159,69 @@ const getMyCustomerProfile = async (customerId: string) => {
   return customer;
 };
 
-const getAllCustomersFromDB = async () => {
+const getAllCustomersFromDB = async (
+  query: Record<string, unknown> = {},
+) => {
   const societyFilter = await societyCustomerFilter();
-  return Customer.find(societyFilter ?? {})
-    .select('-password')
-    .sort({ createdAt: -1 });
+  const countFilter: Record<string, unknown> = { ...(societyFilter ?? {}) };
+  const filter: Record<string, unknown> = { ...countFilter };
+  if (
+    typeof query.status === "string" &&
+    ["ACTIVE", "INACTIVE"].includes(query.status)
+  ) {
+    filter.status = query.status;
+  }
+  if (typeof query.search === "string" && query.search.trim()) {
+    const search = query.search.trim();
+    filter.$or = [
+      { name: { $regex: search, $options: "i" } },
+      { email: { $regex: search, $options: "i" } },
+      { phone: { $regex: search, $options: "i" } },
+      { address: { $regex: search, $options: "i" } },
+      { status: { $regex: search, $options: "i" } },
+    ];
+  }
+
+  const allowedSortFields = ["name", "email", "phone", "address", "status", "createdAt"];
+  const sortBy =
+    typeof query.sortBy === "string" && allowedSortFields.includes(query.sortBy)
+      ? query.sortBy
+      : "createdAt";
+  const sortDirection: 1 | -1 = query.sortOrder === "asc" ? 1 : -1;
+  const page = Math.max(1, Number(query.page) || 1);
+  const requestedLimit = Number(query.limit);
+  const limit =
+    Number.isFinite(requestedLimit) && requestedLimit > 0
+      ? Math.min(100, Math.floor(requestedLimit))
+      : undefined;
+  const sort = { [sortBy]: sortDirection, _id: sortDirection };
+
+  let customersQuery = Customer.find(filter).select("-password").sort(sort);
+  if (limit) {
+    customersQuery = customersQuery.skip((page - 1) * limit).limit(limit);
+  }
+
+  if (!limit) return customersQuery;
+
+  const [customers, total, allTotal, active, inactive] = await Promise.all([
+    customersQuery,
+    Customer.countDocuments(filter),
+    Customer.countDocuments(countFilter),
+    Customer.countDocuments({ ...countFilter, status: "ACTIVE" }),
+    Customer.countDocuments({ ...countFilter, status: "INACTIVE" }),
+  ]);
+  return {
+    result: customers,
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+      allTotal,
+      active,
+      inactive,
+    },
+  };
 };
 
 const getSingleCustomerFromDB = async (id: string) => {

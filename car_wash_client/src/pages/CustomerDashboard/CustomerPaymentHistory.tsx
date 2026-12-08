@@ -1,9 +1,12 @@
-import { RefreshCw } from "lucide-react";
+import { FileText, RefreshCw, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import ListPagination from "@/components/ListPagination";
+import IconActionButton from "@/components/IconActionButton";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
 import {
   Card,
   CardContent,
@@ -41,7 +44,8 @@ const localDate = (date: Date) =>
   ).padStart(2, "0")}`;
 
 const CustomerPaymentHistory = () => {
-  const [page, setPage] = useState(1);
+  const { page, setPage, sortBy, sortOrder, sortByColumn, pageSize } =
+    useServerTable("createdAt");
   const [provider, setProvider] = useState("");
   const [status, setStatus] = useState("");
   const [from, setFrom] = useState("");
@@ -52,7 +56,9 @@ const CustomerPaymentHistory = () => {
   const { data, isLoading, isFetching, isError, refetch } =
     useGetMyPaymentTransactionsQuery({
       page,
-      limit: 20,
+      limit: pageSize,
+      sortBy,
+      sortOrder,
       ...(provider ? { provider } : {}),
       ...(status ? { status } : {}),
       ...(from ? { from } : {}),
@@ -128,15 +134,13 @@ const CustomerPaymentHistory = () => {
             title={
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <CardTitle>Transactions</CardTitle>
-                <Button
-                  variant="outline"
-                  size="sm"
+                <IconActionButton
+                  label="Refresh payment history"
                   onClick={() => refetch()}
                   disabled={isFetching}
                 >
-                  <RefreshCw className="mr-2 h-4 w-4" />
-                  Refresh
-                </Button>
+                  <RefreshCw className="h-4 w-4" />
+                </IconActionButton>
               </div>
             }
             hasActiveFilters={Boolean(provider || status || from || to)}
@@ -214,15 +218,23 @@ const CustomerPaymentHistory = () => {
           ) : (
             <>
               <div className="overflow-x-auto">
-                <Table>
+                <Table className="min-w-max w-full">
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Transaction date</TableHead>
-                      <TableHead>For</TableHead>
-                      <TableHead>Method</TableHead>
-                      <TableHead>Amount</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Reference / collector</TableHead>
+                      <SortableTableHead label="Transaction date" sortKey="createdAt" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Purpose" sortKey="purpose" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Service" sortKey="serviceName" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Start date" sortKey="scheduleDate" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="End date" sortKey="scheduleEndDate" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Time" sortKey="scheduleTime" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Method" sortKey="provider" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Amount" sortKey="amount" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Refunded" sortKey="refundedAmount" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Status" sortKey="status" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Refund request" sortKey="refundRequestStatus" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Refund decision" sortKey="refundRequestDecisionReason" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Reference" sortKey="reference" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Collector" sortKey="collector" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -235,22 +247,24 @@ const CustomerPaymentHistory = () => {
                         : transaction.purpose === "WalletRecharge"
                           ? "Wallet recharge"
                         : "Membership purchase";
-                      const schedule = booking
-                        ? `${new Date(booking.bookingDate).toLocaleDateString()} · ${booking.bookingTime}`
-                        : membership
-                          ? `${new Date(membership.startDate).toLocaleDateString()} – ${new Date(membership.endDate).toLocaleDateString()}`
-                          : "";
                       return (
                         <TableRow key={transaction._id}>
                           <TableCell className="whitespace-nowrap">
                             {new Date(transaction.createdAt).toLocaleString()}
                           </TableCell>
-                          <TableCell>
-                            <div className="font-medium">{description}</div>
-                            <div className="text-xs text-muted-foreground">
-                              {schedule}
-                            </div>
+                          <TableCell>{transaction.purpose || "—"}</TableCell>
+                          <TableCell>{description}</TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            {booking
+                              ? new Date(booking.bookingDate).toLocaleDateString()
+                              : membership
+                                ? new Date(membership.startDate).toLocaleDateString()
+                                : "—"}
                           </TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            {membership ? new Date(membership.endDate).toLocaleDateString() : "—"}
+                          </TableCell>
+                          <TableCell>{booking?.bookingTime || "—"}</TableCell>
                           <TableCell>
                             {transaction.provider === "Stripe"
                               ? "Online (Stripe)"
@@ -258,69 +272,36 @@ const CustomerPaymentHistory = () => {
                                 ? "Wallet"
                               : transaction.provider}
                           </TableCell>
-                          <TableCell className="whitespace-nowrap">
-                            ₹{Number(transaction.amount).toFixed(2)}
-                            {(transaction.refundedAmount ?? 0) > 0 ? (
-                              <div className="text-xs text-muted-foreground">
-                                Refunded ₹{transaction.refundedAmount?.toFixed(2)}
-                              </div>
-                            ) : null}
-                          </TableCell>
-                          <TableCell>
-                            <div>{transaction.status}</div>
-                            {transaction.refundRequestStatus ? (
-                              <div className="text-xs text-muted-foreground">
-                                Refund request: {transaction.refundRequestStatus}
-                              </div>
-                            ) : null}
-                            {transaction.refundRequestDecisionReason ? (
-                              <div className="max-w-56 text-xs text-amber-700">
-                                {transaction.refundRequestDecisionReason}
-                              </div>
-                            ) : null}
-                          </TableCell>
-                          <TableCell>
-                            <div>{transaction.reference || "—"}</div>
-                            {transaction.provider === "Cash" &&
-                              transaction.recordedByWorker?.name && (
-                                <div className="text-xs text-muted-foreground">
-                                  Collected by {transaction.recordedByWorker.name}
-                                </div>
-                              )}
-                          </TableCell>
+                          <TableCell className="whitespace-nowrap">₹{Number(transaction.amount).toFixed(2)}</TableCell>
+                          <TableCell className="whitespace-nowrap">₹{Number(transaction.refundedAmount ?? 0).toFixed(2)}</TableCell>
+                          <TableCell>{transaction.status}</TableCell>
+                          <TableCell>{transaction.refundRequestStatus || "—"}</TableCell>
+                          <TableCell>{transaction.refundRequestDecisionReason || "—"}</TableCell>
+                          <TableCell>{transaction.reference || "—"}</TableCell>
+                          <TableCell>{transaction.recordedByWorker?.name || "—"}</TableCell>
                           <TableCell className="text-right">
                             <div className="flex flex-wrap justify-end gap-2">
                               {transaction.status === "Paid" &&
                               transaction.purpose !== "WalletRecharge" &&
                               transaction.refundRequestStatus !== "Pending" &&
                               transaction.refundRequestStatus !== "Approved" ? (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
+                                <IconActionButton
+                                  label="Request refund"
                                   onClick={() => setSelectedRefund(transaction)}
                                 >
-                                  Request refund
-                                </Button>
-                              ) : transaction.refundRequestStatus === "Pending" ? (
-                                <span className="text-xs text-muted-foreground">
-                                  Refund pending
-                                </span>
-                              ) : transaction.refundRequestStatus === "Rejected" ? (
-                                <span className="text-xs text-amber-700">
-                                  Refund declined
-                                </span>
+                                  <RotateCcw className="h-4 w-4" />
+                                </IconActionButton>
                               ) : null}
                               {transaction.provider === "Cash" &&
                               transaction.status === "Paid" &&
                               booking?._id ? (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
+                                <IconActionButton
+                                  label="Download cash receipt PDF"
                                   disabled={receiptState.isLoading}
                                   onClick={() => downloadReceipt(booking._id)}
                                 >
-                                  PDF
-                                </Button>
+                                  <FileText className="h-4 w-4" />
+                                </IconActionButton>
                               ) : null}
                             </div>
                           </TableCell>
@@ -330,7 +311,7 @@ const CustomerPaymentHistory = () => {
                     {!data?.data.length && (
                       <TableRow>
                         <TableCell
-                          colSpan={7}
+                          colSpan={15}
                           className="py-8 text-center text-muted-foreground"
                         >
                           No transactions match these filters.
@@ -344,7 +325,7 @@ const CustomerPaymentHistory = () => {
                 page={data?.meta?.page ?? page}
                 totalPages={totalPages}
                 totalItems={data?.meta?.total ?? 0}
-                pageSize={20}
+                pageSize={pageSize}
                 isLoading={isFetching}
                 itemLabel="transactions"
                 onPageChange={setPage}

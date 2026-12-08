@@ -3,6 +3,7 @@ import {
   useCreatePlanMutation,
   useDeletePlanMutation,
   useGetPlansQuery,
+  useLazyGetPlansQuery,
   useUpdatePlanMutation,
   type TPlan,
   type TPlanPayload,
@@ -32,22 +33,39 @@ import {
 } from "@/components/ui/select";
 import { BadgePercent, Download, Eye, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
+import { toast } from "sonner";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
+import ListPagination from "@/components/ListPagination";
+import IconActionButton from "@/components/IconActionButton";
 
 type TMode = "add" | "edit" | "view";
 
-const getPlans = (response: any): TPlan[] => {
-  const value = response?.data;
+const getPlans = (response: unknown): TPlan[] => {
+  const value =
+    response && typeof response === "object"
+      ? (response as { data?: unknown }).data
+      : undefined;
   if (Array.isArray(value)) return value;
-  if (Array.isArray(value?.result)) return value.result;
+  if (value && typeof value === "object" && Array.isArray((value as { result?: unknown }).result)) {
+    return (value as { result: TPlan[] }).result;
+  }
   return [];
 };
 const getSocietyId = (plan: TPlan) =>
   typeof plan.societyId === "string" ? plan.societyId : plan.societyId?._id || "";
 const getSocietyName = (plan: TPlan) =>
   typeof plan.societyId === "object" ? plan.societyId?.name || "—" : "—";
-const getErrorMessage = (error: any) => error?.data?.message || error?.message || "Something went wrong.";
+const getErrorMessage = (error: unknown) => {
+  const record = error && typeof error === "object"
+    ? error as { data?: { message?: string }; message?: string }
+    : undefined;
+  return record?.data?.message || record?.message || "Something went wrong.";
+};
 
 const Plan: React.FC = () => {
+  const { page, setPage, sortBy, sortOrder, sortByColumn, pageSize } =
+    useServerTable("name");
   const [searchTerm, setSearchTerm] = useState("");
   const [societyFilter, setSocietyFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -57,7 +75,17 @@ const Plan: React.FC = () => {
   const [selectedPlan, setSelectedPlan] = useState<TPlan | null>(null);
   const [actionError, setActionError] = useState("");
 
-  const { data: planResponse, isLoading, isFetching, isError, refetch } = useGetPlansQuery();
+  const planParams = {
+    search: searchTerm.trim() || undefined,
+    societyId: societyFilter === "all" ? undefined : societyFilter,
+    status: statusFilter === "all" ? undefined : statusFilter as TPlanStatus,
+    page,
+    limit: pageSize,
+    sortBy,
+    sortOrder,
+  };
+  const { data: planResponse, isLoading, isFetching, isError, refetch } = useGetPlansQuery(planParams);
+  const [getPlansPage] = useLazyGetPlansQuery();
   const { data: societyResponse, isError: societiesError } =
     useGetSocietiesQuery();
   const [createPlan, { isLoading: isCreating }] = useCreatePlanMutation();
@@ -109,9 +137,30 @@ const Plan: React.FC = () => {
     }
   };
 
-  const exportCSV = () => {
+  const exportCSV = async () => {
+    const allPlans: TPlan[] = [];
+    let exportPage = 1;
+    let totalPages = 1;
+    try {
+      do {
+        const response = await getPlansPage({
+          ...planParams,
+          page: exportPage,
+          limit: pageSize,
+        }).unwrap();
+        const value = response.data;
+        const pagePlans = Array.isArray(value) ? value : value.result;
+        allPlans.push(...pagePlans);
+        totalPages = Array.isArray(value) ? 1 : value.meta?.totalPages ?? 1;
+        exportPage += 1;
+      } while (exportPage <= totalPages);
+    } catch {
+      toast.error("Plans could not be exported.");
+      return;
+    }
+
     const headers = ["Society", "Plan Name", "Billing Cycle", "Price (INR)", "Included Washes", "Validity Days", "Services", "Status", "Description"];
-    const rows = filteredPlans.map((plan) => [
+    const rows = allPlans.map((plan) => [
       getSocietyName(plan), plan.name, plan.billingCycle, plan.price,
       plan.includedWashes, plan.validityDays, (plan.services || []).join("; "),
       plan.status, plan.description || "",
@@ -156,7 +205,7 @@ const Plan: React.FC = () => {
       </div>
 
       <div className="counter-card-grid">
-        <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Total Plans</CardTitle></CardHeader><CardContent><p className="text-2xl font-bold">{plans.length}</p></CardContent></Card>
+        <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Total Plans</CardTitle></CardHeader><CardContent>        <p className="text-2xl font-bold">{planResponse?.data && !Array.isArray(planResponse.data) ? planResponse.data.total ?? plans.length : plans.length}</p></CardContent></Card>
         <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Active Plans</CardTitle></CardHeader><CardContent><p className="text-2xl font-bold text-green-600">{plans.filter((p) => p.status === "Active").length}</p></CardContent></Card>
         <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Inactive Plans</CardTitle></CardHeader><CardContent><p className="text-2xl font-bold text-gray-600">{plans.filter((p) => p.status === "Inactive").length}</p></CardContent></Card>
         <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Societies With Plans</CardTitle></CardHeader><CardContent><p className="text-2xl font-bold">{new Set(plans.map(getSocietyId).filter(Boolean)).size}</p></CardContent></Card>
@@ -175,9 +224,9 @@ const Plan: React.FC = () => {
             <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div className="relative">
               <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-              <Input className="pl-9" placeholder="Search plan, service or society..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+              <Input className="pl-9" placeholder="Search plan, service or society..." value={searchTerm} onChange={(e) => { setPage(1); setSearchTerm(e.target.value); }} />
               </div>
-            <Select value={societyFilter} onValueChange={setSocietyFilter}>
+            <Select value={societyFilter} onValueChange={(value) => { setPage(1); setSocietyFilter(value); }}>
               <SelectTrigger><SelectValue placeholder="Filter by Society" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Societies</SelectItem>
@@ -189,7 +238,7 @@ const Plan: React.FC = () => {
                 Could not load society filter options.
               </p>
             ) : null}
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <Select value={statusFilter} onValueChange={(value) => { setPage(1); setStatusFilter(value); }}>
               <SelectTrigger><SelectValue placeholder="Filter by Status" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Statuses</SelectItem>
@@ -205,9 +254,15 @@ const Plan: React.FC = () => {
           : <div className="overflow-x-auto rounded-md border">
             <Table>
               <TableHeader><TableRow>
-                <TableHead>Society</TableHead><TableHead>Plan Name</TableHead><TableHead>Billing</TableHead>
-                <TableHead>Price</TableHead><TableHead>Washes</TableHead><TableHead>Validity</TableHead>
-                <TableHead>Services</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Actions</TableHead>
+                <SortableTableHead label="Society" sortKey="society" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                <SortableTableHead label="Plan Name" sortKey="name" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                <SortableTableHead label="Billing" sortKey="billingCycle" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                <SortableTableHead label="Price" sortKey="price" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                <SortableTableHead label="Washes" sortKey="includedWashes" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                <SortableTableHead label="Validity" sortKey="validityDays" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                <SortableTableHead label="Services" sortKey="services" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                <SortableTableHead label="Status" sortKey="status" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow></TableHeader>
               <TableBody>
                 {filteredPlans.length === 0 ? <TableRow><TableCell colSpan={9} className="h-24 text-center text-muted-foreground">No Plans found.</TableCell></TableRow>
@@ -221,10 +276,10 @@ const Plan: React.FC = () => {
                   <TableCell className="max-w-64"><span className="line-clamp-2">{(plan.services || []).join(", ") || "—"}</span></TableCell>
                   <TableCell><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${statusClass(plan.status)}`}>{plan.status}</span></TableCell>
                   <TableCell><div className="flex justify-end gap-1">
-                    <Button variant="ghost" size="icon" title="View Plan" onClick={() => openForm("view", plan)}><Eye className="h-4 w-4" /></Button>
+                    <IconActionButton label="View Plan" onClick={() => openForm("view", plan)}><Eye className="h-4 w-4" /></IconActionButton>
                     <SupportWriteAction>
-                      <Button variant="ghost" size="icon" title="Edit Plan" onClick={() => openForm("edit", plan)}><Pencil className="h-4 w-4" /></Button>
-                      <Button variant="ghost" size="icon" title="Delete Plan" className="text-red-600 hover:text-red-700" onClick={() => { setSelectedPlan(plan); setActionError(""); setDeleteOpen(true); }}><Trash2 className="h-4 w-4" /></Button>
+                      <IconActionButton label="Edit Plan" onClick={() => openForm("edit", plan)}><Pencil className="h-4 w-4" /></IconActionButton>
+                      <IconActionButton label="Delete Plan" className="text-red-600 hover:text-red-700" onClick={() => { setSelectedPlan(plan); setActionError(""); setDeleteOpen(true); }}><Trash2 className="h-4 w-4" /></IconActionButton>
                     </SupportWriteAction>
                   </div></TableCell>
                 </TableRow>)}
@@ -232,6 +287,17 @@ const Plan: React.FC = () => {
             </Table>
           </div>}
           {isFetching && !isLoading && <p className="text-xs text-muted-foreground">Refreshing data...</p>}
+          {!isLoading && !isError && (
+            <ListPagination
+              page={page}
+              totalPages={planResponse?.data && !Array.isArray(planResponse.data) ? planResponse.data.meta?.totalPages ?? 1 : 1}
+              totalItems={planResponse?.data && !Array.isArray(planResponse.data) ? planResponse.data.total ?? plans.length : plans.length}
+              pageSize={pageSize}
+              isLoading={isFetching}
+              itemLabel="plans"
+              onPageChange={setPage}
+            />
+          )}
         </CardContent>
       </Card>
 

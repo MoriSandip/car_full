@@ -27,6 +27,8 @@ const list = catchAsync(async (req: Request, res: Response) => {
     societyId: req.query.societyId
       ? String(req.query.societyId)
       : undefined,
+    sortBy: req.query.sortBy ? String(req.query.sortBy) : undefined,
+    sortOrder: req.query.sortOrder === "asc" ? "asc" : "desc",
   });
 
   sendResponse(res, {

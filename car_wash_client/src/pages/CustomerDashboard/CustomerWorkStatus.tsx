@@ -2,6 +2,10 @@ import { useMemo, useState } from "react";
 import { Activity, CheckCircle2, Clock3, Eye, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ListImage from "@/components/ListImage";
+import IconActionButton from "@/components/IconActionButton";
+import ListPagination from "@/components/ListPagination";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
 import {
   Card,
   CardContent,
@@ -104,19 +108,29 @@ const statusClass = (booking: BookingNew) => {
 
 const CustomerWorkStatus = () => {
   const [selectedBooking, setSelectedBooking] = useState<BookingNew | null>(null);
+  const {
+    page,
+    setPage,
+    sortBy,
+    sortOrder,
+    sortByColumn,
+    pageSize,
+  } = useServerTable("bookingDate");
   const { data, isLoading, isFetching, isError, refetch } = useGetBookingsQuery(
-    { page: 1, limit: 100 },
+    { page, limit: pageSize, sortBy, sortOrder },
     { pollingInterval: 30_000 },
   );
   const bookings = useMemo(() => getBookings(data), [data]);
-  const activeCount = bookings.filter((booking) =>
-    ["Working", "Paused"].includes(booking.workStatus || "") ||
-    booking.status === "InProgress",
-  ).length;
-  const completedCount = bookings.filter(
-    (booking) =>
-      booking.status === "Completed" || booking.workStatus === "Completed",
-  ).length;
+  const response = data as {
+    meta?: Record<string, unknown>;
+    data?: { meta?: Record<string, unknown> };
+  } | undefined;
+  const meta = response?.meta ?? response?.data?.meta ?? {};
+  const summary = (meta.summary ?? {}) as Record<string, number>;
+  const totalPages = Math.max(1, Number(meta.totalPage ?? meta.totalPages ?? 1));
+  const totalRecords = Number(meta.total ?? summary.total ?? bookings.length);
+  const activeCount = Number(summary.active ?? 0);
+  const completedCount = Number(summary.completed ?? 0);
 
   return (
     <div className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
@@ -131,7 +145,7 @@ const CustomerWorkStatus = () => {
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Total wash tasks</CardDescription>
-            <CardTitle>{isLoading ? "…" : bookings.length}</CardTitle>
+            <CardTitle>{isLoading ? "…" : Number(summary.total ?? totalRecords)}</CardTitle>
           </CardHeader>
         </Card>
         <Card>
@@ -182,31 +196,36 @@ const CustomerWorkStatus = () => {
                 Try again
               </Button>
             </div>
-          ) : bookings.length === 0 ? (
+          ) : totalRecords === 0 ? (
             <p className="py-10 text-center text-sm text-slate-500">
               No wash tasks found yet.
             </p>
           ) : (
-            <div className="overflow-x-auto rounded-md border">
-              <Table>
+            <div className="w-full overflow-x-auto rounded-md border">
+              <Table className="min-w-[1050px] w-full">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Date / Time</TableHead>
-                    <TableHead>Car</TableHead>
-                    <TableHead>Service</TableHead>
-                    <TableHead>Worker progress</TableHead>
-                    <TableHead>Booking</TableHead>
+                    <SortableTableHead label="Booking ID" sortKey="_id" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Date" sortKey="bookingDate" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Time" sortKey="bookingTime" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Car" sortKey="carId" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Service" sortKey="serviceNameSnapshot" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Worker progress" sortKey="workStatus" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Booking status" sortKey="status" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                     <TableHead className="text-right">Details</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {bookings.map((booking) => (
                     <TableRow key={booking._id}>
+                      <TableCell className="font-medium">
+                        #{booking._id.slice(-8).toUpperCase()}
+                      </TableCell>
                       <TableCell className="whitespace-nowrap">
                         {formatDate(booking.bookingDate)}
-                        <div className="text-xs text-muted-foreground">
-                          {booking.bookingTime || "—"}
-                        </div>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {booking.bookingTime || "—"}
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2">
@@ -230,20 +249,29 @@ const CustomerWorkStatus = () => {
                       </TableCell>
                       <TableCell>{booking.status}</TableCell>
                       <TableCell className="text-right">
-                        <Button
-                          variant="outline"
-                          size="sm"
+                        <IconActionButton
+                          label="View cleaning details"
                           onClick={() => setSelectedBooking(booking)}
                         >
-                          <Eye className="mr-1 h-4 w-4" />
-                          View details
-                        </Button>
+                          <Eye className="h-4 w-4" />
+                        </IconActionButton>
                       </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
             </div>
+          )}
+          {!isLoading && !isError && totalRecords > 0 && (
+            <ListPagination
+              page={Number(meta.page ?? page)}
+              totalPages={totalPages}
+              totalItems={totalRecords}
+              pageSize={pageSize}
+              isLoading={isFetching}
+              itemLabel="wash tasks"
+              onPageChange={setPage}
+            />
           )}
         </CardContent>
       </Card>

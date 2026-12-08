@@ -8,6 +8,22 @@ const currentWorkerId = (req: Request) =>
   String(req.user?.sub ?? "");
 const currentAdminId = (req: Request) =>
   String(req.user?.sub ?? req.user?.userId ?? req.user?._id ?? "");
+const getListOptions = (req: Request) => ({
+  status:
+    req.query.status === "Pending" || req.query.status === "Reviewed"
+      ? req.query.status
+      : undefined,
+  page: req.query.page ? Number(req.query.page) : undefined,
+  limit: req.query.limit ? Number(req.query.limit) : undefined,
+  sortBy: req.query.sortBy ? String(req.query.sortBy) : undefined,
+  sortOrder: req.query.sortOrder === "asc" ? "asc" as const : "desc" as const,
+});
+const getPayrollListOptions = (req: Request) => ({
+  page: req.query.page ? Number(req.query.page) : undefined,
+  limit: req.query.limit ? Number(req.query.limit) : undefined,
+  sortBy: req.query.sortBy ? String(req.query.sortBy) : undefined,
+  sortOrder: req.query.sortOrder === "asc" ? "asc" as const : "desc" as const,
+});
 
 const createLeave = catchAsync(async (req, res) => {
   const data = await LeavePayrollServices.createLeaveRequest(currentWorkerId(req), req.body);
@@ -17,6 +33,7 @@ const createLeave = catchAsync(async (req, res) => {
 const getLeaves = catchAsync(async (req, res) => {
   const data = await LeavePayrollServices.listLeaves(
     req.user?.role === "WORKER" ? currentWorkerId(req) : undefined,
+    req.user?.role === "WORKER" ? undefined : getListOptions(req),
   );
   sendResponse(res, { statusCode: httpStatus.OK, success: true, message: "Leave requests retrieved.", data });
 });
@@ -43,6 +60,7 @@ const generatePayroll = catchAsync(async (req, res) => {
 const getPayroll = catchAsync(async (req, res) => {
   const data = await LeavePayrollServices.listPayroll(
     req.user?.role === "WORKER" ? currentWorkerId(req) : undefined,
+    req.user?.role === "WORKER" ? undefined : getPayrollListOptions(req),
   );
   sendResponse(res, { statusCode: httpStatus.OK, success: true, message: "Payroll records retrieved.", data });
 });

@@ -5,13 +5,15 @@ import sendResponse from '../../app/utils/sendResponse';
 import { AdminAuditLogService } from '../Settings/auditLog.service';
 
 const getAllUsers = catchAsync(async (req, res) => {
-  const users = await UserServices.getAllUsersFromDB(req.query);
+  const listed = await UserServices.getAllUsersFromDB(req.query);
+  const paginated = !Array.isArray(listed);
 
   sendResponse(res, {
     success: true,
     statusCode: httpStatus.OK,
     message: 'Users Retrieved Successfully',
-    data: users,
+    data: paginated ? listed.result : listed,
+    ...(paginated ? { meta: listed.meta } : {}),
   });
 });
 

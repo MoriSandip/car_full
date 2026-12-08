@@ -146,6 +146,8 @@ const listPaymentTransactions = catchAsync(
       limit: Number(req.query.limit) || 20,
       status: req.query.status ? String(req.query.status) : undefined,
       provider: req.query.provider ? String(req.query.provider) : undefined,
+      sortBy: req.query.sortBy ? String(req.query.sortBy) : undefined,
+      sortOrder: req.query.sortOrder === 'asc' ? 'asc' : 'desc',
     });
     sendResponse(res, {
       statusCode: httpStatus.OK,
@@ -168,6 +170,8 @@ const listCustomerPaymentTransactions = catchAsync(
         provider: req.query.provider ? String(req.query.provider) : undefined,
         from: req.query.from ? String(req.query.from) : undefined,
         to: req.query.to ? String(req.query.to) : undefined,
+        sortBy: req.query.sortBy ? String(req.query.sortBy) : undefined,
+        sortOrder: req.query.sortOrder === 'asc' ? 'asc' : 'desc',
       },
     );
     sendResponse(res, {
@@ -189,6 +193,8 @@ const listCashCollections = catchAsync(async (req: Request, res: Response) => {
       : undefined,
     from: req.query.from ? String(req.query.from) : undefined,
     to: req.query.to ? String(req.query.to) : undefined,
+    sortBy: req.query.sortBy ? String(req.query.sortBy) : undefined,
+    sortOrder: req.query.sortOrder === 'asc' ? 'asc' : 'desc',
   });
   sendResponse(res, {
     statusCode: httpStatus.OK,

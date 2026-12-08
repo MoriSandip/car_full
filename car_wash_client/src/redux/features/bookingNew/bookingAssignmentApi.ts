@@ -35,7 +35,19 @@ export type TAssignmentBooking = {
 
 type TBookingListResponse = {
   data: TAssignmentBooking[];
-  meta?: { page?: number; limit?: number; total?: number; totalPage?: number };
+  meta?: {
+    page?: number;
+    limit?: number;
+    total?: number;
+    totalPage?: number;
+    summary?: {
+      total?: number;
+      assigned?: number;
+      active?: number;
+      completed?: number;
+    };
+    dailyCounts?: Record<string, number>;
+  };
 };
 
 type TListEnvelope = {
@@ -80,45 +92,28 @@ export const bookingAssignmentApi = baseApi.injectEndpoints({
         searchTerm?: string;
         from?: string;
         toExclusive?: string;
+        selectedDate?: string;
+        status?: string;
+        assigned?: "assigned" | "unassigned";
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
       }
     >({
-      async queryFn(params, _queryApi, _extraOptions, baseQuery) {
-        const pageSize = 100;
-        const data: TAssignmentBooking[] = [];
-        let page = 1;
-        let meta: TBookingListResponse["meta"];
-
-        while (true) {
-          const response = await baseQuery({
-            url: "/bookings",
-            method: "GET",
-            params: { ...params, page, limit: pageSize },
-          });
-
-          if (response.error) return { error: response.error };
-
-          const body = response.data as TListEnvelope;
-          const pageData = getArray<TAssignmentBooking>(body);
-          data.push(...pageData);
-          const nestedMeta =
-            body.data &&
-            typeof body.data === "object" &&
-            !Array.isArray(body.data)
-              ? (body.data as TListEnvelope).meta
-              : undefined;
-          meta = body.meta ?? nestedMeta ?? meta;
-
-          const totalPages = Number(meta?.totalPage);
-          if (
-            pageData.length < pageSize ||
-            (Number.isFinite(totalPages) && totalPages > 0 && page >= totalPages)
-          ) {
-            break;
-          }
-          page += 1;
-        }
-
-        return { data: { data, meta } };
+      query: (params) => ({
+        url: "/bookings",
+        method: "GET",
+        params,
+      }),
+      transformResponse: (response: unknown): TBookingListResponse => {
+        const envelope = response as TListEnvelope;
+        const nested =
+          envelope.data && typeof envelope.data === "object"
+            ? (envelope.data as TListEnvelope)
+            : envelope;
+        return {
+          data: getArray<TAssignmentBooking>(response),
+          meta: nested.meta ?? envelope.meta,
+        };
       },
       providesTags: ["Booking"],
     }),
@@ -162,6 +157,7 @@ export const bookingAssignmentApi = baseApi.injectEndpoints({
 
 export const {
   useGetBookingsForAssignmentQuery,
+  useLazyGetBookingsForAssignmentQuery,
   useGetWorkersForAssignmentQuery,
   useAssignWorkerToBookingMutation,
   useAutoAssignUnassignedBookingsMutation,
