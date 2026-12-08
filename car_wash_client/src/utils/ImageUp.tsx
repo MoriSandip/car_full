@@ -4,6 +4,7 @@ import {
 } from "@/redux/api/requestUi";
 import {
   API_BASE_URL,
+  isDirectApiTunnel,
   SUPPORT_SESSION_STORAGE_KEY,
 } from "@/redux/api/baseApi";
 import { store } from "@/redux/store";
@@ -51,6 +52,9 @@ const imageUpload = async (image: File): Promise<TImageUploadResult> => {
       headers: {
         authorization: `Bearer ${token}`,
         "content-type": "application/json",
+        ...(isDirectApiTunnel
+          ? { "ngrok-skip-browser-warning": "true" }
+          : {}),
         ...(supportSession ? { "x-support-session": supportSession } : {}),
       },
       body: JSON.stringify({

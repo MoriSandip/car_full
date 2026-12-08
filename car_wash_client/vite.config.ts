@@ -2,11 +2,11 @@ import path from "path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
 
-const defaultNgrokHost = "stingily-varying-bloomers.ngrok-free.dev";
-
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, __dirname, "");
-  const ngrokHost = env.NGROK_HOST?.trim() || defaultNgrokHost;
+  const ngrokHost = env.NGROK_HOST?.trim();
+  const apiProxyTarget =
+    env.API_PROXY_TARGET?.trim() || "http://127.0.0.1:3000";
 
   return {
     plugins: [react()],
@@ -19,14 +19,15 @@ export default defineConfig(({ mode }) => {
       sourcemap: false,
     },
     server: {
-      allowedHosts: [ngrokHost],
+      strictPort: true,
+      allowedHosts: ngrokHost ? [ngrokHost] : [],
       proxy: {
         "/api": {
-          target: "http://localhost:3000",
+          target: apiProxyTarget,
           changeOrigin: true,
         },
         "/uploads": {
-          target: "http://localhost:3000",
+          target: apiProxyTarget,
           changeOrigin: true,
         },
       },

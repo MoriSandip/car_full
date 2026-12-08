@@ -1,107 +1,119 @@
-# Local client testing with ngrok
+# Run the local frontend and backend through ngrok
 
-Use this setup to let customers test the local web app and Android app from
-another Wi-Fi/network. It exposes a **development** web server through ngrok;
-do not use a production database or real customer/payment credentials.
+Use ngrok only with a development database and test credentials. The frontend
+runs on port `5173`, the Express API on port `3000`, and Vite proxies `/api`
+and `/uploads` to the local API by default. **One frontend tunnel is enough**
+for normal browser testing.
 
-## One public URL for web and mobile
+## Recommended: one tunnel for the frontend and API
 
-The Vite development server proxies `/api` requests to the local Express API,
-so both clients can use one ngrok tunnel to port `5173`.
+1. Start a tunnel and keep that terminal open:
 
-### 1. Start the backend
+   ```powershell
+   ngrok http 5173
+   ```
 
-Copy `Car-Wash-Booking-System-server/.env.example` to `.env`, configure a
-development database and unique local secrets, set `CORS_ALLOWED_ORIGINS` to
-include `https://stingily-varying-bloomers.ngrok-free.dev`, and set
-`APP_BASE_URL`, `API_PUBLIC_URL`, and `NGROK_PUBLIC_ORIGIN` to that HTTPS
-origin. Then run:
+   Copy the HTTPS forwarding URL, for example
+   `https://example.ngrok-free.app`. Ngrok may show the service as offline until
+   Vite starts.
 
-```sh
-cd Car-Wash-Booking-System-server
-npm run start:dev
-```
+2. Set `NGROK_HOST` in `car_wash_client/.env.local` to the hostname only,
+   without `https://`:
 
-The API listens on port `3000`, which is the target of the Vite `/api` proxy.
+   ```dotenv
+   NGROK_HOST=example.ngrok-free.app
+   ```
 
-### 2. Start the web app with the tunnel host allowed
+   If the file does not exist, create it from the example:
 
-In `car_wash_client`, copy `.env.example` to `.env.local` and set `NGROK_HOST`
-to the hostname shown by ngrok, without `https://`:
+   ```powershell
+   if (-not (Test-Path .\car_wash_client\.env.local)) {
+     Copy-Item .\car_wash_client\.env.example .\car_wash_client\.env.local
+   }
+   ```
 
-```dotenv
-NGROK_HOST=stingily-varying-bloomers.ngrok-free.dev
-```
+   Vite allows this exact host; it does not allow every ngrok hostname. The
+   Vite proxy target defaults to `http://127.0.0.1:3000`.
 
-Start Vite:
+3. In `Car-Wash-Booking-System-server/.env`, use a development database and
+   unique local secrets, then set:
 
-```sh
-cd car_wash_client
-npm run dev -- --host 127.0.0.1 --port 5173
-```
+   ```powershell
+   if (-not (Test-Path .\Car-Wash-Booking-System-server\.env)) {
+     Copy-Item .\Car-Wash-Booking-System-server\.env.example .\Car-Wash-Booking-System-server\.env
+   }
+   ```
 
-`vite.config.ts` allows this exact host (not every ngrok hostname). If ngrok
-assigns a new hostname, update `NGROK_HOST`, the backend CORS/public-origin
-values, and mobile `apiOrigin`, then restart the affected services.
+   Do not overwrite an existing `.env`; edit its values locally. Set:
 
-### 3. Start ngrok and share the HTTPS URL
+   ```dotenv
+   CORS_ALLOWED_ORIGINS=http://localhost:5173,https://example.ngrok-free.app
+   APP_BASE_URL=https://example.ngrok-free.app
+   API_PUBLIC_URL=http://127.0.0.1:3000
+   NGROK_PUBLIC_ORIGIN=https://example.ngrok-free.app
+   ```
 
-In another terminal:
+   The frontend origin is used for payment return links and generated image
+   links. Image requests then pass through Vite's `/uploads` proxy.
 
-```sh
-ngrok http 5173
-```
+4. Start the backend in one terminal:
 
-Share the HTTPS forwarding URL with the client. If ngrok displays its browser
-warning page, the client can use the page's **Visit Site** action to continue.
-The app's `/api/v1` and `/uploads` calls are proxied by Vite to the local backend.
+   ```powershell
+   Set-Location .\Car-Wash-Booking-System-server
+   npm run start:dev
+   ```
 
-### 4. Point the Android app to the same tunnel
+5. Start Vite in another terminal:
 
-Set `apiOrigin` in `cws/app.json` to the HTTPS web tunnel origin, with no path:
+   ```powershell
+   Set-Location .\car_wash_client
+   npm run dev -- --host 127.0.0.1 --port 5173
+   ```
 
-```json
-{
-  "name": "CwApp",
-  "displayName": "CwApp",
-  "apiOrigin": "https://stingily-varying-bloomers.ngrok-free.dev"
-}
-```
+   Vite enforces port `5173`. Open/share the ngrok HTTPS URL. Browser API calls
+   use `/api/v1` on that same origin and are proxied to the local backend.
 
-If the hostname changes, update both `cws/app.json` and
-`car_wash_client/.env.local`, then restart Vite and rebuild/reinstall the APK.
-With the tunnel still running, build from the `cws` directory:
+If the ngrok hostname changes, update `NGROK_HOST` and the backend origin
+settings, then restart Vite and the backend. The Vite host allowlist is exact
+to avoid allowing arbitrary public hosts.
 
-```sh
-nvm install
-nvm use
-npm run build-android
-```
+## Optional: use a separate public API tunnel
 
-The release app uses HTTPS and sends the `ngrok-skip-browser-warning` header
-for API requests. The APK is written to
-`cws/android/app/build/outputs/apk/release/app-release.apk`.
+Use two tunnels only when a client must call Express directly. Start another
+terminal with:
 
-## Optional: expose the API on a separate tunnel
-
-Only use this if a client needs to call the Express API directly rather than
-through Vite's proxy:
-
-```sh
+```powershell
 ngrok http 3000
 ```
 
-Set the mobile `apiOrigin`, `API_PUBLIC_URL`, and `NGROK_PUBLIC_ORIGIN` to this
-API tunnel URL. If a browser calls that API origin directly, add the exact web
-origin to the comma-separated `CORS_ALLOWED_ORIGINS` value in the backend
-`.env`, then restart the backend. Keep the API tunnel temporary and use test
-credentials/data only.
+Set the client `.env.local` value to the API tunnel URL, including `/api/v1`:
+
+```dotenv
+VITE_API_BASE_URL=https://api-example.ngrok-free.app/api/v1
+```
+
+The web client adds ngrok's browser-warning bypass header to API requests and
+image uploads when this direct API URL is configured.
+
+Keep the frontend tunnel and set the backend `.env` values as follows:
+
+```dotenv
+CORS_ALLOWED_ORIGINS=http://localhost:5173,https://example.ngrok-free.app
+APP_BASE_URL=https://example.ngrok-free.app
+API_PUBLIC_URL=https://api-example.ngrok-free.app
+NGROK_PUBLIC_ORIGIN=https://api-example.ngrok-free.app
+```
+
+Restart Vite and the backend after changing their environment files. For the
+Android app, set `apiOrigin` in `cws/app.json` to the **frontend tunnel** in
+one-tunnel mode or the **API tunnel** in separate-API mode. Rebuild/reinstall
+the APK after changing `apiOrigin`.
 
 ## Safety checklist
 
 - Ngrok links are public; share them only with intended testers.
-- Keep the tunnel on a development database and non-production credentials.
-- Never put database/JWT/payment secrets in the web or mobile client.
-- Stop the ngrok process with `Ctrl+C` when the test ends.
-- Use the backend's normal sign-in and role-based permissions; do not share
-  administrator credentials with testers who do not need them.
+- Never expose a production database or real customer/payment credentials.
+- Never put database, JWT or payment secrets in frontend/mobile environment
+  files.
+- Stop each tunnel with `Ctrl+C` when testing ends.
+- Use the backend's normal sign-in and role-based permissions.

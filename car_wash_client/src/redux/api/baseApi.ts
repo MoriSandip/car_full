@@ -14,7 +14,11 @@ import {
   requestApiConfirmation,
 } from "./requestUi";
 
-export const API_BASE_URL = "/api/v1";
+const configuredApiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
+export const API_BASE_URL = configuredApiBaseUrl
+  ? configuredApiBaseUrl.replace(/\/+$/, "")
+  : "/api/v1";
+export const isDirectApiTunnel = Boolean(configuredApiBaseUrl);
 export const SUPPORT_SESSION_STORAGE_KEY = "carwash-support-session";
 
 const isCompanyFeatureDisabledError = (value: unknown) =>
@@ -49,6 +53,9 @@ const baseQuery = fetchBaseQuery({
       headers.set("authorization", `Bearer ${token}`);
     }
     headers.set("x-client-platform", "web");
+    if (isDirectApiTunnel) {
+      headers.set("ngrok-skip-browser-warning", "true");
+    }
     if (
       auth.user?.role === "superadmin" &&
       !supportAuthExempt &&
