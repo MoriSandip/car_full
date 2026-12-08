@@ -26,8 +26,11 @@ const ensureShiftTarget = async (input: TShiftInput) => {
   }
   const start = minutesFromClock(input.startTime);
   const end = minutesFromClock(input.endTime);
-  if (start === null || end === null || end <= start) {
-    throw new AppError(httpStatus.BAD_REQUEST, "Shift times must be valid and end after start.");
+  if (start === null || end === null || end === start) {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      "Shift times must be valid and start and end times must be different.",
+    );
   }
   const [worker, society] = await Promise.all([
     Worker.findOne({

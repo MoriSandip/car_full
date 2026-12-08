@@ -78,6 +78,15 @@ const AllUser = () => {
   };
   return (
     <div className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
+      <header>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          User &amp; Admin Access
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Review account roles and control sign-in access by blocking or
+          restoring accounts.
+        </p>
+      </header>
       <div className="flex flex-col  ">
         <main className="grid flex-1 items-start">
           <Tabs defaultValue="all">
@@ -85,9 +94,9 @@ const AllUser = () => {
             <TabsContent value="all">
               <Card >
                 <CardHeader>
-                  <CardTitle>Admin management</CardTitle>
+                  <CardTitle>All User Accounts</CardTitle>
                   <CardDescription>
-                    Manage your admin users and view their status performance.
+                    View account roles and current access status.
                   </CardDescription>
                 </CardHeader>
                 <CardContent>

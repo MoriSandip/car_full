@@ -167,6 +167,7 @@ const indiaDateKey = (date: Date) => {
 const validateConfiguredBookingWindow = async (
   societyId: Types.ObjectId | string,
   bookingDate: Date,
+  allowSameDayWhenDisabled = false,
 ) => {
   const settings = await SettingsService.getPublicSettings(String(societyId));
   const bookingDateKey = bookingDate.toISOString().slice(0, 10);
@@ -176,7 +177,11 @@ const validateConfiguredBookingWindow = async (
       Date.parse(`${todayKey}T00:00:00.000Z`)) /
     86_400_000;
 
-  if (daysAhead === 0 && !settings.booking.allowSameDayBookings) {
+  if (
+    daysAhead === 0 &&
+    !settings.booking.allowSameDayBookings &&
+    !allowSameDayWhenDisabled
+  ) {
     throw new AppError(400, 'Same-day bookings are currently disabled.');
   }
   if (daysAhead > settings.booking.maxAdvanceDays) {
@@ -194,6 +199,7 @@ const validateOperationalBooking = (
   bookingDate: Date,
   bookingTime: string,
   service: { durationMinutes: number; requiresWater?: boolean },
+  allowOutsideOperatingHours = false,
 ) => {
   const reason = getBookingOperationsBlockReason(
     settings.operations,
@@ -201,6 +207,7 @@ const validateOperationalBooking = (
     bookingTime,
     Number(service.durationMinutes),
     service.requiresWater !== false,
+    allowOutsideOperatingHours,
   );
   if (reason) throw new AppError(409, reason);
 };
@@ -2499,9 +2506,11 @@ const updateBooking = async (id: string, payload: any, customerId?: string) => {
     throw new Error('Invalid booking date');
   }
   validateFutureSchedule(nextDate, nextTime);
+  const isCustomerReschedule = Boolean(customerId);
   const bookingSettings = await validateConfiguredBookingWindow(
     booking.societyId,
     nextDate,
+    !isCustomerReschedule,
   );
   const service = await WashService.findOne({
     _id: booking.serviceId,
@@ -2516,15 +2525,29 @@ const updateBooking = async (id: string, payload: any, customerId?: string) => {
     nextDate,
     nextTime,
     service,
+    !isCustomerReschedule,
   );
   const currentSchedule = getScheduledDateTime(
     new Date(booking.bookingDate),
     booking.bookingTime,
   );
-  const reschedulingCutoff = bookingSettings.booking.reschedulingCutoffHours;
+  const reschedulingCutoff = isCustomerReschedule
+    ? Math.max(24, bookingSettings.booking.reschedulingCutoffHours)
+    : 0;
+  const nextSchedule = getScheduledDateTime(nextDate, nextTime);
+  const minimumCustomerSchedule = Date.now() + reschedulingCutoff * 3_600_000;
+  if (
+    isCustomerReschedule &&
+    nextSchedule.getTime() < minimumCustomerSchedule
+  ) {
+    throw new AppError(
+      400,
+      `Customers can only reschedule to a time at least ${reschedulingCutoff} hours away.`,
+    );
+  }
   if (
     reschedulingCutoff > 0 &&
-    currentSchedule.getTime() - Date.now() <= reschedulingCutoff * 3_600_000
+    currentSchedule.getTime() - Date.now() < reschedulingCutoff * 3_600_000
   ) {
     throw new AppError(
       400,

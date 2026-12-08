@@ -69,6 +69,28 @@ test("location operating hours allow an optional second shift without opening th
   );
 });
 
+test("admin rescheduling can override operating hours but not system closures", () => {
+  assert.equal(
+    getBookingOperationsBlockReason(operations, monday, "23:00", 300, true, true),
+    null,
+  );
+  assert.match(
+    getBookingOperationsBlockReason(
+      { ...operations, holidays: [{ date: "2026-12-07", label: "Public holiday" }] },
+      monday,
+      "23:00",
+      300,
+      true,
+      true,
+    ) ?? "",
+    /Public holiday/,
+  );
+  assert.match(
+    getBookingOperationsBlockReason(operations, monday, "invalid", 30, true, true) ?? "",
+    /closed/,
+  );
+});
+
 test("holidays and operational pauses prevent bookings with explicit reasons", () => {
   assert.match(
     getBookingOperationsBlockReason(

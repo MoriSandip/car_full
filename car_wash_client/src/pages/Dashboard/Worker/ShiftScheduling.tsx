@@ -422,6 +422,10 @@ const ShiftScheduling = () => {
               />
             </div>
           </div>
+          <p className="text-xs text-muted-foreground">
+            If the end time is earlier than the start time, the shift ends the
+            next day.
+          </p>
           <div className="flex gap-2">
             <Button type="submit" disabled={loading || !form.workerId || !form.societyId}>
               {loading ? "Saving…" : editing ? "Save changes" : "Schedule shift"}

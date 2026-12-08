@@ -1156,7 +1156,7 @@ const BookingPage: React.FC = () => {
                     <SortableTableHead label="Time" sortKey="bookingTime" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                     <SortableTableHead label="Car" sortKey="carId" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                     <SortableTableHead label="Service" sortKey="serviceNameSnapshot" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <SortableTableHead label="Plan" sortKey="bookingKind" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Booking Kind" sortKey="bookingKind" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                     <SortableTableHead label="Payment Type" sortKey="paymentType" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                     <SortableTableHead label="Amount" sortKey="amountPayable" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                     <SortableTableHead label="Payment Status" sortKey="paymentStatus" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
@@ -1247,7 +1247,11 @@ const BookingPage: React.FC = () => {
                           </TableCell>
 
                           <TableCell>
-                            {booking.paymentType || "—"}
+                            {booking.paymentType === "Membership"
+                              ? "Membership-covered wash"
+                              : booking.paymentType === "Individual"
+                                ? "One-time wash"
+                                : "—"}
                           </TableCell>
 
                           <TableCell>
@@ -1741,7 +1745,7 @@ const BookingPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-2">
-                  <Label>Booking Type *</Label>
+                  <Label>How is this wash paid? *</Label>
                   <Select
                     value={form.paymentType}
                     onValueChange={(value: PaymentType) =>
@@ -2183,7 +2187,8 @@ const BookingPage: React.FC = () => {
           <DialogHeader>
             <DialogTitle>Reschedule booking</DialogTitle>
             <DialogDescription>
-              Choose the date and time that works for you.
+              Admins can reschedule to a future time, including outside
+              operating hours. System-wide closures still apply.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">

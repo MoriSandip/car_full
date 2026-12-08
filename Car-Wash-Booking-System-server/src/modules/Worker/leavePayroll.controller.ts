@@ -8,16 +8,18 @@ const currentWorkerId = (req: Request) =>
   String(req.user?.sub ?? "");
 const currentAdminId = (req: Request) =>
   String(req.user?.sub ?? req.user?.userId ?? req.user?._id ?? "");
-const getListOptions = (req: Request) => ({
-  status:
-    req.query.status === "Pending" || req.query.status === "Reviewed"
-      ? req.query.status
-      : undefined,
-  page: req.query.page ? Number(req.query.page) : undefined,
-  limit: req.query.limit ? Number(req.query.limit) : undefined,
-  sortBy: req.query.sortBy ? String(req.query.sortBy) : undefined,
-  sortOrder: req.query.sortOrder === "asc" ? "asc" as const : "desc" as const,
-});
+const getListOptions = (req: Request) => {
+  let status: "Pending" | "Reviewed" | undefined;
+  if (req.query.status === "Pending") status = "Pending";
+  else if (req.query.status === "Reviewed") status = "Reviewed";
+  return {
+    status,
+    page: req.query.page ? Number(req.query.page) : undefined,
+    limit: req.query.limit ? Number(req.query.limit) : undefined,
+    sortBy: req.query.sortBy ? String(req.query.sortBy) : undefined,
+    sortOrder: req.query.sortOrder === "asc" ? "asc" as const : "desc" as const,
+  };
+};
 const getPayrollListOptions = (req: Request) => ({
   page: req.query.page ? Number(req.query.page) : undefined,
   limit: req.query.limit ? Number(req.query.limit) : undefined,

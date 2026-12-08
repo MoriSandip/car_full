@@ -767,7 +767,7 @@ updateWorkerBookingEta: builder.mutation<
         sortOrder?: "asc" | "desc";
       } | void
     >({
-      query: (params) => ({ url: "/workers/payroll", params }),
+      query: (params) => ({ url: "/workers/payroll", params: params ?? undefined }),
       transformResponse: unwrap,
       providesTags: ["Payroll"],
     }),
@@ -800,6 +800,7 @@ updateWorkerBookingEta: builder.mutation<
 
 export const {
   useGetWorkersQuery,
+  useLazyGetWorkersQuery,
   useGetSingleWorkerQuery,
   useGetWorkerStatsQuery,
   useCreateWorkerMutation,

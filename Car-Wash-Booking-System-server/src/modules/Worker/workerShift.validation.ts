@@ -15,13 +15,12 @@ const validateShiftTimes = (
   { startTime, endTime }: { startTime: string; endTime: string },
   ctx: z.RefinementCtx,
 ) => {
-  if (
-    (minutesFromClock(startTime) ?? 1440) >=
-    (minutesFromClock(endTime) ?? -1)
-  ) {
+  const start = minutesFromClock(startTime);
+  const end = minutesFromClock(endTime);
+  if (start === null || end === null || start === end) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      message: "Shift end time must be after its start time; overnight shifts are not supported.",
+      message: "Shift start and end times must be different.",
       path: ["endTime"],
     });
   }

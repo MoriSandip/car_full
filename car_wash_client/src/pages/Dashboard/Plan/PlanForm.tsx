@@ -158,7 +158,7 @@ const PlanForm: React.FC<Props> = ({
     <form onSubmit={handleSubmit} className="space-y-5">
       <div className="form-fields-grid grid grid-cols-1 gap-4 md:grid-cols-2">
         <h3 className="col-span-full border-b pb-2 text-sm font-semibold">
-          Plan details
+          Membership plan details
         </h3>
         <div className="space-y-2 md:col-span-2 xl:col-span-3">
           <Label htmlFor="societyId">Society *</Label>
@@ -181,7 +181,7 @@ const PlanForm: React.FC<Props> = ({
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="name">Plan Name *</Label>
+          <Label htmlFor="name">Membership Plan Name *</Label>
           <Input id="name" value={form.name}
             onChange={(e) => updateField("name", e.target.value)}
             placeholder="e.g. Premium Plan" maxLength={80} required disabled={isView} />
@@ -231,7 +231,7 @@ const PlanForm: React.FC<Props> = ({
 
         {form.billingCycle === "Monthly" && (
           <div className="space-y-2">
-            <Label htmlFor="dailyWashServiceId">Daily WashService *</Label>
+            <Label htmlFor="dailyWashServiceId">Daily wash option *</Label>
             <Select
               value={form.dailyWashServiceId || ""}
               onValueChange={(value) => updateField("dailyWashServiceId", value)}
@@ -249,7 +249,8 @@ const PlanForm: React.FC<Props> = ({
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">
-              This service is automatically scheduled each validity day.
+              Select an individual wash option from the Wash Service Catalog.
+              It will be scheduled automatically for each validity day.
             </p>
           </div>
         )}
@@ -289,7 +290,7 @@ const PlanForm: React.FC<Props> = ({
       <div className="flex justify-end gap-2 border-t pt-4">
         <Button type="button" variant="outline" onClick={onClose}>{isView ? "Close" : "Cancel"}</Button>
         {!isView && <Button type="submit" disabled={loading}>
-          {loading ? "Saving..." : mode === "edit" ? "Update Plan" : "Create Plan"}
+          {loading ? "Saving..." : mode === "edit" ? "Update Membership Plan" : "Create Membership Plan"}
         </Button>}
       </div>
     </form>

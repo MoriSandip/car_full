@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { BadgeCheck, CreditCard, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -217,11 +217,11 @@ const CustomerMemberships = () => {
         startDate,
       }).unwrap();
       if (membership.paymentStatus === "Paid") {
-        toast.success("Your free membership is active.");
+        toast.success("Your free membership plan is active.");
         await membershipsQuery.refetch();
       } else if (paymentChoice === "Offline") {
         toast.success(
-          "Membership created. It will activate after the admin confirms your offline payment.",
+          "Membership purchase request submitted. It will activate after an admin confirms your offline payment.",
         );
         await membershipsQuery.refetch();
       } else {
@@ -263,11 +263,14 @@ const CustomerMemberships = () => {
   return (
     <div className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Memberships</h1>
+        <h1 className="text-2xl font-bold text-slate-900">Membership Plans</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Choose a plan for a verified car. Membership becomes active after
-          payment.
+          Buy a plan with a set number of washes and a validity period for your
+          verified car. For a one-time wash, use Book a Wash.
         </p>
+        <Button className="mt-3" variant="outline" asChild>
+          <Link to="/customer/book-service">Book a one-time wash</Link>
+        </Button>
       </div>
 
       <Card>
@@ -320,10 +323,12 @@ const CustomerMemberships = () => {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-primary" />
-            Purchase a membership
+            Buy a membership plan
           </CardTitle>
           <CardDescription>
             Plans and eligible offers are based on your car&apos;s society.
+            Choose a wash service and pay per visit from Book a Wash if you do
+            not want a plan.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-2">
@@ -348,7 +353,7 @@ const CustomerMemberships = () => {
             </select>
           </label>
           <label className="space-y-2 text-sm font-medium">
-            Plan
+            Membership plan
             <select
               value={planId}
               onChange={(event) => {
@@ -457,7 +462,7 @@ const CustomerMemberships = () => {
             />
           </label>
           <label className="space-y-2 text-sm font-medium">
-            Start date
+            Membership start date
             <input
               type="date"
               min={new Date().toISOString().slice(0, 10)}
@@ -466,8 +471,9 @@ const CustomerMemberships = () => {
               className="h-10 w-full rounded-md border bg-background px-3"
             />
             <span className="block text-xs font-normal text-slate-500">
-              This is the first day of your daily service schedule. You do not
-              need to book each day separately.
+              This starts the membership&apos;s service schedule. Plan washes
+              are scheduled automatically; you do not need to book each day
+              separately.
             </span>
           </label>
           <label className="space-y-2 text-sm font-medium">
@@ -514,7 +520,7 @@ const CustomerMemberships = () => {
 
       <section className="space-y-3">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-lg font-semibold">Your memberships</h2>
+          <h2 className="text-lg font-semibold">Your purchased memberships</h2>
           <p className="text-sm text-slate-500">
             {membershipTotal} membership{membershipTotal === 1 ? "" : "s"}
           </p>
@@ -526,13 +532,13 @@ const CustomerMemberships = () => {
             Memberships could not be loaded.
           </p>
         ) : memberships.length === 0 ? (
-          <p className="text-sm text-slate-500">No memberships yet.</p>
+          <p className="text-sm text-slate-500">No purchased memberships yet. Buy a plan above to get started.</p>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
             <Table className="min-w-[1500px]">
               <TableHeader>
                 <TableRow>
-                  <SortableTableHead label="Plan" sortKey="plan" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Purchased Plan" sortKey="plan" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                   <SortableTableHead label="Vehicle" sortKey="car" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                   <SortableTableHead label="Services" sortKey="services" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                   <SortableTableHead label="Start date" sortKey="startDate" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />

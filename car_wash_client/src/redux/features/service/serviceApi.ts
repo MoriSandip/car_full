@@ -2,7 +2,7 @@ import { baseApi } from "../../api/baseApi";
 import type { TMeta, TService } from "@/types/ServiceType";
 export type TQueryParam = {
   name: string;
-  value: boolean | React.Key;
+  value?: boolean | React.Key;
 };
 
 export type TServiceListParams = {
@@ -36,7 +36,9 @@ const ServiceApi = baseApi.injectEndpoints({
         const params = new URLSearchParams();
         if (Array.isArray(args)) {
           args.forEach((item: TQueryParam) => {
-            params.append(item.name, item.value as string);
+            if (item.value !== undefined && item.value !== "") {
+              params.append(item.name, String(item.value));
+            }
           });
         } else if (args) {
           Object.entries(args).forEach(([name, value]) => {

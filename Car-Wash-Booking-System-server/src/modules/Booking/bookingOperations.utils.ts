@@ -13,6 +13,7 @@ export const getBookingOperationsBlockReason = (
   bookingTime: string,
   serviceDurationMinutes: number,
   requiresWater: boolean,
+  allowOutsideOperatingHours = false,
 ) => {
   if (operations.bookingSuspended) {
     return operations.suspensionReason || "Bookings are temporarily suspended.";
@@ -31,12 +32,17 @@ export const getBookingOperationsBlockReason = (
   const holiday = operations.holidays.find((entry) => entry.date === dateKey);
   if (holiday) return `${holiday.label} - bookings are closed for this date.`;
 
+  const start = minutesFromClock(bookingTime);
+  if (start === null) {
+    return "The selected location is closed at this time.";
+  }
+  if (allowOutsideOperatingHours) return null;
+
   const dayOfWeek = new Date(`${dateKey}T00:00:00.000Z`).getUTCDay();
   const hours = operations.businessHours.find(
     (entry) => entry.dayOfWeek === dayOfWeek,
   );
-  const start = minutesFromClock(bookingTime);
-  if (!hours?.isOpen || start === null) {
+  if (!hours?.isOpen) {
     return "The selected location is closed at this time.";
   }
   const shifts = [

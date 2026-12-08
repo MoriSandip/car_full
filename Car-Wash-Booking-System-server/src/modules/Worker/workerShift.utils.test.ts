@@ -12,6 +12,7 @@ import {
 import {
   listWorkerShiftsValidation,
   workerShiftRangeValidation,
+  updateWorkerShiftValidation,
 } from "./workerShift.validation";
 
 test("worker shift date and clock helpers validate calendar values", () => {
@@ -70,12 +71,46 @@ test("worker shift range accepts inclusive valid dates and rejects reversed rang
     }).success,
     false,
   );
+  assert.equal(
+    workerShiftRangeValidation.safeParse({
+      body: { ...body, startTime: "21:00", endTime: "09:00" },
+    }).success,
+    true,
+  );
 });
 
 test("a shift must cover the entire booking duration", () => {
   assert.equal(shiftCoversBooking("09:00", "17:00", "10:00", 60), true);
   assert.equal(shiftCoversBooking("09:00", "17:00", "16:30", 60), false);
   assert.equal(shiftCoversBooking("09:00", "17:00", "08:59", 30), false);
+  assert.equal(shiftCoversBooking("21:00", "09:00", "23:00", 60), true);
+  assert.equal(shiftCoversBooking("21:00", "09:00", "02:00", 60), true);
+  assert.equal(shiftCoversBooking("21:00", "09:00", "08:30", 60), false);
+  assert.equal(shiftCoversBooking("21:00", "21:00", "21:00", 60), false);
+});
+
+test("editing a shift accepts overnight hours but rejects equal times", () => {
+  const body = {
+    workerId: "64b64c0f1f3a5b1d6e7c8a90",
+    societyId: "64b64c0f1f3a5b1d6e7c8a91",
+    shiftDate: "2026-12-01",
+    startTime: "21:00",
+    endTime: "09:00",
+  };
+  assert.equal(
+    updateWorkerShiftValidation.safeParse({
+      params: { id: "64b64c0f1f3a5b1d6e7c8a92" },
+      body,
+    }).success,
+    true,
+  );
+  assert.equal(
+    updateWorkerShiftValidation.safeParse({
+      params: { id: "64b64c0f1f3a5b1d6e7c8a92" },
+      body: { ...body, endTime: "21:00" },
+    }).success,
+    false,
+  );
 });
 
 test("assignment rejects overlapping bookings but allows adjacent appointments", () => {

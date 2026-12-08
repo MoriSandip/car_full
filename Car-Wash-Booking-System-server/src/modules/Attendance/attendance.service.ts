@@ -5,6 +5,7 @@ import { Worker } from '../Worker/worker.model';
 import { Attendance } from './attendance.model';
 import { currentTenantContext } from '../../app/tenancy/tenantContext';
 import { WorkerShift } from '../Worker/workerShift.model';
+import { minutesFromClock } from '../Worker/workerShift.utils';
 import { Society } from '../Society/society.model';
 import {
   distanceBetweenCoordinatesMeters,
@@ -67,10 +68,50 @@ const getIndiaDateKey = (date = new Date()) => {
   return `${year}-${month}-${day}`;
 };
 
-const getMyAttendance = async (workerId: string) =>
-  Attendance.findOne({ workerId, dateKey: getIndiaDateKey() })
+const previousDateKey = (dateKey: string) => {
+  const date = new Date(`${dateKey}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() - 1);
+  return date.toISOString().slice(0, 10);
+};
+
+const getOpenOvernightAttendance = async (
+  workerId: string,
+  dateKey: string,
+  selection: string,
+) => {
+  const shiftDate = previousDateKey(dateKey);
+  const shift = await WorkerShift.findOne({ workerId, shiftDate })
+    .select('startTime endTime')
+    .lean();
+  const shiftStart = shift ? minutesFromClock(shift.startTime) : null;
+  const shiftEnd = shift ? minutesFromClock(shift.endTime) : null;
+  if (
+    shiftStart === null ||
+    shiftEnd === null ||
+    shiftEnd >= shiftStart
+  ) {
+    return null;
+  }
+  return Attendance.findOne({
+    workerId,
+    dateKey: shiftDate,
+    punchOutAt: null,
+  }).select(selection);
+};
+
+const getMyAttendance = async (workerId: string) => {
+  const dateKey = getIndiaDateKey();
+  const todayAttendance = await Attendance.findOne({ workerId, dateKey })
     .select('+punchInSelfie +punchOutSelfie')
     .lean();
+  if (todayAttendance) return todayAttendance;
+  const overnightAttendance = await getOpenOvernightAttendance(
+    workerId,
+    dateKey,
+    '+punchInSelfie +punchOutSelfie',
+  );
+  return overnightAttendance ?? null;
+};
 
 const getMyAttendanceHistory = async (
   workerId: string,
@@ -128,6 +169,17 @@ const punchIn = async (
   publicApiOrigin: string,
 ) => {
   const dateKey = getIndiaDateKey();
+  const openOvernightAttendance = await getOpenOvernightAttendance(
+    workerId,
+    dateKey,
+    'dateKey',
+  );
+  if (openOvernightAttendance) {
+    throw new AppError(
+      httpStatus.CONFLICT,
+      'Punch out from your overnight shift before starting another attendance.',
+    );
+  }
   const shift = await WorkerShift.findOne({ workerId, shiftDate: dateKey });
   if (!shift) {
     throw new AppError(
@@ -177,11 +229,18 @@ const punchOut = async (
   publicApiOrigin: string,
 ) => {
   const dateKey = getIndiaDateKey();
-  const currentAttendance = await Attendance.findOne({
+  const todayAttendance = await Attendance.findOne({
     workerId,
     dateKey,
     punchOutAt: null,
-  }).select('societyId');
+  }).select('societyId dateKey');
+  const currentAttendance =
+    todayAttendance ??
+    (await getOpenOvernightAttendance(
+      workerId,
+      dateKey,
+      'societyId dateKey',
+    ));
   if (!currentAttendance) {
     throw new AppError(
       httpStatus.CONFLICT,
@@ -190,7 +249,10 @@ const punchOut = async (
   }
   const shift = currentAttendance.societyId
     ? null
-    : await WorkerShift.findOne({ workerId, shiftDate: dateKey });
+    : await WorkerShift.findOne({
+        workerId,
+        shiftDate: currentAttendance.dateKey,
+      });
   const societyId = currentAttendance.societyId ?? shift?.societyId;
   if (!societyId) {
     throw new AppError(
@@ -206,7 +268,7 @@ const punchOut = async (
   const attendance = await Attendance.findOneAndUpdate(
     {
       workerId,
-      dateKey,
+      dateKey: currentAttendance.dateKey,
       punchOutAt: null,
     },
     {

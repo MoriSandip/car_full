@@ -32,7 +32,7 @@ const EditServicePage = () => {
 
     try {
       await updateService({ _id: id, data: formData }).unwrap();
-      toast.success("Service updated successfully.");
+      toast.success("Website service listing updated successfully.");
       navigate("/dashboard/allService");
     } catch (error) {
       const response = error as { data?: { message?: string }; message?: string };
@@ -51,13 +51,13 @@ const EditServicePage = () => {
     return (
       <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
         <div role="alert" className="rounded-lg bg-red-50 p-4 text-red-700">
-          Could not load this service. Return to the service catalog and try again.
+          Could not load this website listing. Return to the website listings and try again.
           <button
             type="button"
             onClick={() => navigate("/dashboard/allService")}
             className="ml-2 font-semibold underline"
           >
-            Service catalog
+            Website service listings
           </button>
         </div>
       </main>
@@ -72,9 +72,11 @@ const EditServicePage = () => {
           onClick={() => navigate("/dashboard/allService")}
           className="text-sm font-medium text-primary hover:underline"
         >
-          Back to service catalog
+          Back to website service listings
         </button>
-        <h1 className="text-2xl font-bold text-slate-900">Edit service</h1>
+        <h1 className="text-2xl font-bold text-slate-900">
+          Edit Website Service Listing
+        </h1>
         <EditService
           defaultValues={{
             title: service.title,

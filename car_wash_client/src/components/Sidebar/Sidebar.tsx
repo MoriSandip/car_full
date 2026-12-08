@@ -4,7 +4,6 @@ import {
   Menu,
   Package2,
   PanelLeft,
-  ShoppingCart,
   Users2,
   UserRound,
   Building2,
@@ -98,15 +97,15 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
    {
     title: "Services & Pricing",
     items: [
-      { title: "Plan & Charges", href: "/dashboard/plan", icon: CreditCard },
+      { title: "Membership Plans", href: "/dashboard/plan", icon: CreditCard },
       {
-        title: "Membership Management",
+        title: "Customer Memberships",
         href: "/dashboard/memberships",
         icon: CalendarDays,
       },
       { title: "Offers", href: "/dashboard/offers", icon: BadgePercent },
        {
-        title: "WashServices",
+        title: "Wash Services",
         href: "/dashboard/wash-services",
         icon: Droplets,
       },
@@ -128,10 +127,9 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
     ],
   },
   {
-    title: "Bookings & Attendance",
+    title: "Worker Attendance & Booking Assignment",
     items: [
       
-      { title: "Booking", href: "/dashboard/bookingsNew", icon: ShoppingCart },
       {
         title: "Booking Assignment",
         href: "/dashboard/booking-assignment",

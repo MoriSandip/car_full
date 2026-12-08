@@ -10,7 +10,7 @@ import {
   PaginationPrevious,
 } from "@/components/ui/pagination";
 import { useState } from "react";
-import { TService, TMeta } from "@/types/ServiceType"; // Update the import path according to your project structure
+import { TService } from "@/types/ServiceType";
 
 const Service = () => {
   const [pagination, setPagination] = useState<{ name: string; value: number }>(
@@ -47,7 +47,7 @@ const Service = () => {
     sort,
   ]);
   const services: TService[] = data?.data?.result || [];
-  const meta: TMeta = data?.data?.meta;
+  const meta = data?.data?.meta;
 
   const handlePageChange = (newPage: number) => {
     setPagination((prev) => ({ ...prev, value: newPage }));
@@ -78,6 +78,13 @@ const Service = () => {
         />
       </div>
       <div className="col-span-3">
+        <div className="mb-5 text-white">
+          <h1 className="text-2xl font-bold">Individual Wash Options</h1>
+          <p className="mt-1 text-sm text-gray-300">
+            These listings describe individual wash options. Choose a wash and
+            time in Book a Wash; membership plans are purchased separately.
+          </p>
+        </div>
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4 justify-center text-white px-2">
           {services.map((service) => (
             <ProductCard key={service.id} {...service} />

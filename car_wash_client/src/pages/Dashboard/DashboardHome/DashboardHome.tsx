@@ -286,7 +286,15 @@ export function DashboardHome() {
   const loading = queries.some(({ query }) => query.isLoading);
   return (
     <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
-      
+      <header>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          Operations Overview
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Monitor bookings, revenue, wash services, customers and workers from
+          one dashboard.
+        </p>
+      </header>
 
       {errors.length > 0 && (
         <div

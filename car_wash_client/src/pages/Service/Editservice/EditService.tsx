@@ -68,8 +68,8 @@ const EditService: React.FC<ServiceFormProps> = ({
           <CarInput
             type="text"
             name="title"
-            label="Title"
-            placeholder="Title"
+            label="Listing title"
+            placeholder="Website listing title"
           />
         </div>
 
@@ -77,8 +77,8 @@ const EditService: React.FC<ServiceFormProps> = ({
           <CarInput
             type="number"
             name="price"
-            label="Price"
-            placeholder="Price"
+            label="Display price"
+            placeholder="Display price"
           />
         </div>
 
@@ -86,8 +86,8 @@ const EditService: React.FC<ServiceFormProps> = ({
           <CarInput
             type="number"
             name="duration"
-            label="Duration (minutes)"
-            placeholder="Duration"
+            label="Estimated duration (minutes)"
+            placeholder="Estimated duration"
           />
         </div>
 
@@ -119,7 +119,7 @@ const EditService: React.FC<ServiceFormProps> = ({
             className="w-full"
             disabled={UpdateLoading}
           >
-            {UpdateLoading ? "Loading..." : "Submit"}
+            {UpdateLoading ? "Saving..." : "Save Listing"}
           </Button>
         </SupportWriteAction>
       </CarForm>

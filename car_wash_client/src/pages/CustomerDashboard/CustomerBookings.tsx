@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, Droplets, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
@@ -254,6 +254,14 @@ const today = () => {
     parts.find((value) => value.type === type)?.value ?? "";
   return `${part("year")}-${part("month")}-${part("day")}`;
 };
+
+const tomorrow = () => {
+  const date = new Date(`${today()}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+};
+
+const CUSTOMER_RESCHEDULE_NOTICE_MS = 24 * 60 * 60_000;
 
 const getIndiaBookingTimestamp = (date: string, time: string) => {
   const dateParts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
@@ -597,6 +605,13 @@ const CustomerBookings = ({
       toast.error("Choose an available service time.");
       return;
     }
+    if (
+      getIndiaBookingTimestamp(rescheduleDate, rescheduleTime) <
+      Date.now() + CUSTOMER_RESCHEDULE_NOTICE_MS
+    ) {
+      toast.error("Rescheduling requires at least 24 hours' notice.");
+      return;
+    }
     if (rescheduleSlotsQuery.isFetching) {
       toast.error("Wait for service times to finish loading.");
       return;
@@ -775,12 +790,14 @@ const CustomerBookings = ({
     },
   );
   const rescheduleSlots = rescheduleSlotsQuery.currentData?.data ?? [];
+  const eligibleRescheduleSlots = rescheduleSlots.filter(
+    (slot) =>
+      slot.date.slice(0, 10) === rescheduleDate &&
+      getIndiaBookingTimestamp(slot.date.slice(0, 10), slot.startTime) >=
+        Date.now() + CUSTOMER_RESCHEDULE_NOTICE_MS,
+  );
   const rescheduleTimes = [
-    ...new Set(
-      rescheduleSlots
-        .filter((slot) => slot.date.slice(0, 10) === rescheduleDate)
-        .map((slot) => slot.startTime),
-    ),
+    ...new Set(eligibleRescheduleSlots.map((slot) => slot.startTime)),
   ].sort();
   const hasPastSelectedSchedule = Boolean(
     form.bookingTime &&
@@ -1106,10 +1123,12 @@ const CustomerBookings = ({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            My Bookings
+            {openBookingOnLoad ? "Book a Wash" : "My Bookings"}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Book a wash for your verified car and follow its progress.
+            {openBookingOnLoad
+              ? "Book an individual wash and pay per visit, or use an active purchased membership. Buy a multi-wash plan from Membership Plans."
+              : "Review your one-time washes and appointments covered by purchased memberships."}
           </p>
         </div>
         <div className="flex gap-2">
@@ -1345,7 +1364,7 @@ const CustomerBookings = ({
                     <TableHead className="h-12">Date / Time</TableHead>
                     <TableHead className="h-12">Service</TableHead>
                     <TableHead className="h-12">Car / Location</TableHead>
-                    <TableHead className="h-12">Type</TableHead>
+                    <TableHead className="h-12">Payment type</TableHead>
                     <TableHead className="h-12">Amount</TableHead>
                     <TableHead className="h-12">Payment</TableHead>
                     <TableHead className="h-12">Status</TableHead>
@@ -1430,7 +1449,9 @@ const CustomerBookings = ({
                       </TableCell>
                       <TableCell>
                         <span className="inline-flex rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
-                          {booking.paymentType}
+                          {booking.paymentType === "Membership"
+                            ? "Membership-covered wash"
+                            : "One-time wash"}
                         </span>
                       </TableCell>
                       <TableCell className="whitespace-nowrap font-semibold">
@@ -1552,9 +1573,22 @@ const CustomerBookings = ({
                               variant="outline"
                               onClick={() => {
                                 setRescheduleBooking(booking);
-                                setRescheduleDate(today());
+                                setRescheduleDate(tomorrow());
                                 setRescheduleTime("");
                                 setRescheduleSlotId("");
+                                if (
+                                  getIndiaBookingTimestamp(
+                                    booking.bookingDate.slice(0, 10),
+                                    booking.bookingTime,
+                                  ) <
+                                  Date.now() + CUSTOMER_RESCHEDULE_NOTICE_MS
+                                ) {
+                                  toast.error(
+                                    "Bookings can only be rescheduled at least 24 hours before their start time.",
+                                  );
+                                  setRescheduleBooking(null);
+                                  return;
+                                }
                               }}
                             >
                               Reschedule
@@ -1673,7 +1707,7 @@ const CustomerBookings = ({
                   ["Work status", detailBooking.workStatus || "Not started"],
                   [
                     "Payment",
-                    `${detailBooking.paymentType} · ${detailBooking.paymentStatus}`,
+                    `${detailBooking.paymentType === "Membership" ? "Membership-covered wash" : "One-time wash"} · ${detailBooking.paymentStatus}`,
                   ],
                   ...(detailBooking.paymentMethod === "Cash"
                     ? [
@@ -1934,8 +1968,8 @@ const CustomerBookings = ({
           <DialogHeader>
             <DialogTitle>Reschedule your wash</DialogTitle>
             <DialogDescription>
-              Choose a date and a service time within the location's operating
-              hours. Worker assignment can happen after the booking is placed.
+              Choose an available service time at least 24 hours from now.
+              Worker assignment can happen after the booking is placed.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
@@ -1944,7 +1978,7 @@ const CustomerBookings = ({
               <input
                 id="customer-reschedule-date"
                 type="date"
-                min={today()}
+                min={tomorrow()}
                 value={rescheduleDate}
                 onChange={(event) => {
                   setRescheduleDate(event.target.value);
@@ -1980,13 +2014,11 @@ const CustomerBookings = ({
                   />
                 </SelectTrigger>
                 <SelectContent>
-                  {rescheduleSlots
-                    .filter((slot) => slot.date.slice(0, 10) === rescheduleDate)
-                    .map((slot) => (
-                      <SelectItem key={slot._id} value={slot._id}>
-                        {slot.startTime} – {slot.endTime}
-                      </SelectItem>
-                    ))}
+                  {eligibleRescheduleSlots.map((slot) => (
+                    <SelectItem key={slot._id} value={slot._id}>
+                      {slot.startTime} – {slot.endTime}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
               {rescheduleSlotsQuery.isError ? (
@@ -1998,7 +2030,7 @@ const CustomerBookings = ({
               !rescheduleSlotsQuery.isError &&
               rescheduleTimes.length === 0 ? (
                 <p className="text-xs text-amber-700" role="status">
-                  No service times are available for this date.
+                  No service times meet the 24-hour notice requirement.
                 </p>
               ) : null}
             </div>
@@ -2037,8 +2069,9 @@ const CustomerBookings = ({
             <DialogHeader>
               <DialogTitle>Book a car wash</DialogTitle>
               <DialogDescription>
-                Select a verified car and an active service to schedule your
-                wash.
+                Choose a wash service and pay per visit, or apply an active
+                purchased membership to eligible wash dates. Buy a membership
+                plan from the Membership Plans page.
               </DialogDescription>
             </DialogHeader>
 
@@ -2053,7 +2086,7 @@ const CustomerBookings = ({
 
             <section className="space-y-4">
               <h3 className="border-b pb-2 text-sm font-semibold">
-                Vehicle and wash details
+              Vehicle and wash details
               </h3>
               <div className="form-fields-grid grid gap-4">
                 <div className="space-y-2">
@@ -2108,7 +2141,9 @@ const CustomerBookings = ({
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="booking-service">Wash service *</Label>
+                  <Label htmlFor="booking-service">
+                    Wash service (per selected day) *
+                  </Label>
                   <Select
                     value={form.serviceId}
                     onValueChange={(serviceId) =>
@@ -2144,7 +2179,9 @@ const CustomerBookings = ({
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="booking-payment-type">Booking type *</Label>
+                  <Label htmlFor="booking-payment-type">
+                    How to pay for this wash? *
+                  </Label>
                   <Select
                     value={form.paymentType}
                     onValueChange={(paymentType: "Individual" | "Membership") =>
@@ -2163,7 +2200,7 @@ const CustomerBookings = ({
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="Individual">
-                        Pay individually
+                        Pay individually (one-time)
                       </SelectItem>
                       {eligibleMemberships.length > 0 && (
                         <SelectItem value="Membership">
@@ -2224,6 +2261,18 @@ const CustomerBookings = ({
                             : "No active, paid membership with enough washes for the selected dates matches this car."}
                     </p>
                   )}
+                  {canLoadMemberships && (
+                    <p className="text-xs text-slate-500">
+                      Want a multi-wash plan instead?{" "}
+                      <Link
+                        to="/customer/memberships"
+                        className="font-medium text-primary underline underline-offset-2"
+                      >
+                        Browse Membership Plans
+                      </Link>
+                      .
+                    </p>
+                  )}
                 </div>
                 {form.paymentType === "Individual" && (
                   <div className="space-y-2">
@@ -2258,9 +2307,10 @@ const CustomerBookings = ({
 
             <section className="space-y-4">
               <div className="border-b pb-2">
-                <Label>Date range and time *</Label>
+                <Label>Wash date(s) and time *</Label>
                 <p className="mt-1 text-xs text-slate-500">
-                  Choose a service time within the location's operating hours.
+                  Choose the same start and end date for a one-day wash. A
+                  date range schedules a wash for each selected day.
                   Bookings can be placed even when a worker is not yet
                   available.
                 </p>

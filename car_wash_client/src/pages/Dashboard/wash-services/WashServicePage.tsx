@@ -411,10 +411,11 @@ const WashServicePage: React.FC = () => {
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">
-            Wash Service Management
+            Wash Service Catalog
           </h1>
           <p className="text-sm text-muted-foreground">
-            Manage wash service types, prices, and estimated durations.
+            Each service is an individual wash option. Customers can pay per
+            wash or use an eligible purchased membership.
           </p>
         </div>
 
@@ -427,7 +428,7 @@ const WashServicePage: React.FC = () => {
           <SupportWriteAction>
             <Button onClick={openAddForm}>
               <Plus className="mr-2 h-4 w-4" />
-              Add Service
+              Add Wash Service
             </Button>
           </SupportWriteAction>
         </div>
@@ -438,7 +439,7 @@ const WashServicePage: React.FC = () => {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium">
-              Total Services
+              Total Wash Services
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -452,7 +453,7 @@ const WashServicePage: React.FC = () => {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium">
-              Active Services
+              Active Wash Services
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -465,7 +466,7 @@ const WashServicePage: React.FC = () => {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium">
-              Inactive Services
+              Inactive Wash Services
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -478,7 +479,7 @@ const WashServicePage: React.FC = () => {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium">
-              Combined Service Value
+              Combined Catalog Price
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -499,7 +500,7 @@ const WashServicePage: React.FC = () => {
       <Card>
         <CardContent className="space-y-4">
           <CollapsibleFilterPanel
-            title={<CardTitle>All Wash Services</CardTitle>}
+            title={<CardTitle>Individual Wash Services</CardTitle>}
             hasActiveFilters={
               Boolean(searchTerm.trim()) || statusFilter !== "all"
             }
@@ -685,8 +686,8 @@ const WashServicePage: React.FC = () => {
             </DialogTitle>
             <DialogDescription>
               {mode === "view"
-                ? "Wash service details."
-                : "Enter the service information below."}
+                ? "Details for this individual wash option."
+                : "Set up one wash option that can be booked individually or included in a membership plan."}
             </DialogDescription>
           </DialogHeader>
 

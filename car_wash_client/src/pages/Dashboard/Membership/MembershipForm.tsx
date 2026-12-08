@@ -533,7 +533,7 @@ const MembershipForm: React.FC<TMembershipFormProps> = ({
       {!isView && (
       <div className="form-fields-grid grid grid-cols-1 gap-4 md:grid-cols-2">
         <h3 className="col-span-full border-b pb-2 text-sm font-semibold">
-          Membership selection
+          Customer membership and plan
         </h3>
         <div className="space-y-2">
           <Label>Society *</Label>
@@ -858,8 +858,8 @@ const MembershipForm: React.FC<TMembershipFormProps> = ({
             {loading
               ? "Saving..."
               : mode === "edit"
-                ? "Update Membership"
-                : "Create Membership"}
+                  ? "Update Customer Membership"
+                  : "Create Customer Membership"}
           </Button>
         )}
       </div>

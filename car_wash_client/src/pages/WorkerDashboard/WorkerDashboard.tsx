@@ -64,8 +64,15 @@ const WorkerDashboard = () => {
 
   return (
     <div className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
-      {/* Page heading */}
-     
+      <header>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          Worker Dashboard
+        </h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Review your assigned car-wash jobs, today&apos;s schedule and work
+          progress.
+        </p>
+      </header>
 
       {/* API error */}
       {isError && (

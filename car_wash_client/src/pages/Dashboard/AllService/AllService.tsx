@@ -82,7 +82,7 @@ const AllService = () => {
   const handleDelete = async (id: string) => {
     try {
       const response = await deleteService(id).unwrap();
-      toast.success(response?.message || "Service deleted successfully!");
+      toast.success(response?.message || "Website listing deleted successfully!");
     } catch (error: unknown) {
       const message =
         error && typeof error === "object" &&
@@ -91,7 +91,7 @@ const AllService = () => {
         typeof error.data === "object" &&
         "message" in error.data
           ? String(error.data.message)
-          : "Failed to delete service.";
+          : "Failed to delete website listing.";
       toast.error(
         message
       );
@@ -113,20 +113,20 @@ const AllService = () => {
         exportPage += 1;
       } while (exportPage <= totalPages);
     } catch {
-      toast.error("Services could not be exported.");
+      toast.error("Website listings could not be exported.");
       return;
     }
 
     if (!allServices.length) {
-      toast.error("No services available to export.");
+      toast.error("No website listings available to export.");
       return;
     }
 
     const headers = [
-      "Title",
+      "Listing Title",
       "Description",
-      "Price",
-      "Duration",
+      "Display Price",
+      "Estimated Duration",
       "Status",
       "Created At",
     ];
@@ -154,7 +154,7 @@ const AllService = () => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "services.csv";
+    link.download = "website-service-listings.csv";
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -166,9 +166,11 @@ const AllService = () => {
           <CardHeader>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <CardTitle>All Services</CardTitle>
+                <CardTitle>Website Service Listings</CardTitle>
                 <CardDescription>
-                  Manage your services, prices, duration, and status.
+                  Manage public-facing service information. Actual bookable
+                  wash options and prices are managed in the Wash Service
+                  Catalog.
                 </CardDescription>
               </div>
 
@@ -190,7 +192,7 @@ const AllService = () => {
                     onClick={() => navigate("/dashboard/addService")}
                   >
                     <PlusCircle className="h-4 w-4" />
-                    Add Service
+                    Add Website Listing
                   </Button>
                 </SupportWriteAction>
               </div>
@@ -202,7 +204,7 @@ const AllService = () => {
               <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
               <Input
                 className="pl-9"
-                placeholder="Search services..."
+                placeholder="Search website listings..."
                 value={searchTerm}
                 onChange={(event) => {
                   setPage(1);
@@ -212,15 +214,15 @@ const AllService = () => {
             </div>
             {isLoading ? (
               <div className="py-10 text-center text-muted-foreground">
-                Loading services...
+                Loading website listings...
               </div>
             ) : isError ? (
               <div className="py-10 text-center text-red-500">
-                Failed to load services. Please try again.
+                Failed to load website listings. Please try again.
               </div>
             ) : services.length === 0 ? (
               <div className="py-10 text-center text-muted-foreground">
-                No services found. Click Add Service to create one.
+                No website listings found. Click Add Website Listing to create one.
               </div>
             ) : (
               <div className="overflow-x-auto rounded-md border">
@@ -228,10 +230,10 @@ const AllService = () => {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Image</TableHead>
-                      <SortableTableHead label="Title" sortKey="title" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                      <SortableTableHead label="Listing Title" sortKey="title" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                           <SortableTableHead label="Description" sortKey="description" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                          <SortableTableHead label="Price" sortKey="price" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                          <SortableTableHead label="Duration" sortKey="duration" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                          <SortableTableHead label="Display Price" sortKey="price" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                          <SortableTableHead label="Estimated Duration" sortKey="duration" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                           <SortableTableHead label="Status" sortKey="isDeleted" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                           <SortableTableHead label="Created At" sortKey="createdAt" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                       <TableHead className="text-right">Actions</TableHead>
@@ -278,16 +280,16 @@ const AllService = () => {
                         <TableCell className="text-right">
                           <div className="flex justify-end gap-1">
                             <IconActionButton
-                              label="View Service"
+                              label="View Website Listing"
                               onClick={() => navigate(`/service/${service._id}`)}
                             ><Eye className="h-4 w-4" /></IconActionButton>
                             <IconActionButton
-                              label="Edit Service"
+                              label="Edit Website Listing"
                               disabled={supportReadOnly}
                               onClick={() => navigate(`/dashboard/editService/${service._id}`)}
                             ><Pencil className="h-4 w-4" /></IconActionButton>
                             <IconActionButton
-                              label="Delete Service"
+                              label="Delete Website Listing"
                               disabled={supportReadOnly || isDeleting || service.isDeleted}
                               className="text-red-600 hover:text-red-700"
                               onClick={() => handleDelete(service._id)}
@@ -307,7 +309,7 @@ const AllService = () => {
                 totalItems={serviceMeta?.total ?? services.length}
                 pageSize={pageSize}
                 isLoading={isFetching}
-                itemLabel="services"
+                itemLabel="website listings"
                 onPageChange={setPage}
               />
             )}
@@ -315,7 +317,7 @@ const AllService = () => {
 
           <CardFooter>
             <p className="text-sm text-muted-foreground">
-              Total services: <strong>{serviceMeta?.total ?? services.length}</strong>
+              Total website listings: <strong>{serviceMeta?.total ?? services.length}</strong>
             </p>
           </CardFooter>
         </Card>

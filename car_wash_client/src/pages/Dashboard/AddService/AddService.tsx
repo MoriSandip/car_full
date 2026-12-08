@@ -15,10 +15,10 @@ const AddService = () => {
       const response = await createService(data).unwrap();
 
       toast.success(
-        response?.message || "Service added successfully!"
+        response?.message || "Website listing added successfully!"
       );
 
-      navigate("/dashboard");
+      navigate("/dashboard/allService");
     } catch (error: any) {
       toast.error(
         error?.data?.message ||
@@ -30,6 +30,15 @@ const AddService = () => {
 
   return (
     <div className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">
+          Add Website Service Listing
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          This creates public-facing information only. Configure bookable wash
+          options separately in the Wash Service Catalog.
+        </p>
+      </div>
       <EditService
         onSubmit={handleService}
         UpdateLoading={isLoading}

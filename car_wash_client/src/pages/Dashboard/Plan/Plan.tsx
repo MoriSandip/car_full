@@ -159,7 +159,7 @@ const Plan: React.FC = () => {
       return;
     }
 
-    const headers = ["Society", "Plan Name", "Billing Cycle", "Price (INR)", "Included Washes", "Validity Days", "Services", "Status", "Description"];
+    const headers = ["Society", "Membership Plan", "Billing Cycle", "Price (INR)", "Included Washes", "Validity Days", "Services", "Status", "Description"];
     const rows = allPlans.map((plan) => [
       getSocietyName(plan), plan.name, plan.billingCycle, plan.price,
       plan.includedWashes, plan.validityDays, (plan.services || []).join("; "),
@@ -171,7 +171,7 @@ const Plan: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "society-plans-charges.csv";
+    link.download = "membership-plans.csv";
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -187,8 +187,8 @@ const Plan: React.FC = () => {
     <div className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Plan &amp; Charges</h1>
-          <p className="text-sm text-muted-foreground">Manage cleaning plans and charges separately for each Society.</p>
+          <h1 className="text-2xl font-bold tracking-tight">Membership Plans &amp; Pricing</h1>
+          <p className="text-sm text-muted-foreground">Configure multi-wash plans customers can purchase for each society. Individual wash options are managed separately in the Wash Service Catalog.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" asChild>
@@ -199,13 +199,13 @@ const Plan: React.FC = () => {
           </Button>
           <Button variant="outline" onClick={exportCSV}><Download className="mr-2 h-4 w-4" />Export CSV</Button>
           <SupportWriteAction>
-            <Button onClick={() => openForm("add")}><Plus className="mr-2 h-4 w-4" />Add Plan</Button>
+            <Button onClick={() => openForm("add")}><Plus className="mr-2 h-4 w-4" />Add Membership Plan</Button>
           </SupportWriteAction>
         </div>
       </div>
 
       <div className="counter-card-grid">
-        <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Total Plans</CardTitle></CardHeader><CardContent>        <p className="text-2xl font-bold">{planResponse?.data && !Array.isArray(planResponse.data) ? planResponse.data.total ?? plans.length : plans.length}</p></CardContent></Card>
+        <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Total Membership Plans</CardTitle></CardHeader><CardContent>        <p className="text-2xl font-bold">{planResponse?.data && !Array.isArray(planResponse.data) ? planResponse.data.total ?? plans.length : plans.length}</p></CardContent></Card>
         <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Active Plans</CardTitle></CardHeader><CardContent><p className="text-2xl font-bold text-green-600">{plans.filter((p) => p.status === "Active").length}</p></CardContent></Card>
         <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Inactive Plans</CardTitle></CardHeader><CardContent><p className="text-2xl font-bold text-gray-600">{plans.filter((p) => p.status === "Inactive").length}</p></CardContent></Card>
         <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Societies With Plans</CardTitle></CardHeader><CardContent><p className="text-2xl font-bold">{new Set(plans.map(getSocietyId).filter(Boolean)).size}</p></CardContent></Card>
@@ -214,7 +214,7 @@ const Plan: React.FC = () => {
       <Card>
         <CardContent className="space-y-4">
           <CollapsibleFilterPanel
-            title={<CardTitle>All Plans &amp; Charges</CardTitle>}
+            title={<CardTitle>All Membership Plans</CardTitle>}
             hasActiveFilters={
               Boolean(searchTerm.trim()) ||
               societyFilter !== "all" ||
@@ -249,13 +249,13 @@ const Plan: React.FC = () => {
           </div>
           </CollapsibleFilterPanel>
 
-          {isLoading ? <div className="py-10 text-center text-muted-foreground">Loading Plans...</div>
-          : isError ? <div className="space-y-3 py-10 text-center"><p className="text-sm text-red-600">Failed to load Plans. Please try again.</p><Button variant="outline" onClick={() => refetch()}>Retry</Button></div>
+          {isLoading ? <div className="py-10 text-center text-muted-foreground">Loading membership plans...</div>
+          : isError ? <div className="space-y-3 py-10 text-center"><p className="text-sm text-red-600">Failed to load membership plans. Please try again.</p><Button variant="outline" onClick={() => refetch()}>Retry</Button></div>
           : <div className="overflow-x-auto rounded-md border">
-            <Table>
+            <Table className="min-w-[1100px]">
               <TableHeader><TableRow>
                 <SortableTableHead label="Society" sortKey="society" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                <SortableTableHead label="Plan Name" sortKey="name" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                <SortableTableHead label="Membership Plan" sortKey="name" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                 <SortableTableHead label="Billing" sortKey="billingCycle" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                 <SortableTableHead label="Price" sortKey="price" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                 <SortableTableHead label="Washes" sortKey="includedWashes" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
@@ -265,7 +265,7 @@ const Plan: React.FC = () => {
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow></TableHeader>
               <TableBody>
-                {filteredPlans.length === 0 ? <TableRow><TableCell colSpan={9} className="h-24 text-center text-muted-foreground">No Plans found.</TableCell></TableRow>
+                {filteredPlans.length === 0 ? <TableRow><TableCell colSpan={9} className="h-24 text-center text-muted-foreground">No membership plans found.</TableCell></TableRow>
                 : filteredPlans.map((plan) => <TableRow key={plan._id}>
                   <TableCell className="font-medium">{getSocietyName(plan)}</TableCell>
                   <TableCell>{plan.name}</TableCell>
@@ -276,10 +276,10 @@ const Plan: React.FC = () => {
                   <TableCell className="max-w-64"><span className="line-clamp-2">{(plan.services || []).join(", ") || "—"}</span></TableCell>
                   <TableCell><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${statusClass(plan.status)}`}>{plan.status}</span></TableCell>
                   <TableCell><div className="flex justify-end gap-1">
-                    <IconActionButton label="View Plan" onClick={() => openForm("view", plan)}><Eye className="h-4 w-4" /></IconActionButton>
+                    <IconActionButton label="View Membership Plan" onClick={() => openForm("view", plan)}><Eye className="h-4 w-4" /></IconActionButton>
                     <SupportWriteAction>
-                      <IconActionButton label="Edit Plan" onClick={() => openForm("edit", plan)}><Pencil className="h-4 w-4" /></IconActionButton>
-                      <IconActionButton label="Delete Plan" className="text-red-600 hover:text-red-700" onClick={() => { setSelectedPlan(plan); setActionError(""); setDeleteOpen(true); }}><Trash2 className="h-4 w-4" /></IconActionButton>
+                      <IconActionButton label="Edit Membership Plan" onClick={() => openForm("edit", plan)}><Pencil className="h-4 w-4" /></IconActionButton>
+                      <IconActionButton label="Delete Membership Plan" className="text-red-600 hover:text-red-700" onClick={() => { setSelectedPlan(plan); setActionError(""); setDeleteOpen(true); }}><Trash2 className="h-4 w-4" /></IconActionButton>
                     </SupportWriteAction>
                   </div></TableCell>
                 </TableRow>)}
@@ -294,7 +294,7 @@ const Plan: React.FC = () => {
               totalItems={planResponse?.data && !Array.isArray(planResponse.data) ? planResponse.data.total ?? plans.length : plans.length}
               pageSize={pageSize}
               isLoading={isFetching}
-              itemLabel="plans"
+              itemLabel="membership plans"
               onPageChange={setPage}
             />
           )}
@@ -304,8 +304,8 @@ const Plan: React.FC = () => {
       <Dialog open={formOpen} onOpenChange={(open) => { setFormOpen(open); if (!open) setSelectedPlan(null); }}>
         <DialogContent className="form-dialog-panel max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>{mode === "add" ? "Add Plan" : mode === "edit" ? "Edit Plan" : "View Plan"}</DialogTitle>
-            <DialogDescription>{mode === "view" ? "Plan information and charges." : "Enter society-wise plan details below."}</DialogDescription>
+            <DialogTitle>{mode === "add" ? "Add Membership Plan" : mode === "edit" ? "Edit Membership Plan" : "View Membership Plan"}</DialogTitle>
+            <DialogDescription>{mode === "view" ? "Plan price, wash allowance, validity and eligible wash services." : "Configure the society, price, wash allowance, validity and included wash services."}</DialogDescription>
           </DialogHeader>
           <PlanForm key={`${mode}-${selectedPlan?._id || "new"}`} initialData={selectedPlan} mode={mode}
             loading={isCreating || isUpdating} onSubmit={handleFormSubmit}
@@ -315,7 +315,7 @@ const Plan: React.FC = () => {
 
       <Dialog open={deleteOpen} onOpenChange={(open) => { setDeleteOpen(open); if (!open) setActionError(""); }}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader><DialogTitle>Delete Plan</DialogTitle>
+          <DialogHeader><DialogTitle>Delete Membership Plan</DialogTitle>
             <DialogDescription>Are you sure you want to delete <strong>{selectedPlan?.name}</strong> for <strong>{selectedPlan ? getSocietyName(selectedPlan) : ""}</strong>? This will soft-delete the plan.</DialogDescription>
           </DialogHeader>
           {actionError && <p role="alert" className="text-sm text-red-600">{actionError}</p>}

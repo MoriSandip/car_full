@@ -8,7 +8,6 @@ import {
   Activity,
   UserRound,
   CarFront,
-  Droplets,
   Sparkles,
   Settings,
   Building2,
@@ -61,7 +60,6 @@ const navGroups = [
   {
     title: "Bookings",
     items: [
-      { title: "Book a Wash", href: "/customer/book-service", icon: Droplets },
       {
         title: "My Bookings",
         href: "/customer/bookings",
@@ -85,8 +83,8 @@ const navGroups = [
     ],
   },
   {
-    title: "Membership",
-    items: [{ title: "My Memberships", href: "/customer/memberships", icon: Sparkles }],
+    title: "Memberships",
+    items: [{ title: "Membership Plans", href: "/customer/memberships", icon: Sparkles }],
   },
  
   {

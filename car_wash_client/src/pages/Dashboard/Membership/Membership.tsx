@@ -498,10 +498,11 @@ const Membership: React.FC = () => {
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">
-            Membership Management
+            Customer Memberships
           </h1>
           <p className="text-sm text-muted-foreground">
-            Manage car wash memberships, plans, validity and payments.
+            Manage customer plan purchases, payments and wash balances. Configure
+            the plans customers can buy under Membership Plans &amp; Pricing.
           </p>
         </div>
 
@@ -514,7 +515,7 @@ const Membership: React.FC = () => {
           <SupportWriteAction>
             <Button onClick={openAddForm}>
               <Plus className="mr-2 h-4 w-4" />
-              Add Membership
+              Create Customer Membership
             </Button>
           </SupportWriteAction>
         </div>
@@ -524,7 +525,7 @@ const Membership: React.FC = () => {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium">
-              Total Memberships
+              Customer Memberships
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -589,7 +590,7 @@ const Membership: React.FC = () => {
       <Card>
         <CardContent className="space-y-4">
           <CollapsibleFilterPanel
-            title={<CardTitle>All Memberships</CardTitle>}
+            title={<CardTitle>All Customer Memberships</CardTitle>}
             hasActiveFilters={
               Boolean(searchTerm.trim()) ||
               societyFilter !== "all" ||
@@ -690,13 +691,13 @@ const Membership: React.FC = () => {
             </div>
           ) : (
             <div className="overflow-x-auto rounded-md border">
-              <Table>
+              <Table className="min-w-[1500px]">
                 <TableHeader>
                   <TableRow>
                     <SortableTableHead label="Society" sortKey="society" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                     <SortableTableHead label="Flat" sortKey="flat" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                     <SortableTableHead label="Car" sortKey="car" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <SortableTableHead label="Plan" sortKey="plan" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Membership Plan" sortKey="plan" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                     <SortableTableHead label="Offer" sortKey="offer" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                     <SortableTableHead label="Start date" sortKey="startDate" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                     <SortableTableHead label="End date" sortKey="endDate" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
@@ -716,7 +717,7 @@ const Membership: React.FC = () => {
                         colSpan={13}
                         className="h-24 text-center text-muted-foreground"
                       >
-                        No Memberships found.
+                        No customer memberships found.
                       </TableCell>
                     </TableRow>
                   ) : (
@@ -782,17 +783,17 @@ const Membership: React.FC = () => {
                                 ><CreditCard className="h-4 w-4" /></IconActionButton>
                               )}
                             <IconActionButton
-                              label="View Membership"
+                              label="View Customer Membership"
                               onClick={() => openViewForm(membership)}
                             ><Eye className="h-4 w-4" /></IconActionButton>
 
                             <IconActionButton
-                              label="Edit Membership"
+                              label="Edit Customer Membership"
                               onClick={() => openEditForm(membership)}
                             ><Pencil className="h-4 w-4" /></IconActionButton>
 
                             <IconActionButton
-                              label="Delete Membership"
+                              label="Delete Customer Membership"
                               className="text-red-600 hover:text-red-700"
                               onClick={() => {
                                 setSelectedMembership(membership);
@@ -846,15 +847,15 @@ const Membership: React.FC = () => {
           <DialogHeader>
             <DialogTitle>
               {mode === "add"
-                ? "Add Membership"
+                ? "Create Customer Membership"
                 : mode === "edit"
-                  ? "Edit Membership"
-                  : "View Membership"}
+                  ? "Edit Customer Membership"
+                  : "View Customer Membership"}
             </DialogTitle>
             <DialogDescription>
               {mode === "view"
-                ? "Membership, car, plan and payment information."
-                : "Select the society, flat, car and plan details."}
+                ? "Customer purchase, car, plan and payment information."
+                : "Create a customer membership record from an available plan."}
             </DialogDescription>
           </DialogHeader>
 
@@ -874,7 +875,7 @@ const Membership: React.FC = () => {
           {mode === "view" && selectedMembership && (
             <section className="space-y-4 rounded-lg border p-4">
               <div>
-                <h3 className="font-semibold">Membership progress</h3>
+                <h3 className="font-semibold">Purchased plan progress</h3>
                 <p className="text-sm text-muted-foreground">
                   {selectedMembership.planNameSnapshot ||
                     getPlanName(selectedMembership)}{" "}
@@ -983,7 +984,7 @@ const Membership: React.FC = () => {
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Delete Membership</DialogTitle>
+            <DialogTitle>Delete Customer Membership</DialogTitle>
             <DialogDescription>
               Are you sure you want to delete this membership for{" "}
               <strong>

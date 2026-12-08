@@ -53,13 +53,19 @@ export const shiftCoversBooking = (
     shiftStart === null ||
     shiftEnd === null ||
     bookingStart === null ||
+    shiftStart === shiftEnd ||
     !Number.isInteger(durationMinutes) ||
     durationMinutes < 1
   ) {
     return false;
   }
+  const normalizedShiftEnd =
+    shiftEnd < shiftStart ? shiftEnd + 24 * 60 : shiftEnd;
+  const normalizedBookingStart =
+    bookingStart < shiftStart ? bookingStart + 24 * 60 : bookingStart;
   return (
-    shiftStart <= bookingStart && bookingStart + durationMinutes <= shiftEnd
+    shiftStart <= normalizedBookingStart &&
+    normalizedBookingStart + durationMinutes <= normalizedShiftEnd
   );
 };
 
