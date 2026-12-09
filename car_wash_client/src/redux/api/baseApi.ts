@@ -20,6 +20,20 @@ export const API_BASE_URL = configuredApiBaseUrl
   : "/api/v1";
 export const isDirectApiTunnel = Boolean(configuredApiBaseUrl);
 export const SUPPORT_SESSION_STORAGE_KEY = "carwash-support-session";
+const CLIENT_DEVICE_ID_STORAGE_KEY = "carwash-client-device-id";
+
+const getClientDeviceId = () => {
+  if (typeof window === "undefined") return undefined;
+
+  const storedDeviceId = window.localStorage.getItem(
+    CLIENT_DEVICE_ID_STORAGE_KEY,
+  );
+  if (storedDeviceId) return storedDeviceId;
+
+  const deviceId = window.crypto.randomUUID();
+  window.localStorage.setItem(CLIENT_DEVICE_ID_STORAGE_KEY, deviceId);
+  return deviceId;
+};
 
 const isCompanyFeatureDisabledError = (value: unknown) =>
   typeof value === "object" &&
@@ -53,6 +67,10 @@ const baseQuery = fetchBaseQuery({
       headers.set("authorization", `Bearer ${token}`);
     }
     headers.set("x-client-platform", "web");
+    if (supportAuthExempt) {
+      const deviceId = getClientDeviceId();
+      if (deviceId) headers.set("x-client-device-id", deviceId);
+    }
     if (isDirectApiTunnel) {
       headers.set("ngrok-skip-browser-warning", "true");
     }
