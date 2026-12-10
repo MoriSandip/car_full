@@ -400,6 +400,15 @@ The mobile app is in `cws/` and uses React Navigation. Feature-gated route regis
 7. Support write actions affect sandbox/session behavior as implemented.
 8. Session ends and normal company access is restored.
 
+Support lifecycle rules:
+
+- `Exit` ends only the current Super Admin support session; it does not resolve or close the Admin's ticket.
+- `Close` by the company Admin revokes support access and moves the ticket to `CLOSED`.
+- `Resolve` by the Super Admin revokes support access and moves the ticket to `RESOLVED`.
+- `Reopen` by the company Admin creates another active phase for the same unresolved/closed ticket.
+- Starting or re-entering support rotates the temporary session token and reuses or recreates the isolated sandbox.
+- Resolved, closed and reopened timestamps and actors are retained for audit/history.
+
 ### 6.11 Controlled data deletion flow
 
 1. Company Admin opens `Request data deletion`.

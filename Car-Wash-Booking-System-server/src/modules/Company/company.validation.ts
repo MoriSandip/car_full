@@ -159,6 +159,10 @@ const mySupportRequestListSchema = z.object({
   }).strict(),
 });
 
+const supportRequestReopenSchema = z.object({
+  params: z.object({ id: objectId }),
+});
+
 const dataDeletionTargetType = z.enum([
   "society",
   "flat",
@@ -227,6 +231,7 @@ export const CompanyValidation = {
   supportRequestIdSchema,
   supportRequestListSchema,
   mySupportRequestListSchema,
+  supportRequestReopenSchema,
   createDataDeletionRequestSchema,
   dataDeletionRequestIdSchema,
   dataDeletionReviewSchema,

@@ -1,5 +1,5 @@
 import { FormEvent, useState } from "react";
-import { Ban } from "lucide-react";
+import { Ban, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,6 +27,7 @@ import {
   useCloseMyCompanySupportRequestMutation,
   useCreateCompanySupportRequestMutation,
   useGetMyCompanySupportRequestsQuery,
+  useReopenMyCompanySupportRequestMutation,
   type CompanySupportRequestInput,
 } from "@/redux/features/settings/settingsApi";
 
@@ -85,6 +86,8 @@ const PlatformSupportRequests = () => {
   });
   const [createRequest, createState] = useCreateCompanySupportRequestMutation();
   const [closeRequest, closeState] = useCloseMyCompanySupportRequestMutation();
+  const [reopenRequest, reopenState] =
+    useReopenMyCompanySupportRequestMutation();
   const result = requestsQuery.data?.data;
   const pagedResult = result && !Array.isArray(result) ? result : undefined;
   const requests = Array.isArray(result) ? result : result?.items ?? [];
@@ -110,6 +113,16 @@ const PlatformSupportRequests = () => {
       await closeRequest(id).unwrap();
       setPage(1);
       toast.success("Support access was revoked.");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  };
+
+  const reopen = async (id: string) => {
+    try {
+      await reopenRequest(id).unwrap();
+      setPage(1);
+      toast.success("Support ticket reopened. Super Admin access can start again.");
     } catch (error) {
       toast.error(errorMessage(error));
     }
@@ -280,6 +293,15 @@ const PlatformSupportRequests = () => {
                           <Ban className="h-4 w-4" />
                         </IconActionButton>
                       </SupportWriteAction>
+                    ) : request.status === "RESOLVED" ||
+                      request.status === "CLOSED" ? (
+                      <IconActionButton
+                        label={`Reopen ${pageLabel} support request`}
+                        disabled={reopenState.isLoading}
+                        onClick={() => void reopen(request._id)}
+                      >
+                        <RotateCcw className="h-4 w-4" />
+                      </IconActionButton>
                     ) : "—"}
                   </TableCell>
                 </TableRow>

@@ -209,7 +209,7 @@ const CompanySupportPage = () => {
                             {isActive ? (
                               <div className="flex justify-end gap-1">
                                 <IconActionButton
-                                  label={`Start permitted support for ${companyName(request)}`}
+                                  label={`Start or re-enter permitted support for ${companyName(request)}`}
                                   disabled={startState.isLoading}
                                   onClick={() => void openSupportSession(request)}
                                 >

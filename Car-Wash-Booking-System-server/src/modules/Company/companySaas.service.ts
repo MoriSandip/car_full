@@ -913,6 +913,43 @@ const closeMySupportRequest = async (actorId: string, requestId: string) => {
   return request;
 };
 
+const reopenMySupportRequest = async (actorId: string, requestId: string) => {
+  const companyId = currentTenantContext()?.companyId;
+  if (!companyId) {
+    throw new AppError(403, "Administrator company context is unavailable.");
+  }
+  const admin = await User.findById(actorId).select("companyId");
+  if (!admin || String(admin.companyId) !== String(companyId)) {
+    throw new AppError(403, "Only a company administrator can reopen support.");
+  }
+  const request = await CompanySupportRequest.findOneAndUpdate(
+    {
+      _id: requestId,
+      companyId,
+      status: { $in: ["RESOLVED", "CLOSED"] },
+    },
+    {
+      $set: {
+        status: "OPEN",
+        reopenedBy: new Types.ObjectId(actorId),
+        reopenedAt: new Date(),
+        closedBy: null,
+        closedAt: null,
+      },
+      $unset: { resolvedBy: "", resolvedAt: "" },
+    },
+    { new: true },
+  );
+  if (!request) {
+    throw new AppError(
+      404,
+      "Resolved or closed company support request was not found.",
+    );
+  }
+  await revokeSupportRequestSessions(request._id);
+  return request;
+};
+
 const listSupportRequests = async (
   status?: CompanySupportRequestStatus,
   options?: {
@@ -994,10 +1031,19 @@ const listSupportRequests = async (
   };
 };
 
-const resolveSupportRequest = async (requestId: string) => {
+const resolveSupportRequest = async (
+  requestId: string,
+  resolvedBy?: string,
+) => {
   const request = await CompanySupportRequest.findOneAndUpdate(
     { _id: requestId, status: { $in: ["OPEN", "IN_PROGRESS"] } },
-    { $set: { status: "RESOLVED" } },
+    {
+      $set: {
+        status: "RESOLVED",
+        resolvedBy: resolvedBy ? new Types.ObjectId(resolvedBy) : null,
+        resolvedAt: new Date(),
+      },
+    },
     { new: true },
   );
   if (!request) {
@@ -1162,6 +1208,7 @@ export const CompanySaasService = {
   createSupportRequest,
   listMySupportRequests,
   closeMySupportRequest,
+  reopenMySupportRequest,
   listSupportRequests,
   resolveSupportRequest,
   findSupportSession,

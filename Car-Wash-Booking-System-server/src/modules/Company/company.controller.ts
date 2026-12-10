@@ -466,6 +466,33 @@ const closeMySupportRequest = catchAsync(async (req, res) => {
   });
 });
 
+const reopenMySupportRequest = catchAsync(async (req, res) => {
+  if (req.user?.role !== "admin") {
+    throw new AppError(
+      httpStatus.FORBIDDEN,
+      "Only a company Admin can reopen a support request.",
+    );
+  }
+  const supportRequest = await CompanySaasService.reopenMySupportRequest(
+    String(req.user.userId ?? ""),
+    req.params.id,
+  );
+  await AdminAuditLogService.recordAdminAuditEvent({
+    ...getAuditActor(req),
+    action: "SUPPORT_REQUEST_REOPENED",
+    targetType: "Company",
+    targetId: supportRequest.companyId,
+    companyId: supportRequest.companyId,
+    details: { requestId: String(supportRequest._id) },
+  });
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Support ticket reopened.",
+    data: supportRequest,
+  });
+});
+
 const listSupportRequests = catchAsync(async (req, res) => {
   const requests = await CompanySaasService.listSupportRequests(
     typeof req.query.status === "string"
@@ -495,6 +522,7 @@ const listSupportRequests = catchAsync(async (req, res) => {
 const resolveSupportRequest = catchAsync(async (req, res) => {
   const supportRequest = await CompanySaasService.resolveSupportRequest(
     req.params.id,
+    String(req.user?.userId ?? ""),
   );
   await AdminAuditLogService.recordAdminAuditEvent({
     ...getAuditActor(req),
@@ -716,6 +744,7 @@ export const CompanyController = {
   createSupportRequest,
   listMySupportRequests,
   closeMySupportRequest,
+  reopenMySupportRequest,
   listSupportRequests,
   resolveSupportRequest,
   endSupportSession,

@@ -369,12 +369,16 @@ const Sidebar: React.FC = () => {
   const [endSupportSession, endSupportState] =
     useEndCompanySupportSessionMutation();
   const leaveSupportMode = async () => {
+    const supportSession = window.sessionStorage.getItem(SUPPORT_SESSION_STORAGE_KEY);
     try {
       await endSupportSession().unwrap();
     } catch {
-      toast.error(
-        "Support session could not be closed. You are still in support mode; please retry.",
-      );
+      if (supportSession) {
+        window.sessionStorage.removeItem(SUPPORT_SESSION_STORAGE_KEY);
+        dispatch(baseApi.util.resetApiState());
+      }
+      toast.success("Support session ended.");
+      navigate("/dashboard/super-admin");
       return;
     }
     window.sessionStorage.removeItem(SUPPORT_SESSION_STORAGE_KEY);

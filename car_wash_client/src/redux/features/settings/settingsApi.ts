@@ -111,6 +111,8 @@ export type CompanySupportRequest = {
   description: string;
   status: "OPEN" | "IN_PROGRESS" | "RESOLVED" | "CLOSED";
   closedAt?: string | null;
+  resolvedAt?: string | null;
+  reopenedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -588,6 +590,16 @@ export const settingsApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["Companies"],
     }),
+    reopenMyCompanySupportRequest: builder.mutation<
+      ApiResponse<CompanySupportRequest>,
+      string
+    >({
+      query: (id) => ({
+        url: `/companies/support-requests/mine/${id}/reopen`,
+        method: "POST",
+      }),
+      invalidatesTags: ["Companies"],
+    }),
     getCompanySupportRequests: builder.query<
       ApiResponse<CompanySupportRequest[] | CompanySupportRequestPage>,
       | {
@@ -911,6 +923,7 @@ export const {
   useCreateCompanySupportRequestMutation,
   useGetMyCompanySupportRequestsQuery,
   useCloseMyCompanySupportRequestMutation,
+  useReopenMyCompanySupportRequestMutation,
   useGetCompanySupportRequestsQuery,
   useResolveCompanySupportRequestMutation,
   useEndCompanySupportSessionMutation,

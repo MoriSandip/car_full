@@ -24,6 +24,12 @@ router.post(
   validateRequest(CompanyValidation.supportRequestIdSchema),
   CompanyController.closeMySupportRequest,
 );
+router.post(
+  "/support-requests/mine/:id/reopen",
+  auth("admin"),
+  validateRequest(CompanyValidation.supportRequestReopenSchema),
+  CompanyController.reopenMySupportRequest,
+);
 router.get(
   "/support-requests",
   auth("superadmin"),

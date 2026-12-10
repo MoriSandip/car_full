@@ -19,7 +19,7 @@ import {
   supportModeAdminPermissions,
 } from "./settings.constants";
 import {
-  defaultCompanyFeatures,
+  companyFeaturesWithDefaults,
   type CompanyFeatures,
 } from "../Company/saas.types";
 
@@ -259,7 +259,7 @@ const getSupportModeAdminAccess = async () => {
   const context = currentTenantContext();
   const companyId = context?.companyId;
   if (!companyId) throw new AppError(403, "Support company context is unavailable.");
-  const company = await Company.findById(companyId).select("_id");
+  const company = await Company.findById(companyId).select("_id features");
   if (!company) throw new AppError(404, "Support company was not found.");
   const supportPage = SUPPORTABLE_ADMIN_PAGES.find(
     (page) => page === context.supportPage,
@@ -275,7 +275,7 @@ const getSupportModeAdminAccess = async () => {
     isSuperAdmin: false,
     role: { _id: "support", name: "Isolated Support Session" },
     permissions,
-    features: defaultCompanyFeatures(),
+    features: companyFeaturesWithDefaults(company.features),
     supportMode: true,
     supportPage: context.supportPage,
     supportEditAllowed: context.supportEditAllowed ?? false,

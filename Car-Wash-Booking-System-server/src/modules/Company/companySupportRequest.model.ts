@@ -20,6 +20,10 @@ export interface ICompanySupportRequest {
   status: CompanySupportRequestStatus;
   closedBy?: Types.ObjectId | null;
   closedAt?: Date | null;
+  resolvedBy?: Types.ObjectId | null;
+  resolvedAt?: Date | null;
+  reopenedBy?: Types.ObjectId | null;
+  reopenedAt?: Date | null;
 }
 
 const companySupportRequestSchema = new Schema<ICompanySupportRequest>(
@@ -46,6 +50,10 @@ const companySupportRequestSchema = new Schema<ICompanySupportRequest>(
     },
     closedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
     closedAt: { type: Date, default: null },
+    resolvedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    resolvedAt: { type: Date, default: null },
+    reopenedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    reopenedAt: { type: Date, default: null },
   },
   { timestamps: true, versionKey: false },
 );

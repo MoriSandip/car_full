@@ -32,3 +32,18 @@ test("company support request list queries accept allowlisted sorting only", () 
     true,
   );
 });
+
+test("support request reopen accepts a valid ObjectId only", () => {
+  assert.equal(
+    CompanyValidation.supportRequestReopenSchema.safeParse({
+      params: { id: "507f1f77bcf86cd799439011" },
+    }).success,
+    true,
+  );
+  assert.equal(
+    CompanyValidation.supportRequestReopenSchema.safeParse({
+      params: { id: "not-an-object-id" },
+    }).success,
+    false,
+  );
+});

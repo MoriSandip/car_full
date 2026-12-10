@@ -129,6 +129,18 @@ const baseQueryWithSessionExpiry: BaseQueryFn<
       toast.error(errorMessage);
     }
     if (result?.error?.status === 403) {
+      const errorMessage =
+        typeof result.error.data === "object" &&
+        result.error.data !== null &&
+        "message" in result.error.data
+          ? String((result.error.data as { message?: string }).message ?? "")
+          : "";
+      if (
+        typeof window !== "undefined" &&
+        /support session/i.test(errorMessage)
+      ) {
+        window.sessionStorage.removeItem(SUPPORT_SESSION_STORAGE_KEY);
+      }
       if (!isCompanyFeatureDisabledError(result.error.data)) {
         const errorMessage = (result.error.data as { message: string }).message;
         toast.error(errorMessage);

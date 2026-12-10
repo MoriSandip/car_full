@@ -293,6 +293,13 @@ test("company support ticket endpoints are available to company Admins only", ()
     true,
   );
   assert.equal(
+    isCompanySupportRequestAdminEndpoint(
+      "POST",
+      "/companies/support-requests/mine/abc/reopen",
+    ),
+    true,
+  );
+  assert.equal(
     isSuperAdminOnlyRequest(
       "GET",
       "/api/v1/companies/support-requests",

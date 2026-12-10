@@ -312,7 +312,7 @@ export const isCompanySupportRequestAdminEndpoint = (
   (method === "POST" && path === "/companies/support-requests") ||
   (method === "GET" && path === "/companies/support-requests/mine") ||
   (method === "POST" &&
-    /^\/companies\/support-requests\/mine\/[^/]+\/close$/.test(path));
+    /^\/companies\/support-requests\/mine\/[^/]+\/(?:close|reopen)$/.test(path));
 
 export const isDataDeletionRequestAdminEndpoint = (
   method: string,
