@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   CalendarDays,
   ArrowRight,
-  RefreshCw,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useGetWorkerDashboardQuery } from "@/redux/features/worker/workerApi";
@@ -18,16 +17,41 @@ import {
 } from "@/components/ui/table";
 import ListImage from "@/components/ListImage";
 
+type WorkerRecentBooking = {
+  _id: string;
+  societyId?: { name?: string; societyName?: string } | string;
+  flatId?: { flatNumber?: string; name?: string } | string;
+  carId?: {
+    imageUrl?: string;
+    registrationNumber?: string;
+    carNumber?: string;
+    vehicleNumber?: string;
+  } | string;
+  serviceId?: { name?: string } | string;
+  bookingDate?: string;
+  bookingTime?: string;
+  serviceNameSnapshot?: string;
+  status?: string;
+  amountPayable?: number;
+};
+
+type WorkerDashboardData = {
+  recentBookings?: WorkerRecentBooking[];
+  assignedBookings?: number;
+  pendingJobs?: number;
+  completedJobs?: number;
+  todayJobs?: number;
+};
+
 const WorkerDashboard = () => {
   const {
     data: response,
     isLoading,
-    isFetching,
     isError,
     refetch,
   } = useGetWorkerDashboardQuery(undefined, { pollingInterval: 30_000 });
 
-  const dashboard = response?.data;
+  const dashboard = response?.data as WorkerDashboardData | undefined;
 
   const stats = [
     {
@@ -188,7 +212,7 @@ const WorkerDashboard = () => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {recentBookings.map((booking: any) => {
+                    {recentBookings.map((booking) => {
               const society =
                 typeof booking.societyId === "object"
                   ? booking.societyId
@@ -248,7 +272,7 @@ const WorkerDashboard = () => {
                     <TableCell>
                       <span
                         className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
-                          statusClass[booking.status] ||
+                          statusClass[booking.status ?? "Pending"] ||
                           "bg-slate-100 text-slate-700"
                         }`}
                       >

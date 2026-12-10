@@ -1,0 +1,21 @@
+{
+  "name": "car-wash-system-automation",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:report": "playwright show-report",
+    "test:admin": "playwright test --grep @admin",
+    "test:customer": "playwright test --grep @customer",
+    "test:worker": "playwright test --grep @worker",
+    "test:superadmin": "playwright test --grep @superadmin",
+    "test:mutations": "playwright test --grep @mutations",
+    "test:safety": "playwright test mutation-safety.spec.ts",
+    "install:browsers": "playwright install chromium"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.55.0",
+    "dotenv": "^17.2.3"
+  }
+}

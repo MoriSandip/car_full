@@ -465,7 +465,7 @@ export default function ReportsAnalytics() {
           </div>
         }
         hasActiveFilters={
-          from !== monthStartKey ||
+          from !== monthStartKey() ||
           to !== localDateKey(new Date()) ||
           Boolean(societyId)
         }

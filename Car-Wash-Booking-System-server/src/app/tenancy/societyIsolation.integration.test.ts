@@ -129,6 +129,34 @@ const mockScopedRecords = (
         },
     })) as never,
   );
+  t.mock.method(
+    ScopedRecord.collection,
+    "updateOne",
+    ((filter: Record<string, unknown>, update: Record<string, unknown>) => ({
+      exec: async () => {
+        const context = currentTenantContext();
+        const record = records.find((item) =>
+          String(item._id) === String(filter._id),
+        );
+        const nextSocietyId =
+          typeof update.$set === "object" &&
+          update.$set !== null &&
+          "societyId" in update.$set
+            ? (update.$set as Record<string, unknown>).societyId
+            : record?.societyId;
+        if (
+          context?.societyIds &&
+          nextSocietyId &&
+          !context.societyIds.some(
+            (societyId) => String(societyId) === String(nextSocietyId),
+          )
+        ) {
+          throw new Error("Worker cannot move a record outside your scope");
+        }
+        return { acknowledged: true, matchedCount: record ? 1 : 0, modifiedCount: record ? 1 : 0 };
+      },
+    })) as never,
+  );
 };
 
 test("company Admin reads all societies in its company but not another company", async (t) => {
@@ -225,6 +253,16 @@ test("Worker reads only assigned active societies and cannot move records across
     name: "Assigned Worker",
     email: "worker@example.test",
   }) as never);
+  t.mock.method(
+    Worker,
+    "updateOne",
+    async () =>
+      ({
+        acknowledged: true,
+        matchedCount: 1,
+        modifiedCount: 1,
+      }) as never,
+  );
   t.mock.method(
     Company,
     "findOne",
