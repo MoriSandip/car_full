@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Building2,
   CalendarClock,
@@ -788,24 +789,47 @@ export const CompanyEntitlements = ({
             <p className="font-medium">Company feature controls</p>
             {currentPlan ? (
               <p className="text-xs text-slate-500">
-                Modules excluded from {currentPlan.name} cannot be enabled here.
+                {currentPlan.name} is the maximum available module set.
               </p>
-            ) : null}
+            ) : (
+              <p className="text-xs text-slate-500">
+                No plan is assigned. Assign a plan to establish the module limit.
+              </p>
+            )}
           </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={featuresState.isLoading}
-            onClick={() => void saveFeatures()}
-          >
-            <Save className="mr-2 h-4 w-4" />
-            Save modules
-          </Button>
+          <div className="flex items-center gap-2">
+            {currentPlan ? (
+              <Button type="button" size="sm" variant="outline" asChild>
+                <Link to="/dashboard/super-admin/plans">Edit plan</Link>
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={featuresState.isLoading}
+              onClick={() => void saveFeatures()}
+            >
+              <Save className="mr-2 h-4 w-4" />
+              Save modules
+            </Button>
+          </div>
         </div>
         <div className="grid gap-2 sm:grid-cols-3">
           {featureLabelEntries.map(([key, label]) => (
-            <label key={key} className="flex items-center gap-2 text-sm">
+            <label
+              key={key}
+              className="flex cursor-pointer items-center gap-2 text-sm"
+              title={
+                currentPlan &&
+                (key === "workerCarScan"
+                  ? !currentPlan.features.workerCarScan ||
+                    !currentPlan.features.customerCarQr
+                  : !currentPlan.features[key])
+                  ? `Not included in ${currentPlan.name}; edit the plan to enable this module`
+                  : undefined
+              }
+            >
               <input
                 type="checkbox"
                 checked={
@@ -813,16 +837,7 @@ export const CompanyEntitlements = ({
                     ? features.workerCarScan && features.customerCarQr
                     : features[key]
                 }
-                disabled={
-                  featuresState.isLoading ||
-                  Boolean(
-                    currentPlan &&
-                      (key === "workerCarScan"
-                        ? !currentPlan.features.workerCarScan ||
-                          !currentPlan.features.customerCarQr
-                        : !currentPlan.features[key]),
-                  )
-                }
+                disabled={featuresState.isLoading}
                 onChange={(event) => {
                   const enabled = event.target.checked;
                   setFeatures({

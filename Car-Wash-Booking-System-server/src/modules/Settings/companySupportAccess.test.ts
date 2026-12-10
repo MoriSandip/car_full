@@ -4,6 +4,7 @@ import {
   isCompanySupportRequestAdminEndpoint,
   companyFeaturesForPath,
   adminPermissionForPath,
+  adminPermissionsForPath,
   isCompanySelfServiceEndpoint,
   isSuperAdminOnlyRequest,
   isSupportPageRequestAllowed,
@@ -37,7 +38,6 @@ test("company feature mapping covers shared customer, worker, and admin module r
     ["payments", "workers"],
   );
   assert.deepEqual(companyFeaturesForPath("/api/v1/workers/shifts"), [
-    "bookings",
     "workers",
   ]);
   assert.deepEqual(companyFeaturesForPath("/api/v1/workers/attendance/punch-in"), [
@@ -202,6 +202,18 @@ test("core company CRUD and support routes map to Admin role permissions", () =>
     adminPermissionForPath("/api/v1/companies/support-requests/mine"),
     "support",
   );
+});
+
+test("worker statistics accept either dashboard or worker-view Admin permission", () => {
+  assert.deepEqual(
+    adminPermissionsForPath("/api/v1/workers/stats", "GET"),
+    ["dashboard", "workers"],
+  );
+  assert.deepEqual(
+    adminPermissionsForPath("/api/v1/workers/stats", "POST"),
+    ["dashboard"],
+  );
+  assert.deepEqual(adminPermissionsForPath("/api/v1/workers"), ["workers"]);
 });
 
 test("car QR generation and worker scan share one company entitlement", () => {

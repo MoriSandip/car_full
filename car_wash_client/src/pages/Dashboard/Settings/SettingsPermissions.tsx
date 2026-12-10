@@ -92,6 +92,19 @@ const blankPermissions = (): AdminPermissions =>
     ]),
   ) as AdminPermissions;
 
+const normalizedPermissions = (
+  permissions?: Partial<AdminPermissions>,
+): AdminPermissions => {
+  const defaults = blankPermissions();
+  for (const module of permissionModules) {
+    defaults[module] = {
+      view: Boolean(permissions?.[module]?.view),
+      manage: Boolean(permissions?.[module]?.manage),
+    };
+  }
+  return defaults;
+};
+
 const errorMessage = (error: unknown) => {
   if (typeof error === "object" && error !== null && "data" in error) {
     const data = error.data;
@@ -210,7 +223,7 @@ const SettingsPermissions = () => {
       id: role._id,
       name: role.name,
       description: role.description ?? "",
-      permissions: role.permissions,
+      permissions: normalizedPermissions(role.permissions),
       isActive: role.isActive,
     });
     setRoleDialogOpen(true);
@@ -880,22 +893,7 @@ const SettingsPermissions = () => {
 
   return (
     <div className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">
-          Settings & Permissions
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Configure booking behavior and manage role-based administrator access.
-        </p>
-        {access.role ? (
-          <Badge className="mt-2">{access.role.name}</Badge>
-        ) : (
-          <Badge className="mt-2 bg-primary">
-            <ShieldCheck className="mr-1 h-3.5 w-3.5" />
-            Super Admin
-          </Badge>
-        )}
-      </div>
+     
 
       <Tabs defaultValue={isSuperAdmin ? "roles" : "configuration"}>
         <TabsList className=" h-auto flex-wrap">

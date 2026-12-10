@@ -308,9 +308,21 @@ const updateCompanyFeatures = async (
     if (!plan) {
       throw new AppError(409, "The company's subscription plan is unavailable.");
     }
+    const planFeatures = companyFeaturesWithDefaults(plan.features);
+    const excludedFeatures = companyFeatureKeys.filter(
+      (key) =>
+        requestedFeatures[key] === true &&
+        planFeatures[key] !== true,
+    );
+    if (excludedFeatures.length > 0) {
+      throw new AppError(
+        409,
+        `These modules are not included in the company's assigned plan: ${excludedFeatures.join(", ")}. Update the plan catalog first.`,
+      );
+    }
     company.features = restrictCompanyFeaturesToPlan(
       requestedFeatures,
-      companyFeaturesWithDefaults(plan.features),
+      planFeatures,
     );
   } else {
     company.features = requestedFeatures;

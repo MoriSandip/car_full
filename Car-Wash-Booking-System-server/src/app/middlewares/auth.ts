@@ -18,7 +18,7 @@ import { Society } from '../../modules/Society/society.model';
 import { SuperAdminSession } from '../../modules/Auth/superAdminSession.model';
 import { isSuperAdminSessionActive } from '../../modules/Auth/superAdminSession.utils';
 import {
-  adminPermissionForPath,
+  adminPermissionsForPath,
   companyFeaturesForPath,
   isCompanySelfServiceEndpoint,
   isSuperAdminPlatformRequest,
@@ -547,14 +547,16 @@ const auth = (...requiredRoles: string[]) => {
                 'Your administrator role is inactive. Contact a Super Admin.',
               );
             }
-            const module = adminPermissionForPath(req.originalUrl);
-            const permission = module
-              ? adminRole.permissions?.[module]
-              : undefined;
-            const allowed =
-              req.method === 'GET'
+            const modules = adminPermissionsForPath(
+              req.originalUrl,
+              req.method,
+            );
+            const allowed = modules.some((module) => {
+              const permission = adminRole.permissions?.[module];
+              return req.method === 'GET'
                 ? permission?.view || permission?.manage
                 : permission?.manage;
+            });
             if (!allowed) {
               throw new AppError(
                 httpStatus.FORBIDDEN,

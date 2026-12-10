@@ -141,11 +141,7 @@ const CompaniesPage = () => {
               <Plus className="mr-2 h-4 w-4" />
               Register company
             </Button>
-            <Button asChild variant="outline">
-              <Link to="/dashboard/super-admin/administrators">
-                Administrators
-              </Link>
-            </Button>
+            
           </>
         }
       />

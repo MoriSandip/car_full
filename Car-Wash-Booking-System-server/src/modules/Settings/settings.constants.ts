@@ -185,6 +185,18 @@ export const adminPermissionForPath = (
   return match?.[1];
 };
 
+export const adminPermissionsForPath = (
+  originalUrl: string,
+  method?: string,
+): AdminPermissionModule[] => {
+  const path = originalUrl.split("?")[0].replace(/^\/api\/v\d+/, "");
+  if (method === "GET" && path === "/workers/stats") {
+    return ["dashboard", "workers"];
+  }
+  const module = adminPermissionForPath(originalUrl);
+  return module ? [module] : [];
+};
+
 export const isSupportPageRequestAllowed = (
   requestedPage: AdminPermissionModule,
   accessLevel: "VIEW" | "EDIT",
@@ -206,7 +218,7 @@ const companyFeatureRoutes: Array<[string, CompanyFeature]> = [
   ["/bookings", "bookings"],
   ["/workers/dashboard", "bookings"],
   ["/workers/assigned-bookings", "bookings"],
-  ["/workers/shifts", "bookings"],
+  ["/workers/shifts", "workers"],
   ["/services/slots", "bookings"],
   ["/slots", "bookings"],
   ["/services", "bookings"],
