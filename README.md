@@ -2,6 +2,7 @@
 
 > **Client user guide:** [Open the client guide](./docs/CLIENT_USER_GUIDE.md) for application access, user roles, setup order, and customer/admin/worker CRUD workflows.
 > **Remote testing:** [Ngrok setup](./docs/NGROK_LOCAL_TESTING.md) explains how to share the local web, API, and mobile app across networks.
+> **Complete system architecture:** [Open the system/data document](./docs/SYSTEM_ARCHITECTURE_AND_DATA_DOCUMENT.md) for feature inventory, workflows, page fields, API modules and MongoDB relationships.
 
 ## Project Overview
 
