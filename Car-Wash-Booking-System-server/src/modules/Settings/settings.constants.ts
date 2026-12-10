@@ -171,6 +171,7 @@ const routeModules: Array<[string, AdminPermissionModule]> = [
   ["/workers/leaves", "attendancePayroll"],
   ["/workers/payroll", "attendancePayroll"],
   ["/workers", "workers"],
+  ["/companies/support-requests", "support"],
   ["/settings", "settings"],
 ];
 
@@ -222,6 +223,7 @@ const companyFeatureRoutes: Array<[string, CompanyFeature]> = [
   ["/workers/attendance", "attendance"],
   ["/workers/leaves", "leaveManagement"],
   ["/workers/payroll", "payroll"],
+  ["/user", "userManagement"],
   ["/inventory", "inventory"],
   ["/offers", "offers"],
   ["/reports", "reports"],
@@ -250,6 +252,9 @@ export const companyFeaturesForPath = (
     )
     .map(([, feature]) => feature)
     .filter((feature, index, features) => features.indexOf(feature) === index);
+  if (path === "/customers/me") {
+    features.push("customers");
+  }
   if (
     path === "/customers" ||
     (/^\/customers\/[^/]+$/.test(path) &&

@@ -57,10 +57,10 @@ The Car Wash Booking System is a society-based car wash management platform cons
 
 ### Company-level feature entitlements
 
-Super Admins can enable or disable these capabilities per company from **Super Admin → Company feature access**. Plans also limit which capabilities a company may receive. Disabled features are enforced by the API and hidden in relevant web/mobile flows; legacy companies retain their existing enabled behavior.
+Super Admins centrally manage company subscriptions, plans, company feature grants, administrator roles, and support access. From **Super Admin → Company feature access**, each company receives only enabled capabilities; a plan is the maximum grant, and the company's feature settings can further restrict it. Disabled features are enforced by the API and hidden in relevant web/mobile flows. New companies and plans start with core operations enabled; optional/premium modules must be granted by the Super Admin. Previously saved company grants are preserved.
 
-- Worker attendance, including optional GPS/geofence-based attendance
-- Customer complaints, payroll, leave management, employee management, reports and settings
+- Company customer and user management, bookings, locations, workers, services, memberships, payments, inventory, offers, complaints, reports, and settings
+- Worker attendance, including optional GPS/geofence-based attendance; payroll and leave management
 - Automatic task assignment, admin task rescheduling, and data import/export
 - The car QR workflow: when enabled, customers can generate a car QR and workers must scan it before starting work; when disabled, neither customer QR generation nor worker scan verification is available
 

@@ -26,6 +26,7 @@ export type AdminPermissions = Record<PermissionModule, ModulePermission>;
 export type CompanyFeatures = {
   bookings: boolean;
   customers: boolean;
+  userManagement: boolean;
   societies: boolean;
   workers: boolean;
   inventory: boolean;

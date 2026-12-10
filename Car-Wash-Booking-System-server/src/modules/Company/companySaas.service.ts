@@ -29,6 +29,7 @@ import { PlatformPlan, type IPlatformPlan } from "./platformPlan.model";
 import {
   companyFeatureKeys,
   CompanyFeatures,
+  companyFeaturesWithDefaults,
   defaultCompanyFeatures,
   restrictCompanyFeaturesToPlan,
 } from "./saas.types";
@@ -98,7 +99,13 @@ const listPlans = async (query: Record<string, unknown> = {}) => {
     [sortField]: sortDirection,
     name: 1,
   });
-  if (!paginated) return plansQuery.lean();
+  if (!paginated) {
+    const plans = await plansQuery.lean();
+    return plans.map((plan) => ({
+      ...plan,
+      features: companyFeaturesWithDefaults(plan.features),
+    }));
+  }
 
   const page = Math.max(1, Number(query.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(query.limit) || 25));
@@ -107,7 +114,10 @@ const listPlans = async (query: Record<string, unknown> = {}) => {
     PlatformPlan.countDocuments(),
   ]);
   return {
-    result,
+    result: result.map((plan) => ({
+      ...plan,
+      features: companyFeaturesWithDefaults(plan.features),
+    })),
     meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
   };
 };
@@ -178,7 +188,7 @@ const updatePlan = async (id: string, payload: Partial<IPlatformPlan>) => {
   ) {
     throw new AppError(409, "A subscription plan with this name already exists.");
   }
-  const previousFeatures = { ...plan.features };
+  const previousFeatures = companyFeaturesWithDefaults(plan.features);
   if (payload.limits) {
     plan.limits = { ...plan.limits, ...payload.limits };
   }
@@ -267,12 +277,13 @@ const updateSubscription = async (
     company.subscriptionCurrency = plan.currency;
     company.subscriptionNotes = payload.notes ?? "";
     company.limits = { ...plan.limits };
+    const planFeatures = companyFeaturesWithDefaults(plan.features);
     company.features = samePlan
       ? restrictCompanyFeaturesToPlan(
           { ...defaultCompanyFeatures(), ...company.features },
-          plan.features,
+          planFeatures,
         )
-      : { ...plan.features };
+      : planFeatures;
   }
 
   await company.save();
@@ -299,7 +310,7 @@ const updateCompanyFeatures = async (
     }
     company.features = restrictCompanyFeaturesToPlan(
       requestedFeatures,
-      plan.features,
+      companyFeaturesWithDefaults(plan.features),
     );
   } else {
     company.features = requestedFeatures;

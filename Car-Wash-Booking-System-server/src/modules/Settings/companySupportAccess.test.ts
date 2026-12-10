@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   isCompanySupportRequestAdminEndpoint,
   companyFeaturesForPath,
+  adminPermissionForPath,
   isCompanySelfServiceEndpoint,
   isSuperAdminOnlyRequest,
   isSupportPageRequestAllowed,
@@ -10,6 +11,7 @@ import {
 } from "./settings.constants";
 import {
   defaultCompanyFeatures,
+  companyFeaturesWithDefaults,
   isCarQrWorkflowEnabled,
   restrictCompanyFeaturesToPlan,
 } from "../Company/saas.types";
@@ -21,7 +23,8 @@ test("company feature mapping covers shared customer, worker, and admin module r
     companyFeaturesForPath("/api/v1/customers/507f1f77bcf86cd799439011"),
     ["customers"],
   );
-  assert.deepEqual(companyFeaturesForPath("/api/v1/customers/me"), []);
+  assert.deepEqual(companyFeaturesForPath("/api/v1/customers/me"), ["customers"]);
+  assert.deepEqual(companyFeaturesForPath("/api/v1/user"), ["userManagement"]);
   assert.deepEqual(companyFeaturesForPath("/api/v1/memberships/mine"), [
     "memberships",
   ]);
@@ -147,11 +150,72 @@ test("company feature overrides cannot enable modules excluded from the subscrip
   );
 });
 
+test("normal company defaults include core booking operations and exclude premium modules", () => {
+  const features = defaultCompanyFeatures();
+  for (const coreFeature of [
+    "bookings",
+    "customers",
+    "societies",
+    "workers",
+    "memberships",
+    "payments",
+    "attendance",
+    "employeeManagement",
+  ] as const) {
+    assert.equal(features[coreFeature], true);
+  }
+  for (const premiumFeature of [
+    "userManagement",
+    "inventory",
+    "offers",
+    "reports",
+    "locationBasedAttendance",
+    "complaints",
+    "payroll",
+    "leaveManagement",
+    "adminReports",
+    "adminSettings",
+    "automaticTaskAssignment",
+    "taskRescheduling",
+    "dataImportExport",
+    "customerCarQr",
+    "workerCarScan",
+  ] as const) {
+    assert.equal(features[premiumFeature], false);
+  }
+});
+
+test("core company CRUD and support routes map to Admin role permissions", () => {
+  const adminModules = [
+    ["/api/v1/societies", "societies"],
+    ["/api/v1/flats", "flats"],
+    ["/api/v1/cars", "cars"],
+    ["/api/v1/customers", "customers"],
+    ["/api/v1/workers", "workers"],
+    ["/api/v1/bookings", "bookings"],
+    ["/api/v1/plans", "memberships"],
+  ] as const;
+  for (const [path, module] of adminModules) {
+    assert.equal(adminPermissionForPath(path), module);
+  }
+  assert.equal(
+    adminPermissionForPath("/api/v1/companies/support-requests/mine"),
+    "support",
+  );
+});
+
 test("car QR generation and worker scan share one company entitlement", () => {
   assert.equal(isCarQrWorkflowEnabled({ workerCarScan: false }), false);
   assert.equal(isCarQrWorkflowEnabled({ customerCarQr: false }), false);
   assert.equal(isCarQrWorkflowEnabled({ workerCarScan: true }), true);
   assert.equal(isCarQrWorkflowEnabled(), true);
+});
+
+test("legacy plan records use the current company feature defaults", () => {
+  const features = companyFeaturesWithDefaults({ bookings: false });
+  assert.equal(features.bookings, false);
+  assert.equal(features.customers, true);
+  assert.equal(features.userManagement, false);
 });
 
 test("company support ticket endpoints are available to company Admins only", () => {

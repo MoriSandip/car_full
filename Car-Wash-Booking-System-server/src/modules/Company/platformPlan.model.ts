@@ -1,5 +1,10 @@
 import { model, Schema } from "mongoose";
-import { CompanyFeatures, CompanyLimits, defaultCompanyFeatures } from "./saas.types";
+import {
+  companyFeatureKeys,
+  CompanyFeatures,
+  CompanyLimits,
+  defaultCompanyFeatures,
+} from "./saas.types";
 
 export interface IPlatformPlan {
   name: string;
@@ -21,11 +26,12 @@ const limitsSchema = new Schema<CompanyLimits>(
   { _id: false },
 );
 
+const defaultFeatures = defaultCompanyFeatures();
 const featuresSchema = new Schema<CompanyFeatures>(
   Object.fromEntries(
-    Object.keys(defaultCompanyFeatures()).map((key) => [
+    companyFeatureKeys.map((key) => [
       key,
-      { type: Boolean, default: true },
+      { type: Boolean, default: defaultFeatures[key] },
     ]),
   ),
   { _id: false },

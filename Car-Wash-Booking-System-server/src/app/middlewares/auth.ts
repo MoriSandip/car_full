@@ -23,7 +23,6 @@ import {
   isCompanySelfServiceEndpoint,
   isSuperAdminPlatformRequest,
   isSuperAdminOnlyRequest,
-  isCompanySupportRequestAdminEndpoint,
   isSupportPageRequestAllowed,
 } from '../../modules/Settings/settings.constants';
 
@@ -489,8 +488,6 @@ const auth = (...requiredRoles: string[]) => {
           req.method,
           requestPath,
         );
-        const isSupportRequestEndpoint =
-          isCompanySupportRequestAdminEndpoint(req.method, requestPath);
         if (
           isSuperAdmin &&
           !isSuperAdminPlatformRequest(
@@ -536,7 +533,6 @@ const auth = (...requiredRoles: string[]) => {
         } else if (
           !isCompanySelfServiceRequest &&
           !isActivityPageView &&
-          !isSupportRequestEndpoint &&
           (req.method !== 'GET' ||
             !req.originalUrl.split('?')[0].endsWith('/settings/me/access'))
         ) {

@@ -1,6 +1,7 @@
 export const companyFeatureKeys = [
   "bookings",
   "customers",
+  "userManagement",
   "societies",
   "workers",
   "inventory",
@@ -58,27 +59,35 @@ export type SubscriptionPaymentStatus =
 export const defaultCompanyFeatures = (): CompanyFeatures => ({
   bookings: true,
   customers: true,
+  userManagement: false,
   societies: true,
   workers: true,
-  inventory: true,
-  offers: true,
-  reports: true,
+  inventory: false,
+  offers: false,
+  reports: false,
   memberships: true,
   payments: true,
-  support: true,
+  support: false,
   attendance: true,
-  locationBasedAttendance: true,
-  complaints: true,
-  payroll: true,
-  leaveManagement: true,
+  locationBasedAttendance: false,
+  complaints: false,
+  payroll: false,
+  leaveManagement: false,
   employeeManagement: true,
-  adminReports: true,
-  adminSettings: true,
-  automaticTaskAssignment: true,
-  taskRescheduling: true,
-  dataImportExport: true,
-  customerCarQr: true,
-  workerCarScan: true,
+  adminReports: false,
+  adminSettings: false,
+  automaticTaskAssignment: false,
+  taskRescheduling: false,
+  dataImportExport: false,
+  customerCarQr: false,
+  workerCarScan: false,
+});
+
+export const companyFeaturesWithDefaults = (
+  features?: Partial<CompanyFeatures> | null,
+): CompanyFeatures => ({
+  ...defaultCompanyFeatures(),
+  ...features,
 });
 
 export const isCarQrWorkflowEnabled = (

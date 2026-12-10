@@ -1,33 +1,19 @@
 import { model, Schema } from "mongoose";
 import { TCompany } from "./company.interface";
-import { defaultCompanyFeatures } from "./saas.types";
+import {
+  companyFeatureKeys,
+  defaultCompanyFeatures,
+  type CompanyFeatures,
+} from "./saas.types";
 
-const companyFeaturesSchema = new Schema(
-  {
-    bookings: { type: Boolean, default: true },
-    customers: { type: Boolean, default: true },
-    societies: { type: Boolean, default: true },
-    workers: { type: Boolean, default: true },
-    inventory: { type: Boolean, default: true },
-    offers: { type: Boolean, default: true },
-    reports: { type: Boolean, default: true },
-    memberships: { type: Boolean, default: true },
-    payments: { type: Boolean, default: true },
-    support: { type: Boolean, default: true },
-    attendance: { type: Boolean, default: true },
-    locationBasedAttendance: { type: Boolean, default: true },
-    complaints: { type: Boolean, default: true },
-    payroll: { type: Boolean, default: true },
-    leaveManagement: { type: Boolean, default: true },
-    employeeManagement: { type: Boolean, default: true },
-    adminReports: { type: Boolean, default: true },
-    adminSettings: { type: Boolean, default: true },
-    automaticTaskAssignment: { type: Boolean, default: true },
-    taskRescheduling: { type: Boolean, default: true },
-    dataImportExport: { type: Boolean, default: true },
-    customerCarQr: { type: Boolean, default: true },
-    workerCarScan: { type: Boolean, default: true },
-  },
+const defaultFeatures = defaultCompanyFeatures();
+const companyFeaturesSchema = new Schema<CompanyFeatures>(
+  Object.fromEntries(
+    companyFeatureKeys.map((key) => [
+      key,
+      { type: Boolean, default: defaultFeatures[key] },
+    ]),
+  ),
   { _id: false },
 );
 

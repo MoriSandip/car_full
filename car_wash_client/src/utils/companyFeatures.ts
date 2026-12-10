@@ -5,8 +5,10 @@ export type CompanyFeatureKey = keyof CompanyFeatures;
 const routeFeatures: Array<[string, CompanyFeatureKey[]]> = [
   ["/customer", ["bookings"]],
   ["/dashboard/customers", ["customers"]],
+  ["/dashboard/alluser", ["userManagement"]],
+  ["/customer/profile", ["customers"]],
   ["/dashboard/bookings", ["bookings"]],
-  ["/dashboard/bookingsNew", ["bookings"]],
+  ["/dashboard/bookingsnew", ["bookings"]],
   ["/dashboard/booking", ["bookings"]],
   ["/dashboard/booking-assignment", ["bookings"]],
   ["/dashboard/wash-services", ["bookings"]],
@@ -59,7 +61,8 @@ const normalizePath = (path: string) =>
   path.split("?")[0].replace(/\/+$/, "").toLowerCase() || "/";
 
 const matchesPath = (path: string, prefix: string) =>
-  path === prefix || path.startsWith(`${prefix}/`);
+  path === prefix.toLowerCase() ||
+  path.startsWith(`${prefix.toLowerCase()}/`);
 
 export const companyFeaturesForRoute = (pathname: string) => {
   const path = normalizePath(pathname);
@@ -67,11 +70,10 @@ export const companyFeaturesForRoute = (pathname: string) => {
     ...new Set(
       routeFeatures
         .filter(([prefix]) =>
-          prefix === "/worker" ||
-          prefix === "/customer" ||
-          prefix === "/dashboard/workers" ||
-          prefix === "/dashboard/leave-payroll"
-            ? path === prefix
+          ["/worker", "/customer", "/dashboard/workers", "/dashboard/leave-payroll"].includes(
+            prefix.toLowerCase(),
+          )
+            ? path === prefix.toLowerCase()
             : matchesPath(path, prefix),
         )
         .flatMap(([, features]) => features),

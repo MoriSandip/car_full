@@ -72,53 +72,61 @@ import SuperAdminMetrics from "./SuperAdminMetrics";
 const defaultFeatures: CompanyFeatures = {
   bookings: true,
   customers: true,
+  userManagement: false,
   societies: true,
   workers: true,
-  inventory: true,
-  offers: true,
-  reports: true,
+  inventory: false,
+  offers: false,
+  reports: false,
   memberships: true,
   payments: true,
-  support: true,
+  support: false,
   attendance: true,
-  locationBasedAttendance: true,
-  complaints: true,
-  payroll: true,
-  leaveManagement: true,
+  locationBasedAttendance: false,
+  complaints: false,
+  payroll: false,
+  leaveManagement: false,
   employeeManagement: true,
-  adminReports: true,
-  adminSettings: true,
-  automaticTaskAssignment: true,
-  taskRescheduling: true,
-  dataImportExport: true,
-  customerCarQr: true,
-  workerCarScan: true,
+  adminReports: false,
+  adminSettings: false,
+  automaticTaskAssignment: false,
+  taskRescheduling: false,
+  dataImportExport: false,
+  customerCarQr: false,
+  workerCarScan: false,
 };
 
-const featureLabels: Array<[keyof CompanyFeatures, string]> = [
-  ["bookings", "Bookings"],
-  ["customers", "Customer management"],
-  ["societies", "Societies"],
-  ["workers", "Workers"],
-  ["inventory", "Inventory"],
-  ["offers", "Offers"],
-  ["reports", "Reports"],
-  ["memberships", "Memberships"],
-  ["payments", "Payments"],
-  ["support", "Complaints & support"],
-  ["attendance", "Worker attendance"],
-  ["locationBasedAttendance", "Location-based attendance"],
-  ["complaints", "Customer complaints"],
-  ["payroll", "Admin payroll"],
-  ["leaveManagement", "Admin leave management"],
-  ["employeeManagement", "Admin employee management"],
-  ["adminReports", "Admin reports"],
-  ["adminSettings", "Admin settings"],
-  ["automaticTaskAssignment", "Automatic task assignment"],
-  ["taskRescheduling", "Admin task rescheduling"],
-  ["dataImportExport", "Data import/export"],
-  ["workerCarScan", "Car QR workflow (customer QR + worker scan)"],
-];
+type VisibleCompanyFeature = Exclude<keyof CompanyFeatures, "customerCarQr">;
+
+const featureLabels: Record<VisibleCompanyFeature, string> = {
+  bookings: "Bookings",
+  customers: "Customer management",
+  userManagement: "User management",
+  societies: "Societies",
+  workers: "Workers",
+  inventory: "Inventory",
+  offers: "Offers",
+  reports: "Reports",
+  memberships: "Memberships",
+  payments: "Payments",
+  support: "Complaints & support",
+  attendance: "Worker attendance",
+  locationBasedAttendance: "Location-based attendance",
+  complaints: "Customer complaints",
+  payroll: "Admin payroll",
+  leaveManagement: "Admin leave management",
+  employeeManagement: "Admin employee management",
+  adminReports: "Admin reports",
+  adminSettings: "Admin settings",
+  automaticTaskAssignment: "Automatic task assignment",
+  taskRescheduling: "Admin task rescheduling",
+  dataImportExport: "Data import/export",
+  workerCarScan: "Car QR workflow (customer QR + worker scan)",
+};
+
+const featureLabelEntries = Object.entries(featureLabels) as Array<
+  [VisibleCompanyFeature, string]
+>;
 
 const importColumns: Record<
   CompanyDataImportResult["type"],
@@ -484,7 +492,7 @@ export const PlanCatalog = () => {
             <div className="space-y-2">
               <p className="text-sm font-medium">Included modules</p>
               <div className="grid gap-2 sm:grid-cols-2">
-                {featureLabels.map(([key, label]) => (
+                {featureLabelEntries.map(([key, label]) => (
                   <label key={key} className="flex items-center gap-2 text-sm">
                     <input
                       type="checkbox"
@@ -669,7 +677,7 @@ export const CompanyEntitlements = ({
           {currentPlan ? (
             <p className="rounded-md bg-slate-50 p-3 text-sm text-slate-600">
               Included modules for <strong>{currentPlan.name}</strong>:{" "}
-              {featureLabels
+              {featureLabelEntries
                 .filter(([key]) =>
                   key === "workerCarScan"
                     ? currentPlan.features.workerCarScan &&
@@ -796,7 +804,7 @@ export const CompanyEntitlements = ({
           </Button>
         </div>
         <div className="grid gap-2 sm:grid-cols-3">
-          {featureLabels.map(([key, label]) => (
+          {featureLabelEntries.map(([key, label]) => (
             <label key={key} className="flex items-center gap-2 text-sm">
               <input
                 type="checkbox"

@@ -6,6 +6,7 @@ const routeFeatures: Partial<Record<string, (keyof CompanyFeatures)[]>> = {
   CustomerBooking: ['bookings'],
   CustomerBookings: ['bookings'],
   CustomerStatus: ['bookings'],
+  CustomerProfile: ['customers'],
   CustomerMemberships: ['memberships'],
   CustomerSociety: ['societies'],
   CustomerFlat: ['societies'],
