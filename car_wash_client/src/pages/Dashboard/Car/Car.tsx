@@ -38,6 +38,7 @@ import { Button } from "@/components/ui/button";
 import { CompanyFeatureGate } from "@/components/layout/CompanyFeatureGate";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
+import RequestSoftDeleteAction from "@/components/layout/RequestSoftDeleteAction";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -75,7 +76,6 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
-  Trash2,
   XCircle,
 } from "lucide-react";
 
@@ -871,17 +871,11 @@ const Car: React.FC = () => {
                                 >
                                   <Pencil className="h-4 w-4" />
                                 </IconActionButton>
-                                <IconActionButton
-                                  label="Delete Car"
-                                  className="text-red-600 hover:text-red-700"
-                                  onClick={() => {
-                                    setSelectedCar(car);
-                                    setActionError("");
-                                    setDeleteOpen(true);
-                                  }}
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </IconActionButton>
+                                <RequestSoftDeleteAction
+                                  targetType="car"
+                                  targetId={car._id}
+                                  recordLabel={car.registrationNumber}
+                                />
                               </SupportWriteAction>
 
                               {verification === "PENDING" && (

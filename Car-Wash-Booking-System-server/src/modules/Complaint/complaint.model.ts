@@ -77,6 +77,7 @@ const complaintSchema = new Schema(
     lastAdminActivityAt: { type: Date, default: null },
     resolvedAt: { type: Date, default: null },
     closedAt: { type: Date, default: null },
+    isDeleted: { type: Boolean, default: false, index: true },
   },
   { timestamps: true, versionKey: false },
 );

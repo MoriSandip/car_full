@@ -10,6 +10,7 @@ export type TWorkerShift = {
   assignedBy: Types.ObjectId;
   createdAt?: Date;
   updatedAt?: Date;
+  isDeleted?: boolean;
 };
 
 const workerShiftSchema = new Schema<TWorkerShift>(
@@ -47,6 +48,7 @@ const workerShiftSchema = new Schema<TWorkerShift>(
       ref: "User",
       required: true,
     },
+    isDeleted: { type: Boolean, default: false, index: true },
   },
   { timestamps: true, versionKey: false },
 );

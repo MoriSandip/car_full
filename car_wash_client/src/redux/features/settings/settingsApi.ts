@@ -130,6 +130,54 @@ export type CompanySupportRequestPage = {
   counts: Record<CompanySupportRequest["status"], number>;
 };
 
+export type DataDeletionTargetType =
+  | "society" | "flat" | "car" | "customer" | "worker" | "wash-service"
+  | "plan" | "membership" | "booking" | "worker-shift" | "attendance"
+  | "leave" | "payroll" | "inventory-item" | "inventory-supplier"
+  | "inventory-stock" | "inventory-purchase-order" | "offer"
+  | "complaint" | "payment-transaction";
+
+export type DataDeletionRequestStatus =
+  "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+
+export type DataDeletionRequest = {
+  _id: string;
+  companyId: string | { _id: string; name?: string; email?: string };
+  requestedBy: string | { _id: string; name?: string; email?: string };
+  reviewedBy?: string | { _id: string; name?: string; email?: string } | null;
+  targetType: DataDeletionTargetType;
+  targetId: string;
+  recordLabel: string;
+  reason: string;
+  status: DataDeletionRequestStatus;
+  reviewedAt?: string | null;
+  reviewNote?: string;
+  softDeletedAt?: string | null;
+  softDeleted: boolean;
+  dependencySummary: Array<{
+    targetType: string;
+    label: string;
+    count: number;
+    childIds: string[];
+  }>;
+  cascadeApproved: boolean;
+  cascadeTargets: Array<{
+    targetType: string;
+    targetId: string;
+    recordLabel: string;
+  }>;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type DataDeletionRequestPage = {
+  items: DataDeletionRequest[];
+  total: number;
+  page: number;
+  limit: number;
+  pages: number;
+};
+
 export type AdminAccount = {
   _id: string;
   name: string;
@@ -591,6 +639,66 @@ export const settingsApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["AuditLogs"],
     }),
+    createDataDeletionRequest: builder.mutation<
+      ApiResponse<DataDeletionRequest>,
+      { targetType: DataDeletionTargetType; targetId: string; recordLabel: string; reason: string }
+    >({
+      query: (body) => ({
+        url: "/companies/deletion-requests",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["Companies", "AuditLogs"],
+    }),
+    getMyDataDeletionRequests: builder.query<
+      ApiResponse<DataDeletionRequestPage>,
+      { page?: number; limit?: number; status?: DataDeletionRequestStatus } | void
+    >({
+      query: (params) => ({
+        url: "/companies/deletion-requests/mine",
+        params: params ?? {},
+      }),
+      providesTags: ["Companies", "AuditLogs"],
+    }),
+    cancelMyDataDeletionRequest: builder.mutation<ApiResponse<DataDeletionRequest>, string>({
+      query: (id) => ({
+        url: `/companies/deletion-requests/mine/${id}/cancel`,
+        method: "POST",
+      }),
+      invalidatesTags: ["Companies", "AuditLogs"],
+    }),
+    getDataDeletionRequests: builder.query<
+      ApiResponse<DataDeletionRequestPage>,
+      { page?: number; limit?: number; status?: DataDeletionRequestStatus; companyId?: string } | void
+    >({
+      query: (params) => ({
+        url: "/companies/deletion-requests",
+        params: params ?? {},
+      }),
+      providesTags: ["Companies", "AuditLogs"],
+    }),
+    approveDataDeletionRequest: builder.mutation<
+      ApiResponse<DataDeletionRequest>,
+      { id: string; reviewNote?: string; cascade?: boolean }
+    >({
+      query: ({ id, reviewNote, cascade }) => ({
+        url: `/companies/deletion-requests/${id}/approve`,
+        method: "PATCH",
+        body: { reviewNote: reviewNote ?? "", cascade: cascade === true },
+      }),
+      invalidatesTags: ["Companies", "AuditLogs"],
+    }),
+    rejectDataDeletionRequest: builder.mutation<
+      ApiResponse<DataDeletionRequest>,
+      { id: string; reviewNote?: string }
+    >({
+      query: ({ id, reviewNote }) => ({
+        url: `/companies/deletion-requests/${id}/reject`,
+        method: "PATCH",
+        body: { reviewNote: reviewNote ?? "" },
+      }),
+      invalidatesTags: ["Companies", "AuditLogs"],
+    }),
     getPlatformOverview: builder.query<ApiResponse<PlatformOverview>, void>({
       query: () => ({ url: "/companies/overview" }),
       providesTags: ["PlatformOverview"],
@@ -806,6 +914,12 @@ export const {
   useGetCompanySupportRequestsQuery,
   useResolveCompanySupportRequestMutation,
   useEndCompanySupportSessionMutation,
+  useCreateDataDeletionRequestMutation,
+  useGetMyDataDeletionRequestsQuery,
+  useCancelMyDataDeletionRequestMutation,
+  useGetDataDeletionRequestsQuery,
+  useApproveDataDeletionRequestMutation,
+  useRejectDataDeletionRequestMutation,
   useGetPlatformOverviewQuery,
   useCreateCompanyMutation,
   useUpdateCompanyStatusMutation,

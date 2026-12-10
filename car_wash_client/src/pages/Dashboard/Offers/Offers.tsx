@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
-import { Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Pencil, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import IconActionButton from "@/components/IconActionButton";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
+import RequestSoftDeleteAction from "@/components/layout/RequestSoftDeleteAction";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import ListPagination from "@/components/ListPagination";
 import SortableTableHead from "@/components/SortableTableHead";
@@ -332,7 +333,11 @@ export default function Offers() {
                         <div className="flex justify-end gap-1">
                           <SupportWriteAction>
                             <IconActionButton label={`Edit ${offer.title}`} onClick={() => openForm("edit", offer)}><Pencil className="h-4 w-4" /></IconActionButton>
-                            <IconActionButton label={`Delete ${offer.title}`} className="text-destructive" onClick={() => { setDeleteTarget(offer); setDeleteError(""); }}><Trash2 className="h-4 w-4" /></IconActionButton>
+                            <RequestSoftDeleteAction
+                              targetType="offer"
+                              targetId={offer._id}
+                              recordLabel={offer.title}
+                            />
                           </SupportWriteAction>
                         </div>
                       </TableCell>

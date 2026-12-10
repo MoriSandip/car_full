@@ -5,6 +5,7 @@ export interface ICouponCustomerUsage {
   offerId: Types.ObjectId;
   customerId: Types.ObjectId;
   usageCount: number;
+  isDeleted?: boolean;
 }
 
 const couponCustomerUsageSchema = new Schema<ICouponCustomerUsage>(
@@ -20,6 +21,7 @@ const couponCustomerUsageSchema = new Schema<ICouponCustomerUsage>(
       required: true,
     },
     usageCount: { type: Number, required: true, min: 0 },
+    isDeleted: { type: Boolean, default: false, index: true },
   },
   { timestamps: true, versionKey: false },
 );

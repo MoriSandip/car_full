@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { CompanyFeatureGate } from "@/components/layout/CompanyFeatureGate";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
+import RequestSoftDeleteAction from "@/components/layout/RequestSoftDeleteAction";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
@@ -748,6 +749,11 @@ export default function InventoryManagement() {
                                 <Pencil className="h-4 w-4" aria-hidden="true" />
                               </IconActionButton>
                             </SupportWriteAction>
+                            <RequestSoftDeleteAction
+                              targetType="inventory-item"
+                              targetId={item.itemId}
+                              recordLabel={item.name}
+                            />
                           </td>
                         </tr>
                       ))

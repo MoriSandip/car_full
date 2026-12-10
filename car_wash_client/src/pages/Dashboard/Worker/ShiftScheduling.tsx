@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { CalendarClock, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { CalendarClock, Pencil, RefreshCw } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import IconActionButton from "@/components/IconActionButton";
 import ListPagination from "@/components/ListPagination";
@@ -7,6 +7,7 @@ import SortableTableHead from "@/components/SortableTableHead";
 import { Button } from "@/components/ui/button";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
+import RequestSoftDeleteAction from "@/components/layout/RequestSoftDeleteAction";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -20,7 +21,6 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   useCreateWorkerShiftsInRangeMutation,
-  useDeleteWorkerShiftMutation,
   useGetWorkerShiftsQuery,
   useGetWorkersQuery,
   useUpdateWorkerShiftMutation,
@@ -120,7 +120,6 @@ const ShiftScheduling = () => {
   const [createShiftsInRange, createRangeState] =
     useCreateWorkerShiftsInRangeMutation();
   const [updateShift, updateState] = useUpdateWorkerShiftMutation();
-  const [deleteShift, deleteState] = useDeleteWorkerShiftMutation();
   const workers = workersQuery.data?.data ?? [];
   const societies = accessQuery.data?.data.societies ?? [];
   const selectedWorker = workers.find((worker) => worker._id === form.workerId);
@@ -237,20 +236,6 @@ const ShiftScheduling = () => {
     setError("");
     setSuccess("");
     setSearchParams({ view: "schedule" });
-  };
-
-  const remove = async (shift: WorkerShift) => {
-    if (!window.confirm("Delete this worker shift?")) return;
-    setError("");
-    setSuccess("");
-    try {
-      await deleteShift(shift._id).unwrap();
-      table.setPage(1);
-      if (editing?._id === shift._id) resetForm();
-      setSuccess("Worker shift deleted.");
-    } catch (cause) {
-      setError(errorMessage(cause));
-    }
   };
 
   const loading =
@@ -515,13 +500,11 @@ const ShiftScheduling = () => {
                               <IconActionButton label={`Edit shift for ${shift.shiftDate}`} onClick={() => edit(shift)}>
                                 <Pencil className="h-4 w-4" />
                               </IconActionButton>
-                              <IconActionButton
-                                label={`Delete shift for ${shift.shiftDate}`}
-                                onClick={() => void remove(shift)}
-                                disabled={deleteState.isLoading}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </IconActionButton>
+                              <RequestSoftDeleteAction
+                                targetType="worker-shift"
+                                targetId={shift._id}
+                                recordLabel={`Shift ${shift.shiftDate} ${shift.startTime}-${shift.endTime}`}
+                              />
                             </div>
                           </SupportWriteAction>
                         </TableCell>

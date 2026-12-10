@@ -9,6 +9,7 @@ import {
   isSuperAdminOnlyRequest,
   isSupportPageRequestAllowed,
   supportModeAdminPermissions,
+  isDataDeletionRequestAdminEndpoint,
 } from "./settings.constants";
 import {
   defaultCompanyFeatures,
@@ -214,6 +215,31 @@ test("worker statistics accept either dashboard or worker-view Admin permission"
     ["dashboard"],
   );
   assert.deepEqual(adminPermissionsForPath("/api/v1/workers"), ["workers"]);
+});
+
+test("company Admin deletion requests are self-service endpoints", () => {
+  assert.equal(
+    isDataDeletionRequestAdminEndpoint("POST", "/companies/deletion-requests"),
+    true,
+  );
+  assert.equal(
+    isDataDeletionRequestAdminEndpoint("GET", "/companies/deletion-requests/mine"),
+    true,
+  );
+  assert.equal(
+    isDataDeletionRequestAdminEndpoint(
+      "POST",
+      "/companies/deletion-requests/mine/abc/cancel",
+    ),
+    true,
+  );
+  assert.equal(
+    isDataDeletionRequestAdminEndpoint(
+      "PATCH",
+      "/companies/deletion-requests/abc/approve",
+    ),
+    false,
+  );
 });
 
 test("car QR generation and worker scan share one company entitlement", () => {

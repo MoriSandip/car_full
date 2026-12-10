@@ -53,6 +53,7 @@ export interface IPaymentTransaction {
   refundRequestDecisionReason?: string;
   refundRequestReviewedAt?: Date;
   refundRequestReviewedBy?: Types.ObjectId;
+  isDeleted?: boolean;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -145,6 +146,7 @@ const paymentTransactionSchema = new Schema<IPaymentTransaction>(
     refundRequestDecisionReason: { type: String, trim: true, maxlength: 500 },
     refundRequestReviewedAt: { type: Date },
     refundRequestReviewedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    isDeleted: { type: Boolean, default: false, index: true },
   },
   { timestamps: true },
 );

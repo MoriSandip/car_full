@@ -15,6 +15,7 @@ export interface IAttendance {
   punchOutLatitude?: number | null;
   punchOutLongitude?: number | null;
   punchOutDistanceMeters?: number | null;
+  isDeleted?: boolean;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -47,6 +48,7 @@ const attendanceSchema = new Schema<IAttendance>(
     punchOutLatitude: { type: Number, default: null, min: -90, max: 90 },
     punchOutLongitude: { type: Number, default: null, min: -180, max: 180 },
     punchOutDistanceMeters: { type: Number, default: null, min: 0 },
+    isDeleted: { type: Boolean, default: false, index: true },
   },
   { timestamps: true },
 );

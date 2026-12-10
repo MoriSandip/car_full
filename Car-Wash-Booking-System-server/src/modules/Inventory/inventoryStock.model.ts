@@ -15,6 +15,7 @@ const inventoryStockSchema = new Schema(
     },
     quantity: { type: Number, min: 0, default: 0, required: true },
     averageUnitCost: { type: Number, min: 0, default: 0, required: true },
+    isDeleted: { type: Boolean, default: false, index: true },
   },
   { timestamps: true, versionKey: false },
 );

@@ -263,6 +263,12 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
         superAdminOnly: true,
       },
       {
+        title: "Data deletion approvals",
+        href: "/dashboard/super-admin/deletion-requests",
+        icon: ShieldCheck,
+        superAdminOnly: true,
+      },
+      {
         title: "Platform Reports",
         href: "/dashboard/super-admin/reports",
         icon: BarChart3,
@@ -335,6 +341,7 @@ const permissionForPath = (path: string): PermissionModule => {
     return "support";
   }
   if (path.includes("/settings")) return "settings";
+  if (path.includes("/deletion-requests")) return "settings";
   return "users";
 };
 

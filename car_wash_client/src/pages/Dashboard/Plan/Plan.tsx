@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { CompanyFeatureGate } from "@/components/layout/CompanyFeatureGate";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
+import RequestSoftDeleteAction from "@/components/layout/RequestSoftDeleteAction";
 import { Input } from "@/components/ui/input";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -32,7 +33,7 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { BadgePercent, Download, Eye, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { BadgePercent, Download, Eye, Pencil, Plus, Search } from "lucide-react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import SortableTableHead from "@/components/SortableTableHead";
@@ -282,7 +283,7 @@ const Plan: React.FC = () => {
                     <IconActionButton label="View Membership Plan" onClick={() => openForm("view", plan)}><Eye className="h-4 w-4" /></IconActionButton>
                     <SupportWriteAction>
                       <IconActionButton label="Edit Membership Plan" onClick={() => openForm("edit", plan)}><Pencil className="h-4 w-4" /></IconActionButton>
-                      <IconActionButton label="Delete Membership Plan" className="text-red-600 hover:text-red-700" onClick={() => { setSelectedPlan(plan); setActionError(""); setDeleteOpen(true); }}><Trash2 className="h-4 w-4" /></IconActionButton>
+                      <RequestSoftDeleteAction targetType="plan" targetId={plan._id} recordLabel={plan.name} />
                     </SupportWriteAction>
                   </div></TableCell>
                 </TableRow>)}

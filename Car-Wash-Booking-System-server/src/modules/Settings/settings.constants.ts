@@ -172,6 +172,7 @@ const routeModules: Array<[string, AdminPermissionModule]> = [
   ["/workers/payroll", "attendancePayroll"],
   ["/workers", "workers"],
   ["/companies/support-requests", "support"],
+  ["/companies/deletion-requests", "settings"],
   ["/settings", "settings"],
 ];
 
@@ -245,6 +246,7 @@ const companyFeatureRoutes: Array<[string, CompanyFeature]> = [
   ["/companies/reports/export", "dataImportExport"],
   ["/settings", "adminSettings"],
   ["/companies/support-requests", "support"],
+  ["/companies/deletion-requests", "adminSettings"],
   ["/complaints", "support"],
   ["/complaints", "complaints"],
   ["/bookings/auto-assign", "automaticTaskAssignment"],
@@ -312,6 +314,15 @@ export const isCompanySupportRequestAdminEndpoint = (
   (method === "POST" &&
     /^\/companies\/support-requests\/mine\/[^/]+\/close$/.test(path));
 
+export const isDataDeletionRequestAdminEndpoint = (
+  method: string,
+  path: string,
+) =>
+  (method === "POST" && path === "/companies/deletion-requests") ||
+  (method === "GET" && path === "/companies/deletion-requests/mine") ||
+  (method === "POST" &&
+    /^\/companies\/deletion-requests\/mine\/[^/]+\/cancel$/.test(path));
+
 export const isCompanySelfServiceEndpoint = (
   method: string,
   originalUrl: string,
@@ -332,6 +343,9 @@ export const isSuperAdminOnlyRequest = (
   if (isCompanySelfServiceEndpoint(method, path)) return false;
   if (path.startsWith("/companies/support-requests")) {
     return !isCompanySupportRequestAdminEndpoint(method, path);
+  }
+  if (path.startsWith("/companies/deletion-requests")) {
+    return !isDataDeletionRequestAdminEndpoint(method, path);
   }
   if (
     path === "/auth/super-admin/logout" ||

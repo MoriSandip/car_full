@@ -43,6 +43,43 @@ router.patch(
   CompanyController.resolveSupportRequest,
 );
 
+router.post(
+  "/deletion-requests",
+  auth("admin"),
+  validateRequest(CompanyValidation.createDataDeletionRequestSchema),
+  CompanyController.createDataDeletionRequest,
+);
+router.get(
+  "/deletion-requests/mine",
+  auth("admin"),
+  validateRequest(CompanyValidation.dataDeletionListSchema),
+  CompanyController.listMyDataDeletionRequests,
+);
+router.post(
+  "/deletion-requests/mine/:id/cancel",
+  auth("admin"),
+  validateRequest(CompanyValidation.dataDeletionRequestIdSchema),
+  CompanyController.cancelMyDataDeletionRequest,
+);
+router.get(
+  "/deletion-requests",
+  auth("superadmin"),
+  validateRequest(CompanyValidation.dataDeletionListSchema),
+  CompanyController.listDataDeletionRequests,
+);
+router.patch(
+  "/deletion-requests/:id/approve",
+  auth("superadmin"),
+  validateRequest(CompanyValidation.dataDeletionReviewSchema),
+  CompanyController.approveDataDeletionRequest,
+);
+router.patch(
+  "/deletion-requests/:id/reject",
+  auth("superadmin"),
+  validateRequest(CompanyValidation.dataDeletionReviewSchema),
+  CompanyController.rejectDataDeletionRequest,
+);
+
 router.get("/public", CompanyController.listActiveCompaniesForRegistration);
 router.get("/branding", CompanyController.getPublicBranding);
 router.get(

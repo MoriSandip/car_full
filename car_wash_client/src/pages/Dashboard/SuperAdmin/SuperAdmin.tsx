@@ -119,6 +119,12 @@ const managementLinks = [
     Icon: UserRoundCog,
   },
   {
+    title: "Data deletion approvals",
+    detail: "Review Admin requests and approve soft deletion only.",
+    href: "/dashboard/super-admin/deletion-requests",
+    Icon: ShieldCheck,
+  },
+  {
     title: "Platform reports",
     detail: "Review company performance and export reports.",
     href: "/dashboard/super-admin/reports",

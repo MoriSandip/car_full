@@ -159,6 +159,59 @@ const mySupportRequestListSchema = z.object({
   }).strict(),
 });
 
+const dataDeletionTargetType = z.enum([
+  "society",
+  "flat",
+  "car",
+  "customer",
+  "worker",
+  "wash-service",
+  "plan",
+  "membership",
+  "booking",
+  "worker-shift",
+  "attendance",
+  "leave",
+  "payroll",
+  "inventory-item",
+  "inventory-supplier",
+  "inventory-stock",
+  "inventory-purchase-order",
+  "offer",
+  "complaint",
+  "payment-transaction",
+]);
+
+const createDataDeletionRequestSchema = z.object({
+  body: z.object({
+    targetType: dataDeletionTargetType,
+    targetId: objectId,
+    recordLabel: z.string().trim().min(1).max(500),
+    reason: z.string().trim().min(10).max(2000),
+  }).strict(),
+});
+
+const dataDeletionRequestIdSchema = z.object({
+  params: z.object({ id: objectId }),
+});
+
+const dataDeletionReviewSchema = z.object({
+  params: z.object({ id: objectId }),
+  body: z.object({
+    reviewNote: z.string().trim().max(2000).optional().default(""),
+    cascade: z.boolean().optional().default(false),
+  }).strict(),
+});
+
+const dataDeletionListSchema = z.object({
+  query: z.object({
+    status: z.enum(["PENDING", "APPROVED", "REJECTED", "CANCELLED"]).optional(),
+    companyId: objectId.optional(),
+    page: z.coerce.number().int().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+  }).strict(),
+});
+
 export const CompanyValidation = {
   createCompanySchema,
   updateCompanyStatusSchema,
@@ -174,4 +227,8 @@ export const CompanyValidation = {
   supportRequestIdSchema,
   supportRequestListSchema,
   mySupportRequestListSchema,
+  createDataDeletionRequestSchema,
+  dataDeletionRequestIdSchema,
+  dataDeletionReviewSchema,
+  dataDeletionListSchema,
 };

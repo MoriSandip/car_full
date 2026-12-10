@@ -9,6 +9,7 @@ import { CompanyService } from "./company.service";
 import { defaultCompanyFeatures } from "./saas.types";
 import { Company } from "./company.model";
 import { currentTenantContext } from "../../app/tenancy/tenantContext";
+import { DataDeletionService } from "./dataDeletion.service";
 
 const getAuditActor = (req: Request) => ({
   actorId: String(req.user?.userId ?? ""),
@@ -504,11 +505,167 @@ const resolveSupportRequest = catchAsync(async (req, res) => {
     companyId: supportRequest.companyId,
     details: { requestId: String(supportRequest._id) },
   });
+
   sendResponse(res, {
     success: true,
     statusCode: httpStatus.OK,
     message: "Company support request resolved.",
     data: supportRequest,
+  });
+});
+
+const createDataDeletionRequest = catchAsync(async (req, res) => {
+  if (req.user?.role !== "admin") {
+    throw new AppError(httpStatus.FORBIDDEN, "Only a company Admin can request deletion.");
+  }
+  const request = await DataDeletionService.createRequest(
+    String(req.user.userId ?? ""),
+    req.body,
+  );
+  await AdminAuditLogService.recordAdminAuditEvent({
+    ...getAuditActor(req),
+    action: "DATA_DELETION_REQUEST_CREATED",
+    targetType: "Company",
+    targetId: request.companyId,
+    companyId: request.companyId,
+    details: {
+      requestId: String(request._id),
+      deletionTargetType: request.targetType,
+      deletionTargetId: String(request.targetId),
+      recordLabel: request.recordLabel,
+      reason: request.reason,
+    },
+  });
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.CREATED,
+    message: "Deletion request sent to the Super Admin.",
+    data: request,
+  });
+});
+
+const listMyDataDeletionRequests = catchAsync(async (req, res) => {
+  const result = await DataDeletionService.listMyRequests({
+    status: typeof req.query.status === "string"
+      ? req.query.status as "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED"
+      : undefined,
+    page: Number(req.query.page ?? 1),
+    limit: Number(req.query.limit ?? 25),
+  });
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Your data deletion requests retrieved.",
+    data: result,
+  });
+});
+
+const cancelMyDataDeletionRequest = catchAsync(async (req, res) => {
+  const request = await DataDeletionService.cancelMyRequest(
+    String(req.user?.userId ?? ""),
+    req.params.id,
+  );
+  await AdminAuditLogService.recordAdminAuditEvent({
+    ...getAuditActor(req),
+    action: "DATA_DELETION_REQUEST_CANCELLED",
+    targetType: "Company",
+    targetId: request.companyId,
+    companyId: request.companyId,
+    details: {
+      requestId: String(request._id),
+      deletionTargetType: request.targetType,
+      deletionTargetId: String(request.targetId),
+    },
+  });
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Deletion request cancelled.",
+    data: request,
+  });
+});
+
+const listDataDeletionRequests = catchAsync(async (req, res) => {
+  const result = await DataDeletionService.listRequests({
+    status: typeof req.query.status === "string"
+      ? req.query.status as "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED"
+      : undefined,
+    companyId: typeof req.query.companyId === "string" ? req.query.companyId : undefined,
+    page: Number(req.query.page ?? 1),
+    limit: Number(req.query.limit ?? 25),
+  });
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Data deletion requests retrieved.",
+    data: result,
+  });
+});
+
+const approveDataDeletionRequest = catchAsync(async (req, res) => {
+  const request = await DataDeletionService.approveRequest(
+    String(req.user?.userId ?? ""),
+    req.params.id,
+    typeof req.body.reviewNote === "string" ? req.body.reviewNote : "",
+    req.body.cascade === true,
+  );
+  await AdminAuditLogService.recordAdminAuditEvent({
+    actorId: String(req.user?.userId ?? ""),
+    actorEmail: req.user?.email,
+    actorRole: "super-admin",
+    ip: req.ip,
+    userAgent: req.get("user-agent"),
+    action: "DATA_DELETION_APPROVED",
+    targetType: "Company",
+    targetId: request.companyId,
+    companyId: request.companyId,
+    details: {
+      requestId: String(request._id),
+      deletionTargetType: request.targetType,
+      deletionTargetId: String(request.targetId),
+      recordLabel: request.recordLabel,
+      softDeleted: true,
+      cascadeApproved: request.cascadeApproved,
+      cascadeChildCount: request.cascadeTargets.length,
+      cascadeTargets: request.cascadeTargets,
+    },
+  });
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Data record soft deleted.",
+    data: request,
+  });
+});
+
+const rejectDataDeletionRequest = catchAsync(async (req, res) => {
+  const request = await DataDeletionService.rejectRequest(
+    String(req.user?.userId ?? ""),
+    req.params.id,
+    typeof req.body.reviewNote === "string" ? req.body.reviewNote : "",
+  );
+  await AdminAuditLogService.recordAdminAuditEvent({
+    actorId: String(req.user?.userId ?? ""),
+    actorEmail: req.user?.email,
+    actorRole: "super-admin",
+    ip: req.ip,
+    userAgent: req.get("user-agent"),
+    action: "DATA_DELETION_REQUEST_REJECTED",
+    targetType: "Company",
+    targetId: request.companyId,
+    companyId: request.companyId,
+    details: {
+      requestId: String(request._id),
+      deletionTargetType: request.targetType,
+      deletionTargetId: String(request.targetId),
+      reviewNote: request.reviewNote,
+    },
+  });
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Deletion request rejected.",
+    data: request,
   });
 });
 
@@ -562,4 +719,10 @@ export const CompanyController = {
   listSupportRequests,
   resolveSupportRequest,
   endSupportSession,
+  createDataDeletionRequest,
+  listMyDataDeletionRequests,
+  cancelMyDataDeletionRequest,
+  listDataDeletionRequests,
+  approveDataDeletionRequest,
+  rejectDataDeletionRequest,
 };

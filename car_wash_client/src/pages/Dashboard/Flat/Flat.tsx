@@ -7,7 +7,6 @@ import {
   RefreshCw,
   Eye,
   Pencil,
-  Trash2,
   CheckCircle2,
   XCircle,
   Clock3,
@@ -23,6 +22,7 @@ import SortableTableHead from "@/components/SortableTableHead";
 import useServerTable from "@/components/useServerTable";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
+import RequestSoftDeleteAction from "@/components/layout/RequestSoftDeleteAction";
 import { Input } from "@/components/ui/input";
 import {
   Card,
@@ -313,12 +313,6 @@ const Flat: React.FC = () => {
         err?.data?.message || err?.message || "Unable to save flat.",
       );
     }
-  };
-
-  const openDeleteDialog = (flat: TFlat) => {
-    clearMessages();
-    setFlatToDelete(flat);
-    setDeleteDialogOpen(true);
   };
 
   const handleDeleteFlat = async () => {
@@ -776,13 +770,11 @@ const Flat: React.FC = () => {
                               >
                                 <Pencil className="h-4 w-4" />
                               </IconActionButton>
-                              <IconActionButton
-                                label="Delete flat"
-                                className="text-red-600 hover:text-red-700"
-                                onClick={() => openDeleteDialog(flat)}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </IconActionButton>
+                              <RequestSoftDeleteAction
+                                targetType="flat"
+                                targetId={flat._id}
+                                recordLabel={flat.flatNumber}
+                              />
                             </SupportWriteAction>
 
                             {verification === "PENDING" && (

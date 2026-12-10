@@ -12,6 +12,7 @@ export type TLeaveRequest = {
   reviewedBy?: Types.ObjectId;
   reviewedAt?: Date;
   reviewNote?: string;
+  isDeleted?: boolean;
 };
 
 const leaveRequestSchema = new Schema<TLeaveRequest>(
@@ -26,6 +27,7 @@ const leaveRequestSchema = new Schema<TLeaveRequest>(
     reviewedBy: { type: Schema.Types.ObjectId, ref: "User" },
     reviewedAt: Date,
     reviewNote: { type: String, trim: true, maxlength: 1000 },
+    isDeleted: { type: Boolean, default: false, index: true },
   },
   { timestamps: true, versionKey: false },
 );

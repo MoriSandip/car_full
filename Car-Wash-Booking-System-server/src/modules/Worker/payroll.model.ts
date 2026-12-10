@@ -26,6 +26,7 @@ export type TPayroll = {
   paidBy?: Types.ObjectId;
   paidAt?: Date;
   paymentReference?: string;
+  isDeleted?: boolean;
 };
 
 const payrollSchema = new Schema<TPayroll>(
@@ -59,6 +60,7 @@ const payrollSchema = new Schema<TPayroll>(
     paidBy: { type: Schema.Types.ObjectId, ref: "User" },
     paidAt: Date,
     paymentReference: { type: String, trim: true, maxlength: 120 },
+    isDeleted: { type: Boolean, default: false, index: true },
   },
   { timestamps: true, versionKey: false },
 );

@@ -31,6 +31,7 @@ const inventoryLedgerSchema = new Schema(
     },
     referenceId: { type: Schema.Types.ObjectId, default: null },
     note: { type: String, trim: true, maxlength: 500, default: "" },
+    isDeleted: { type: Boolean, default: false, index: true },
     performedBy: {
       type: Schema.Types.ObjectId,
       ref: "User",

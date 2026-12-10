@@ -12,6 +12,7 @@ const couponRedemptionSchema = new Schema(
       default: "Consumed",
       index: true,
     },
+    isDeleted: { type: Boolean, default: false, index: true },
   },
   { timestamps: true, versionKey: false },
 );

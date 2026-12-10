@@ -8,7 +8,6 @@ import {
   Eye,
   Plus,
   Search,
-  Trash2,
   RefreshCw,
   XCircle,
   WalletCards,
@@ -17,6 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
+import RequestSoftDeleteAction from "@/components/layout/RequestSoftDeleteAction";
 import ListImage from "@/components/ListImage";
 import ListPagination from "@/components/ListPagination";
 import IconActionButton from "@/components/IconActionButton";
@@ -1437,18 +1437,11 @@ const BookingPage: React.FC = () => {
                                   </SelectContent>
                                 </Select>
 
-                                <IconActionButton
-                                  label="Delete booking"
-                                  className="text-red-600 hover:text-red-700"
-                                  disabled={!bookingId || deleteState.isLoading}
-                                  onClick={() => {
-                                    setSelectedBooking(booking);
-                                    setActionError("");
-                                    setDeleteOpen(true);
-                                  }}
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </IconActionButton>
+                                <RequestSoftDeleteAction
+                                  targetType="booking"
+                                  targetId={bookingId}
+                                  recordLabel={`Booking ${bookingId}`}
+                                />
                               </SupportWriteAction>
                             </div>
                           </TableCell>

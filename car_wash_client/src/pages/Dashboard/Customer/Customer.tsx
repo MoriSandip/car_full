@@ -6,7 +6,6 @@ import {
   Pencil,
   Plus,
   Search,
-  Trash2,
   UserRound,
   UserX,
 } from "lucide-react";
@@ -15,6 +14,7 @@ import { CompanyFeatureGate } from "@/components/layout/CompanyFeatureGate";
 import { toast } from "sonner";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
+import RequestSoftDeleteAction from "@/components/layout/RequestSoftDeleteAction";
 import { Input } from "@/components/ui/input";
 import ListPagination from "@/components/ListPagination";
 import SortableTableHead from "@/components/SortableTableHead";
@@ -416,17 +416,11 @@ const CustomerManagement: React.FC = () => {
                               >
                                 <Pencil className="h-4 w-4" />
                               </IconActionButton>
-                              <IconActionButton
-                                label={`Delete ${customer.name}`}
-                                className="text-red-600 hover:text-red-700"
-                                onClick={() => {
-                                  setSelectedCustomer(customer);
-                                  setActionError("");
-                                  setDeleteOpen(true);
-                                }}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </IconActionButton>
+                              <RequestSoftDeleteAction
+                                targetType="customer"
+                                targetId={customer._id}
+                                recordLabel={customer.name}
+                              />
                             </SupportWriteAction>
                           </div>
                         </TableCell>

@@ -13,6 +13,7 @@ export interface IRecurringBookingReminder {
   nextReminderAt: Date;
   status: 'Active' | 'Cancelled' | 'Completed';
   reminderClaimedAt?: Date | null;
+  isDeleted?: boolean;
 }
 
 const recurringBookingReminderSchema = new Schema<IRecurringBookingReminder>(
@@ -52,6 +53,7 @@ const recurringBookingReminderSchema = new Schema<IRecurringBookingReminder>(
       index: true,
     },
     reminderClaimedAt: { type: Date, default: null },
+    isDeleted: { type: Boolean, default: false, index: true },
   },
   { timestamps: true, versionKey: false },
 );

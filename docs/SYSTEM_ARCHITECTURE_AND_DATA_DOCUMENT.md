@@ -73,6 +73,7 @@ Feature access is stored in `Company.features` and constrained by the assigned `
 | `taskRescheduling` | Admin task rescheduling | Admin booking rescheduling |
 | `dataImportExport` | Data import/export | CSV and data import/export |
 | `workerCarScan` / `customerCarQr` | Car QR workflow | Customer QR plus worker scan/verification |
+| `adminSettings` | Admin settings | Includes settings, roles, and deletion-request workflow |
 
 The car QR pair is synchronized: enabling `workerCarScan` enables `customerCarQr`, and both must be allowed by the plan.
 
@@ -398,6 +399,16 @@ The mobile app is in `cws/` and uses React Navigation. Feature-gated route regis
 6. Super Admin enters support mode for view or view/edit access.
 7. Support write actions affect sandbox/session behavior as implemented.
 8. Session ends and normal company access is restored.
+
+### 6.11 Controlled data deletion flow
+
+1. Company Admin opens `Request data deletion`.
+2. Admin selects the record type/page, enters the exact record ID and label, and gives a reason.
+3. Server verifies that the record belongs to the Admin's company and creates a `PENDING` request.
+4. Super Admin opens `Data deletion approvals`.
+5. Super Admin approves or rejects the request.
+6. Approval updates the target record using a soft-delete field or status. It never calls a hard-delete operation.
+7. Approval/rejection/request cancellation is recorded in the audit log.
 
 ## 7. MongoDB structure
 

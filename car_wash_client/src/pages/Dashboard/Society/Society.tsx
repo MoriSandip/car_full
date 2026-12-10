@@ -10,7 +10,6 @@ import {
   Search,
   ShieldCheck,
   ShieldX,
-  Trash2,
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -23,6 +22,7 @@ import SortableTableHead from "@/components/SortableTableHead";
 import useServerTable from "@/components/useServerTable";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
+import RequestSoftDeleteAction from "@/components/layout/RequestSoftDeleteAction";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -290,11 +290,6 @@ const Society = () => {
       setActionError(message);
       toast.error(message);
     }
-  };
-
-  const openDeleteDialog = (society: TSociety) => {
-    setSocietyToDelete(society);
-    setDeleteDialogOpen(true);
   };
 
   const handleDeleteSociety = async () => {
@@ -737,18 +732,11 @@ const Society = () => {
                                 </SupportWriteAction>
                               )}
 
-                              {/* Delete */}
-                              <SupportWriteAction>
-                                <IconActionButton
-                                  label={`Delete ${society.name}`}
-                                  className="text-red-600 hover:bg-red-50 hover:text-red-700"
-                                  onClick={() =>
-                                    openDeleteDialog(society)
-                                  }
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </IconActionButton>
-                              </SupportWriteAction>
+                              <RequestSoftDeleteAction
+                                targetType="society"
+                                targetId={society._id}
+                                recordLabel={society.name}
+                              />
                             </div>
                           </TableCell>
                         </TableRow>

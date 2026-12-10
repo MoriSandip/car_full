@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { CompanyFeatureGate } from "@/components/layout/CompanyFeatureGate";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
+import RequestSoftDeleteAction from "@/components/layout/RequestSoftDeleteAction";
 import { Input } from "@/components/ui/input";
 import ListPagination from "@/components/ListPagination";
 import SortableTableHead from "@/components/SortableTableHead";
@@ -67,17 +68,24 @@ import {
   Pencil,
   Plus,
   Search,
-  Trash2,
   Users,
   UserX,
 } from "lucide-react";
 
 type TMode = "add" | "edit" | "view";
 
-const getErrorMessage = (error: any): string =>
-  error?.data?.message ||
-  error?.message ||
-  "Something went wrong.";
+const getErrorMessage = (error: unknown): string => {
+  if (error && typeof error === "object") {
+    if ("data" in error) {
+      const data = (error as { data?: { message?: string } }).data;
+      if (data?.message) return data.message;
+    }
+    if ("message" in error && typeof (error as { message?: unknown }).message === "string") {
+      return (error as { message: string }).message;
+    }
+  }
+  return "Something went wrong.";
+};
 
 const formatDate = (value?: string) => {
   if (!value) return "—";
@@ -245,7 +253,7 @@ const Worker: React.FC = () => {
 
       setDeleteOpen(false);
       setSelectedWorker(null);
-    } catch (error: any) {
+    } catch (error: unknown) {
       setActionError(getErrorMessage(error));
     }
   };
@@ -258,7 +266,7 @@ const Worker: React.FC = () => {
       setStatusMessage(
         `${worker.name}'s identity and uniform are marked verified.`,
       );
-    } catch (error: any) {
+    } catch (error: unknown) {
       setActionError(getErrorMessage(error));
     }
   };
@@ -601,17 +609,11 @@ const Worker: React.FC = () => {
                               >
                                 <Pencil className="h-4 w-4" />
                               </IconActionButton>
-                              <IconActionButton
-                                label="Deactivate worker"
-                                className="text-red-600 hover:text-red-700"
-                                onClick={() => {
-                                  setSelectedWorker(worker);
-                                  setActionError("");
-                                  setDeleteOpen(true);
-                                }}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </IconActionButton>
+                              <RequestSoftDeleteAction
+                                targetType="worker"
+                                targetId={worker._id}
+                                recordLabel={worker.name}
+                              />
                             </SupportWriteAction>
                           </div>
                         </TableCell>
