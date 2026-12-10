@@ -2,6 +2,7 @@ import {api} from './api';
 
 export type CompanyFeatures = {
   bookings: boolean;
+  customers: boolean;
   societies: boolean;
   workers: boolean;
   inventory: boolean;
@@ -10,6 +11,19 @@ export type CompanyFeatures = {
   memberships: boolean;
   payments: boolean;
   support: boolean;
+  attendance: boolean;
+  locationBasedAttendance: boolean;
+  complaints: boolean;
+  payroll: boolean;
+  leaveManagement: boolean;
+  employeeManagement: boolean;
+  adminReports: boolean;
+  adminSettings: boolean;
+  automaticTaskAssignment: boolean;
+  taskRescheduling: boolean;
+  dataImportExport: boolean;
+  customerCarQr: boolean;
+  workerCarScan: boolean;
 };
 
 type CompanyFeatureAccess = {

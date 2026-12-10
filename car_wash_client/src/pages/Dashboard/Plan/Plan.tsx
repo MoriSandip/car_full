@@ -18,6 +18,7 @@ import { getApiList } from "@/utils/getApiList";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { CompanyFeatureGate } from "@/components/layout/CompanyFeatureGate";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
@@ -197,7 +198,9 @@ const Plan: React.FC = () => {
               Manage Offers
             </Link>
           </Button>
-          <Button variant="outline" onClick={exportCSV}><Download className="mr-2 h-4 w-4" />Export CSV</Button>
+          <CompanyFeatureGate feature="dataImportExport">
+            <Button variant="outline" onClick={exportCSV}><Download className="mr-2 h-4 w-4" />Export CSV</Button>
+          </CompanyFeatureGate>
           <SupportWriteAction>
             <Button onClick={() => openForm("add")}><Plus className="mr-2 h-4 w-4" />Add Membership Plan</Button>
           </SupportWriteAction>

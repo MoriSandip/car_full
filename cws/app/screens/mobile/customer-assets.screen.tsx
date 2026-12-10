@@ -59,6 +59,7 @@ import { useAppSelector } from '../../store/hooks';
 import { StackScreenProps } from '@react-navigation/stack';
 import { NavigatorParamList } from '../../navigators/navigation-route';
 import { BottomSheet } from '../../components/bottomSheet/BottomSheet';
+import {useGetMyCompanyFeaturesQuery} from '../../store/company.api';
 
 type Section = 'society' | 'flat' | 'car';
 type AssetRouteName = 'CustomerSociety' | 'CustomerFlat' | 'CustomerCar';
@@ -149,6 +150,10 @@ const CustomerAssetsScreen = ({ route }: Props) => {
   const [selectedFlat, setSelectedFlat] = useState<Flat | null>(null);
   const [selectedCar, setSelectedCar] = useState<Car | null>(null);
   const [carQrId, setCarQrId] = useState('');
+  const companyFeaturesQuery = useGetMyCompanyFeaturesQuery();
+  const canShowCarQr =
+    companyFeaturesQuery.data?.data.features.customerCarQr !== false &&
+    companyFeaturesQuery.data?.data.features.workerCarScan !== false;
   const [societyForm, setSocietyForm] = useState(societyDefaults);
   const [flatForm, setFlatForm] = useState(flatDefaults);
   const [carForm, setCarForm] = useState(carDefaults);
@@ -1388,7 +1393,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
                 value={selectedCar.verificationNote}
               />
             </AssetSection>
-            {selectedCar.verificationStatus === 'VERIFIED' ? (
+            {canShowCarQr && selectedCar.verificationStatus === 'VERIFIED' ? (
               <ActionButton
                 title="Show car QR code"
                 onPress={() => {

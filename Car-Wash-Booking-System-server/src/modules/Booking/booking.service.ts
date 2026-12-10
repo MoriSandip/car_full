@@ -38,6 +38,7 @@ import {
 } from './bookingOperations.utils';
 import { normalizeBatchBookingDate } from './bookingBatch.utils';
 import type { CreateBookingPayload } from './booking.validation';
+import { Company } from '../Company/company.model';
 
 const getBookingDateKey = (date: Date) => date.toISOString().slice(0, 10);
 const moveReservedBookingDate = (
@@ -430,6 +431,13 @@ const autoAssignBooking = async (
   booking: HydratedDocument<IBooking>,
   allowLateBackup = false,
 ) => {
+  const companyId = booking.get('companyId');
+  if (companyId) {
+    const company = await Company.findById(companyId)
+      .select('features.automaticTaskAssignment')
+      .lean();
+    if (company?.features?.automaticTaskAssignment === false) return null;
+  }
   const now = new Date();
   const scheduledStart = getScheduledDateTime(
     booking.bookingDate,

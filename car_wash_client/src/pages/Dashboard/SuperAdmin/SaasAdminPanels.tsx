@@ -71,6 +71,7 @@ import SuperAdminMetrics from "./SuperAdminMetrics";
 
 const defaultFeatures: CompanyFeatures = {
   bookings: true,
+  customers: true,
   societies: true,
   workers: true,
   inventory: true,
@@ -79,10 +80,24 @@ const defaultFeatures: CompanyFeatures = {
   memberships: true,
   payments: true,
   support: true,
+  attendance: true,
+  locationBasedAttendance: true,
+  complaints: true,
+  payroll: true,
+  leaveManagement: true,
+  employeeManagement: true,
+  adminReports: true,
+  adminSettings: true,
+  automaticTaskAssignment: true,
+  taskRescheduling: true,
+  dataImportExport: true,
+  customerCarQr: true,
+  workerCarScan: true,
 };
 
 const featureLabels: Array<[keyof CompanyFeatures, string]> = [
   ["bookings", "Bookings"],
+  ["customers", "Customer management"],
   ["societies", "Societies"],
   ["workers", "Workers"],
   ["inventory", "Inventory"],
@@ -91,6 +106,18 @@ const featureLabels: Array<[keyof CompanyFeatures, string]> = [
   ["memberships", "Memberships"],
   ["payments", "Payments"],
   ["support", "Complaints & support"],
+  ["attendance", "Worker attendance"],
+  ["locationBasedAttendance", "Location-based attendance"],
+  ["complaints", "Customer complaints"],
+  ["payroll", "Admin payroll"],
+  ["leaveManagement", "Admin leave management"],
+  ["employeeManagement", "Admin employee management"],
+  ["adminReports", "Admin reports"],
+  ["adminSettings", "Admin settings"],
+  ["automaticTaskAssignment", "Automatic task assignment"],
+  ["taskRescheduling", "Admin task rescheduling"],
+  ["dataImportExport", "Data import/export"],
+  ["workerCarScan", "Car QR workflow (customer QR + worker scan)"],
 ];
 
 const importColumns: Record<
@@ -236,6 +263,8 @@ export const PlanCatalog = () => {
 
   const submitPlan = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const carQrEnabled =
+      planForm.features.workerCarScan && planForm.features.customerCarQr;
     const limits: CompanyLimits = {
       maxBookingsPerMonth: nullableLimit(planForm.maxBookingsPerMonth),
       maxWorkers: nullableLimit(planForm.maxWorkers),
@@ -248,7 +277,11 @@ export const PlanCatalog = () => {
       currency: planForm.currency.trim().toUpperCase(),
       billingInterval: planForm.billingInterval,
       limits,
-      features: planForm.features,
+      features: {
+        ...planForm.features,
+        customerCarQr: carQrEnabled,
+        workerCarScan: carQrEnabled,
+      },
       isActive: editingPlan?.isActive ?? true,
     };
     try {
@@ -453,10 +486,23 @@ export const PlanCatalog = () => {
               <div className="grid gap-2 sm:grid-cols-2">
                 {featureLabels.map(([key, label]) => (
                   <label key={key} className="flex items-center gap-2 text-sm">
-                    <input type="checkbox" checked={planForm.features[key]}
+                    <input
+                      type="checkbox"
+                      checked={
+                        key === "workerCarScan"
+                          ? planForm.features.workerCarScan &&
+                            planForm.features.customerCarQr
+                          : planForm.features[key]
+                      }
                       onChange={(event) => setPlanForm({
                         ...planForm,
-                        features: { ...planForm.features, [key]: event.target.checked },
+                        features: {
+                          ...planForm.features,
+                          [key]: event.target.checked,
+                          ...(key === "workerCarScan"
+                            ? { customerCarQr: event.target.checked }
+                            : {}),
+                        },
                       })} />
                     {label}
                   </label>
@@ -590,7 +636,16 @@ export const CompanyEntitlements = ({
 
   const saveFeatures = async () => {
     try {
-      await updateFeatures({ id: company._id, features }).unwrap();
+      const carQrEnabled =
+        features.workerCarScan && features.customerCarQr;
+      await updateFeatures({
+        id: company._id,
+        features: {
+          ...features,
+          workerCarScan: carQrEnabled,
+          customerCarQr: carQrEnabled,
+        },
+      }).unwrap();
       toast.success("Company modules updated.");
     } catch (error) {
       toast.error(getErrorMessage(error));
@@ -615,7 +670,12 @@ export const CompanyEntitlements = ({
             <p className="rounded-md bg-slate-50 p-3 text-sm text-slate-600">
               Included modules for <strong>{currentPlan.name}</strong>:{" "}
               {featureLabels
-                .filter(([key]) => currentPlan.features[key])
+                .filter(([key]) =>
+                  key === "workerCarScan"
+                    ? currentPlan.features.workerCarScan &&
+                      currentPlan.features.customerCarQr
+                    : currentPlan.features[key],
+                )
                 .map(([, label]) => label)
                 .join(", ") || "No modules enabled"}
             </p>
@@ -740,14 +800,31 @@ export const CompanyEntitlements = ({
             <label key={key} className="flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
-                checked={features[key]}
+                checked={
+                  key === "workerCarScan"
+                    ? features.workerCarScan && features.customerCarQr
+                    : features[key]
+                }
                 disabled={
                   featuresState.isLoading ||
-                  Boolean(currentPlan && !currentPlan.features[key])
+                  Boolean(
+                    currentPlan &&
+                      (key === "workerCarScan"
+                        ? !currentPlan.features.workerCarScan ||
+                          !currentPlan.features.customerCarQr
+                        : !currentPlan.features[key]),
+                  )
                 }
-                onChange={(event) =>
-                  setFeatures({ ...features, [key]: event.target.checked })
-                }
+                onChange={(event) => {
+                  const enabled = event.target.checked;
+                  setFeatures({
+                    ...features,
+                    [key]: enabled,
+                    ...(key === "workerCarScan"
+                      ? { customerCarQr: enabled }
+                      : {}),
+                  });
+                }}
               />
               {label}
             </label>

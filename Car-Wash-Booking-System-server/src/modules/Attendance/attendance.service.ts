@@ -12,6 +12,41 @@ import {
   isWithinAttendanceGeofence,
 } from './attendance.utils';
 import { ImageUploadService } from '../Upload/imageUpload.service';
+import { Company } from '../Company/company.model';
+
+const isLocationAttendanceEnabled = async () => {
+  const companyId = currentTenantContext()?.companyId;
+  if (!companyId) return true;
+  const company = await Company.findById(companyId)
+    .select('features.locationBasedAttendance')
+    .lean();
+  return company?.features?.locationBasedAttendance !== false;
+};
+
+const getAttendanceLocation = async (
+  societyId: Types.ObjectId,
+  latitude?: number,
+  longitude?: number,
+) => {
+  if (!(await isLocationAttendanceEnabled())) {
+    return {
+      latitude: null,
+      longitude: null,
+      distance: null,
+    };
+  }
+  if (latitude === undefined || longitude === undefined) {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      "Location coordinates are required for this company's attendance.",
+    );
+  }
+  return {
+    latitude,
+    longitude,
+    distance: await getGeofenceDistance(societyId, latitude, longitude),
+  };
+};
 
 const getGeofenceDistance = async (
   societyId: Types.ObjectId,
@@ -164,8 +199,8 @@ const getMyAttendanceHistory = async (
 const punchIn = async (
   workerId: string,
   selfie: string,
-  latitude: number,
-  longitude: number,
+  latitude: number | undefined,
+  longitude: number | undefined,
   publicApiOrigin: string,
 ) => {
   const dateKey = getIndiaDateKey();
@@ -187,7 +222,7 @@ const punchIn = async (
       'No shift is scheduled for you today. Contact an administrator.',
     );
   }
-  const distance = await getGeofenceDistance(
+  const location = await getAttendanceLocation(
     shift.societyId,
     latitude,
     longitude,
@@ -203,9 +238,9 @@ const punchIn = async (
       dateKey,
       punchInAt: new Date(),
       punchInSelfie: selfieUpload.url,
-      punchInLatitude: latitude,
-      punchInLongitude: longitude,
-      punchInDistanceMeters: distance,
+      punchInLatitude: location.latitude,
+      punchInLongitude: location.longitude,
+      punchInDistanceMeters: location.distance,
     });
   } catch (error) {
     if (
@@ -224,8 +259,8 @@ const punchIn = async (
 const punchOut = async (
   workerId: string,
   selfie: string,
-  latitude: number,
-  longitude: number,
+  latitude: number | undefined,
+  longitude: number | undefined,
   publicApiOrigin: string,
 ) => {
   const dateKey = getIndiaDateKey();
@@ -260,7 +295,7 @@ const punchOut = async (
       'Today’s attendance has no scheduled society. Contact an administrator.',
     );
   }
-  const distance = await getGeofenceDistance(societyId, latitude, longitude);
+  const location = await getAttendanceLocation(societyId, latitude, longitude);
   const selfieUpload = await ImageUploadService.uploadDataUrl(
     selfie,
     publicApiOrigin,
@@ -275,9 +310,9 @@ const punchOut = async (
       $set: {
         punchOutAt: new Date(),
         punchOutSelfie: selfieUpload.url,
-        punchOutLatitude: latitude,
-        punchOutLongitude: longitude,
-        punchOutDistanceMeters: distance,
+        punchOutLatitude: location.latitude,
+        punchOutLongitude: location.longitude,
+        punchOutDistanceMeters: location.distance,
       },
     },
     { new: true, runValidators: true },

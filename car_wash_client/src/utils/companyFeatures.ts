@@ -4,6 +4,7 @@ export type CompanyFeatureKey = keyof CompanyFeatures;
 
 const routeFeatures: Array<[string, CompanyFeatureKey[]]> = [
   ["/customer", ["bookings"]],
+  ["/dashboard/customers", ["customers"]],
   ["/dashboard/bookings", ["bookings"]],
   ["/dashboard/bookingsNew", ["bookings"]],
   ["/dashboard/booking", ["bookings"]],
@@ -19,16 +20,23 @@ const routeFeatures: Array<[string, CompanyFeatureKey[]]> = [
   ["/dashboard/workers/shifts", ["workers", "bookings"]],
   ["/dashboard/workers", ["workers"]],
   ["/dashboard/attendance", ["workers"]],
+  ["/dashboard/attendance", ["attendance"]],
   ["/dashboard/leave-payroll", ["workers"]],
+  ["/dashboard/leave-payroll", ["leaveManagement"]],
+  ["/dashboard/leave-payroll/payroll", ["workers", "payroll"]],
   ["/dashboard/inventory", ["inventory"]],
   ["/dashboard/offers", ["offers"]],
-  ["/dashboard/reports", ["reports"]],
+  ["/dashboard/reports", ["reports", "adminReports"]],
+  ["/dashboard/settings", ["adminSettings"]],
+  ["/dashboard/support", ["support", "complaints"]],
+  ["/dashboard/workers", ["employeeManagement"]],
   ["/dashboard/memberships", ["memberships"]],
   ["/dashboard/plan", ["memberships"]],
   ["/dashboard/payments", ["payments"]],
   ["/dashboard/cash-collections", ["payments"]],
   ["/dashboard/support", ["support"]],
   ["/dashboard/platform-support", ["support"]],
+  ["/dashboard/companies/reports/export", ["dataImportExport"]],
   ["/customer/book-service", ["bookings"]],
   ["/customer/bookings", ["bookings"]],
   ["/customer/status", ["bookings"]],
@@ -36,13 +44,14 @@ const routeFeatures: Array<[string, CompanyFeatureKey[]]> = [
   ["/customer/transactions", ["payments"]],
   ["/customer/wallet", ["payments"]],
   ["/customer/support", ["support"]],
+  ["/customer/support", ["complaints"]],
   ["/customer/society", ["societies"]],
   ["/customer/flat", ["societies"]],
   ["/customer/car", ["societies"]],
   ["/worker", ["workers", "bookings"]],
   ["/bookings", ["workers", "bookings"]],
-  ["/worker/attendance", ["workers"]],
-  ["/worker/leave-payroll", ["workers"]],
+  ["/worker/attendance", ["workers", "attendance"]],
+  ["/worker/leave-payroll", ["workers", "leaveManagement"]],
   ["/worker/cash-transactions", ["workers", "payments"]],
 ];
 
@@ -58,7 +67,10 @@ export const companyFeaturesForRoute = (pathname: string) => {
     ...new Set(
       routeFeatures
         .filter(([prefix]) =>
-          prefix === "/worker" || prefix === "/customer"
+          prefix === "/worker" ||
+          prefix === "/customer" ||
+          prefix === "/dashboard/workers" ||
+          prefix === "/dashboard/leave-payroll"
             ? path === prefix
             : matchesPath(path, prefix),
         )

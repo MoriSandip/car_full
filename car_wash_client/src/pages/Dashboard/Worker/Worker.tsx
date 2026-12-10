@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/card";
 
 import { Button } from "@/components/ui/button";
+import { CompanyFeatureGate } from "@/components/layout/CompanyFeatureGate";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
@@ -372,14 +373,16 @@ const Worker: React.FC = () => {
         )}
 
         <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            onClick={exportCSV}
-            disabled={isExporting || workers.length === 0}
-          >
-            <Download className="mr-2 h-4 w-4" />
-            {isExporting ? "Exporting..." : "Export CSV"}
-          </Button>
+          <CompanyFeatureGate feature="dataImportExport">
+            <Button
+              variant="outline"
+              onClick={exportCSV}
+              disabled={isExporting || workers.length === 0}
+            >
+              <Download className="mr-2 h-4 w-4" />
+              {isExporting ? "Exporting..." : "Export CSV"}
+            </Button>
+          </CompanyFeatureGate>
 
           <SupportWriteAction>
             <Button onClick={openAddForm}>

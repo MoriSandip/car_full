@@ -12,14 +12,14 @@ const routeFeatures: Partial<Record<string, (keyof CompanyFeatures)[]>> = {
   CustomerCar: ['societies'],
   CustomerTransactions: ['payments'],
   CustomerWallet: ['payments'],
-  CustomerSupport: ['support'],
+  CustomerSupport: ['support', 'complaints'],
   WorkerMain: ['bookings', 'workers'],
   WorkerDashboard: ['bookings', 'workers'],
   WorkerJobs: ['bookings', 'workers'],
-  WorkerAttendance: ['workers'],
-  WorkerAttendanceReport: ['workers'],
+  WorkerAttendance: ['workers', 'attendance'],
+  WorkerAttendanceReport: ['workers', 'attendance'],
   WorkerCashTransactions: ['workers', 'payments'],
-  WorkerLeavePayroll: ['workers'],
+  WorkerLeavePayroll: ['workers', 'leaveManagement'],
 };
 
 export const routeCompanyFeatures = (routeName: string) =>

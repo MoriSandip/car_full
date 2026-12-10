@@ -55,6 +55,15 @@ The Car Wash Booking System is a society-based car wash management platform cons
 | SaaS billing | ⬜ Planned | Plan status and payment references are managed manually; automatic SaaS charges are not implemented |
 | Additional Super Admin accounts | ⚠️ Partial / verify | Initial bootstrap is present; a separate workflow to manage additional Super Admins was not confirmed |
 
+### Company-level feature entitlements
+
+Super Admins can enable or disable these capabilities per company from **Super Admin → Company feature access**. Plans also limit which capabilities a company may receive. Disabled features are enforced by the API and hidden in relevant web/mobile flows; legacy companies retain their existing enabled behavior.
+
+- Worker attendance, including optional GPS/geofence-based attendance
+- Customer complaints, payroll, leave management, employee management, reports and settings
+- Automatic task assignment, admin task rescheduling, and data import/export
+- The car QR workflow: when enabled, customers can generate a car QR and workers must scan it before starting work; when disabled, neither customer QR generation nor worker scan verification is available
+
 # 3. Worker App
 
 | Module | Status | Implementation Details |

@@ -60,6 +60,7 @@ import { useGetFlatsQuery } from "@/redux/features/flat/flatApi";
 import { useGetWashServicesQuery } from "@/redux/features/washService/washServiceApi";
 import { useGetSocietiesQuery } from "@/redux/features/society/societyApi";
 import { useGetMembershipsQuery } from "@/redux/features/membership/membershipApi";
+import { useGetMyCompanyFeaturesQuery } from "@/redux/features/settings/settingsApi";
 
 import {
   type BookingStatus,
@@ -270,6 +271,11 @@ const statusClass = (status: string) => {
 };
 
 const BookingPage: React.FC = () => {
+  const { data: companyFeaturesResponse } = useGetMyCompanyFeaturesQuery();
+  const canImportExport =
+    companyFeaturesResponse?.data.features.dataImportExport !== false;
+  const canReschedule =
+    companyFeaturesResponse?.data.features.taskRescheduling !== false;
   const [form, setForm] = useState<BookingForm>({ ...initialForm });
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -1001,14 +1007,14 @@ const BookingPage: React.FC = () => {
               Allocate free plan service
             </Button>
           </SupportWriteAction>
-          <Button
+          {canImportExport ? <Button
             variant="outline"
             onClick={exportCSV}
             disabled={bookings.length === 0}
           >
             <Download className="mr-2 h-4 w-4" />
             Export CSV
-          </Button>
+          </Button> : null}
 
           <Button
             variant="outline"
@@ -1349,7 +1355,7 @@ const BookingPage: React.FC = () => {
                               <SupportWriteAction>
                                 {!["Completed", "Cancelled", "InProgress"].includes(
                                   booking.status,
-                                ) && (
+                                ) && canReschedule && (
                                   <IconActionButton
                                     label="Reschedule booking"
                                     onClick={() => {

@@ -68,6 +68,7 @@ import {
   useReportWorkerBookingCustomerNoShowMutation,
   useUpdateWorkerBookingEtaMutation,
 } from "@/redux/features/worker/workerApi";
+import { useGetMyCompanyFeaturesQuery } from "@/redux/features/settings/settingsApi";
 import { MAX_IMAGE_UPLOAD_SIZE_BYTES } from "@/utils/imageLimits";
 
 type TWorkStatus = "NotStarted" | "Working" | "Paused" | "Completed";
@@ -601,6 +602,10 @@ const AssignedBookings: React.FC = () => {
     useReportWorkerBookingCustomerNoShowMutation();
   const [updateBookingEta, { isLoading: isUpdatingEta }] =
     useUpdateWorkerBookingEtaMutation();
+  const { data: companyFeaturesResponse } = useGetMyCompanyFeaturesQuery();
+  const requireCarScan =
+    companyFeaturesResponse?.data.features.workerCarScan !== false &&
+    companyFeaturesResponse?.data.features.customerCarQr !== false;
   const [etaDrafts, setEtaDrafts] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -1140,7 +1145,7 @@ const AssignedBookings: React.FC = () => {
             Report customer unavailable
           </Button>
         ) : null}
-        {booking.vehicleQrVerifiedForWorker ? (
+        {!requireCarScan ? null : booking.vehicleQrVerifiedForWorker ? (
           <span className="text-xs font-medium text-green-700">
             Car QR verified for this wash.
           </span>
@@ -1172,7 +1177,7 @@ const AssignedBookings: React.FC = () => {
               !booking.status ||
               !["Pending", "Confirmed"].includes(booking.status) ||
               !booking.beforePhoto ||
-              !booking.vehicleQrVerifiedForWorker ||
+              (requireCarScan && !booking.vehicleQrVerifiedForWorker) ||
               !booking.vehicleInspectionCompletedForWorker ||
               booking.vehicleInspection?.vehicleCategoryMatches !== "Yes" ||
               booking.vehicleInspection?.serviceApplicable !== "Yes"

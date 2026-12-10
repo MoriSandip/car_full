@@ -37,6 +37,7 @@ import {
   useGetReportBookingsQuery,
   useLazyGetReportBookingsQuery,
 } from "@/redux/features/report/reportApi";
+import { useGetMyCompanyFeaturesQuery } from "@/redux/features/settings/settingsApi";
 
 const pageSize = 25;
 const maxExportRows = 20_000;
@@ -345,6 +346,9 @@ const bookingCsvRows = (bookings: ReportBooking[]): CsvCell[][] => [
 ];
 
 export default function ReportsAnalytics() {
+  const { data: companyFeaturesResponse } = useGetMyCompanyFeaturesQuery();
+  const canImportExport =
+    companyFeaturesResponse?.data.features.dataImportExport !== false;
   const [from, setFrom] = useState(monthStartKey);
   const [to, setTo] = useState(() => localDateKey(new Date()));
   const [societyId, setSocietyId] = useState("");
@@ -439,7 +443,7 @@ export default function ReportsAnalytics() {
                 Booking trends, recorded revenue, society and worker performance.
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
+            {canImportExport ? <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
                 variant="outline"
@@ -457,7 +461,7 @@ export default function ReportsAnalytics() {
                 <Download className="mr-2 h-4 w-4" aria-hidden="true" />
                 Export analytics CSV
               </Button>
-            </div>
+            </div> : null}
           </div>
         }
         hasActiveFilters={

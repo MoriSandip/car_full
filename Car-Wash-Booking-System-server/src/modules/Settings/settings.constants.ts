@@ -219,25 +219,71 @@ const companyFeatureRoutes: Array<[string, CompanyFeature]> = [
   ["/plans", "memberships"],
   ["/memberships", "memberships"],
   ["/workers", "workers"],
+  ["/workers/attendance", "attendance"],
+  ["/workers/leaves", "leaveManagement"],
+  ["/workers/payroll", "payroll"],
   ["/inventory", "inventory"],
   ["/offers", "offers"],
   ["/reports", "reports"],
+  ["/reports", "adminReports"],
   ["/companies/reports", "reports"],
+  ["/companies/reports", "adminReports"],
+  ["/companies/reports/export", "dataImportExport"],
+  ["/settings", "adminSettings"],
   ["/companies/support-requests", "support"],
   ["/complaints", "support"],
+  ["/complaints", "complaints"],
+  ["/bookings/auto-assign", "automaticTaskAssignment"],
 ];
 
 export const companyFeaturesForPath = (
   originalUrl: string,
+  method?: string,
+  body?: unknown,
+  role?: string,
 ): CompanyFeature[] => {
   const path = originalUrl.split("?")[0].replace(/^\/api\/v\d+/, "");
   if (path === "/workers/me") return [];
-  return companyFeatureRoutes
+  const features = companyFeatureRoutes
     .filter(
       ([prefix]) => path === prefix || path.startsWith(`${prefix}/`),
     )
     .map(([, feature]) => feature)
     .filter((feature, index, features) => features.indexOf(feature) === index);
+  if (
+    path === "/customers" ||
+    (/^\/customers\/[^/]+$/.test(path) &&
+      !["/customers/me", "/customers/register", "/customers/login"].includes(path))
+  ) {
+    features.push("customers");
+  }
+  if (/^\/cars\/[^/]+\/qr$/.test(path)) {
+    features.push("customerCarQr", "workerCarScan");
+  }
+  if (/^\/workers\/assigned-bookings\/[^/]+\/verify-vehicle$/.test(path)) {
+    features.push("workerCarScan");
+  }
+  if (
+    path === "/workers" ||
+    path === "/workers/stats" ||
+    /^\/workers\/[a-f\d]{24}(?:\/verification)?$/i.test(path)
+  ) {
+    features.push("employeeManagement");
+  }
+  if (
+    role === "admin" &&
+    (method === "PATCH" || method === "PUT") &&
+    path.startsWith("/bookings/") &&
+    typeof body === "object" &&
+    body !== null &&
+    ("bookingDate" in body || "bookingTime" in body)
+  ) {
+    features.push("taskRescheduling");
+  }
+  if (path === "/settings/me/access") {
+    return features.filter((feature) => feature !== "adminSettings");
+  }
+  return [...new Set(features)];
 };
 
 export const isCompanySupportRequestAdminEndpoint = (

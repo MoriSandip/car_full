@@ -11,6 +11,7 @@ import {
   UserX,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CompanyFeatureGate } from "@/components/layout/CompanyFeatureGate";
 import { toast } from "sonner";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
@@ -251,14 +252,16 @@ const CustomerManagement: React.FC = () => {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            onClick={exportCSV}
-            disabled={isExporting || filteredCustomers.length === 0}
-          >
-            <Download className="mr-2 h-4 w-4" />
-            Export CSV
-          </Button>
+          <CompanyFeatureGate feature="dataImportExport">
+            <Button
+              variant="outline"
+              onClick={exportCSV}
+              disabled={isExporting || filteredCustomers.length === 0}
+            >
+              <Download className="mr-2 h-4 w-4" />
+              Export CSV
+            </Button>
+          </CompanyFeatureGate>
           <SupportWriteAction>
             <Button onClick={() => openForm("add")}>
               <Plus className="mr-2 h-4 w-4" />

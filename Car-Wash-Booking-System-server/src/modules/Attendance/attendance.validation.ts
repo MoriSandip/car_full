@@ -24,9 +24,13 @@ const selfie = z
 const punchValidationSchema = z.object({
   body: z.object({
     selfie,
-    latitude: z.number().finite().min(-90).max(90),
-    longitude: z.number().finite().min(-180).max(180),
-  }),
+    latitude: z.number().finite().min(-90).max(90).optional(),
+    longitude: z.number().finite().min(-180).max(180).optional(),
+  }).refine(
+    ({ latitude, longitude }) =>
+      (latitude === undefined) === (longitude === undefined),
+    "Provide both location coordinates or neither.",
+  ),
 });
 
 export const AttendanceValidation = { punchValidationSchema };

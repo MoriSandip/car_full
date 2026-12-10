@@ -25,6 +25,7 @@ import {
   useGetMyShiftQuery,
   usePunchAttendanceMutation,
 } from '../../store/worker.api';
+import {useGetMyCompanyFeaturesQuery} from '../../store/company.api';
 import {
   describeImageAsset,
   imageDataUrl,
@@ -84,6 +85,9 @@ const WorkerAttendanceScreen = () => {
   const { data, isLoading, isError, refetch, isFetching } =
     useGetMyAttendanceQuery();
   const shiftQuery = useGetMyShiftQuery();
+  const companyFeaturesQuery = useGetMyCompanyFeaturesQuery();
+  const locationBasedAttendance =
+    companyFeaturesQuery.data?.data.features.locationBasedAttendance !== false;
   const [punch, mutation] = usePunchAttendanceMutation();
   const [selfie, setSelfie] = useState('');
   const [selfiePreview, setSelfiePreview] = useState('');
@@ -153,7 +157,9 @@ const WorkerAttendanceScreen = () => {
     }
     setError('');
     try {
-      const location = await getCurrentLocation();
+      const location = locationBasedAttendance
+        ? await getCurrentLocation()
+        : {};
       await punch({
         action: isPunchedIn ? 'out' : 'in',
         selfie,
@@ -210,7 +216,9 @@ const WorkerAttendanceScreen = () => {
                 </Text>
                 {shiftQuery.data?.data ? (
                   <Text style={styles.copy}>
-                    Punch in and out within 150 metres of this worksite.
+                    {locationBasedAttendance
+                      ? 'Punch in and out within 150 metres of this worksite.'
+                      : 'This company uses attendance without location verification.'}
                   </Text>
                 ) : null}
               </View>

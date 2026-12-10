@@ -53,6 +53,7 @@ import {
   useLazyGetBookingsForAssignmentQuery,
   useGetWorkersForAssignmentQuery,
 } from "@/redux/features/bookingNew/bookingAssignmentApi";
+import { useGetMyCompanyFeaturesQuery } from "@/redux/features/settings/settingsApi";
 
 const getId = (value: any): string => {
   if (value == null) return "";
@@ -239,6 +240,10 @@ const BookingAssignment: React.FC = () => {
 
   const [autoAssignBookings, { isLoading: isAutoAssigning }] =
     useAutoAssignUnassignedBookingsMutation();
+  const { data: companyFeaturesResponse } = useGetMyCompanyFeaturesQuery();
+  const features = companyFeaturesResponse?.data.features;
+  const canAutoAssign = features?.automaticTaskAssignment !== false;
+  const canImportExport = features?.dataImportExport !== false;
 
   const bookings = useMemo(
     () => getList(bookingResponse),
@@ -429,7 +434,7 @@ const BookingAssignment: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <SupportWriteAction>
+          {canAutoAssign ? <SupportWriteAction>
             <Button
               variant="outline"
               onClick={() => void handleAutoAssign()}
@@ -438,11 +443,11 @@ const BookingAssignment: React.FC = () => {
               <Users className="mr-2 h-4 w-4" />
               {isAutoAssigning ? "Assigning…" : "Auto-assign month"}
             </Button>
-          </SupportWriteAction>
-          <Button variant="outline" onClick={exportCSV}>
+          </SupportWriteAction> : null}
+          {canImportExport ? <Button variant="outline" onClick={exportCSV}>
             <Download className="mr-2 h-4 w-4" />
             Export CSV
-          </Button>
+          </Button> : null}
 
           <Button
             variant="outline"

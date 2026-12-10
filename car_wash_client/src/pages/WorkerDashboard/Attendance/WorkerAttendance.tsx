@@ -5,6 +5,7 @@ import {
   useGetMyShiftQuery,
   usePunchAttendanceMutation,
 } from "@/redux/features/worker/workerApi";
+import { useGetMyCompanyFeaturesQuery } from "@/redux/features/settings/settingsApi";
 import { MAX_IMAGE_UPLOAD_DATA_URL_LENGTH } from "@/utils/imageLimits";
 
 const compressSelfie = (file: File) =>
@@ -75,6 +76,9 @@ const WorkerAttendance = () => {
     isError: isShiftError,
     refetch: refetchShift,
   } = useGetMyShiftQuery();
+  const { data: companyFeaturesResponse } = useGetMyCompanyFeaturesQuery();
+  const locationBasedAttendance =
+    companyFeaturesResponse?.data.features.locationBasedAttendance !== false;
   const [punch, mutation] = usePunchAttendanceMutation();
   const isPunchedIn = Boolean(attendance);
   const isPunchedOut = Boolean(attendance?.punchOutAt);
@@ -102,7 +106,9 @@ const WorkerAttendance = () => {
     }
     setError("");
     try {
-      const location = await getCurrentLocation();
+      const location = locationBasedAttendance
+        ? await getCurrentLocation()
+        : {};
       await punch({
         action: isPunchedIn ? "out" : "in",
         selfie,
@@ -122,6 +128,9 @@ const WorkerAttendance = () => {
         <h1 className="text-2xl font-bold text-slate-900">My Attendance</h1>
         <p className="mt-1 text-sm text-slate-500">
           Take a selfie to record today&apos;s punch in and punch out.
+          {locationBasedAttendance
+            ? " Location is checked against your scheduled worksite."
+            : " This company uses attendance without location verification."}
         </p>
       </header>
 

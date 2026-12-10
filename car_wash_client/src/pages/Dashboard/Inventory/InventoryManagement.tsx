@@ -6,6 +6,7 @@ import ListPagination from "@/components/ListPagination";
 import SortableTableHead from "@/components/SortableTableHead";
 import useServerTable from "@/components/useServerTable";
 import { Button } from "@/components/ui/button";
+import { CompanyFeatureGate } from "@/components/layout/CompanyFeatureGate";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -661,10 +662,12 @@ export default function InventoryManagement() {
                       </CardDescription>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      <Button type="button" variant="outline" onClick={() => void exportStock()} disabled={!stockResponse || stockExportState.isLoading}>
-                        <Download className="mr-2 h-4 w-4" aria-hidden="true" />
-                        Export stock CSV
-                      </Button>
+                      <CompanyFeatureGate feature="dataImportExport">
+                        <Button type="button" variant="outline" onClick={() => void exportStock()} disabled={!stockResponse || stockExportState.isLoading}>
+                          <Download className="mr-2 h-4 w-4" aria-hidden="true" />
+                          Export stock CSV
+                        </Button>
+                      </CompanyFeatureGate>
                       <SupportWriteAction>
                         <Button type="button" variant="outline" onClick={() => {
                           setStockForm(emptyStockForm);
@@ -991,10 +994,12 @@ export default function InventoryManagement() {
                         Receipts, purchases, consumption, and adjustments are recorded with before/after balances.
                       </CardDescription>
                     </div>
-                    <Button type="button" variant="outline" onClick={exportLedger} disabled={!ledgerResponse}>
-                      <Download className="mr-2 h-4 w-4" aria-hidden="true" />
-                      Export this page
-                    </Button>
+                    <CompanyFeatureGate feature="dataImportExport">
+                      <Button type="button" variant="outline" onClick={exportLedger} disabled={!ledgerResponse}>
+                        <Download className="mr-2 h-4 w-4" aria-hidden="true" />
+                        Export this page
+                      </Button>
+                    </CompanyFeatureGate>
                   </div>
                 }
                 hasActiveFilters={Boolean(ledgerItemId)}

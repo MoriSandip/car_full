@@ -10,11 +10,18 @@ import {
 } from "./settings.constants";
 import {
   defaultCompanyFeatures,
+  isCarQrWorkflowEnabled,
   restrictCompanyFeaturesToPlan,
 } from "../Company/saas.types";
 
 test("company feature mapping covers shared customer, worker, and admin module routes", () => {
   assert.deepEqual(companyFeaturesForPath("/api/v1/cars/my"), ["societies"]);
+  assert.deepEqual(companyFeaturesForPath("/api/v1/customers"), ["customers"]);
+  assert.deepEqual(
+    companyFeaturesForPath("/api/v1/customers/507f1f77bcf86cd799439011"),
+    ["customers"],
+  );
+  assert.deepEqual(companyFeaturesForPath("/api/v1/customers/me"), []);
   assert.deepEqual(companyFeaturesForPath("/api/v1/memberships/mine"), [
     "memberships",
   ]);
@@ -30,8 +37,76 @@ test("company feature mapping covers shared customer, worker, and admin module r
     "bookings",
     "workers",
   ]);
+  assert.deepEqual(companyFeaturesForPath("/api/v1/workers/attendance/punch-in"), [
+    "workers",
+    "attendance",
+  ]);
+  assert.deepEqual(companyFeaturesForPath("/api/v1/workers"), [
+    "workers",
+    "employeeManagement",
+  ]);
+  assert.deepEqual(companyFeaturesForPath("/api/v1/workers/stats"), [
+    "workers",
+    "employeeManagement",
+  ]);
+  assert.deepEqual(companyFeaturesForPath("/api/v1/workers/payroll"), [
+    "workers",
+    "payroll",
+  ]);
+  assert.deepEqual(companyFeaturesForPath("/api/v1/workers/leaves"), [
+    "workers",
+    "leaveManagement",
+  ]);
+  assert.deepEqual(companyFeaturesForPath("/api/v1/cars/abc/qr"), [
+    "societies",
+    "customerCarQr",
+    "workerCarScan",
+  ]);
+  assert.deepEqual(
+    companyFeaturesForPath(
+      "/api/v1/workers/assigned-bookings/abc/verify-vehicle",
+    ),
+    ["bookings", "workers", "workerCarScan"],
+  );
+  assert.deepEqual(
+    companyFeaturesForPath(
+      "/api/v1/bookings/abc",
+      "PATCH",
+      { bookingDate: "2026-12-10", bookingTime: "10:00" },
+      "admin",
+    ),
+    ["bookings", "taskRescheduling"],
+  );
+  assert.deepEqual(
+    companyFeaturesForPath(
+      "/api/v1/bookings/abc",
+      "PATCH",
+      { bookingDate: "2026-12-10", bookingTime: "10:00" },
+      "CUSTOMER",
+    ),
+    ["bookings"],
+  );
+  assert.deepEqual(
+    companyFeaturesForPath("/api/v1/bookings/abc", "PATCH", {
+      status: "Confirmed",
+    }),
+    ["bookings"],
+  );
   assert.deepEqual(companyFeaturesForPath("/api/v1/companies/reports"), [
     "reports",
+    "adminReports",
+  ]);
+  assert.deepEqual(
+    companyFeaturesForPath("/api/v1/companies/reports/export"),
+    ["reports", "adminReports", "dataImportExport"],
+  );
+  assert.deepEqual(companyFeaturesForPath("/api/v1/settings/me/access"), []);
+  assert.deepEqual(companyFeaturesForPath("/api/v1/settings/app"), [
+    "adminSettings",
+  ]);
+  assert.deepEqual(companyFeaturesForPath("/api/v1/complaints"), [
+    "support",
+    "complaints",
   ]);
   assert.deepEqual(companyFeaturesForPath("/api/v1/workers/me"), []);
   assert.deepEqual(
@@ -63,6 +138,20 @@ test("company feature overrides cannot enable modules excluded from the subscrip
     restrictCompanyFeaturesToPlan(requestedFeatures, { support: true }).bookings,
     false,
   );
+  assert.equal(
+    restrictCompanyFeaturesToPlan(
+      { ...defaultCompanyFeatures(), locationBasedAttendance: true },
+      { ...defaultCompanyFeatures(), locationBasedAttendance: false },
+    ).locationBasedAttendance,
+    false,
+  );
+});
+
+test("car QR generation and worker scan share one company entitlement", () => {
+  assert.equal(isCarQrWorkflowEnabled({ workerCarScan: false }), false);
+  assert.equal(isCarQrWorkflowEnabled({ customerCarQr: false }), false);
+  assert.equal(isCarQrWorkflowEnabled({ workerCarScan: true }), true);
+  assert.equal(isCarQrWorkflowEnabled(), true);
 });
 
 test("company support ticket endpoints are available to company Admins only", () => {

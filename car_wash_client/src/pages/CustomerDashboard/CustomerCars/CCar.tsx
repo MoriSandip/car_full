@@ -59,6 +59,7 @@ import {
   type TCar,
   type TCarPayload,
 } from "@/redux/features/car/carApi";
+import { useGetMyCompanyFeaturesQuery } from "@/redux/features/settings/settingsApi";
 
 type TFormMode = "add" | "edit" | "view";
 
@@ -239,6 +240,10 @@ const CCar: React.FC = () => {
   const [selectedCar, setSelectedCar] = useState<TCar | undefined>();
   const [carQrTarget, setCarQrTarget] = useState<TCarItem | null>(null);
   const table = useServerTable("createdAt");
+  const { data: companyFeaturesResponse } = useGetMyCompanyFeaturesQuery();
+  const canShowCarQr =
+    companyFeaturesResponse?.data.features.customerCarQr !== false &&
+    companyFeaturesResponse?.data.features.workerCarScan !== false;
 
   const {
     data: carsResponse,
@@ -613,7 +618,7 @@ const CCar: React.FC = () => {
                         </td>
 
                         <td className="px-4 py-3 text-right">
-                          {["VERIFIED", "APPROVED"].includes(
+                          {canShowCarQr && ["VERIFIED", "APPROVED"].includes(
                             getVerificationStatus(car),
                           ) ? (
                             <IconActionButton

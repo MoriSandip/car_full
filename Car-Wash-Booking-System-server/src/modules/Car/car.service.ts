@@ -182,8 +182,6 @@ const createCar = async (
     verifiedBy: isAdmin ? new Types.ObjectId(userId) : null,
     verifiedAt: isAdmin ? new Date() : null,
     verificationNote: "",
-    qrToken: isAdmin ? randomBytes(32).toString("hex") : undefined,
-
     isDeleted: false,
   });
 
@@ -612,7 +610,6 @@ const verifyCar = async (id: string, adminId: string) => {
           verifiedBy: new Types.ObjectId(adminId),
           verifiedAt: new Date(),
           verificationNote: "",
-          qrToken: randomBytes(32).toString("hex"),
         },
       },
       { new: true, runValidators: true },

@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { CompanyFeatureGate } from "@/components/layout/CompanyFeatureGate";
 import IconActionButton from "@/components/IconActionButton";
 import ListPagination from "@/components/ListPagination";
 import SortableTableHead from "@/components/SortableTableHead";
@@ -496,15 +497,17 @@ const Society = () => {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleExportCSV}
-            disabled={isExporting}
-          >
-            <Download className="mr-2 h-4 w-4" />
-            {isExporting ? "Exporting..." : "Export CSV"}
-          </Button>
+          <CompanyFeatureGate feature="dataImportExport">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleExportCSV}
+              disabled={isExporting}
+            >
+              <Download className="mr-2 h-4 w-4" />
+              {isExporting ? "Exporting..." : "Export CSV"}
+            </Button>
+          </CompanyFeatureGate>
 
           <SupportWriteAction>
             <Button type="button" onClick={openAddDialog}>

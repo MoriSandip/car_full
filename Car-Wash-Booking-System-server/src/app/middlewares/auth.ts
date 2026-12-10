@@ -37,9 +37,15 @@ const assertCompanyAccess = (
   },
   req: Request,
   supportMode = false,
+  role = '',
 ) => {
   if (!supportMode) {
-    const disabledFeature = companyFeaturesForPath(req.originalUrl).find(
+    const disabledFeature = companyFeaturesForPath(
+      req.originalUrl,
+      req.method,
+      req.body,
+      role,
+    ).find(
       (feature) => company.features?.[feature] === false,
     );
     if (disabledFeature) {
@@ -173,7 +179,7 @@ const auth = (...requiredRoles: string[]) => {
             'Worker company is inactive or unavailable.',
           );
         }
-        assertCompanyAccess(company, req);
+        assertCompanyAccess(company, req, false, role);
         const validSocietyIds = await Society.distinct('_id', {
           _id: { $in: societyIds },
           companyId: company._id,
@@ -250,7 +256,7 @@ const auth = (...requiredRoles: string[]) => {
             'Customer company is inactive or unavailable.',
           );
         }
-        assertCompanyAccess(company, req);
+        assertCompanyAccess(company, req, false, role);
 
         (req as any).user = decoded;
         (req as any).customer = customer;
@@ -455,7 +461,7 @@ const auth = (...requiredRoles: string[]) => {
         if (!supportCompany) {
           throw new AppError(httpStatus.NOT_FOUND, 'Support company was not found.');
         }
-        assertCompanyAccess(supportCompany, req, true);
+        assertCompanyAccess(supportCompany, req, true, role);
         return runWithTenantContext(
           {
             companyId: supportSession.companyId,
@@ -515,7 +521,7 @@ const auth = (...requiredRoles: string[]) => {
               'Administrator company is inactive or unavailable.',
             );
           }
-          assertCompanyAccess(company, req);
+          assertCompanyAccess(company, req, false, role);
           tenantContext.companyId = company._id;
         }
         const isActivityPageView =

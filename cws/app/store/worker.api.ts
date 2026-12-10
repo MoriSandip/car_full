@@ -217,8 +217,8 @@ export const workerApi = api.injectEndpoints({
       {
         action: 'in' | 'out';
         selfie: string;
-        latitude: number;
-        longitude: number;
+        latitude?: number;
+        longitude?: number;
       }
     >({
       query: ({action, ...body}) => ({

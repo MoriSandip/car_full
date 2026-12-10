@@ -6,6 +6,7 @@ import ListImage from "@/components/ListImage";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CompanyFeatureGate } from "@/components/layout/CompanyFeatureGate";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { useSupportReadOnly } from "@/components/layout/SupportModeReadOnlyContext";
 import {
@@ -175,15 +176,17 @@ const AllService = () => {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-9 gap-2"
-                  onClick={handleExport}
-                >
-                  <File className="h-4 w-4" />
-                  Export CSV
-                </Button>
+                <CompanyFeatureGate feature="dataImportExport">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-9 gap-2"
+                    onClick={handleExport}
+                  >
+                    <File className="h-4 w-4" />
+                    Export CSV
+                  </Button>
+                </CompanyFeatureGate>
 
                 <SupportWriteAction>
                   <Button

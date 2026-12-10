@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { CompanyFeatureGate } from "@/components/layout/CompanyFeatureGate";
 import IconActionButton from "@/components/IconActionButton";
 import ListPagination from "@/components/ListPagination";
 import SortableTableHead from "@/components/SortableTableHead";
@@ -505,14 +506,16 @@ const Flat: React.FC = () => {
             Refresh
           </Button>
 
-          <Button
-            variant="outline"
-            onClick={exportCSV}
-            disabled={isExporting}
-          >
-            <Download className="mr-2 h-4 w-4" />
-            {isExporting ? "Exporting..." : "Export CSV"}
-          </Button>
+          <CompanyFeatureGate feature="dataImportExport">
+            <Button
+              variant="outline"
+              onClick={exportCSV}
+              disabled={isExporting}
+            >
+              <Download className="mr-2 h-4 w-4" />
+              {isExporting ? "Exporting..." : "Export CSV"}
+            </Button>
+          </CompanyFeatureGate>
 
           <SupportWriteAction>
             <Button onClick={openAddForm}>

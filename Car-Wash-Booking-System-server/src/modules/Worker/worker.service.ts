@@ -21,6 +21,7 @@ import {
 import { WalletService } from '../payment/wallet.service';
 import { NotificationService } from '../Notification/notification.service';
 import { Company } from '../Company/company.model';
+import { isCarQrWorkflowEnabled } from '../Company/saas.types';
 import { Society } from '../Society/society.model';
 import { currentTenantContext, runWithTenantContext } from '../../app/tenancy/tenantContext';
 import { ImageUploadService } from '../Upload/imageUpload.service';
@@ -1145,18 +1146,26 @@ const updateAssignedBookingWork = async (
       throw new Error("Only pending or confirmed bookings can be started");
     }
 
-    const qrVerifiedToday =
-      booking.vehicleQrVerifiedAt &&
-      getIndiaDateKey(booking.vehicleQrVerifiedAt) === getIndiaDateKey(now);
-    if (
-      !qrVerifiedToday ||
-      String(booking.vehicleQrVerifiedBy) !== workerId ||
-      String(booking.vehicleQrVerifiedCarId) !== String(booking.carId)
-    ) {
-      throw new AppError(
-        400,
-        "Scan and verify the customer's car QR code before starting work",
-      );
+    const companyId = currentTenantContext()?.companyId;
+    const company = companyId
+      ? await Company.findById(companyId)
+          .select("features.workerCarScan features.customerCarQr")
+          .lean()
+      : null;
+    if (isCarQrWorkflowEnabled(company?.features)) {
+      const qrVerifiedToday =
+        booking.vehicleQrVerifiedAt &&
+        getIndiaDateKey(booking.vehicleQrVerifiedAt) === getIndiaDateKey(now);
+      if (
+        !qrVerifiedToday ||
+        String(booking.vehicleQrVerifiedBy) !== workerId ||
+        String(booking.vehicleQrVerifiedCarId) !== String(booking.carId)
+      ) {
+        throw new AppError(
+          400,
+          "Scan and verify the customer's car QR code before starting work",
+        );
+      }
     }
 
     const verifiedCar = await Car.exists({

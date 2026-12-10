@@ -44,6 +44,7 @@ import {
   useUpdateCleaningProgressMutation,
   useUpdateAssignedBookingEtaMutation,
 } from '../../store/worker.api';
+import {useGetMyCompanyFeaturesQuery} from '../../store/company.api';
 import {
   describeImageAsset,
   imageDataUrl,
@@ -213,6 +214,10 @@ const WorkerJobsScreen = () => {
   const [respondToAssignment, assignmentResponseMutation] =
     useRespondToAssignmentMutation();
   const [verifyVehicleQr, qrMutation] = useVerifyAssignedVehicleQrMutation();
+  const companyFeaturesQuery = useGetMyCompanyFeaturesQuery();
+  const requireCarScan =
+    companyFeaturesQuery.data?.data.features.workerCarScan !== false &&
+    companyFeaturesQuery.data?.data.features.customerCarQr !== false;
   const [reportCustomerNoShow, noShowMutation] =
     useReportAssignedCustomerNoShowMutation();
   const [updateProgress, progressMutation] =
@@ -446,6 +451,7 @@ const WorkerJobsScreen = () => {
       renderListItem={({ item: job }) => (
         <JobCard
           job={job}
+          requireCarScan={requireCarScan}
           disabled={mutation.isLoading || assignmentResponseMutation.isLoading}
           qrDisabled={qrMutation.isLoading}
           assignmentResponseDisabled={assignmentResponseMutation.isLoading}
@@ -775,6 +781,7 @@ const ScheduleEmptyState = ({
 
 const JobCard = ({
   job,
+  requireCarScan,
   disabled,
   qrDisabled,
   assignmentResponseDisabled,
@@ -791,6 +798,7 @@ const JobCard = ({
   actionError,
 }: {
   job: Booking;
+  requireCarScan: boolean;
   disabled: boolean;
   qrDisabled: boolean;
   assignmentResponseDisabled: boolean;
@@ -1579,7 +1587,7 @@ const JobCard = ({
                 variant="secondary"
               />
             ) : null}
-            {job.vehicleQrVerifiedForWorker ? (
+            {!requireCarScan ? null : job.vehicleQrVerifiedForWorker ? (
               <Text style={styles.qrVerifiedText}>
                 Car QR verified for this wash.
               </Text>
@@ -1696,7 +1704,7 @@ const JobCard = ({
                 disabled ||
                 !startAllowed ||
                 !job.beforePhoto ||
-                !job.vehicleQrVerifiedForWorker ||
+                (requireCarScan && !job.vehicleQrVerifiedForWorker) ||
                 !job.vehicleInspectionCompletedForWorker ||
                 job.vehicleInspection?.vehicleCategoryMatches !== 'Yes' ||
                 job.vehicleInspection?.serviceApplicable !== 'Yes'
