@@ -2,8 +2,10 @@ import React, { PropsWithChildren } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  KeyboardAvoidingView,
   ListRenderItem,
   Modal,
+  Platform,
   Pressable,
   PressableProps,
   SafeAreaView,
@@ -457,7 +459,11 @@ const PageLayout = <T,>({
     );
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <KeyboardAvoidingView
+      style={styles.keyboardAvoiding}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
+      <SafeAreaView style={styles.safe}>
       {user ? (
         <View style={styles.appHeader}>
           <Pressable
@@ -490,7 +496,8 @@ const PageLayout = <T,>({
         </View>
       ) : null}
       {pageContent}
-    </SafeAreaView>
+      </SafeAreaView>
+    </KeyboardAvoidingView>
   );
 };
 
@@ -833,6 +840,7 @@ export const DetailsSheet = ({
 export const colors = palette;
 
 const styles = StyleSheet.create({
+  keyboardAvoiding: {flex: 1},
   safe: { flex: 1, backgroundColor: '#F3F6F9' },
   appHeader: {
     flexDirection: 'row',

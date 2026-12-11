@@ -32,6 +32,7 @@ import {
   useGetAvailableSlotsQuery,
   useGetMyBookingsQuery,
   useGetMyCarsQuery,
+  useGetMySupportTicketsQuery,
   useCreateCashReceiptLinkMutation,
   usePayBookingWithWalletMutation,
   useStartStripeBookingCheckoutMutation,
@@ -60,10 +61,16 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
   const user = useAppSelector(state => state.auth.user);
   const { data: featureResponse } = useGetMyCompanyFeaturesQuery();
   const canLoadSocietyData = featureResponse?.data.features.societies === true;
+  const canLoadSupportData = featureResponse?.data.features.support === true;
   const bookingsQuery = useGetMyBookingsQuery();
   const carsQuery = useGetMyCarsQuery(undefined, {
     skip: !canLoadSocietyData,
   });
+  const supportTicketsQuery = useGetMySupportTicketsQuery(undefined, {
+    skip: !canLoadSupportData,
+  });
+  const supportUpdates =
+    supportTicketsQuery.data?.meta?.adminUpdates ?? 0;
   const bookings = bookingsQuery.data?.data ?? [];
   const pendingBookings = bookings.filter(
     booking => booking.status === 'Pending',
@@ -137,6 +144,31 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
             </Text>
             <Text style={styles.assetsSubtitle} numberOfLines={1}>
               Manage your location and vehicles
+            </Text>
+          </View>
+          <Feather name="chevron-right" size={19} color={colors.muted} />
+        </Pressable>
+      )}
+
+      {canLoadSupportData && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => navigation.navigate('CustomerSupport')}
+          style={({pressed}) => [
+            styles.assetsButton,
+            pressed && styles.assetsButtonPressed,
+          ]}>
+          <View style={styles.assetsIcon}>
+            <Feather name="life-buoy" size={18} color={colors.primary} />
+          </View>
+          <View style={styles.assetsCopy}>
+            <Text style={styles.assetsTitle}>Support updates</Text>
+            <Text style={styles.assetsSubtitle}>
+              {supportUpdates > 0
+                ? `${supportUpdates} new support update${
+                    supportUpdates === 1 ? '' : 's'
+                  }`
+                : 'Check your latest support tickets'}
             </Text>
           </View>
           <Feather name="chevron-right" size={19} color={colors.muted} />

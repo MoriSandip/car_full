@@ -59,7 +59,13 @@ describe('customer support API', () => {
           success: true,
           data: {
             data: [{_id: 'ticket-1', ticketNo: 'CS-20260101-ABC12345'}],
-            meta: {page: 1, limit: 100, total: 1, totalPages: 1},
+            meta: {
+              page: 1,
+              limit: 100,
+              total: 1,
+              totalPages: 1,
+              adminUpdates: 2,
+            },
           },
         }),
         {status: 200, headers: {'content-type': 'application/json'}},
@@ -80,6 +86,7 @@ describe('customer support API', () => {
     expect(result.data).toEqual([
       {_id: 'ticket-1', ticketNo: 'CS-20260101-ABC12345'},
     ]);
+    expect(result.meta?.adminUpdates).toBe(2);
   });
 
   it('creates a ticket and posts customer replies to its thread endpoint', async () => {
@@ -132,5 +139,31 @@ describe('customer support API', () => {
     await expect(replyRequest.clone().json()).resolves.toEqual({
       message: 'I can provide more details.',
     });
+  });
+
+  it('marks a support ticket viewed through the customer endpoint', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {_id: 'ticket-1', customerLastViewedAt: '2026-12-11'},
+        }),
+        {status: 200, headers: {'content-type': 'application/json'}},
+      ),
+    );
+
+    await store
+      .dispatch(
+        customerApi.endpoints.markMySupportTicketViewed.initiate({
+          id: 'ticket-1',
+        }),
+      )
+      .unwrap();
+
+    const request = fetchMock.mock.calls[0][0] as Request;
+    expect(request.url).toContain(
+      '/api/v1/complaints/mine/ticket-1/viewed',
+    );
+    expect(request.method).toBe('POST');
   });
 });

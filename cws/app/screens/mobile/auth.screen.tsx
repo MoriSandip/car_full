@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   Alert,
   Image,
-  KeyboardAvoidingView,
   PermissionsAndroid,
   Platform,
   Pressable,
@@ -355,10 +354,6 @@ const AuthScreen = ({
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.keyboard}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
       <Page contentStyle={styles.page}>
         <View style={styles.brand}>
           <Text style={styles.brandMark}>CW</Text>
@@ -792,12 +787,10 @@ const AuthScreen = ({
           </View>
         )}
       </Page>
-    </KeyboardAvoidingView>
   );
 };
 
 const styles = StyleSheet.create({
-  keyboard: { flex: 1 },
   page: { flexGrow: 1, justifyContent: 'center', paddingVertical: 40 },
   brand: {
     flexDirection: 'row',

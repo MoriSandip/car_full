@@ -15,7 +15,14 @@ import type {
 type ListEnvelope<T> = {
   success: boolean;
   data: T[];
-  meta?: { page: number; limit: number; total: number; totalPage: number };
+  meta?: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPage: number;
+    adminUpdates?: number;
+    unread?: number;
+  };
 };
 type ApiEnvelope<T> = {
   success: boolean;
@@ -80,6 +87,13 @@ export type CustomerSupportTicket = {
   messages: CustomerSupportMessage[];
   evidenceUrls?: string[];
   lastMessageAt: string;
+  lastCustomerMessageAt?: string;
+  adminLastViewedAt?: string | null;
+  customerLastViewedAt?: string | null;
+  lastAdminActivityAt?: string | null;
+  isNewForAdmin?: boolean;
+  resolvedAt?: string | null;
+  closedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -457,6 +471,19 @@ export const customerApi = api.injectEndpoints({
         { type: 'Complaints', id: 'CUSTOMER_LIST' },
       ],
     }),
+    markMySupportTicketViewed: builder.mutation<
+      ApiEnvelope<CustomerSupportTicket>,
+      {id: string}
+    >({
+      query: ({id}) => ({
+        url: `/complaints/mine/${id}/viewed`,
+        method: 'POST',
+      }),
+      invalidatesTags: (_result, _error, {id}) => [
+        {type: 'Complaints', id},
+        {type: 'Complaints', id: 'CUSTOMER_LIST'},
+      ],
+    }),
     getMyPaymentTransactions: builder.query<
       CustomerPaymentHistory,
       {
@@ -729,6 +756,7 @@ export const {
   useGetMySupportTicketQuery,
   useCreateSupportTicketMutation,
   useReplyToSupportTicketMutation,
+  useMarkMySupportTicketViewedMutation,
   useGetMyPaymentTransactionsQuery,
   useRequestPaymentRefundMutation,
   useGetMyWalletQuery,

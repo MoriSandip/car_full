@@ -28,6 +28,7 @@ import {
   useGetMySupportTicketQuery,
   useGetMySupportTicketsQuery,
   useGetPublicAppSettingsQuery,
+  useMarkMySupportTicketViewedMutation,
   useReplyToSupportTicketMutation,
 } from '../../store/customer.api';
 import {
@@ -83,12 +84,21 @@ const CustomerSupportScreen = () => {
   const supportContact = publicSettingsQuery.data?.data.general;
   const [createTicket, createState] = useCreateSupportTicketMutation();
   const [replyToTicket, replyState] = useReplyToSupportTicketMutation();
+  const [markViewed] = useMarkMySupportTicketViewedMutation();
   const tickets = ticketsQuery.data?.data ?? [];
   const bookings = bookingsQuery.data?.data ?? [];
   const supportBookings = ['Damage claim', 'Re-service'].includes(category)
     ? bookings.filter(booking => booking.status === 'Completed')
     : bookings;
   const ticket = ticketQuery.data?.data;
+  const adminUpdates = ticketsQuery.data?.meta?.adminUpdates ?? 0;
+
+  const selectTicket = (id: string) => {
+    setSelectedId(id);
+    markViewed({id})
+      .unwrap()
+      .catch(error => setActionError(errorMessage(error)));
+  };
 
   const submitTicket = async () => {
     setActionError('');
@@ -316,6 +326,18 @@ const CustomerSupportScreen = () => {
             title="Complaints & Support"
             subtitle="Create a support request and follow its replies."
           />
+          {actionError ? (
+            <InfoMessage text={actionError} variant="error" />
+          ) : null}
+          {adminUpdates > 0 ? (
+            <Card style={styles.updateSummary}>
+              <Feather name="bell" size={17} color={colors.primary} />
+              <Text style={styles.updateSummaryText}>
+                {adminUpdates} new support update
+                {adminUpdates === 1 ? '' : 's'}
+              </Text>
+            </Card>
+          ) : null}
           {ticketsQuery.isError ? (
             <InfoMessage
               text="Could not load your support tickets. Pull down to retry."
@@ -342,7 +364,7 @@ const CustomerSupportScreen = () => {
                   key={item._id}
                   accessibilityRole="button"
                   accessibilityLabel={`${item.subject}, ${statusLabel(item.status)}`}
-                  onPress={() => setSelectedId(item._id)}>
+                  onPress={() => selectTicket(item._id)}>
                   <Card style={styles.ticketCard}>
                     <View style={styles.ticketHeading}>
                       <Text style={styles.ticketSubject}>{item.subject}</Text>
@@ -356,6 +378,14 @@ const CustomerSupportScreen = () => {
                     <Text style={styles.ticketDate}>
                       Updated {formatDate(item.lastMessageAt)}
                     </Text>
+                    {item.adminLastViewedAt ? (
+                      <Text style={styles.adminViewed}>Admin viewed</Text>
+                    ) : null}
+                    {item.lastAdminActivityAt &&
+                    new Date(item.lastAdminActivityAt).getTime() >
+                      new Date(item.customerLastViewedAt ?? 0).getTime() ? (
+                      <Text style={styles.newUpdate}>New support update</Text>
+                    ) : null}
                   </Card>
                 </Pressable>
               ))}
@@ -611,6 +641,13 @@ const styles = StyleSheet.create({
   emptyCard: {alignItems: 'center', gap: 12, padding: 22},
   emptyTitle: {color: '#172B3A', fontSize: 17, fontWeight: '700'},
   emptyCopy: {color: colors.muted, lineHeight: 20, textAlign: 'center'},
+  updateSummary: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 8,
+    padding: 12,
+  },
+  updateSummaryText: {color: colors.primaryDark, fontSize: 13, fontWeight: '700'},
   ticketList: {gap: 12},
   ticketCard: {gap: 8, padding: 16},
   ticketHeading: {
@@ -623,6 +660,8 @@ const styles = StyleSheet.create({
   ticketStatus: {color: colors.primary, fontSize: 11, fontWeight: '700'},
   ticketMeta: {color: colors.muted, fontSize: 12},
   ticketDate: {color: colors.muted, fontSize: 11},
+  adminViewed: {color: colors.primary, fontSize: 11, fontWeight: '700'},
+  newUpdate: {color: '#A15C00', fontSize: 11, fontWeight: '700'},
   createButton: {marginTop: 16},
   contactCard: {gap: 5, marginTop: 16},
   contactLabel: {color: '#172B3A', fontSize: 13, fontWeight: '700'},
