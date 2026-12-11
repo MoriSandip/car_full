@@ -1,4 +1,4 @@
-import Slider from '@react-native-community/slider';
+// import Slider from '@react-native-community/slider';
 import React, {useState} from 'react';
 import {Pressable, ScrollView, Text, View} from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
@@ -58,7 +58,7 @@ const FilterView = ({visible, setVisible}: IFilterProps) => {
               <Text style={styles.filterTypeText}>Price Range</Text>
               <Text style={styles.filterTypeText}>{value}$</Text>
             </View>
-            <Slider
+            {/* <Slider
               style={styles.slider}
               minimumValue={min}
               maximumValue={max}
@@ -68,7 +68,7 @@ const FilterView = ({visible, setVisible}: IFilterProps) => {
               thumbTintColor={colors.black}
               value={value}
               onValueChange={e => setValue(e)}
-            />
+            /> */}
             <View style={styles.frsb}>
               <InputComponent
                 keyboardType="numeric"
