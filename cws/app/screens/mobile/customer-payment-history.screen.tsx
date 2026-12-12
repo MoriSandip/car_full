@@ -1,14 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Alert,
   Linking,
   Modal,
-  Pressable,
+
   RefreshControl,
   StyleSheet,
-  Text,
-  View,
+
+
 } from 'react-native';
+import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
 import {
   ActionButton,
@@ -16,8 +17,6 @@ import {
   colors,
   DetailsSheet,
   FilterBottomSheet,
-  InfoMessage,
-  LoadingSkeleton,
   ListItemPressable,
   Page,
   SearchFilterBar,
@@ -291,7 +290,7 @@ const PaymentRow = ({
             </View>
           ) : null}
           <View style={styles.viewDetails}>
-            <Text style={styles.viewDetailsText}>View full details</Text>
+            <Text style={styles.viewDetails}>View full details</Text>
             <Feather name="chevron-right" size={16} color={colors.primary} />
           </View>
         </ListItemPressable>
@@ -306,7 +305,7 @@ const PaymentRow = ({
             style={[styles.receiptButton, receiptDisabled && styles.disabled]}
           >
             <Feather name="download" size={15} color={colors.primary} />
-            <Text style={styles.receiptText}>Download receipt</Text>
+            <Text style={styles.receipt}>Download receipt</Text>
           </Pressable>
         ) : null}
       </Card>
@@ -498,6 +497,9 @@ const CustomerPaymentHistoryScreen = () => {
   const [draftStatus, setDraftStatus] = useState<StatusFilter>(status);
   const [filterVisible, setFilterVisible] = useState(false);
   const [search, setSearch] = useState('');
+  const [transactions, setTransactions] = useState<
+    CustomerPaymentTransaction[]
+  >([]);
   const { data, isLoading, isFetching, isError, refetch } =
     useGetMyPaymentTransactionsQuery({
       page,
@@ -506,7 +508,20 @@ const CustomerPaymentHistoryScreen = () => {
       ...(status ? { status } : {}),
     });
   const [createReceiptLink, receiptState] = useCreateCashReceiptLinkMutation();
-  const transactions = data?.data ?? [];
+  useEffect(() => {
+    const next = data?.data ?? [];
+    setTransactions(previous =>
+      page === 1
+        ? next
+        : [
+            ...previous,
+            ...next.filter(
+              item =>
+                !previous.some(existing => existing._id === item._id),
+            ),
+          ],
+    );
+  }, [data?.data, page]);
   const summary = data?.meta?.summary;
   const totalPages = Math.max(1, data?.meta?.totalPages ?? 1);
   const visibleTransactions = transactions.filter(transaction => {
@@ -561,6 +576,33 @@ const CustomerPaymentHistoryScreen = () => {
     <Page
       listData={isLoading || isError ? [] : visibleTransactions}
       isLoading={isLoading}
+      isError={isError}
+      errorMessage="Payment history could not be loaded. Refresh and try again."
+      emptyTitle={
+        provider || status || search.trim()
+          ? 'No matching transactions'
+          : 'No payments yet'
+      }
+      emptyMessage={
+        provider || status || search.trim()
+          ? 'Try another search, payment method or status filter.'
+          : 'Your booking and membership payments will appear here.'
+      }
+      emptyAction={
+        provider || status || search.trim() ? (
+          <ActionButton
+            title="Clear filters"
+            onPress={() => {
+              setProvider('');
+              setStatus('');
+              setDraftProvider('');
+              setDraftStatus('');
+              setSearch('');
+              setPage(1);
+            }}
+          />
+        ) : undefined
+      }
       listKeyExtractor={transaction => transaction._id}
       renderListItem={({ item }) => (
         <PaymentRow
@@ -569,29 +611,11 @@ const CustomerPaymentHistoryScreen = () => {
           receiptDisabled={receiptState.isLoading}
         />
       )}
-      listFooter={
-        transactions.length ? (
-          <View style={styles.pagination}>
-            <ActionButton
-              title="Previous"
-              variant="secondary"
-              disabled={page <= 1 || isFetching}
-              onPress={() => setPage(current => Math.max(1, current - 1))}
-              style={styles.pageButton}
-            />
-            <Text style={styles.pageText}>
-              Page {data?.meta?.page ?? page} of {totalPages}
-            </Text>
-            <ActionButton
-              title="Next"
-              variant="secondary"
-              disabled={page >= totalPages || isFetching}
-              onPress={() => setPage(current => current + 1)}
-              style={styles.pageButton}
-            />
-          </View>
-        ) : null
-      }
+      onEndReached={() => {
+        if (!isFetching && page < totalPages) {
+          setPage(current => current + 1);
+        }
+      }}
       refreshControl={
         <RefreshControl
           refreshing={isFetching}
@@ -615,7 +639,7 @@ const CustomerPaymentHistoryScreen = () => {
           </View>
           <View style={styles.summaryPaidBadge}>
             <Feather name="check-circle" size={12} color={colors.success} />
-            <Text style={styles.summaryPaidText}>TOTAL PAID</Text>
+            <Text style={styles.summaryPaid}>TOTAL PAID</Text>
           </View>
         </View>
         <View style={styles.summaryDivider} />
@@ -659,13 +683,13 @@ const CustomerPaymentHistoryScreen = () => {
       <View style={styles.activeFilters}>
         <Text style={styles.activeFilterLabel}>Showing</Text>
         <View style={styles.activeFilterChip}>
-          <Text style={styles.activeFilterText}>
+          <Text style={styles.activeFilter}>
             {providerFilters.find(item => item.value === provider)?.label ||
               'All methods'}
           </Text>
         </View>
         <View style={styles.activeFilterChip}>
-          <Text style={styles.activeFilterText}>
+          <Text style={styles.activeFilter}>
             {statusFilters.find(item => item.value === status)?.label ||
               'All statuses'}
           </Text>
@@ -704,51 +728,27 @@ const CustomerPaymentHistoryScreen = () => {
           chooseProvider(draftProvider);
           chooseStatus(draftStatus);
         }}
+        onReset={() => {
+          setProvider('');
+          setStatus('');
+          setPage(1);
+        }}
       />
 
-      {isLoading ? (
-        <LoadingSkeleton rows={3} />
-      ) : isError ? (
-        <InfoMessage
-          text="Payment history could not be loaded. Refresh and try again."
-          variant="error"
-        />
-      ) : visibleTransactions.length ? null : (
-        <Card style={styles.emptyCard}>
-          <View style={styles.emptyIcon}>
-            <Feather
-              name={
-                provider || status || search.trim() ? 'filter' : 'credit-card'
-              }
-              size={20}
-              color={colors.primary}
-            />
-          </View>
-          <Text style={styles.emptyTitle}>
-            {provider || status || search.trim()
-              ? 'No matching transactions'
-              : 'No payments yet'}
-          </Text>
-          <Text style={styles.emptyCopy}>
-            {provider || status || search.trim()
-              ? 'Try another search, payment method, or status filter.'
-              : 'Your booking and membership payments will appear here.'}
-          </Text>
-        </Card>
-      )}
+      {null}
     </Page>
   );
 };
 
 const styles = StyleSheet.create({
-  summaryCard: { gap: 14, borderRadius: 18, paddingVertical: 16 },
+  summaryCard: { gap: 14, borderRadius: 12, paddingVertical: 16 },
   summaryHeader: { flexDirection: 'row', alignItems: 'center', gap: 11 },
   summaryIcon: {
     width: 42,
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   summaryTotalGroup: { flex: 1, gap: 2 },
@@ -815,7 +815,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: colors.primaryDark,
   },
-  transactionCard: { gap: 10, borderRadius: 17, paddingVertical: 14 },
+  transactionCard: { gap: 10, borderRadius: 12, paddingVertical: 14 },
   transactionDetailsTap: { gap: 11 },
   viewDetails: {
     flexDirection: 'row',
@@ -853,7 +853,7 @@ const styles = StyleSheet.create({
     height: 38,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 13,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   amount: { fontSize: 19, fontWeight: '900', color: colors.ink, flexShrink: 1 },
@@ -878,7 +878,7 @@ const styles = StyleSheet.create({
   pendingText: { color: '#A15C00' },
   refundedText: { color: '#6941C6' },
   unknownStatusText: { color: colors.muted },
-  paymentHero: { gap: 10, borderRadius: 18, padding: 16 },
+  paymentHero: { gap: 10, borderRadius: 12, padding: 16 },
   paymentHeroHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -890,11 +890,11 @@ const styles = StyleSheet.create({
     height: 46,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 15,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   paymentHeroAmount: { fontSize: 27, fontWeight: '900', color: colors.ink },
-  detailCard: { gap: 7, borderRadius: 17 },
+  detailCard: { gap: 7, borderRadius: 12 },
   detailCardHeading: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -917,8 +917,8 @@ const styles = StyleSheet.create({
   },
   refundModalCard: {
     gap: 14,
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
     padding: 20,
     paddingBottom: 32,
     backgroundColor: colors.surface,
@@ -972,13 +972,13 @@ const styles = StyleSheet.create({
   },
   pageButton: { flex: 1 },
   pageText: { fontSize: 12, color: colors.muted },
-  emptyCard: { alignItems: 'flex-start', gap: 10, borderRadius: 18 },
+  emptyCard: { alignItems: 'flex-start', gap: 10, borderRadius: 12 },
   emptyIcon: {
     width: 42,
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   emptyTitle: { fontSize: 15, fontWeight: '800', color: colors.ink },

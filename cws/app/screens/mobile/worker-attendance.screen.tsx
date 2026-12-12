@@ -5,9 +5,10 @@ import {
   Platform,
   RefreshControl,
   StyleSheet,
-  Text,
-  View,
+
+
 } from 'react-native';
+import { ThemedText as Text, ThemedView as View } from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
 import { launchCamera } from 'react-native-image-picker';
 // import Geolocation from '@react-native-community/geolocation';
@@ -331,8 +332,8 @@ const WorkerAttendanceScreen = () => {
 };
 
 const styles = StyleSheet.create({
-  shiftCard: { gap: 11, borderRadius: 14 },
-  selfieCard: { gap: 11, borderRadius: 14 },
+  shiftCard: { gap: 11, borderRadius: 12 },
+  selfieCard: { gap: 11, borderRadius: 12 },
   cardHeading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   cardIcon: {
     width: 34,
@@ -360,7 +361,7 @@ const styles = StyleSheet.create({
   timeLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   label: { fontSize: 11, fontWeight: '600', color: colors.muted },
   time: { fontSize: 16, fontWeight: '800', color: colors.ink },
-  preview: { width: '100%', height: 220, borderRadius: 14 },
+  preview: { width: '100%', height: 220, borderRadius: 12 },
   selfiePlaceholder: {
     minHeight: 132,
     alignItems: 'center',
@@ -370,7 +371,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderStyle: 'dashed',
     borderColor: '#C9D9E1',
-    borderRadius: 16,
+    borderRadius: 12,
     backgroundColor: colors.canvas,
   },
   cameraIcon: {
@@ -378,7 +379,7 @@ const styles = StyleSheet.create({
     height: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 16,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   placeholderTitle: { fontSize: 14, fontWeight: '800', color: colors.ink },

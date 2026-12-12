@@ -6,12 +6,13 @@ import {
   Modal,
   PermissionsAndroid,
   Platform,
-  Pressable,
+
   RefreshControl,
   StyleSheet,
-  Text,
-  View,
+
+
 } from 'react-native';
+import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
 import dayjs, { type Dayjs } from 'dayjs';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { Camera, CameraType } from 'react-native-camera-kit';
@@ -28,7 +29,6 @@ import {
   DetailsSheet,
   FilterBottomSheet,
   InfoMessage,
-  LoadingSkeleton,
   ListItemPressable,
   Page,
   SearchFilterBar,
@@ -153,6 +153,8 @@ const WorkerJobsScreen = () => {
   const [status, setStatus] = useState('All');
   const [draftStatus, setDraftStatus] = useState(status);
   const [filterVisible, setFilterVisible] = useState(false);
+  const [page, setPage] = useState(1);
+  const [jobs, setJobs] = useState<Booking[]>([]);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [actionError, setActionError] = useState('');
@@ -183,6 +185,9 @@ const WorkerJobsScreen = () => {
     return () => clearTimeout(timer);
   }, [search]);
   useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch, month, status]);
+  useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
@@ -194,10 +199,12 @@ const WorkerJobsScreen = () => {
     refetch,
   } = useGetAssignedBookingsQuery(
     {
-      page: 1,
+      page,
       limit: 100,
       from: month.format('YYYY-MM-DD'),
       toExclusive: month.add(1, 'month').format('YYYY-MM-DD'),
+      status,
+      search: debouncedSearch,
     },
     {
       refetchOnMountOrArgChange: true,
@@ -224,7 +231,20 @@ const WorkerJobsScreen = () => {
   const [updateBookingEta, etaMutation] =
     useUpdateAssignedBookingEtaMutation();
   const scanHandled = useRef(false);
-  const jobs = useMemo(() => data?.data ?? [], [data?.data]);
+  useEffect(() => {
+    const next = data?.data ?? [];
+    setJobs(previous =>
+      page === 1
+        ? next
+        : [
+            ...previous,
+            ...next.filter(
+              item =>
+                !previous.some(existing => existing._id === item._id),
+            ),
+          ],
+    );
+  }, [data?.data, page]);
   const pendingCount = jobs.filter(job =>
     ['Pending', 'Confirmed'].includes(job.status),
   ).length;
@@ -446,7 +466,35 @@ const WorkerJobsScreen = () => {
           ? []
           : sortedSelectedDayJobs
       }
+      onEndReached={() => {
+        const totalPages = data?.meta?.totalPage ?? 1;
+        if (!isFetching && page < totalPages) {
+          setPage(current => current + 1);
+        }
+      }}
       isLoading={isLoading}
+      isError={isError}
+      errorMessage="Could not load assigned jobs. Please refresh."
+      emptyTitle={
+        jobs.length === 0 ? 'No jobs this month' : 'No matching jobs'
+      }
+      emptyMessage={
+        jobs.length === 0
+          ? 'Assigned washes will appear here.'
+          : 'Try changing your search or selected booking status.'
+      }
+      emptyAction={
+        jobs.length > 0 ? (
+          <ActionButton
+            title="Clear search and filters"
+            onPress={() => {
+              setSearch('');
+              setStatus('All');
+              setDraftStatus('All');
+            }}
+          />
+        ) : undefined
+      }
       listKeyExtractor={job => job._id}
       renderListItem={({ item: job }) => (
         <JobCard
@@ -524,7 +572,7 @@ const WorkerJobsScreen = () => {
           accessibilityLabel="Go to today"
           onPress={goToToday}
           style={styles.todayButton}>
-          <Text style={styles.todayButtonText}>Today</Text>
+          <Text style={styles.todayButton}>Today</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -625,7 +673,7 @@ const WorkerJobsScreen = () => {
       <View style={styles.activeFilters}>
         <Text style={styles.activeFilterLabel}>Showing</Text>
         <View style={styles.activeFilterChip}>
-          <Text style={styles.activeFilterText}>{statusLabel(status)}</Text>
+          <Text style={styles.activeFilter}>{statusLabel(status)}</Text>
         </View>
         {search.trim() ? (
           <Text style={styles.searchHint} numberOfLines={1}>
@@ -649,6 +697,7 @@ const WorkerJobsScreen = () => {
           },
         ]}
         onApply={() => setStatus(draftStatus)}
+        onReset={() => setStatus('All')}
       />
       <DetailsSheet
         visible={Boolean(scanBooking)}
@@ -672,50 +721,7 @@ const WorkerJobsScreen = () => {
         />
       </DetailsSheet>
       {actionError ? <InfoMessage text={actionError} variant="error" /> : null}
-      {isLoading || (isFetching && !data) ? (
-        <LoadingSkeleton rows={3} />
-      ) : isError ? (
-        <InfoMessage
-          text="Could not load assigned jobs. Please refresh."
-          variant="error"
-        />
-      ) : visibleJobs.length === 0 ? (
-        <ScheduleEmptyState
-          icon={jobs.length === 0 ? 'briefcase' : 'search'}
-          eyebrow={jobs.length === 0 ? month.format('MMMM YYYY') : 'NO MATCHES'}
-          title={jobs.length === 0 ? 'No jobs this month' : 'No matching jobs'}
-          description={
-            jobs.length === 0
-              ? 'Assigned washes will appear here. You can check another month using the arrows above.'
-              : 'Try changing your search or selected booking status.'
-          }
-          actionLabel={jobs.length ? 'Clear search and filters' : undefined}
-          onAction={
-            jobs.length
-              ? () => {
-                  setSearch('');
-                  setStatus('All');
-                  setDraftStatus('All');
-                }
-              : undefined
-          }
-        />
-      ) : selectedDayJobs.length === 0 ? (
-        <ScheduleEmptyState
-          icon="calendar"
-          eyebrow={selectedDay.format('dddd, D MMMM')}
-          title="No jobs scheduled"
-          description="Pick a date with an assignment from the calendar above."
-          actionLabel={
-            visibleJobs.length ? 'Go to next scheduled day' : undefined
-          }
-          onAction={
-            visibleJobs.length
-              ? () => setSelectedDay(dayjs(visibleJobs[0].bookingDate))
-              : undefined
-          }
-        />
-      ) : (
+      {(
         <View style={styles.dayHeading}>
           <Text style={styles.dayTitle}>
             {selectedDay.format('dddd, D MMMM')}
@@ -741,42 +747,6 @@ const ScheduleStat = ({
     <Text style={styles.statNumber}>{value}</Text>
     <Text style={styles.statLabel}>{title}</Text>
   </View>
-);
-
-const ScheduleEmptyState = ({
-  icon,
-  eyebrow,
-  title,
-  description,
-  actionLabel,
-  onAction,
-}: {
-  icon: string;
-  eyebrow: string;
-  title: string;
-  description: string;
-  actionLabel?: string;
-  onAction?: () => void;
-}) => (
-  <Card style={styles.emptyStateCard}>
-    <View style={styles.emptyStateHeader}>
-      <View style={styles.emptyStateIcon}>
-        <Feather name={icon} size={21} color={colors.primary} />
-      </View>
-      <View style={styles.emptyStateCopy}>
-        <Text style={styles.emptyStateEyebrow}>{eyebrow}</Text>
-        <Text style={styles.emptyStateTitle}>{title}</Text>
-      </View>
-    </View>
-    <Text style={styles.emptyStateDescription}>{description}</Text>
-    {actionLabel && onAction ? (
-      <ActionButton
-        title={actionLabel}
-        variant="secondary"
-        onPress={onAction}
-      />
-    ) : null}
-  </Card>
 );
 
 const JobCard = ({
@@ -853,12 +823,6 @@ const JobCard = ({
   }, [job.vehicleInspectionCompletedForWorker, job.vehicleInspection]);
   const workStatus = job.workStatus || 'NotStarted';
   const isFinal = job.status === 'Completed' || job.status === 'Cancelled';
-  const statusText =
-    job.status === 'Cancelled'
-      ? 'Cancelled'
-      : workStatus === 'NotStarted'
-      ? 'Not started'
-      : workStatus;
   const statusBadgeTone =
     job.status === 'Cancelled'
       ? styles.jobStatusBadgeCancelled
@@ -1093,7 +1057,7 @@ const JobCard = ({
               style={[styles.jobStatusText, statusTextTone]}
               numberOfLines={1}
             >
-              {statusText}
+              {status}
             </Text>
           </View>
         </View>
@@ -1147,7 +1111,7 @@ const JobCard = ({
           onPress={() => setTimelineExpanded(value => !value)}
           style={styles.manageButton}
         >
-          <Text style={styles.timelineToggleText}>Manage job</Text>
+          <Text style={styles.timelineToggle}>Manage job</Text>
           <Feather name="arrow-up-right" size={16} color={colors.primary} />
         </Pressable>
       </View>
@@ -1174,7 +1138,7 @@ const JobCard = ({
                 style={[styles.jobStatusText, statusTextTone]}
                 numberOfLines={1}
               >
-                {statusText}
+                {status}
               </Text>
             </View>
           </View>
@@ -1205,7 +1169,7 @@ const JobCard = ({
         </View>
         <View style={styles.timezoneHint}>
           <Feather name="clock" size={13} color={colors.muted} />
-          <Text style={styles.timezoneText}>Times shown in India time</Text>
+          <Text style={styles.timezone}>Times shown in India time</Text>
         </View>
         {actionError ? (
           <InfoMessage text={actionError} variant="error" />
@@ -1588,7 +1552,7 @@ const JobCard = ({
               />
             ) : null}
             {!requireCarScan ? null : job.vehicleQrVerifiedForWorker ? (
-              <Text style={styles.qrVerifiedText}>
+              <Text style={styles.qrVerified}>
                 Car QR verified for this wash.
               </Text>
             ) : (
@@ -1861,15 +1825,8 @@ const JobCard = ({
         animationType="fade"
         onRequestClose={() => setCompletionModalVisible(false)}
       >
-        <View
-          style={{
-            flex: 1,
-            justifyContent: 'center',
-            padding: 22,
-            backgroundColor: 'rgba(15, 23, 42, 0.55)',
-          }}
-        >
-          <Card style={{padding: 18, gap: 12}}>
+        <View style={styles.completionModalBackdrop}>
+          <Card style={styles.completionModalCard}>
             <Text style={styles.sectionTitle}>Confirm service completion</Text>
             <Text style={styles.copy}>
               Ask the customer to show the one-time code in their booking
@@ -1983,7 +1940,7 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 320,
     marginVertical: 12,
-    borderRadius: 14,
+    borderRadius: 12,
     overflow: 'hidden',
   },
   qrVerifiedText: {
@@ -1996,7 +1953,7 @@ const styles = StyleSheet.create({
     padding: 14,
     borderWidth: 1,
     borderColor: '#DCE8ED',
-    borderRadius: 16,
+    borderRadius: 12,
     backgroundColor: colors.white,
   },
   jobDetailHero: {
@@ -2004,7 +1961,7 @@ const styles = StyleSheet.create({
     padding: 15,
     borderWidth: 1,
     borderColor: '#D5E9E9',
-    borderRadius: 18,
+    borderRadius: 12,
     backgroundColor: '#F3FAFA',
   },
   jobDetailHeroHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -2013,7 +1970,7 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 15,
+    borderRadius: 12,
     backgroundColor: colors.white,
   },
   jobDetailHeroCopy: { flex: 1, minWidth: 0, gap: 4 },
@@ -2032,10 +1989,8 @@ const styles = StyleSheet.create({
     gap: 0,
     overflow: 'hidden',
     padding: 0,
-    borderRadius: 19,
+    borderRadius: 12,
     borderColor: '#DCE8ED',
-    shadowOpacity: 0.07,
-    elevation: 3,
   },
   jobCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   jobServiceIcon: {
@@ -2043,7 +1998,7 @@ const styles = StyleSheet.create({
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   jobServiceCopy: { flex: 1, minWidth: 0, gap: 4 },
@@ -2140,13 +2095,8 @@ const styles = StyleSheet.create({
     padding: 15,
     borderWidth: 1,
     borderColor: '#E2EAF0',
-    borderRadius: 18,
+    borderRadius: 12,
     backgroundColor: '#F8FAFC',
-    shadowColor: '#16324A',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 2,
   },
   etaForm: {gap: 8},
   sectionHeading: {
@@ -2172,7 +2122,7 @@ const styles = StyleSheet.create({
   customerAvatar: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: 12,
     backgroundColor: colors.canvas,
   },
   customerAvatarPlaceholder: {
@@ -2305,7 +2255,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 13,
+    borderRadius: 12,
     backgroundColor: colors.white,
   },
   monthLabel: {
@@ -2408,7 +2358,7 @@ const styles = StyleSheet.create({
   emptyStateCard: {
     gap: 12,
     padding: 17,
-    borderRadius: 19,
+    borderRadius: 12,
     borderColor: '#DCE8ED',
   },
   emptyStateHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
@@ -2417,7 +2367,7 @@ const styles = StyleSheet.create({
     height: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 16,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   emptyStateCopy: { flex: 1, gap: 3 },
@@ -2430,6 +2380,13 @@ const styles = StyleSheet.create({
   },
   emptyStateTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
   emptyStateDescription: { fontSize: 12, lineHeight: 18, color: colors.muted },
+  completionModalBackdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: 22,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+  },
+  completionModalCard: { padding: 18, gap: 12 },
 });
 
 export default WorkerJobsScreen;

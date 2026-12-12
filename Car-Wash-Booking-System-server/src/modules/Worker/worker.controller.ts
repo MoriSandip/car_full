@@ -116,7 +116,7 @@ const workerLogin = catchAsync(async (req, res) => {
       email: worker.email,
     },
     config.jwt_access_secret as string,
-    { expiresIn: config.jwt_access_expires_in || '1d' },
+    { expiresIn: '1d' },
   );
   const { password: _password, ...workerData } = worker.toObject();
   void _password;

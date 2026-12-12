@@ -1,5 +1,6 @@
 import React, {useEffect, useState} from 'react';
-import {Image, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Image,  StyleSheet,  } from 'react-native';
+import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
 import {
   Card,
@@ -134,7 +135,7 @@ const ProfileScreen = () => {
           <Image source={{uri: profile.imageUrl}} style={styles.avatar} />
         ) : (
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{initials || 'CW'}</Text>
+            <Text style={styles.avatar}>{initials || 'CW'}</Text>
           </View>
         )}
           <View style={styles.roleBadge}>
@@ -143,7 +144,7 @@ const ProfileScreen = () => {
               size={13}
               color={colors.white}
             />
-            <Text style={styles.roleBadgeText}>
+            <Text style={styles.roleBadge}>
               {isWorker ? 'WORKER' : 'CUSTOMER'}
             </Text>
           </View>
@@ -249,14 +250,14 @@ const ProfileScreen = () => {
               onPress={() => setEditing(false)}
               disabled={isSaving}
               style={styles.cancelButton}>
-              <Text style={styles.cancelButtonText}>Cancel</Text>
+              <Text style={styles.cancelButton}>Cancel</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
               onPress={saveProfile}
               disabled={isSaving}
               style={[styles.saveButton, isSaving && styles.buttonDisabled]}>
-              <Text style={styles.saveButtonText}>
+              <Text style={styles.saveButton}>
                 {isSaving ? 'Saving…' : 'Save profile'}
               </Text>
             </Pressable>
@@ -274,7 +275,7 @@ const ProfileScreen = () => {
             pressed && styles.buttonPressed,
           ]}>
           <Feather name="edit-2" size={16} color={colors.white} />
-          <Text style={styles.editButtonText}>Edit profile</Text>
+          <Text style={styles.editButton}>Edit profile</Text>
         </Pressable>
       )}
 
@@ -293,7 +294,7 @@ const ProfileScreen = () => {
           color={colors.primary}
           style={isFetching ? styles.refreshingIcon : undefined}
         />
-        <Text style={styles.refreshText}>
+        <Text style={styles.refresh}>
           {isFetching ? 'Refreshing profile...' : 'Refresh profile'}
         </Text>
       </Pressable>
@@ -318,7 +319,7 @@ const ProfileScreen = () => {
           pressed && styles.signOutPressed,
         ]}>
         <Feather name="log-out" size={17} color={colors.danger} />
-        <Text style={styles.signOutText}>Sign out</Text>
+        <Text style={styles.signOut}>Sign out</Text>
       </Pressable>
     </Page>
   );
@@ -381,14 +382,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.primary,
   },
   editButtonText: {fontSize: 14, fontWeight: '800', color: colors.white},
   profileHero: {
     overflow: 'hidden',
     padding: 22,
-    borderRadius: 24,
+    borderRadius: 12,
     backgroundColor: colors.primaryDark,
   },
   heroDecoration: {
@@ -397,7 +398,7 @@ const styles = StyleSheet.create({
     right: -40,
     width: 180,
     height: 180,
-    borderRadius: 90,
+    borderRadius: 12,
     backgroundColor: 'rgba(255,255,255,0.07)',
   },
   heroTop: {
@@ -413,7 +414,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 2,
     borderColor: 'rgba(255,255,255,0.5)',
-    borderRadius: 33,
+    borderRadius: 12,
     backgroundColor: 'rgba(255,255,255,0.16)',
   },
   avatarText: {fontSize: 22, fontWeight: '800', color: colors.white},
@@ -423,7 +424,7 @@ const styles = StyleSheet.create({
     gap: 7,
     paddingHorizontal: 11,
     paddingVertical: 8,
-    borderRadius: 20,
+    borderRadius: 12,
     backgroundColor: 'rgba(255,255,255,0.16)',
   },
   roleBadgeText: {
@@ -493,7 +494,7 @@ const styles = StyleSheet.create({
     gap: 9,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 15,
+    borderRadius: 12,
     backgroundColor: colors.white,
   },
   refreshText: {fontSize: 14, fontWeight: '700', color: colors.primary},
@@ -507,7 +508,7 @@ const styles = StyleSheet.create({
     marginTop: -7,
     borderWidth: 1,
     borderColor: '#F2D8D5',
-    borderRadius: 15,
+    borderRadius: 12,
     backgroundColor: '#FFF8F7',
   },
   settingsButton: {
@@ -516,7 +517,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 14,
-    borderRadius: 14,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,

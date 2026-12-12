@@ -1,15 +1,16 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Image,
   PermissionsAndroid,
-  Pressable,
+
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
-  View,
+
+
 } from 'react-native';
+import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
 import {
   launchCamera,
   launchImageLibrary,
@@ -68,9 +69,6 @@ type AssetListItem =
   | { type: 'society'; value: Society }
   | { type: 'flat'; value: Flat }
   | { type: 'car'; value: Car };
-const emptySocieties: Society[] = [];
-const emptyFlats: Flat[] = [];
-const emptyCars: Car[] = [];
 const verificationOptions = [
   { label: 'All verification statuses', value: 'All' },
   { label: 'Pending', value: 'PENDING' },
@@ -170,20 +168,57 @@ const CustomerAssetsScreen = ({ route }: Props) => {
   const [draftAssetStatusFilter, setDraftAssetStatusFilter] = useState('All');
   const [filterVisible, setFilterVisible] = useState(false);
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [societies, setSocieties] = useState<Society[]>([]);
+  const [flats, setFlats] = useState<Flat[]>([]);
+  const [cars, setCars] = useState<Car[]>([]);
 
   const currentUser = useAppSelector(state => state.auth.user);
-  const societyQuery = useGetMySocietiesQuery();
-  const flatQuery = useGetMyFlatsQuery(undefined, {
+  const societyQuery = useGetMySocietiesQuery({ page, limit: 20 });
+  const flatQuery = useGetMyFlatsQuery(
+    { page, limit: 20 },
+    {
     skip: section === 'society',
-  });
-  const carQuery = useGetMyCarsQuery(undefined, { skip: section !== 'car' });
+    },
+  );
+  const carQuery = useGetMyCarsQuery(
+    { page, limit: 20 },
+    { skip: section !== 'car' },
+  );
   const carQrQuery = useGetMyCarQrQuery(carQrId, { skip: !carQrId });
   const profileQuery = useGetCustomerProfileQuery(undefined, {
     skip: section !== 'car',
   });
-  const societies = societyQuery.data?.data ?? emptySocieties;
-  const flats = flatQuery.data?.data ?? emptyFlats;
-  const cars = carQuery.data?.data ?? emptyCars;
+  useEffect(() => {
+    setPage(1);
+  }, [section]);
+
+  useEffect(() => {
+    const next = societyQuery.data?.data ?? [];
+    setSocieties(previous =>
+      page === 1
+        ? next
+        : [...previous, ...next.filter(item => !previous.some(existing => existing._id === item._id))],
+    );
+  }, [page, societyQuery.data?.data]);
+
+  useEffect(() => {
+    const next = flatQuery.data?.data ?? [];
+    setFlats(previous =>
+      page === 1
+        ? next
+        : [...previous, ...next.filter(item => !previous.some(existing => existing._id === item._id))],
+    );
+  }, [page, flatQuery.data?.data]);
+
+  useEffect(() => {
+    const next = carQuery.data?.data ?? [];
+    setCars(previous =>
+      page === 1
+        ? next
+        : [...previous, ...next.filter(item => !previous.some(existing => existing._id === item._id))],
+    );
+  }, [page, carQuery.data?.data]);
   const approvedSocieties = societies.filter(
     item => item.status === 'VERIFIED',
   );
@@ -611,6 +646,46 @@ const CustomerAssetsScreen = ({ route }: Props) => {
     <Page
       listData={isLoading || hasLoadError ? [] : visibleAssetList}
       isLoading={isLoading}
+      onEndReached={() => {
+        const activeQuery =
+          section === 'society'
+            ? societyQuery
+            : section === 'flat'
+            ? flatQuery
+            : carQuery;
+        const activeMeta = activeQuery.data?.meta;
+        const totalPages = activeMeta?.totalPage ?? 1;
+        if (!activeQuery.isFetching && page < totalPages) {
+          setPage(current => current + 1);
+        }
+      }}
+      isError={hasLoadError}
+      errorMessage="Could not load these records. Pull down to retry."
+      emptyTitle={
+        assetList.length ? 'No matching records' : emptyTitle
+      }
+      emptyMessage={
+        assetList.length
+          ? 'Try another search or reset the filters.'
+          : emptyDescription
+      }
+      emptyAction={
+        assetList.length ? (
+          <ActionButton
+            title="Clear filters"
+            onPress={() => {
+              setSearch('');
+              setVerificationFilter('All');
+              setAssetStatusFilter('All');
+            }}
+          />
+        ) : (
+          <ActionButton
+            title={`Add ${section}`}
+            onPress={() => setFormVisible(true)}
+          />
+        )
+      }
       listKeyExtractor={item => item.value._id}
       renderListItem={({ item }) => {
         if (item.type === 'society') {
@@ -707,7 +782,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
       <View style={styles.activeFilters}>
         <Text style={styles.activeFilterLabel}>Showing</Text>
         <View style={styles.activeFilterChip}>
-          <Text style={styles.activeFilterText}>
+          <Text style={styles.activeFilter}>
             {section === 'society'
               ? verificationLabel
               : verificationFilter === 'All' && assetStatusFilter === 'All'
@@ -756,25 +831,11 @@ const CustomerAssetsScreen = ({ route }: Props) => {
             section === 'society' ? 'All' : draftAssetStatusFilter,
           );
         }}
+        onReset={() => {
+          setVerificationFilter('All');
+          setAssetStatusFilter('All');
+        }}
       />
-      {!isLoading && !hasLoadError && !visibleAssetList.length ? (
-        <EmptyRegistration
-          icon={
-            section === 'society'
-              ? 'home'
-              : section === 'flat'
-              ? 'grid'
-              : 'truck'
-          }
-          title={assetList.length ? 'No matching records' : emptyTitle}
-          description={
-            assetList.length
-              ? 'Try another search or filter to see more records.'
-              : emptyDescription
-          }
-        />
-      ) : null}
-
       {section === 'society' ? (
         <>
           <FormSheet
@@ -1192,7 +1253,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
               </View>
               <View style={styles.detailHeroMeta}>
                 <Feather name="map-pin" size={14} color={colors.primary} />
-                <Text style={styles.detailHeroMetaText}>
+                <Text style={styles.detailHeroMeta}>
                   {selectedSociety.address}
                   {selectedSociety.pincode
                     ? ` · ${selectedSociety.pincode}`
@@ -1266,14 +1327,14 @@ const CustomerAssetsScreen = ({ route }: Props) => {
                 <Status value={selectedFlat.status} />
                 {selectedFlat.floorNumber !== undefined ? (
                   <View style={styles.assetTag}>
-                    <Text style={styles.assetTagText}>
+                    <Text style={styles.assetTag}>
                       Floor {selectedFlat.floorNumber}
                     </Text>
                   </View>
                 ) : null}
                 {selectedFlat.area ? (
                   <View style={styles.assetTag}>
-                    <Text style={styles.assetTagText}>
+                    <Text style={styles.assetTag}>
                       {selectedFlat.area} sq. ft.
                     </Text>
                   </View>
@@ -1350,10 +1411,10 @@ const CustomerAssetsScreen = ({ route }: Props) => {
               <View style={styles.assetTagRow}>
                 <Status value={selectedCar.status} />
                 <View style={styles.assetTag}>
-                  <Text style={styles.assetTagText}>{selectedCar.carType}</Text>
+                  <Text style={styles.assetTag}>{selectedCar.carType}</Text>
                 </View>
                 <View style={styles.assetTag}>
-                  <Text style={styles.assetTagText}>{selectedCar.color}</Text>
+                  <Text style={styles.assetTag}>{selectedCar.color}</Text>
                 </View>
               </View>
             </Card>
@@ -1491,24 +1552,6 @@ const ChoiceList = ({
       <Text style={styles.emptyChoice}>No verified options available.</Text>
     )}
   </View>
-);
-
-const EmptyRegistration = ({
-  icon,
-  title,
-  description,
-}: {
-  icon: string;
-  title: string;
-  description: string;
-}) => (
-  <Card style={styles.emptyRegistration}>
-    <View style={styles.emptyRegistrationIcon}>
-      <Feather name={icon} size={19} color={colors.primary} />
-    </View>
-    <Text style={styles.cardTitle}>{title}</Text>
-    <Text style={styles.detail}>{description}</Text>
-  </Card>
 );
 
 const ListHeading = ({ title, count }: { title: string; count: number }) => (
@@ -1703,17 +1746,17 @@ const FlatCard = ({
       <View style={styles.assetTagRow}>
         <View style={styles.assetTag}>
           <Feather name="layers" size={12} color={colors.primary} />
-          <Text style={styles.assetTagText}>{flat.flatType || 'Flat'}</Text>
+          <Text style={styles.assetTag}>{flat.flatType || 'Flat'}</Text>
         </View>
         <Status value={flat.status} />
         {flat.floorNumber !== undefined ? (
           <View style={styles.assetTag}>
-            <Text style={styles.assetTagText}>Floor {flat.floorNumber}</Text>
+            <Text style={styles.assetTag}>Floor {flat.floorNumber}</Text>
           </View>
         ) : null}
         {flat.area ? (
           <View style={styles.assetTag}>
-            <Text style={styles.assetTagText}>{flat.area} sq. ft.</Text>
+            <Text style={styles.assetTag}>{flat.area} sq. ft.</Text>
           </View>
         ) : null}
       </View>
@@ -1783,10 +1826,10 @@ const CarCard = ({
       <View style={styles.assetTagRow}>
         <View style={styles.assetTag}>
           <Feather name="truck" size={12} color={colors.primary} />
-          <Text style={styles.assetTagText}>{car.carType}</Text>
+          <Text style={styles.assetTag}>{car.carType}</Text>
         </View>
         <View style={styles.assetTag}>
-          <Text style={styles.assetTagText}>{car.color}</Text>
+          <Text style={styles.assetTag}>{car.color}</Text>
         </View>
         <Status value={car.status} />
       </View>
@@ -1812,7 +1855,7 @@ const CarCard = ({
 
 const AssetCardFooter = () => (
   <View style={styles.viewDetails}>
-    <Text style={styles.viewDetailsText}>View full details</Text>
+    <Text style={styles.viewDetails}>View full details</Text>
     <Feather name="chevron-right" size={16} color={colors.primary} />
   </View>
 );
@@ -1886,7 +1929,7 @@ const styles = StyleSheet.create({
     height: 38,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 13,
+    borderRadius: 12,
     backgroundColor: colors.primary,
   },
   list: { gap: 9 },
@@ -1924,8 +1967,8 @@ const styles = StyleSheet.create({
   },
   formSheet: {
     maxHeight: '90%',
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
     backgroundColor: colors.white,
     paddingTop: 8,
   },
@@ -1942,7 +1985,7 @@ const styles = StyleSheet.create({
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 13,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   formHeaderCopy: { flex: 1, gap: 3 },
@@ -1953,12 +1996,12 @@ const styles = StyleSheet.create({
     height: 34,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 17,
+    borderRadius: 12,
     backgroundColor: colors.canvas,
   },
   formSheetContent: { gap: 12, padding: 16, paddingBottom: 28 },
   formSheetScroll: { flexShrink: 1 },
-  formSection: { gap: 12, borderRadius: 17 },
+  formSection: { gap: 12, borderRadius: 12 },
   formSectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1976,16 +2019,16 @@ const styles = StyleSheet.create({
   formSectionCopy: { flex: 1, gap: 2 },
   formSectionTitle: { fontSize: 13, fontWeight: '800', color: colors.ink },
   formSectionSubtitle: { fontSize: 11, lineHeight: 15, color: colors.muted },
-  emptyRegistration: { alignItems: 'flex-start', gap: 8, borderRadius: 15 },
+  emptyRegistration: { alignItems: 'flex-start', gap: 8, borderRadius: 12 },
   emptyRegistrationIcon: {
     width: 42,
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
-  assetCard: { gap: 10, borderRadius: 17, paddingVertical: 14 },
+  assetCard: { gap: 10, borderRadius: 12, paddingVertical: 14 },
   assetCardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1996,7 +2039,7 @@ const styles = StyleSheet.create({
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   assetTitleGroup: { flex: 1, gap: 3 },
@@ -2004,7 +2047,7 @@ const styles = StyleSheet.create({
   carThumbnail: {
     width: 48,
     height: 48,
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.canvas,
   },
   assetMetaRow: {
@@ -2058,13 +2101,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
-  detailHero: { gap: 13, borderRadius: 18, padding: 15 },
+  detailHero: { gap: 13, borderRadius: 12, padding: 15 },
   detailHeroIcon: {
     width: 43,
     height: 43,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   detailHeroMeta: {
@@ -2081,7 +2124,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: colors.ink,
   },
-  detailSection: { gap: 6, borderRadius: 17 },
+  detailSection: { gap: 6, borderRadius: 12 },
   detailSectionHeading: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2108,7 +2151,7 @@ const styles = StyleSheet.create({
   carDetailImage: {
     width: '100%',
     height: 180,
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.canvas,
   },
   qrCodePanel: {
@@ -2133,7 +2176,7 @@ const styles = StyleSheet.create({
     height: 150,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   cardTitle: {
@@ -2148,7 +2191,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFF4CE',
     paddingHorizontal: 9,
     paddingVertical: 5,
-    borderRadius: 20,
+    borderRadius: 12,
   },
   statusText: { fontSize: 11, fontWeight: '800', color: '#9A6700' },
   statusGood: { backgroundColor: '#E8F5EE' },

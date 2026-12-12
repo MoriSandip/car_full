@@ -311,8 +311,14 @@ export const customerApi = api.injectEndpoints({
       query: body => ({ url: '/customers/me', method: 'PATCH', body }),
       invalidatesTags: ['Profile'],
     }),
-    getMyCars: builder.query<ListEnvelope<Car>, void>({
-      query: () => '/cars/my',
+    getMyCars: builder.query<
+      ListEnvelope<Car>,
+      { page?: number; limit?: number } | void
+    >({
+      query: params => ({
+        url: '/cars/my',
+        params: params ?? {},
+      }),
       transformResponse: (response: RawListResponse<Car>) =>
         normalizeList(response),
       providesTags: ['Cars'],
@@ -344,8 +350,14 @@ export const customerApi = api.injectEndpoints({
       query: id => ({ url: `/cars/${id}`, method: 'DELETE' }),
       invalidatesTags: ['Cars'],
     }),
-    getMySocieties: builder.query<ListEnvelope<Society>, void>({
-      query: () => '/societies/my',
+    getMySocieties: builder.query<
+      ListEnvelope<Society>,
+      { page?: number; limit?: number } | void
+    >({
+      query: params => ({
+        url: '/societies/my',
+        params: params ?? {},
+      }),
       transformResponse: (response: RawListResponse<Society>) =>
         normalizeList(response),
       providesTags: ['Societies'],
@@ -357,8 +369,14 @@ export const customerApi = api.injectEndpoints({
       query: body => ({ url: '/societies', method: 'POST', body }),
       invalidatesTags: ['Societies'],
     }),
-    getMyFlats: builder.query<ListEnvelope<Flat>, void>({
-      query: () => '/flats/my',
+    getMyFlats: builder.query<
+      ListEnvelope<Flat>,
+      { page?: number; limit?: number } | void
+    >({
+      query: params => ({
+        url: '/flats/my',
+        params: params ?? {},
+      }),
       transformResponse: (response: RawListResponse<Flat>) =>
         normalizeList(response),
       providesTags: ['Flats'],
@@ -401,8 +419,14 @@ export const customerApi = api.injectEndpoints({
         normalizeList(response),
       providesTags: ['Slots'],
     }),
-    getMyBookings: builder.query<ListEnvelope<Booking>, void>({
-      query: () => ({ url: '/bookings/mine', params: { page: 1, limit: 100 } }),
+    getMyBookings: builder.query<
+      ListEnvelope<Booking>,
+      { page?: number; limit?: number } | void
+    >({
+      query: params => ({
+        url: '/bookings/mine',
+        params: params ?? { page: 1, limit: 100 },
+      }),
       transformResponse: (response: RawListResponse<Booking>) =>
         normalizeList(response),
       providesTags: ['Bookings'],
@@ -662,8 +686,14 @@ export const customerApi = api.injectEndpoints({
       query: body => ({ url: '/payment/stripe/confirm', method: 'POST', body }),
       invalidatesTags: ['Bookings'],
     }),
-    getMyMemberships: builder.query<ListEnvelope<Membership>, void>({
-      query: () => '/memberships/mine',
+    getMyMemberships: builder.query<
+      ListEnvelope<Membership>,
+      { page?: number; limit?: number } | void
+    >({
+      query: params => ({
+        url: '/memberships/mine',
+        params: params ?? {},
+      }),
       transformResponse: (response: RawListResponse<Membership>) =>
         normalizeList(response),
       providesTags: ['Memberships'],

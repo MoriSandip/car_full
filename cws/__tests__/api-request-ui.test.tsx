@@ -8,6 +8,8 @@ import {
   requestApiConfirmation,
 } from '../app/store/request-ui';
 
+jest.mock('react-native-vector-icons/Feather', () => 'Feather');
+
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
   default: {
@@ -80,7 +82,7 @@ describe('API request progress UI', () => {
     });
   });
 
-  it('does not block navigation while a request is pending', () => {
+  it('shows a custom full-screen loader while a request is pending', () => {
     const finishRequest = beginApiRequest();
     let renderer: ReturnType<typeof ReactTestRenderer.create> | undefined;
 
@@ -88,8 +90,9 @@ describe('API request progress UI', () => {
       renderer = ReactTestRenderer.create(<ApiRequestUi />);
     });
 
-    expect(renderer?.root.findAllByType(Modal)).toHaveLength(0);
-    expect(renderer?.root.findByProps({ pointerEvents: 'none' })).toBeDefined();
+    expect(renderer?.root.findAllByType(Modal)).toHaveLength(1);
+    expect(renderer?.root.findByProps({ accessibilityRole: 'progressbar' })).toBeDefined();
+    expect(renderer?.root.findByProps({ children: 'CarWash' })).toBeDefined();
     expect(
       renderer?.root.findByProps({ accessibilityRole: 'progressbar' }),
     ).toBeDefined();
@@ -127,5 +130,31 @@ describe('API request progress UI', () => {
       renderer?.unmount();
     });
     expect(getRequestUiSnapshot().outcome).toBeNull();
+  });
+
+  it('auto-dismisses a highlighted result after two seconds', () => {
+    jest.useFakeTimers();
+    const finishRequest = beginApiRequest();
+    finishRequest({
+      success: true,
+      title: 'Action completed',
+      message: 'Saved successfully.',
+    });
+    let renderer: ReturnType<typeof ReactTestRenderer.create> | undefined;
+
+    ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(<ApiRequestUi />);
+    });
+    expect(getRequestUiSnapshot().outcome).not.toBeNull();
+
+    ReactTestRenderer.act(() => {
+      jest.advanceTimersByTime(2000);
+    });
+    expect(getRequestUiSnapshot().outcome).toBeNull();
+
+    ReactTestRenderer.act(() => {
+      renderer?.unmount();
+    });
+    jest.useRealTimers();
   });
 });

@@ -1,13 +1,11 @@
 import React, {useState} from 'react';
-import {Image, RefreshControl, StyleSheet, Text, View} from 'react-native';
+import {Image, RefreshControl, StyleSheet,  } from 'react-native';
+import { ThemedText as Text, ThemedView as View } from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
 import {
-  ActionButton,
   Card,
   colors,
   DetailsSheet,
-  InfoMessage,
-  LoadingSkeleton,
   ListItemPressable,
   Page,
 } from '../../components/mobile/ui';
@@ -40,6 +38,10 @@ const WorkerAttendanceReportScreen = () => {
     <Page
       listData={isLoading || isError ? [] : report?.records ?? []}
       isLoading={isLoading}
+      isError={isError}
+      errorMessage="Could not load your attendance report."
+      emptyTitle="No attendance records yet"
+      emptyMessage="Your completed punch-in and punch-out days will appear here."
       listKeyExtractor={record => record._id}
       renderListItem={({item: record}) => (
         <ListItemPressable
@@ -72,22 +74,21 @@ const WorkerAttendanceReportScreen = () => {
               </View>
             </View>
             <View style={styles.itemFooter}>
-              <Text style={styles.itemFooterText}>View full details</Text>
+              <Text style={styles.itemFooter}>View full details</Text>
               <Feather name="chevron-right" size={16} color={colors.primary} />
             </View>
           </Card>
         </ListItemPressable>
       )}
-      listFooter={
-        report && report.meta.total > report.records.length ? (
-          <ActionButton
-            title={isFetching ? 'Loading...' : 'Load older attendance'}
-            onPress={() => setLimit(current => current + 10)}
-            disabled={isFetching}
-            variant="secondary"
-          />
-        ) : null
-      }
+      onEndReached={() => {
+        if (
+          !isFetching &&
+          report &&
+          report.meta.total > report.records.length
+        ) {
+          setLimit(current => current + 10);
+        }
+      }}
       refreshControl={
         <RefreshControl
           refreshing={isFetching}
@@ -97,24 +98,7 @@ const WorkerAttendanceReportScreen = () => {
           tintColor={colors.primary}
         />
       }>
-      {isLoading ? (
-        <LoadingSkeleton rows={3} />
-      ) : isError ? (
-        <InfoMessage
-          text="Could not load your attendance report."
-          variant="error"
-        />
-      ) : report?.records.length ? null : (
-        <Card style={styles.emptyCard}>
-          <View style={styles.emptyIcon}>
-            <Feather name="clock" size={19} color={colors.primary} />
-          </View>
-          <Text style={styles.heading}>No attendance records yet</Text>
-          <Text style={styles.copy}>
-            Your completed punch-in and punch-out days will appear here.
-          </Text>
-        </Card>
-      )}
+      {null}
       <DetailsSheet
         visible={Boolean(selectedRecord)}
         setVisible={visible => !visible && setSelectedRecord(null)}
@@ -177,7 +161,7 @@ const WorkerAttendanceReportScreen = () => {
 };
 
 const styles = StyleSheet.create({
-  recordCard: {gap: 9, borderRadius: 14, paddingVertical: 11},
+  recordCard: {gap: 9, borderRadius: 12, paddingVertical: 11},
   recordDate: {flexDirection: 'row', alignItems: 'center', gap: 9},
   dateIcon: {
     width: 32,
@@ -197,7 +181,7 @@ const styles = StyleSheet.create({
   },
   badge: {
     overflow: 'hidden',
-    borderRadius: 20,
+    borderRadius: 12,
     paddingHorizontal: 10,
     paddingVertical: 5,
     fontSize: 11,
@@ -229,13 +213,13 @@ const styles = StyleSheet.create({
     paddingTop: 7,
   },
   itemFooterText: {fontSize: 12, fontWeight: '700', color: colors.primary},
-  emptyCard: {alignItems: 'flex-start', gap: 10, borderRadius: 18},
+  emptyCard: {alignItems: 'flex-start', gap: 10, borderRadius: 12},
   emptyIcon: {
     width: 42,
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   detailRow: {

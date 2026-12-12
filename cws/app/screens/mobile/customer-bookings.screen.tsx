@@ -1,13 +1,14 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Modal,
-  Pressable,
+
   RefreshControl,
   StyleSheet,
-  Text,
-  TextInput,
-  View,
+
+
+
 } from 'react-native';
+import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable, ThemedTextInput as TextInput } from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
 import {
   ActionButton,
@@ -15,7 +16,6 @@ import {
   colors,
   FilterBottomSheet,
   InfoMessage,
-  LoadingSkeleton,
   Page,
   SearchFilterBar,
 } from '../../components/mobile/ui';
@@ -46,7 +46,10 @@ const carTitle = (car: Car) =>
 const CustomerBookingsScreen = ({ navigation }: Props) => {
   const { data: featureResponse } = useGetMyCompanyFeaturesQuery();
   const canLoadSocietyData = featureResponse?.data.features.societies === true;
-  const { data, isLoading, isError, refetch } = useGetMyBookingsQuery();
+  const [page, setPage] = useState(1);
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const { data, isLoading, isFetching, isError, refetch } =
+    useGetMyBookingsQuery({ page, limit: 20 });
   const carsQuery = useGetMyCarsQuery(undefined, {
     skip: !canLoadSocietyData,
   });
@@ -60,7 +63,20 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
     useState<Booking | null>(null);
   const [monthlyReminderEndDate, setMonthlyReminderEndDate] = useState('');
   const [monthlyReminderError, setMonthlyReminderError] = useState('');
-  const bookings = useMemo(() => data?.data ?? [], [data?.data]);
+  useEffect(() => {
+    const next = data?.data ?? [];
+    setBookings(previous =>
+      page === 1
+        ? next
+        : [
+            ...previous,
+            ...next.filter(
+              item =>
+                !previous.some(existing => existing._id === item._id),
+            ),
+          ],
+    );
+  }, [data?.data, page]);
   const remindersQuery = useGetMyMonthlyBookingRemindersQuery();
   const [createMonthlyReminder, createReminderState] =
     useCreateMonthlyBookingReminderMutation();
@@ -163,6 +179,41 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
     <Page
       listData={isLoading || isError ? [] : visibleBookings}
       isLoading={isLoading}
+      onEndReached={() => {
+        const totalPages = data?.meta?.totalPage ?? 1;
+        if (!isFetching && page < totalPages) {
+          setPage(current => current + 1);
+        }
+      }}
+      isError={isError}
+      errorMessage="Could not load your bookings. Please retry."
+      emptyTitle={
+        bookings.length === 0 ? 'No bookings yet' : 'No matching bookings'
+      }
+      emptyMessage={
+        bookings.length === 0
+          ? 'Book a wash and your appointments and updates will appear here.'
+          : 'Try another vehicle or reset the filter.'
+      }
+      emptyAction={
+        bookings.length === 0 ? (
+          <ActionButton
+            title="Book your first wash"
+            onPress={() =>
+              navigation.navigate('CustomerMain', { screen: 'CustomerBooking' })
+            }
+          />
+        ) : (
+          <ActionButton
+            title="Clear filters"
+            onPress={() => {
+              setSelectedCarId('all');
+              setDraftCarId('all');
+              setSearch('');
+            }}
+          />
+        )
+      }
       listKeyExtractor={booking => booking._id}
       renderListItem={({ item }) => (
         <BookingPreview
@@ -229,7 +280,7 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
                   accessibilityRole="button"
                   onPress={() => stopMonthlyReminder(reminder._id)}
                   style={styles.stopReminderButton}>
-                  <Text style={styles.stopReminderText}>Stop</Text>
+                  <Text style={styles.stopReminder}>Stop</Text>
                 </Pressable>
               </View>
             ))
@@ -241,7 +292,7 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
       <View style={styles.activeFilters}>
         <Text style={styles.activeFilterLabel}>Showing</Text>
         <View style={styles.activeFilterChip}>
-          <Text style={styles.activeFilterText}>{activeCarLabel}</Text>
+          <Text style={styles.activeFilter}>{activeCarLabel}</Text>
         </View>
       </View>
       <FilterBottomSheet
@@ -269,6 +320,7 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
           },
         ]}
         onApply={() => setSelectedCarId(draftCarId)}
+        onReset={() => setSelectedCarId('all')}
       />
       <Modal
         visible={Boolean(monthlyReminderBooking)}
@@ -328,45 +380,7 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
           variant="error"
         />
       ) : null}
-      {isLoading ? (
-        <LoadingSkeleton rows={3} />
-      ) : isError ? (
-        <InfoMessage
-          text="Could not load your bookings. Please retry."
-          variant="error"
-        />
-      ) : bookings.length === 0 ? (
-        <Card style={styles.emptyCard}>
-          <View style={styles.emptyIcon}>
-            <Feather name="calendar" size={21} color={colors.primary} />
-          </View>
-          <Text style={styles.emptyTitle}>No bookings yet</Text>
-          <Text style={styles.emptyCopy}>
-            Your wash schedule is clear. Book a wash and your appointment,
-            payment and cleaning updates will show up here.
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() =>
-              navigation.navigate('CustomerMain', { screen: 'CustomerBooking' })
-            }
-            style={styles.emptyAction}
-          >
-            <Text style={styles.emptyActionText}>Book your first wash</Text>
-            <Feather name="arrow-right" size={16} color={colors.white} />
-          </Pressable>
-        </Card>
-      ) : visibleBookings.length === 0 && search.trim() ? (
-        <Card style={styles.emptyCard}>
-          <View style={styles.emptyIcon}>
-            <Feather name="search" size={21} color={colors.primary} />
-          </View>
-          <Text style={styles.emptyTitle}>No matching bookings</Text>
-          <Text style={styles.emptyCopy}>
-            Try a different service, vehicle, date, or payment term.
-          </Text>
-        </Card>
-      ) : historyBookings.length === 0 ? (
+      {historyBookings.length === 0 ? (
         <Card style={styles.emptyCard}>
           <View style={styles.emptyIcon}>
             <Feather name="truck" size={21} color={colors.primary} />
@@ -383,7 +397,7 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
             }
             style={styles.emptyAction}
           >
-            <Text style={styles.emptyActionText}>Book a wash</Text>
+            <Text style={styles.emptyAction}>Book a wash</Text>
             <Feather name="arrow-right" size={16} color={colors.white} />
           </Pressable>
         </Card>
@@ -393,7 +407,7 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
 };
 
 const styles = StyleSheet.create({
-  reminderCard: {gap: 10, borderRadius: 19},
+  reminderCard: {gap: 10, borderRadius: 12},
   reminderTitle: {fontSize: 14, fontWeight: '800', color: colors.ink},
   reminderCopy: {fontSize: 12, lineHeight: 18, color: colors.muted},
   reminderRow: {
@@ -421,8 +435,8 @@ const styles = StyleSheet.create({
   reminderModal: {
     gap: 14,
     padding: 22,
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
     backgroundColor: colors.white,
   },
   modalTitle: {fontSize: 18, fontWeight: '800', color: colors.ink},
@@ -450,13 +464,13 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
   emptyCopy: { fontSize: 13, lineHeight: 19, color: colors.muted },
-  emptyCard: { alignItems: 'flex-start', gap: 12, borderRadius: 19 },
+  emptyCard: { alignItems: 'flex-start', gap: 12, borderRadius: 12 },
   emptyIcon: {
     width: 46,
     height: 46,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 15,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   emptyAction: {
@@ -466,7 +480,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 9,
     paddingHorizontal: 15,
-    borderRadius: 13,
+    borderRadius: 12,
     backgroundColor: colors.primary,
   },
   emptyActionText: { fontSize: 13, fontWeight: '800', color: colors.white },

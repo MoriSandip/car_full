@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
-  Pressable,
+
   StatusBar,
   StyleSheet,
-  Text,
-  View,
+
+
 } from 'react-native';
+import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
 import Feather from 'react-native-vector-icons/Feather';
@@ -77,7 +78,7 @@ const OnboardingScreen = ({ onComplete }: { onComplete: () => void }) => {
             onPress={onComplete}
             style={styles.skip}
           >
-            <Text style={styles.skipText}>Skip</Text>
+            <Text style={styles.skip}>Skip</Text>
           </Pressable>
         </View>
 
@@ -176,7 +177,7 @@ const styles = StyleSheet.create({
     height: 156,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 78,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.16)',
     backgroundColor: 'rgba(255,255,255,0.06)',
@@ -186,7 +187,7 @@ const styles = StyleSheet.create({
     height: 92,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 46,
+    borderRadius: 12,
     backgroundColor: 'rgba(255,255,255,0.16)',
   },
   title: {
@@ -226,7 +227,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 9,
-    borderRadius: 18,
+    borderRadius: 12,
     backgroundColor: '#FFFFFF',
   },
   actionPressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },

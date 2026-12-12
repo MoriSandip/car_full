@@ -1,5 +1,6 @@
 import React, {useCallback, useRef, useState} from 'react';
-import {Linking, Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
+import {Linking,  StyleSheet,   } from 'react-native';
+import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable, ThemedTextInput as TextInput } from '../../components/mobile/themed';
 import {useFocusEffect} from '@react-navigation/native';
 import Feather from 'react-native-vector-icons/Feather';
 import {ActionButton, Card, colors, InfoMessage, Page} from '../../components/mobile/ui';
@@ -161,7 +162,7 @@ const CustomerWalletScreen = () => {
         ) : wallet?.transactions.length ? (
           wallet.transactions.map(transaction => (
             <View key={transaction._id} style={styles.transaction}>
-              <View style={styles.transactionText}>
+              <View style={styles.transaction}>
                 <Text style={styles.transactionTitle}>{transaction.description}</Text>
                 <Text style={styles.copy}>
                   {new Date(transaction.createdAt).toLocaleString('en-IN')}
@@ -193,18 +194,18 @@ const styles = StyleSheet.create({
   header: {gap: 5, marginBottom: 8},
   title: {fontSize: 24, fontWeight: '900', color: colors.ink},
   copy: {fontSize: 12, lineHeight: 18, color: colors.muted},
-  balanceCard: {gap: 7, alignItems: 'flex-start', borderRadius: 19},
+  balanceCard: {gap: 7, alignItems: 'flex-start', borderRadius: 12},
   balanceIcon: {
     width: 42,
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   label: {fontSize: 12, fontWeight: '700', color: colors.muted},
   balance: {fontSize: 30, fontWeight: '900', color: colors.ink},
-  card: {gap: 11, borderRadius: 19},
+  card: {gap: 11, borderRadius: 12},
   cardTitle: {fontSize: 15, fontWeight: '800', color: colors.ink},
   points: {fontSize: 24, fontWeight: '900', color: colors.primaryDark},
   input: {

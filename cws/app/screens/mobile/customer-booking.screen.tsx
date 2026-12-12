@@ -3,12 +3,13 @@ import {
   ActivityIndicator,
   Linking,
   Modal,
-  Pressable,
+
   ScrollView,
   StyleSheet,
-  Text,
-  View,
+
+
 } from 'react-native';
+import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
 import {
   ActionButton,
@@ -597,7 +598,7 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
           {startDate ? (
             <View style={styles.rangeLabel}>
               <Feather name="calendar" size={15} color={colors.primaryDark} />
-              <Text style={styles.rangeLabelText}>
+              <Text style={styles.rangeLabel}>
                 {endDate
                   ? `Selected: ${startDate} – ${endDate}`
                   : `Start: ${startDate} · Choose an end date`}
@@ -673,7 +674,7 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
                       </Text>
                     </View>
                     <View style={styles.slotCountBadge}>
-                      <Text style={styles.slotCountText}>
+                      <Text style={styles.slotCount}>
                         {availableSlots.length}{' '}
                         {availableSlots.length === 1 ? 'time' : 'times'}
                       </Text>
@@ -1097,13 +1098,8 @@ const styles = StyleSheet.create({
     padding: 14,
     borderWidth: 1,
     borderColor: '#E1E9EE',
-    borderRadius: 18,
+    borderRadius: 12,
     backgroundColor: colors.white,
-    shadowColor: '#173044',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.06,
-    shadowRadius: 9,
-    elevation: 2,
   },
   sectionTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
   stepHeading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -1124,7 +1120,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 14,
     padding: 18,
-    borderRadius: 20,
+    borderRadius: 12,
     backgroundColor: colors.primaryDark,
   },
   introIcon: {
@@ -1132,7 +1128,7 @@ const styles = StyleSheet.create({
     height: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 16,
+    borderRadius: 12,
     backgroundColor: 'rgba(255,255,255,0.16)',
   },
   introCopy: { flex: 1, gap: 3 },
@@ -1164,13 +1160,8 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     borderWidth: 1.5,
     borderColor: '#D5E0E7',
-    borderRadius: 15,
+    borderRadius: 12,
     backgroundColor: colors.white,
-    shadowColor: '#18364A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.07,
-    shadowRadius: 6,
-    elevation: 2,
   },
   selectControlOpen: { borderColor: colors.primary },
   selectControlPressed: { opacity: 0.82 },
@@ -1212,10 +1203,9 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingHorizontal: 20,
     paddingBottom: 28,
-    borderTopLeftRadius: 25,
-    borderTopRightRadius: 25,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
     backgroundColor: colors.white,
-    elevation: 12,
   },
   selectSheetHeader: {
     flexDirection: 'row',
@@ -1246,7 +1236,7 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 15,
+    borderRadius: 12,
     backgroundColor: colors.white,
   },
   selectOptionSelected: {
@@ -1311,7 +1301,7 @@ const styles = StyleSheet.create({
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 13,
+    borderRadius: 12,
     backgroundColor: '#F6F8FA',
     borderWidth: 1,
     borderColor: 'transparent',
@@ -1324,10 +1314,6 @@ const styles = StyleSheet.create({
   daySelected: {
     backgroundColor: colors.primary,
     borderColor: colors.primaryDark,
-    shadowColor: colors.primary,
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 2,
   },
   dayDisabled: { opacity: 0.36 },
   dayText: { fontSize: 14, color: colors.ink, fontWeight: '600' },
@@ -1375,15 +1361,10 @@ const styles = StyleSheet.create({
   dateSlotCard: {
     gap: 8,
     padding: 14,
-    borderRadius: 17,
+    borderRadius: 12,
     backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: '#DFE8ED',
-    shadowColor: '#18364A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 7,
-    elevation: 1,
   },
   dateSlotHeader: {
     minHeight: 30,
@@ -1415,24 +1396,15 @@ const styles = StyleSheet.create({
     minHeight: 62,
     borderWidth: 1.5,
     borderColor: '#E1E8ED',
-    borderRadius: 14,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#F8FAFB',
     gap: 2,
-    shadowColor: '#18364A',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    elevation: 1,
   },
   slotSelected: {
     borderColor: colors.primaryDark,
     backgroundColor: colors.primary,
-    shadowColor: colors.primary,
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    elevation: 3,
   },
   slotPressed: { opacity: 0.78 },
   slotDisabled: { backgroundColor: '#EEF1F3' },
@@ -1445,7 +1417,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 18,
+    borderRadius: 12,
     backgroundColor: colors.white,
   },
   summaryHeader: {

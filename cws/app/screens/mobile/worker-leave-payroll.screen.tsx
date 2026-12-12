@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
-import {Pressable, Share, StyleSheet, Text, View} from 'react-native';
+import { Share, StyleSheet,  } from 'react-native';
+import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
 import {
   Card,
@@ -150,7 +151,7 @@ const WorkerLeavePayrollScreen = () => {
             pressed && styles.pressed,
             requestState.isLoading && styles.disabled,
           ]}>
-          <Text style={styles.primaryButtonText}>
+          <Text style={styles.primaryButton}>
             {requestState.isLoading ? 'Submitting…' : 'Submit request'}
           </Text>
         </Pressable>
@@ -183,7 +184,7 @@ const WorkerLeavePayrollScreen = () => {
               disabled={cancelState.isLoading}
               onPress={() => cancel(leave._id)}
               style={styles.secondaryButton}>
-              <Text style={styles.secondaryButtonText}>Cancel request</Text>
+              <Text style={styles.secondaryButton}>Cancel request</Text>
             </Pressable>
           ) : null}
         </Card>
@@ -261,7 +262,7 @@ const WorkerLeavePayrollScreen = () => {
               }
               style={styles.secondaryButton}>
               <Feather name="share-2" size={15} color={colors.primary} />
-              <Text style={styles.secondaryButtonText}>Share payslip</Text>
+              <Text style={styles.secondaryButton}>Share payslip</Text>
             </Pressable>
           ) : null}
         </Card>

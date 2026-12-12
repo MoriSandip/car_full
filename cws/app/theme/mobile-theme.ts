@@ -58,28 +58,11 @@ export const mobileSpacing = {
 };
 
 export const mobileRadius = {
-  sm: 10,
-  md: 14,
-  lg: 18,
-  xl: 24,
+  sm: 8,
+  md: 10,
+  lg: 12,
+  xl: 12,
   pill: 999,
-};
-
-export const mobileShadow = {
-  card: {
-    shadowColor: '#233B34',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.055,
-    shadowRadius: 10,
-    elevation: 2,
-  },
-  hero: {
-    shadowColor: '#075F51',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.16,
-    shadowRadius: 16,
-    elevation: 5,
-  },
 };
 
 export const mobileTheme = {
@@ -87,5 +70,4 @@ export const mobileTheme = {
   darkColors: mobileDarkColors,
   spacing: mobileSpacing,
   radius: mobileRadius,
-  shadow: mobileShadow,
 };

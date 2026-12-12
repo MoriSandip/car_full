@@ -3,13 +3,14 @@ import {
   Alert,
   Image,
   Linking,
-  Pressable,
+
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
-  View,
+
+
 } from 'react-native';
+import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
 import DateTimePicker, {
   DateType,
@@ -21,7 +22,6 @@ import {
   colors,
   DetailsSheet,
   InfoMessage,
-  LoadingSkeleton,
   LoadingMessage,
   ListItemPressable,
   Page,
@@ -88,6 +88,16 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
         bookingsQuery.isLoading || bookingsQuery.isError ? [] : upcoming
       }
       isLoading={bookingsQuery.isLoading}
+      isError={bookingsQuery.isError}
+      errorMessage="Bookings could not be loaded. Pull to refresh."
+      emptyTitle="No upcoming washes"
+      emptyMessage="Pick a service, choose a day and book an available time slot."
+      emptyAction={
+        <ActionButton
+          title="Plan your first wash"
+          onPress={() => navigation.navigate('CustomerBooking')}
+        />
+      }
       listKeyExtractor={booking => booking._id}
       renderListItem={({ item }) => <BookingPreview booking={item} />}
       refreshControl={
@@ -105,7 +115,7 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
         <View style={styles.heroDecoration} />
         <View style={styles.heroEyebrow}>
           <Feather name="sun" size={13} color="#B5E4E2" />
-          <Text style={styles.heroEyebrowText}>CAR CARE, MADE EASY</Text>
+          <Text style={styles.heroEyebrow}>CAR CARE, MADE EASY</Text>
         </View>
         <Text style={styles.heroTitle}>
           Hi {user?.name?.trim().split(/\s+/)[0] || 'there'}
@@ -122,7 +132,7 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
           ]}
         >
           <Feather name="calendar" size={17} color={colors.primaryDark} />
-          <Text style={styles.bookButtonText}>Book a wash</Text>
+          <Text style={styles.bookButton}>Book a wash</Text>
           <Feather name="arrow-up-right" size={17} color={colors.primaryDark} />
         </Pressable>
       </View>
@@ -248,33 +258,7 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
         </Pressable>
       </View>
 
-      {bookingsQuery.isLoading ? (
-        <LoadingSkeleton rows={2} />
-      ) : bookingsQuery.isError ? (
-        <InfoMessage
-          text="Bookings could not be loaded. Pull to refresh from My Bookings."
-          variant="error"
-        />
-      ) : upcoming.length ? null : (
-        <Card style={styles.emptyCard}>
-          <View style={styles.emptyIcon}>
-            <Feather name="calendar" size={20} color={colors.primary} />
-          </View>
-          <Text style={styles.emptyTitle}>No upcoming washes</Text>
-          <Text style={styles.body}>
-            Pick a service, choose a day and book one of the available time
-            slots.
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => navigation.navigate('CustomerBooking')}
-            style={styles.emptyAction}
-          >
-            <Text style={styles.emptyActionText}>Plan your first wash</Text>
-            <Feather name="arrow-right" size={15} color={colors.primary} />
-          </Pressable>
-        </Card>
-      )}
+      {null}
     </Page>
   );
 };
@@ -619,7 +603,7 @@ export const BookingPreview = ({
         onPress={() => setDetailsVisible(true)}
         style={styles.manageLink}
       >
-        <Text style={styles.manageLinkText}>View booking details</Text>
+        <Text style={styles.manageLink}>View booking details</Text>
         <Feather name="chevron-right" size={16} color={colors.primary} />
       </ListItemPressable>
       <DetailsSheet
@@ -677,7 +661,7 @@ export const BookingPreview = ({
         </View>
         <View style={styles.timezoneHint}>
           <Feather name="clock" size={13} color={colors.muted} />
-          <Text style={styles.timezoneText}>Times shown in India time</Text>
+          <Text style={styles.timezone}>Times shown in India time</Text>
         </View>
         <View style={styles.bookingDetailsSection}>
           <View style={styles.bookingSectionHeading}>
@@ -1113,7 +1097,7 @@ export const BookingPreview = ({
                         size={13}
                         color={colors.primary}
                       />
-                      <Text style={styles.rescheduleEyebrowText}>
+                      <Text style={styles.rescheduleEyebrow}>
                         RESCHEDULE SERVICE
                       </Text>
                     </View>
@@ -1195,7 +1179,7 @@ export const BookingPreview = ({
                       </View>
                       {availableSlots.length > 0 ? (
                         <View style={styles.rescheduleSlotCount}>
-                          <Text style={styles.rescheduleSlotCountText}>
+                          <Text style={styles.rescheduleSlotCount}>
                             {availableSlots.length}
                           </Text>
                         </View>
@@ -1278,7 +1262,7 @@ export const BookingPreview = ({
                         <Text style={styles.rescheduleEmptyTitle}>
                           No times available
                         </Text>
-                        <Text style={styles.rescheduleEmptyText}>
+                        <Text style={styles.rescheduleEmpty}>
                           Try another date to find an open service slot.
                         </Text>
                       </View>
@@ -1348,7 +1332,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     gap: 8,
     padding: 16,
-    borderRadius: 18,
+    borderRadius: 12,
     backgroundColor: colors.primaryDark,
   },
   heroDecoration: {
@@ -1357,7 +1341,7 @@ const styles = StyleSheet.create({
     right: -44,
     width: 188,
     height: 188,
-    borderRadius: 94,
+    borderRadius: 12,
     backgroundColor: 'rgba(255,255,255,0.07)',
   },
   heroEyebrow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
@@ -1382,7 +1366,7 @@ const styles = StyleSheet.create({
     gap: 10,
     marginTop: 6,
     paddingHorizontal: 15,
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.white,
   },
   bookButtonText: {
@@ -1400,13 +1384,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 17,
+    borderRadius: 12,
     backgroundColor: colors.white,
-    shadowColor: '#173044',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 1,
   },
   assetsButtonPressed: { opacity: 0.8 },
   assetsIcon: {
@@ -1414,7 +1393,7 @@ const styles = StyleSheet.create({
     height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 13,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   assetsCopy: { flex: 1, gap: 3 },
@@ -1437,7 +1416,7 @@ const styles = StyleSheet.create({
     minHeight: 78,
     justifyContent: 'space-between',
     padding: 10,
-    borderRadius: 14,
+    borderRadius: 12,
   },
   statTileTop: {
     flexDirection: 'row',
@@ -1463,20 +1442,20 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 18, fontWeight: '800', color: colors.ink },
   viewAllButton: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   link: { fontSize: 13, fontWeight: '700', color: colors.primary },
-  emptyCard: { alignItems: 'flex-start', borderRadius: 18 },
+  emptyCard: { alignItems: 'flex-start', borderRadius: 12 },
   emptyIcon: {
     width: 42,
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   bookingPreview: {
     gap: 0,
     overflow: 'hidden',
     padding: 0,
-    borderRadius: 19,
+    borderRadius: 12,
     borderColor: '#DCE8ED',
   },
   bookingSummary: { gap: 12, padding: 14 },
@@ -1486,7 +1465,7 @@ const styles = StyleSheet.create({
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   bookingServiceCopy: { flex: 1, minWidth: 0, gap: 4 },
@@ -1578,8 +1557,8 @@ const styles = StyleSheet.create({
   rescheduleScroll: { flexShrink: 1 },
   rescheduleSheet: {
     maxHeight: '90%',
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
     backgroundColor: colors.white,
     paddingTop: 12,
   },
@@ -1613,7 +1592,7 @@ const styles = StyleSheet.create({
     padding: 13,
     borderWidth: 1,
     borderColor: '#D5E9E9',
-    borderRadius: 16,
+    borderRadius: 12,
     backgroundColor: '#F3FAFA',
   },
   rescheduleDateCardPressed: { opacity: 0.8 },
@@ -1622,7 +1601,7 @@ const styles = StyleSheet.create({
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.white,
   },
   rescheduleDateCopy: { flex: 1, gap: 5 },
@@ -1653,7 +1632,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 7,
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: '#E8F4F4',
   },
   rescheduleSlotCountText: {
@@ -1665,7 +1644,7 @@ const styles = StyleSheet.create({
     padding: 12,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.surface,
   },
   closeButton: {
@@ -1673,7 +1652,7 @@ const styles = StyleSheet.create({
     height: 34,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 17,
+    borderRadius: 12,
     backgroundColor: colors.canvas,
   },
   slotList: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
@@ -1686,7 +1665,7 @@ const styles = StyleSheet.create({
     padding: 10,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.white,
   },
   rescheduleSlotSelected: {
@@ -1713,7 +1692,7 @@ const styles = StyleSheet.create({
     padding: 18,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 16,
+    borderRadius: 12,
     backgroundColor: colors.surface,
   },
   rescheduleEmptyIcon: {
@@ -1722,7 +1701,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 2,
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.white,
   },
   rescheduleEmptyTitle: { fontSize: 13, fontWeight: '800', color: colors.ink },
@@ -1768,7 +1747,7 @@ const styles = StyleSheet.create({
     padding: 14,
     borderWidth: 1,
     borderColor: '#DCE8ED',
-    borderRadius: 18,
+    borderRadius: 12,
     backgroundColor: '#F8FAFC',
   },
   reviewStars: { fontSize: 24, letterSpacing: 2, color: colors.primary },
@@ -1796,7 +1775,7 @@ const styles = StyleSheet.create({
     padding: 15,
     borderWidth: 1,
     borderColor: '#D5E9E9',
-    borderRadius: 18,
+    borderRadius: 12,
     backgroundColor: '#F3FAFA',
   },
   bookingDetailHeroHeader: {
@@ -1809,7 +1788,7 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 15,
+    borderRadius: 12,
     backgroundColor: colors.white,
   },
   bookingDetailHeroCopy: { flex: 1, minWidth: 0, gap: 4 },
@@ -1831,13 +1810,8 @@ const styles = StyleSheet.create({
     padding: 14,
     borderWidth: 1,
     borderColor: '#E2EAF0',
-    borderRadius: 18,
+    borderRadius: 12,
     backgroundColor: '#F8FAFC',
-    shadowColor: '#16324A',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.07,
-    shadowRadius: 8,
-    elevation: 2,
   },
   bookingSectionHeading: {
     flexDirection: 'row',
@@ -1860,7 +1834,7 @@ const styles = StyleSheet.create({
   workerAvatar: {
     width: 46,
     height: 46,
-    borderRadius: 23,
+    borderRadius: 12,
     backgroundColor: colors.canvas,
   },
   workerAvatarPlaceholder: {
@@ -1874,14 +1848,14 @@ const styles = StyleSheet.create({
     padding: 11,
     borderWidth: 1,
     borderColor: '#E1E9EE',
-    borderRadius: 13,
+    borderRadius: 12,
     backgroundColor: colors.white,
   },
   timelineTitle: { fontSize: 12, fontWeight: '800', color: colors.ink },
   datePicker: {
     backgroundColor: colors.white,
     padding: 18,
-    borderRadius: 16,
+    borderRadius: 12,
     gap: 12,
   },
 });

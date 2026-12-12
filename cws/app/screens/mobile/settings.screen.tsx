@@ -1,5 +1,6 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {  StyleSheet,  } from 'react-native';
+import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
 import {
   Card,
@@ -184,7 +185,7 @@ const styles = StyleSheet.create({
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 12,
   },
   sectionCopy: { flex: 1, gap: 3 },
   sectionTitle: { fontSize: 16, fontWeight: '800' },
@@ -198,7 +199,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: 12,
   },
   optionText: { fontSize: 14, fontWeight: '700' },
   signOut: {
@@ -207,7 +208,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 14,
-    borderRadius: 14,
+    borderRadius: 12,
   },
   signOutPressed: { opacity: 0.72 },
   signOutText: { fontSize: 14, fontWeight: '800' },

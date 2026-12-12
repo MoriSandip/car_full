@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
-import { RefreshControl, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { RefreshControl, StyleSheet,  } from 'react-native';
+import { ThemedText as Text, ThemedView as View } from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
 import {
   ActionButton,
@@ -7,9 +8,7 @@ import {
   colors,
   DetailsSheet,
   FilterBottomSheet,
-  InfoMessage,
   ListItemPressable,
-  LoadingSkeleton,
   Page,
   SearchFilterBar,
 } from '../../components/mobile/ui';
@@ -98,13 +97,27 @@ const WorkerCashTransactionsScreen = () => {
   const [search, setSearch] = useState('');
   const [selectedTransaction, setSelectedTransaction] =
     useState<WorkerCashTransaction | null>(null);
+  const [transactions, setTransactions] = useState<WorkerCashTransaction[]>([]);
   const { data, isLoading, isFetching, isError, refetch } =
     useGetMyCashTransactionsQuery({
       page,
       limit: 20,
       ...(status ? { status } : {}),
     });
-  const transactions = useMemo(() => data?.data ?? [], [data?.data]);
+  useEffect(() => {
+    const next = data?.data ?? [];
+    setTransactions(previous =>
+      page === 1
+        ? next
+        : [
+            ...previous,
+            ...next.filter(
+              item =>
+                !previous.some(existing => existing._id === item._id),
+            ),
+          ],
+    );
+  }, [data?.data, page]);
   const visibleTransactions = useMemo(() => {
     const term = search.trim().toLowerCase();
     if (!term) return transactions;
@@ -137,6 +150,31 @@ const WorkerCashTransactionsScreen = () => {
     <Page
       listData={isLoading || isError ? [] : visibleTransactions}
       isLoading={isLoading}
+      isError={isError}
+      errorMessage="Cash transactions could not be loaded. Pull down to retry."
+      emptyTitle={
+        search.trim() || status
+          ? 'No matching transactions'
+          : 'No cash transactions yet'
+      }
+      emptyMessage={
+        search.trim() || status
+          ? 'Try another search or transaction status filter.'
+          : 'Cash collections for your assigned bookings will appear here.'
+      }
+      emptyAction={
+        search.trim() || status ? (
+          <ActionButton
+            title="Clear filters"
+            onPress={() => {
+              setStatus('');
+              setDraftStatus('');
+              setSearch('');
+              setPage(1);
+            }}
+          />
+        ) : undefined
+      }
       listKeyExtractor={transaction => transaction._id}
       renderListItem={({ item }) => (
         <CashTransactionRow
@@ -144,29 +182,11 @@ const WorkerCashTransactionsScreen = () => {
           onPress={() => setSelectedTransaction(item)}
         />
       )}
-      listFooter={
-        transactions.length && !isLoading && !isError ? (
-          <View style={styles.pagination}>
-            <ActionButton
-              title="Previous"
-              variant="secondary"
-              disabled={page <= 1 || isFetching}
-              onPress={() => setPage(current => Math.max(1, current - 1))}
-              style={styles.pageButton}
-            />
-            <Text style={styles.pageText}>
-              {page} / {totalPages}
-            </Text>
-            <ActionButton
-              title="Next"
-              variant="secondary"
-              disabled={page >= totalPages || isFetching}
-              onPress={() => setPage(current => current + 1)}
-              style={styles.pageButton}
-            />
-          </View>
-        ) : null
-      }
+      onEndReached={() => {
+        if (!isFetching && page < totalPages) {
+          setPage(current => current + 1);
+        }
+      }}
       refreshControl={
         <RefreshControl
           refreshing={isFetching}
@@ -210,7 +230,7 @@ const WorkerCashTransactionsScreen = () => {
       <View style={styles.activeFilters}>
         <Text style={styles.activeFilterLabel}>Showing</Text>
         <View style={styles.activeFilterChip}>
-          <Text style={styles.activeFilterText}>
+          <Text style={styles.activeFilter}>
             {statusFilters.find(filter => filter.value === status)?.label ||
               'All'}
           </Text>
@@ -239,36 +259,13 @@ const WorkerCashTransactionsScreen = () => {
           setStatus(draftStatus);
           setPage(1);
         }}
+        onReset={() => {
+          setStatus('');
+          setPage(1);
+        }}
       />
 
-      {isLoading ? (
-        <LoadingSkeleton rows={3} />
-      ) : isError ? (
-        <InfoMessage
-          text="Cash transactions could not be loaded. Pull down to retry."
-          variant="error"
-        />
-      ) : visibleTransactions.length ? null : (
-        <Card style={styles.emptyCard}>
-          <View style={styles.emptyIcon}>
-            <Feather
-              name={search.trim() || status ? 'search' : 'dollar-sign'}
-              size={19}
-              color={colors.primary}
-            />
-          </View>
-          <Text style={styles.emptyTitle}>
-            {search.trim() || status
-              ? 'No matching transactions'
-              : 'No cash transactions yet'}
-          </Text>
-          <Text style={styles.copy}>
-            {search.trim() || status
-              ? 'Try another search or transaction status filter.'
-              : 'Cash collections recorded for your assigned bookings will appear here.'}
-          </Text>
-        </Card>
-      )}
+      {null}
 
       <DetailsSheet
         visible={Boolean(selectedTransaction)}
@@ -470,7 +467,7 @@ const CashTransactionRow = ({
           />
         ) : null}
         <View style={styles.viewDetails}>
-          <Text style={styles.viewDetailsText}>View full details</Text>
+          <Text style={styles.viewDetails}>View full details</Text>
           <Feather name="chevron-right" size={16} color={colors.primary} />
         </View>
       </ListItemPressable>
@@ -510,7 +507,7 @@ const TransactionStatusPill = ({status}: {status: string}) => (
 const TransactionMeta = ({icon, value}: {icon: string; value: string}) => (
   <View style={styles.transactionMeta}>
     <Feather name={icon} size={13} color={colors.muted} />
-    <Text style={styles.transactionMetaText} numberOfLines={1}>
+    <Text style={styles.transactionMeta} numberOfLines={1}>
       {value}
     </Text>
   </View>
@@ -575,7 +572,7 @@ const styles = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 5,
     paddingVertical: 9,
-    borderRadius: 13,
+    borderRadius: 12,
   },
   summaryIcon: {
     width: 28,
@@ -600,7 +597,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: colors.primaryDark,
   },
-  transactionCard: { borderRadius: 17, paddingVertical: 12 },
+  transactionCard: { borderRadius: 12, paddingVertical: 12 },
   transactionDetailsTap: { gap: 10 },
   transactionHeader: {
     flexDirection: 'row',
@@ -627,7 +624,7 @@ const styles = StyleSheet.create({
     height: 38,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 13,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   amount: { fontSize: 19, fontWeight: '900', color: colors.ink, flexShrink: 1 },
@@ -688,17 +685,17 @@ const styles = StyleSheet.create({
   },
   pageButton: { flex: 1 },
   pageText: { fontSize: 12, color: colors.muted },
-  emptyCard: { alignItems: 'flex-start', gap: 9, borderRadius: 15 },
+  emptyCard: { alignItems: 'flex-start', gap: 9, borderRadius: 12 },
   emptyIcon: {
     width: 42,
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 13,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   emptyTitle: { fontSize: 15, fontWeight: '800', color: colors.ink },
-  detailHero: { gap: 9, borderRadius: 18, padding: 16 },
+  detailHero: { gap: 9, borderRadius: 12, padding: 16 },
   detailHeroHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -710,13 +707,13 @@ const styles = StyleSheet.create({
     height: 46,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 15,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   detailHeroAmount: { fontSize: 27, fontWeight: '900', color: colors.ink },
   detailHeroTitle: { fontSize: 14, fontWeight: '700', color: colors.ink },
   detailHeroCopy: { fontSize: 12, lineHeight: 18, color: colors.muted },
-  detailCard: { gap: 7, borderRadius: 17 },
+  detailCard: { gap: 7, borderRadius: 12 },
   detailCardHeading: {
     flexDirection: 'row',
     alignItems: 'center',

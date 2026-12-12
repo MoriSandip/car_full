@@ -2,13 +2,14 @@ import React, {useState} from 'react';
 import {
   Modal,
   Image,
-  Pressable,
+
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
-  View,
+
+
 } from 'react-native';
+import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
 import {launchImageLibrary} from 'react-native-image-picker';
 import Feather from 'react-native-vector-icons/Feather';
 import {
@@ -286,7 +287,7 @@ const CustomerSupportScreen = () => {
                         {formatDate(message.createdAt)}
                       </Text>
                     </View>
-                    <Text style={styles.messageText}>{message.message}</Text>
+                    <Text style={styles.message}>{message.message}</Text>
                   </Card>
                 ))}
               </View>
@@ -332,7 +333,7 @@ const CustomerSupportScreen = () => {
           {adminUpdates > 0 ? (
             <Card style={styles.updateSummary}>
               <Feather name="bell" size={17} color={colors.primary} />
-              <Text style={styles.updateSummaryText}>
+              <Text style={styles.updateSummary}>
                 {adminUpdates} new support update
                 {adminUpdates === 1 ? '' : 's'}
               </Text>
@@ -551,7 +552,7 @@ const CustomerSupportScreen = () => {
                 <ActionButton
                   title="Add damage photo"
                   variant="secondary"
-                  onPress={() => void addDamagePhoto()}
+                  onPress={addDamagePhoto}
                   disabled={evidence.length >= 2}
                 />
                 <View style={styles.evidenceList}>
@@ -673,8 +674,8 @@ const styles = StyleSheet.create({
   },
   modalCard: {
     backgroundColor: colors.white,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
     gap: 12,
     maxHeight: '90%',
     padding: 20,
@@ -693,7 +694,7 @@ const styles = StyleSheet.create({
   bookingError: {color: colors.danger, fontSize: 11, lineHeight: 16},
   categoryChip: {
     borderColor: colors.border,
-    borderRadius: 18,
+    borderRadius: 12,
     borderWidth: 1,
     paddingHorizontal: 11,
     paddingVertical: 8,

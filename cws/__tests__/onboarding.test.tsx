@@ -39,7 +39,7 @@ describe('mobile onboarding', () => {
         typeof node.props.onPress === 'function',
     );
     ReactTestRenderer.act(() => {
-      actions?.[1].props.onPress();
+      actions?.[actions.length - 1].props.onPress();
     });
     expect(
       renderer?.root.findAllByType(Text).some(node =>
@@ -53,8 +53,8 @@ describe('mobile onboarding', () => {
           node =>
             node.props.accessibilityRole === 'button' &&
             typeof node.props.onPress === 'function',
-        )[1]
-        .props.onPress();
+        )
+        .at(-1)?.props.onPress();
     });
     ReactTestRenderer.act(() => {
       renderer?.root
@@ -62,8 +62,8 @@ describe('mobile onboarding', () => {
           node =>
             node.props.accessibilityRole === 'button' &&
             typeof node.props.onPress === 'function',
-        )[1]
-        .props.onPress();
+        )
+        .at(-1)?.props.onPress();
     });
     expect(onComplete).toHaveBeenCalledTimes(1);
 

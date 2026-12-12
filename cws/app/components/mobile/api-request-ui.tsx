@@ -1,4 +1,4 @@
-import React, { useSyncExternalStore } from 'react';
+import React, { useEffect, useSyncExternalStore } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -14,9 +14,11 @@ import {
   subscribeToRequestUi,
 } from '../../store/request-ui';
 import { useMobileSettings } from '../../settings/mobile-settings';
+import { translateText } from '../../settings/translations';
+import Feather from 'react-native-vector-icons/Feather';
 
 const ApiRequestUi = () => {
-  const { palette } = useMobileSettings();
+  const { palette, language } = useMobileSettings();
   const { activeRequests, confirmation, outcome } = useSyncExternalStore(
     subscribeToRequestUi,
     getRequestUiSnapshot,
@@ -31,16 +33,54 @@ const ApiRequestUi = () => {
     ? 'outcome'
     : 'hidden';
 
+  useEffect(() => {
+    if (!outcome) return;
+    const timer = setTimeout(dismissApiOutcome, 2000);
+    return () => clearTimeout(timer);
+  }, [outcome]);
+
   if (mode === 'hidden') return null;
 
   if (mode === 'loading') {
     return (
-      <View pointerEvents="none" style={styles.loadingOverlay}>
-        <View style={styles.loaderCard} accessibilityRole="progressbar">
-          <ActivityIndicator size="small" color={palette.primary} />
-          <Text style={styles.loaderText}>Please wait...</Text>
+      <Modal
+        visible
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+      >
+        <View style={styles.loadingOverlay}>
+          <View
+            style={[
+              styles.loaderCard,
+              { backgroundColor: palette.surface },
+            ]}
+            accessibilityRole="progressbar"
+          >
+            <View
+              style={[
+                styles.loaderIcon,
+                { backgroundColor: palette.paleBlue },
+              ]}
+            >
+              <Feather name="droplet" size={22} color={palette.primary} />
+            </View>
+            <ActivityIndicator size="small" color={palette.primary} />
+            <View style={styles.loaderCopy}>
+              <Text
+                style={[styles.loaderTitle, { color: palette.ink }]}
+              >
+                CarWash
+              </Text>
+              <Text
+                style={[styles.loaderText, { color: palette.muted }]}
+              >
+                {translateText(language, 'Please wait...')}
+              </Text>
+            </View>
+          </View>
         </View>
-      </View>
+      </Modal>
     );
   }
 
@@ -53,7 +93,11 @@ const ApiRequestUi = () => {
             {
               backgroundColor: palette.surface,
               borderColor: palette.border,
+              borderLeftColor: outcome?.success
+                ? palette.success
+                : palette.danger,
             },
+            styles.highlighted,
             outcome?.success ? styles.successToast : styles.errorToast,
           ]}
         >
@@ -64,17 +108,31 @@ const ApiRequestUi = () => {
                 outcome?.success ? styles.successTitle : styles.errorTitle,
               ]}
             >
-              {outcome?.title}
+              {translateText(language, outcome?.title ?? '')}
             </Text>
-            <Text style={styles.message}>{outcome?.message}</Text>
+            <Text
+              style={[styles.message, { color: palette.muted }]}
+            >
+              {translateText(language, outcome?.message ?? '')}
+            </Text>
           </View>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Dismiss action result"
             onPress={dismissApiOutcome}
-            style={styles.dismissButton}
+            style={[
+              styles.dismissButton,
+              { backgroundColor: palette.surfaceMuted },
+            ]}
           >
-            <Text style={styles.dismissText}>Dismiss</Text>
+            <Text
+              style={[
+                styles.dismissText,
+                { color: palette.muted },
+              ]}
+            >
+              {translateText(language, 'Dismiss')}
+            </Text>
           </Pressable>
         </View>
       </View>
@@ -103,8 +161,29 @@ const ApiRequestUi = () => {
             },
           ]}
         >
-          <Text style={styles.title}>{confirmation?.title}</Text>
-          <Text style={styles.message}>{confirmation?.message}</Text>
+          <View style={styles.dialogHeader}>
+            <Text style={[styles.title, { color: palette.ink }]}>
+              {translateText(language, confirmation?.title ?? '')}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close confirmation"
+              onPress={() => {
+                if (confirmation) {
+                  resolveApiConfirmation(confirmation.id, false);
+                }
+              }}
+              style={[
+                styles.closeButton,
+                { backgroundColor: palette.surfaceMuted },
+              ]}
+            >
+              <Feather name="x" size={20} color={palette.muted} />
+            </Pressable>
+          </View>
+          <Text style={[styles.message, { color: palette.muted }]}>
+            {translateText(language, confirmation?.message ?? '')}
+          </Text>
           <View style={styles.actions}>
             <Pressable
               accessibilityRole="button"
@@ -114,9 +193,17 @@ const ApiRequestUi = () => {
                   resolveApiConfirmation(confirmation.id, false);
                 }
               }}
-              style={[styles.button, styles.cancelButton]}
+              style={[
+                styles.button,
+                styles.cancelButton,
+                { backgroundColor: palette.surfaceMuted },
+              ]}
             >
-              <Text style={styles.cancelText}>Cancel</Text>
+              <Text
+                style={[styles.cancelText, { color: palette.ink }]}
+              >
+                {translateText(language, 'Cancel')}
+              </Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -133,7 +220,10 @@ const ApiRequestUi = () => {
               ]}
             >
               <Text style={styles.confirmText}>
-                {confirmation?.actionLabel ?? 'Confirm'}
+                {translateText(
+                  language,
+                  confirmation?.actionLabel ?? 'Confirm',
+                )}
               </Text>
             </Pressable>
           </View>
@@ -146,9 +236,10 @@ const ApiRequestUi = () => {
 const styles = StyleSheet.create({
   loadingOverlay: {
     ...StyleSheet.absoluteFill,
-    zIndex: 1000,
+    justifyContent: 'center',
     alignItems: 'center',
-    paddingTop: 56,
+    padding: 24,
+    backgroundColor: 'rgba(15, 23, 42, 0.42)',
   },
   outcomeOverlay: {
     ...StyleSheet.absoluteFill,
@@ -165,10 +256,10 @@ const styles = StyleSheet.create({
     gap: 12,
     padding: 14,
     borderWidth: 1,
-    borderRadius: 16,
+    borderRadius: 12,
     backgroundColor: '#FFFFFF',
-    elevation: 6,
   },
+  highlighted: { borderLeftWidth: 4 },
   successToast: { borderColor: '#B7E2D3' },
   errorToast: { borderColor: '#F3C5C1' },
   outcomeCopy: { flex: 1, gap: 4 },
@@ -188,10 +279,23 @@ const styles = StyleSheet.create({
   },
   dialog: {
     gap: 12,
-    borderRadius: 18,
+    borderRadius: 12,
     padding: 22,
     backgroundColor: '#FFFFFF',
-    elevation: 8,
+  },
+  dialogHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  closeButton: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 8,
+    backgroundColor: '#F1F4F6',
   },
   title: { fontSize: 19, fontWeight: '800', color: '#102334' },
   message: { fontSize: 15, lineHeight: 22, color: '#607386' },
@@ -205,23 +309,32 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: 18,
-    borderRadius: 10,
+    borderRadius: 8,
   },
   cancelButton: { backgroundColor: '#F1F4F6' },
   confirmButton: {},
   cancelText: { fontSize: 14, fontWeight: '700', color: '#34495A' },
   confirmText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
   loaderCard: {
-    minHeight: 44,
+    minWidth: 210,
+    minHeight: 92,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 15,
-    paddingVertical: 10,
-    borderRadius: 22,
+    gap: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+    borderRadius: 12,
     backgroundColor: '#FFFFFF',
-    elevation: 5,
   },
+  loaderIcon: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+  },
+  loaderCopy: { flex: 1, gap: 3 },
+  loaderTitle: { fontSize: 15, fontWeight: '800', color: '#102334' },
   successTitle: { color: '#13795B' },
   errorTitle: { color: '#B42318' },
   loaderText: { fontSize: 13, fontWeight: '700', color: '#34495A' },

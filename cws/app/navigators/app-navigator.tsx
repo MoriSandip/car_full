@@ -111,16 +111,24 @@ const trackMobileRoute = (
   );
 };
 
-const CustomerTabs = ({features}: {features: CompanyFeatures}) => (
+const CustomerTabs = ({features}: {features: CompanyFeatures}) => {
+  const {palette} = useMobileSettings();
+  return (
   <Tab.Navigator
     initialRouteName={
       features.bookings ? 'CustomerDashboard' : 'CustomerProfile'
     }
     screenOptions={{
       headerShown: false,
-      tabBarActiveTintColor: colors.primary,
-      tabBarInactiveTintColor: colors.gray,
-      tabBarStyle: styles.tabBar,
+      tabBarActiveTintColor: palette.primary,
+      tabBarInactiveTintColor: palette.muted,
+      tabBarStyle: [
+        styles.tabBar,
+        {
+          backgroundColor: palette.surface,
+          borderColor: palette.border,
+        },
+      ],
       tabBarLabelStyle: styles.tabLabel,
       tabBarItemStyle: styles.tabItem,
     }}>
@@ -156,9 +164,12 @@ const CustomerTabs = ({features}: {features: CompanyFeatures}) => (
       }}
     />
   </Tab.Navigator>
-);
+  );
+};
 
-const WorkerTabs = ({features}: {features: CompanyFeatures}) => (
+const WorkerTabs = ({features}: {features: CompanyFeatures}) => {
+  const {palette} = useMobileSettings();
+  return (
   <Tab.Navigator
     initialRouteName={
       features.workers && features.bookings
@@ -169,9 +180,15 @@ const WorkerTabs = ({features}: {features: CompanyFeatures}) => (
     }
     screenOptions={{
       headerShown: false,
-      tabBarActiveTintColor: colors.primary,
-      tabBarInactiveTintColor: colors.gray,
-      tabBarStyle: styles.tabBar,
+      tabBarActiveTintColor: palette.primary,
+      tabBarInactiveTintColor: palette.muted,
+      tabBarStyle: [
+        styles.tabBar,
+        {
+          backgroundColor: palette.surface,
+          borderColor: palette.border,
+        },
+      ],
       tabBarLabelStyle: styles.tabLabel,
       tabBarItemStyle: styles.tabItem,
     }}>
@@ -218,7 +235,8 @@ const WorkerTabs = ({features}: {features: CompanyFeatures}) => (
       }}
     />
   </Tab.Navigator>
-);
+  );
+};
 
 const CustomerFlow = ({features}: {features: CompanyFeatures}) => (
   <Stack.Navigator screenOptions={{headerShown: false}}>
@@ -299,6 +317,7 @@ const WorkerFlow = ({features}: {features: CompanyFeatures}) => (
 
 const AppFlow = () => {
   const {hydrated, token, user} = useAppSelector(state => state.auth);
+  const {palette} = useMobileSettings();
   const [onboardingComplete, setOnboardingComplete] = useState<
     boolean | null
   >(null);
@@ -368,9 +387,10 @@ const AppFlow = () => {
 
   if (!hydrated || onboardingComplete === null) {
     return (
-      <View style={styles.loading}>
-        <ActivityIndicator color={colors.primary} />
-        <Text style={styles.loadingText}>
+      <View
+        style={[styles.loading, { backgroundColor: palette.canvas }]}>
+        <ActivityIndicator color={palette.primary} />
+        <Text style={[styles.loadingText, { color: palette.muted }]}>
           Starting CarWash...
         </Text>
       </View>
@@ -395,20 +415,27 @@ const AppFlow = () => {
   if (shouldLoadFeatures && !featuresQuery.data?.data.features) {
     if (featuresQuery.isError) {
       return (
-        <View style={styles.loading}>
-          <Text style={styles.loadingText}>
+        <View
+          style={[styles.loading, { backgroundColor: palette.canvas }]}>
+          <Text style={[styles.loadingText, { color: palette.muted }]}>
             Could not load company modules.
           </Text>
           <Pressable onPress={() => featuresQuery.refetch()}>
-            <Text style={styles.loadingText}>Tap to retry</Text>
+            <Text
+              style={[styles.loadingText, { color: palette.primary }]}>
+              Tap to retry
+            </Text>
           </Pressable>
         </View>
       );
     }
     return (
-      <View style={styles.loading}>
-        <ActivityIndicator color={colors.primary} />
-        <Text style={styles.loadingText}>Loading company modules…</Text>
+      <View
+        style={[styles.loading, { backgroundColor: palette.canvas }]}>
+        <ActivityIndicator color={palette.primary} />
+        <Text style={[styles.loadingText, { color: palette.muted }]}>
+          Loading company modules…
+        </Text>
       </View>
     );
   }
@@ -472,14 +499,9 @@ const styles = StyleSheet.create({
     paddingBottom: 7,
     backgroundColor: colors.white,
     borderTopWidth: 0,
-    borderRadius: 20,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#DEE8E3',
-    elevation: 8,
-    shadowColor: '#233B34',
-    shadowOffset: {width: 0, height: 5},
-    shadowOpacity: 0.10,
-    shadowRadius: 12,
   },
   tabLabel: {fontSize: 11, fontWeight: '700', marginTop: 2},
   tabItem: {paddingVertical: 2},

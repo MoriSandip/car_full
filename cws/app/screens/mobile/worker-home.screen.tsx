@@ -1,11 +1,10 @@
 import React, {useState} from 'react';
-import {Image, Pressable, RefreshControl, StyleSheet, Text, View} from 'react-native';
+import {Image,  RefreshControl, StyleSheet,  } from 'react-native';
+import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
 import {
   Card,
   colors,
   DetailsSheet,
-  InfoMessage,
-  LoadingSkeleton,
   ListItemPressable,
   Page,
 } from '../../components/mobile/ui';
@@ -39,6 +38,10 @@ const WorkerHomeScreen = ({navigation}: Props) => {
           : dashboard?.recentBookings?.slice(0, 4) ?? []
       }
       isLoading={isLoading}
+      isError={isError}
+      errorMessage="Could not load your worker overview."
+      emptyTitle="No assignments yet"
+      emptyMessage="New jobs will appear here when assigned to you."
       listKeyExtractor={job => job._id}
       renderListItem={({item: job}) => {
         const date = new Date(job.bookingDate);
@@ -98,7 +101,7 @@ const WorkerHomeScreen = ({navigation}: Props) => {
                 </View>
               </View>
               <View style={styles.listItemFooter}>
-                <Text style={styles.listItemFooterText}>View job details</Text>
+                <Text style={styles.listItemFooter}>View job details</Text>
                 <Feather name="chevron-right" size={16} color={colors.primary} />
               </View>
             </Card>
@@ -135,7 +138,7 @@ const WorkerHomeScreen = ({navigation}: Props) => {
             pressed && styles.jobsButtonPressed,
           ]}>
           <Feather name="briefcase" size={16} color={colors.primaryDark} />
-          <Text style={styles.jobsButtonText}>Open my schedule</Text>
+          <Text style={styles.jobsButton}>Open my schedule</Text>
           <Feather
             name="arrow-up-right"
             size={17}
@@ -143,15 +146,7 @@ const WorkerHomeScreen = ({navigation}: Props) => {
           />
         </Pressable>
       </View>
-      {isError ? (
-        <InfoMessage
-          text="Could not load your work dashboard."
-          variant="error"
-        />
-      ) : null}
-      {isLoading ? (
-        <LoadingSkeleton rows={3} />
-      ) : dashboard ? (
+      {dashboard ? (
         <>
           <View style={styles.sectionHeading}>
             <Text style={styles.sectionTitle}>Work overview</Text>
@@ -198,19 +193,7 @@ const WorkerHomeScreen = ({navigation}: Props) => {
           <Feather name="arrow-right" size={15} color={colors.primary} />
         </Pressable>
       </View>
-      {dashboard?.recentBookings?.length ? (
-        null
-      ) : !isLoading && !isError ? (
-        <Card style={styles.emptyCard}>
-          <View style={styles.emptyIcon}>
-            <Feather name="briefcase" size={19} color={colors.primary} />
-          </View>
-          <Text style={styles.emptyTitle}>No assignments yet</Text>
-          <Text style={styles.copy}>
-            New jobs will appear here when they are assigned to you.
-          </Text>
-        </Card>
-      ) : null}
+      {null}
       <DetailsSheet
         visible={Boolean(selectedJob)}
         setVisible={visible => !visible && setSelectedJob(null)}
@@ -232,7 +215,7 @@ const WorkerHomeScreen = ({navigation}: Props) => {
                   </Text>
                 </View>
                 <View style={styles.detailStatus}>
-                  <Text style={styles.detailStatusText} numberOfLines={1}>
+                  <Text style={styles.detailStatus} numberOfLines={1}>
                     {selectedJob.workStatus || selectedJob.status}
                   </Text>
                 </View>
@@ -251,7 +234,7 @@ const WorkerHomeScreen = ({navigation}: Props) => {
                 </View>
                 <View style={styles.detailSchedule}>
                   <Feather name="calendar" size={15} color="#B5E4E2" />
-                  <Text style={styles.detailScheduleText}>
+                  <Text style={styles.detailSchedule}>
                     {new Date(selectedJob.bookingDate).toLocaleDateString('en-IN')} ·{' '}
                     {selectedJob.bookingTime}
                   </Text>
@@ -460,7 +443,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     gap: 10,
     padding: 16,
-    borderRadius: 18,
+    borderRadius: 12,
     backgroundColor: colors.primaryDark,
   },
   heroDecoration: {
@@ -469,7 +452,7 @@ const styles = StyleSheet.create({
     right: -40,
     width: 176,
     height: 176,
-    borderRadius: 88,
+    borderRadius: 12,
     backgroundColor: 'rgba(255,255,255,0.07)',
   },
   heroHeader: {
@@ -498,7 +481,7 @@ const styles = StyleSheet.create({
     gap: 10,
     marginTop: 2,
     paddingHorizontal: 14,
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.white,
   },
   jobsButtonText: {flex: 1, fontSize: 13, fontWeight: '800', color: colors.primaryDark},
@@ -520,7 +503,7 @@ const styles = StyleSheet.create({
     minHeight: 78,
     justifyContent: 'space-between',
     padding: 10,
-    borderRadius: 14,
+    borderRadius: 12,
   },
   statTop: {
     flexDirection: 'row',
@@ -549,10 +532,8 @@ const styles = StyleSheet.create({
   jobCard: {
     gap: 11,
     padding: 14,
-    borderRadius: 19,
+    borderRadius: 12,
     borderColor: '#DCE8ED',
-    shadowOpacity: 0.07,
-    elevation: 3,
   },
   jobCardHeader: {
     flexDirection: 'row',
@@ -564,7 +545,7 @@ const styles = StyleSheet.create({
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 13,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   jobHeading: {flex: 1, minWidth: 0, gap: 4},
@@ -623,7 +604,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     gap: 14,
     padding: 16,
-    borderRadius: 19,
+    borderRadius: 12,
     backgroundColor: colors.primaryDark,
   },
   detailHeroTop: {
@@ -636,7 +617,7 @@ const styles = StyleSheet.create({
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: 'rgba(255,255,255,0.16)',
   },
   detailHeroCopy: {flex: 1, minWidth: 0, gap: 3},
@@ -691,7 +672,7 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.84)',
     textAlign: 'right',
   },
-  detailCard: {gap: 8, padding: 13, borderRadius: 16},
+  detailCard: {gap: 8, padding: 13, borderRadius: 12},
   detailCardHeading: {flexDirection: 'row', alignItems: 'center', gap: 9},
   detailCardIcon: {
     width: 29,
@@ -726,13 +707,13 @@ const styles = StyleSheet.create({
   photoLabel: {fontSize: 9, fontWeight: '800', letterSpacing: 0.6, color: colors.muted},
   photo: {width: '100%', height: 130, borderRadius: 12, backgroundColor: colors.canvas},
   copy: {flex: 1, minWidth: 0, fontSize: 12, color: colors.muted, lineHeight: 17},
-  emptyCard: {alignItems: 'flex-start', borderRadius: 18},
+  emptyCard: {alignItems: 'flex-start', borderRadius: 12},
   emptyIcon: {
     width: 40,
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 13,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   emptyTitle: {fontSize: 15, fontWeight: '800', color: colors.ink},

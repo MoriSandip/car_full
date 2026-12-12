@@ -48,7 +48,7 @@ const customerLogin = catchAsync(async (req, res) => {
       email: customer.email,
     },
     config.jwt_access_secret as string,
-    { expiresIn: config.jwt_access_expires_in || '1d' },
+    { expiresIn: '1d' },
   );
 
   sendResponse(res, {

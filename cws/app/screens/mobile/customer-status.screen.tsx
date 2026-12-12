@@ -1,13 +1,13 @@
-import React, { useMemo, useState } from 'react';
-import { Image, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Image, RefreshControl, StyleSheet,  } from 'react-native';
+import { ThemedText as Text, ThemedView as View } from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
 import {
   Card,
+  ActionButton,
   colors,
   DetailsSheet,
   FilterBottomSheet,
-  InfoMessage,
-  LoadingSkeleton,
   ListItemPressable,
   Page,
   SearchFilterBar,
@@ -120,14 +120,29 @@ const checklistItems: {
 ];
 
 const CustomerStatusScreen = () => {
+  const [page, setPage] = useState(1);
+  const [bookings, setBookings] = useState<Booking[]>([]);
   const { data, isLoading, isFetching, isError, refetch } =
-    useGetMyBookingsQuery();
+    useGetMyBookingsQuery({ page, limit: 20 });
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [status, setStatus] = useState('All');
   const [draftStatus, setDraftStatus] = useState(status);
   const [filterVisible, setFilterVisible] = useState(false);
   const [search, setSearch] = useState('');
-  const bookings = useMemo(() => data?.data ?? [], [data?.data]);
+  useEffect(() => {
+    const next = data?.data ?? [];
+    setBookings(previous =>
+      page === 1
+        ? next
+        : [
+            ...previous,
+            ...next.filter(
+              item =>
+                !previous.some(existing => existing._id === item._id),
+            ),
+          ],
+    );
+  }, [data?.data, page]);
   const visibleBookings = useMemo(() => {
     const term = search.trim().toLowerCase();
     return bookings.filter(booking => {
@@ -167,6 +182,36 @@ const CustomerStatusScreen = () => {
     <Page
       listData={isLoading || isError ? [] : visibleBookings}
       isLoading={isLoading}
+      onEndReached={() => {
+        const totalPages = data?.meta?.totalPage ?? 1;
+        if (!isFetching && page < totalPages) {
+          setPage(current => current + 1);
+        }
+      }}
+      isError={isError}
+      errorMessage="Cleaning status could not be loaded. Please retry."
+      emptyTitle={
+        bookings.length === 0
+          ? 'No wash tasks yet'
+          : 'No matching wash tasks'
+      }
+      emptyMessage={
+        bookings.length === 0
+          ? 'Worker progress and cleaning history will appear after you book a wash.'
+          : 'Try another work status or reset the filter.'
+      }
+      emptyAction={
+        status !== 'All' || search.trim() ? (
+          <ActionButton
+            title="Clear filters"
+            onPress={() => {
+              setStatus('All');
+              setDraftStatus('All');
+              setSearch('');
+            }}
+          />
+        ) : undefined
+      }
       listKeyExtractor={booking => booking._id}
       renderListItem={({ item: booking }) => (
         <ListItemPressable
@@ -224,7 +269,7 @@ const CustomerStatusScreen = () => {
               </Text>
             </View>
             <View style={styles.detailButton}>
-              <Text style={styles.detailButtonText}>
+              <Text style={styles.detailButton}>
                 View cleaning progress
               </Text>
               <Feather name="chevron-right" size={17} color={colors.primary} />
@@ -273,7 +318,7 @@ const CustomerStatusScreen = () => {
       <View style={styles.activeFilters}>
         <Text style={styles.activeFilterLabel}>Showing</Text>
         <View style={styles.activeFilterChip}>
-          <Text style={styles.activeFilterText}>{activeFilterLabel}</Text>
+          <Text style={styles.activeFilter}>{activeFilterLabel}</Text>
         </View>
       </View>
       <FilterBottomSheet
@@ -292,38 +337,9 @@ const CustomerStatusScreen = () => {
           },
         ]}
         onApply={() => setStatus(draftStatus)}
+        onReset={() => setStatus('All')}
       />
-      {isLoading ? (
-        <LoadingSkeleton rows={3} />
-      ) : isError ? (
-        <InfoMessage
-          text="Cleaning status could not be loaded. Please retry."
-          variant="error"
-        />
-      ) : bookings.length === 0 ? (
-        <Card style={styles.emptyCard}>
-          <View style={styles.emptyIcon}>
-            <Feather name="activity" size={20} color={colors.primary} />
-          </View>
-          <Text style={styles.cardTitle}>No wash tasks yet</Text>
-          <Text style={styles.body}>
-            Worker progress and cleaning history will appear here after you book
-            a wash.
-          </Text>
-        </Card>
-      ) : visibleBookings.length === 0 ? (
-        <Card style={styles.emptyCard}>
-          <View style={styles.emptyIcon}>
-            <Feather name="filter" size={20} color={colors.primary} />
-          </View>
-          <Text style={styles.cardTitle}>No matching wash tasks</Text>
-          <Text style={styles.body}>
-            {search.trim()
-              ? 'Try another service, vehicle, date, or status search.'
-              : 'Try another work status or reset the filter to see all tasks.'}
-          </Text>
-        </Card>
-      ) : null}
+      {null}
 
       <DetailsSheet
         visible={Boolean(selectedBooking)}
@@ -501,7 +517,7 @@ const CustomerStatusScreen = () => {
                           {formatDuration(session.durationSeconds)}
                         </Text>
                       ) : (
-                        <Text style={styles.successText}>
+                        <Text style={styles.success}>
                           Currently working
                         </Text>
                       )}
@@ -512,7 +528,7 @@ const CustomerStatusScreen = () => {
                 <Text style={styles.body}>Work has not been started yet.</Text>
               )}
               {selectedBooking.workCompletedAt ? (
-                <Text style={styles.successText}>
+                <Text style={styles.success}>
                   Completed at{' '}
                   {formatTimestamp(selectedBooking.workCompletedAt)} · Total
                   time {formatDuration(selectedBooking.totalWorkingSeconds)}
@@ -537,7 +553,7 @@ const CustomerStatusScreen = () => {
                     />
                     <Text style={styles.checklistLabel}>{item.label}</Text>
                     <Text
-                      style={done ? styles.successText : styles.pendingText}
+                      style={done ? styles.successText : styles.pending}
                     >
                       {done ? 'Done' : 'Pending'}
                     </Text>
@@ -615,7 +631,7 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     paddingHorizontal: 5,
     gap: 4,
-    borderRadius: 13,
+    borderRadius: 12,
   },
   statIcon: {
     width: 30,
@@ -635,7 +651,7 @@ const styles = StyleSheet.create({
   bookingCard: {
     gap: 12,
     padding: 14,
-    borderRadius: 19,
+    borderRadius: 12,
     borderColor: '#DCE8ED',
   },
   bookingHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -644,7 +660,7 @@ const styles = StyleSheet.create({
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   bookingMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
@@ -719,13 +735,13 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: colors.primaryDark,
   },
-  emptyCard: { alignItems: 'flex-start', gap: 11, borderRadius: 18 },
+  emptyCard: { alignItems: 'flex-start', gap: 11, borderRadius: 12 },
   emptyIcon: {
     width: 44,
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   detailCarImage: {
@@ -738,7 +754,7 @@ const styles = StyleSheet.create({
   workerAvatar: {
     width: 38,
     height: 38,
-    borderRadius: 19,
+    borderRadius: 12,
     backgroundColor: colors.canvas,
   },
   workerAvatarPlaceholder: {
@@ -752,7 +768,7 @@ const styles = StyleSheet.create({
     padding: 15,
     borderWidth: 1,
     borderColor: '#D5E9E9',
-    borderRadius: 18,
+    borderRadius: 12,
     backgroundColor: '#F3FAFA',
   },
   detailsHeroHeader: {
@@ -780,13 +796,8 @@ const styles = StyleSheet.create({
     padding: 14,
     borderWidth: 1,
     borderColor: '#E2EAF0',
-    borderRadius: 18,
+    borderRadius: 12,
     backgroundColor: '#F8FAFC',
-    shadowColor: '#16324A',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.07,
-    shadowRadius: 8,
-    elevation: 2,
   },
   sectionHeading: {
     flexDirection: 'row',

@@ -1,14 +1,15 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Linking,
-  Pressable,
+
   RefreshControl,
   Share,
   ScrollView,
   StyleSheet,
-  Text,
-  View,
+
+
 } from 'react-native';
+import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
 import DateTimePicker, {
   DateType,
@@ -21,7 +22,6 @@ import {
   DetailsSheet,
   FilterBottomSheet,
   InfoMessage,
-  LoadingSkeleton,
   ListItemPressable,
   Page,
   SearchFilterBar,
@@ -83,6 +83,8 @@ const CustomerMembershipsScreen = () => {
   const [draftStatus, setDraftStatus] = useState(status);
   const [filterVisible, setFilterVisible] = useState(false);
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [memberships, setMemberships] = useState<Membership[]>([]);
   const dateStyles = useDefaultStyles();
   const carsQuery = useGetMyCarsQuery(undefined, {
     skip: !canLoadSocietyData,
@@ -92,7 +94,7 @@ const CustomerMembershipsScreen = () => {
     {skip: !carId},
   );
   const offersQuery = useGetMembershipOffersQuery(planId, { skip: !planId });
-  const membershipsQuery = useGetMyMembershipsQuery();
+  const membershipsQuery = useGetMyMembershipsQuery({ page, limit: 20 });
   const referralQuery = useGetMyReferralQuery();
   const [purchase, purchaseState] = usePurchaseMembershipMutation();
   const [startCheckout, checkoutState] =
@@ -113,10 +115,20 @@ const CustomerMembershipsScreen = () => {
       ),
     [plans, selectedCar],
   );
-  const memberships = useMemo(
-    () => membershipsQuery.data?.data ?? [],
-    [membershipsQuery.data?.data],
-  );
+  useEffect(() => {
+    const next = membershipsQuery.data?.data ?? [];
+    setMemberships(previous =>
+      page === 1
+        ? next
+        : [
+            ...previous,
+            ...next.filter(
+              item =>
+                !previous.some(existing => existing._id === item._id),
+            ),
+          ],
+    );
+  }, [membershipsQuery.data?.data, page]);
   const visibleMemberships = useMemo(() => {
     const term = search.trim().toLowerCase();
     return memberships.filter(membership => {
@@ -218,6 +230,39 @@ const CustomerMembershipsScreen = () => {
           : visibleMemberships
       }
       isLoading={membershipsQuery.isLoading}
+      onEndReached={() => {
+        const totalPages = membershipsQuery.data?.meta?.totalPage ?? 1;
+        if (
+          !membershipsQuery.isFetching &&
+          page < totalPages
+        ) {
+          setPage(current => current + 1);
+        }
+      }}
+      isError={membershipsQuery.isError}
+      errorMessage="Memberships could not be loaded. Please retry."
+      emptyTitle={
+        memberships.length === 0
+          ? 'No memberships yet'
+          : 'No matching memberships'
+      }
+      emptyMessage={
+        memberships.length === 0
+          ? 'Choose a verified car and plan to create a membership.'
+          : 'Try another search or reset the status filter.'
+      }
+      emptyAction={
+        memberships.length > 0 ? (
+          <ActionButton
+            title="Clear filters"
+            onPress={() => {
+              setStatus('All');
+              setDraftStatus('All');
+              setSearch('');
+            }}
+          />
+        ) : undefined
+      }
       listKeyExtractor={membership => membership._id}
       renderListItem={({ item: membership }) => (
         <MembershipHistoryCard
@@ -270,7 +315,7 @@ const CustomerMembershipsScreen = () => {
           onPress={shareReferralCode}
           style={styles.referralShareButton}>
           <Feather name="share-2" size={15} color={colors.primary} />
-          <Text style={styles.referralShareText}>Share referral code</Text>
+          <Text style={styles.referralShare}>Share referral code</Text>
         </Pressable>
       </Card>
       {!purchaseVisible && error ? (
@@ -524,7 +569,7 @@ const CustomerMembershipsScreen = () => {
       <View style={styles.activeFilters}>
         <Text style={styles.activeFilterLabel}>Showing</Text>
         <View style={styles.activeFilterChip}>
-          <Text style={styles.activeFilterText}>{activeStatusLabel}</Text>
+          <Text style={styles.activeFilter}>{activeStatusLabel}</Text>
         </View>
       </View>
       <FilterBottomSheet
@@ -543,35 +588,9 @@ const CustomerMembershipsScreen = () => {
           },
         ]}
         onApply={() => setStatus(draftStatus)}
+        onReset={() => setStatus('All')}
       />
-      {membershipsQuery.isLoading ? (
-        <LoadingSkeleton rows={3} />
-      ) : membershipsQuery.isError ? (
-        <InfoMessage
-          text="Memberships could not be loaded. Please retry."
-          variant="error"
-        />
-      ) : visibleMemberships.length ? null : memberships.length ? (
-        <Card style={styles.membershipEmpty}>
-          <View style={styles.emptyIcon}>
-            <Feather name="filter" size={20} color={colors.primary} />
-          </View>
-          <Text style={styles.cardTitle}>No matching memberships</Text>
-          <Text style={styles.body}>
-            Try a different search or status filter to see more memberships.
-          </Text>
-        </Card>
-      ) : (
-        <Card style={styles.membershipEmpty}>
-          <View style={styles.emptyIcon}>
-            <Feather name="award" size={20} color={colors.primary} />
-          </View>
-          <Text style={styles.cardTitle}>No memberships yet</Text>
-          <Text style={styles.body}>
-            Tap + to choose a verified car and plan.
-          </Text>
-        </Card>
-      )}
+      {null}
     </Page>
   );
 };
@@ -645,11 +664,11 @@ const MembershipHistoryCard = ({
       : 0;
   const statusStyle =
     membership.status === 'Active'
-      ? styles.statusActive
+      ? styles.statusActiveText
       : membership.status === 'Pending'
-      ? styles.statusPending
+      ? styles.statusPendingText
       : membership.status === 'Expired'
-      ? styles.statusExpired
+      ? styles.statusExpiredText
       : styles.statusCancelled;
   const statusTextStyle =
     membership.status === 'Active'
@@ -711,13 +730,13 @@ const MembershipHistoryCard = ({
               <Text style={styles.membershipAmount}>
                 ₹{membership.totalAmount}
               </Text>
-              <Text style={styles.paymentStatusText}>
+              <Text style={styles.paymentStatus}>
                 {membership.paymentStatus}
               </Text>
             </View>
             <View style={styles.membershipValidity}>
               <Feather name="calendar" size={13} color={colors.muted} />
-              <Text style={styles.membershipValidityText} numberOfLines={1}>
+              <Text style={styles.membershipValidity} numberOfLines={1}>
                 Valid until {new Date(membership.endDate).toLocaleDateString()}
               </Text>
               <Feather name="chevron-right" size={16} color={colors.primary} />
@@ -766,13 +785,13 @@ const MembershipHistoryCard = ({
                 <Text style={styles.membershipAmount}>
                   ₹{membership.totalAmount}
                 </Text>
-                <Text style={styles.paymentStatusText}>
+                <Text style={styles.paymentStatus}>
                   {membership.paymentStatus}
                 </Text>
               </View>
               <View style={styles.detailDateRow}>
                 <Feather name="calendar" size={14} color={colors.primary} />
-                <Text style={styles.detailDateText}>
+                <Text style={styles.detailDate}>
                   {new Date(membership.startDate).toLocaleDateString()} –{' '}
                   {new Date(membership.endDate).toLocaleDateString()}
                 </Text>
@@ -878,13 +897,13 @@ const MembershipHistoryCard = ({
                         </Text>
                       </View>
                       <View style={styles.washStatusPill}>
-                        <Text style={styles.washStatusText}>
+                        <Text style={styles.washStatus}>
                           {wash.workStatus || wash.status}
                         </Text>
                       </View>
                     </View>
                     <View style={styles.washItemFooter}>
-                      <Text style={styles.washItemFooterText}>
+                      <Text style={styles.washItemFooter}>
                         View wash details
                       </Text>
                       <Feather
@@ -929,7 +948,7 @@ const MembershipHistoryCard = ({
                 {selectedWash.bookingTime}
               </Text>
               <View style={styles.washStatusPill}>
-                <Text style={styles.washStatusText}>
+                <Text style={styles.washStatus}>
                   {selectedWash.workStatus || selectedWash.status}
                 </Text>
               </View>
@@ -990,13 +1009,13 @@ const styles = StyleSheet.create({
     height: 38,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 13,
+    borderRadius: 12,
     backgroundColor: colors.primary,
   },
   formSheet: {
     maxHeight: '90%',
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
     backgroundColor: colors.white,
     paddingTop: 8,
   },
@@ -1013,14 +1032,14 @@ const styles = StyleSheet.create({
     height: 34,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 17,
+    borderRadius: 12,
     backgroundColor: colors.canvas,
   },
   formSheetContent: { gap: 12, padding: 16, paddingBottom: 28 },
   formSheetScroll: { flexShrink: 1 },
   detailsScroll: { flexShrink: 1 },
   detailsContent: { gap: 12, padding: 16, paddingBottom: 28 },
-  purchaseCard: { borderRadius: 16 },
+  purchaseCard: { borderRadius: 12 },
   referralShareButton: {
     minHeight: 42,
     flexDirection: 'row',
@@ -1053,7 +1072,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.white,
   },
   carOptionSelected: {
@@ -1097,7 +1116,7 @@ const styles = StyleSheet.create({
   offerTextSelected: { color: colors.primaryDark },
   cardTitle: { fontSize: 15, fontWeight: '700', color: colors.ink },
   body: { fontSize: 13, lineHeight: 19, color: colors.muted },
-  membershipCard: { gap: 11, borderRadius: 17, paddingVertical: 15 },
+  membershipCard: { gap: 11, borderRadius: 12, paddingVertical: 15 },
   membershipCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   washSummary: {
     flexDirection: 'row',
@@ -1190,24 +1209,24 @@ const styles = StyleSheet.create({
   statusExpiredText: { color: colors.muted },
   statusCancelledText: { color: colors.danger },
   membershipAmount: { fontSize: 18, fontWeight: '900', color: colors.ink },
-  membershipEmpty: { alignItems: 'flex-start', gap: 10, borderRadius: 18 },
+  membershipEmpty: { alignItems: 'flex-start', gap: 10, borderRadius: 12 },
   emptyIcon: {
     width: 42,
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 13,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
-  historyRow: { gap: 11, paddingVertical: 13, borderRadius: 15 },
+  historyRow: { gap: 11, paddingVertical: 13, borderRadius: 12 },
   historySectionHeading: { marginTop: 4 },
-  membershipDetailHero: { gap: 15, borderRadius: 18, padding: 16 },
+  membershipDetailHero: { gap: 15, borderRadius: 12, padding: 16 },
   detailHeroIcon: {
     width: 42,
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   detailAmountRow: {
@@ -1224,7 +1243,7 @@ const styles = StyleSheet.create({
   detailUsage: {
     gap: 8,
     padding: 12,
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.canvas,
   },
   detailUsageHeader: {
@@ -1239,7 +1258,7 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
   },
   detailUsageCaption: { fontSize: 11, color: colors.muted },
-  detailSection: { gap: 8, borderRadius: 17 },
+  detailSection: { gap: 8, borderRadius: 12 },
   detailSectionHeading: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1277,8 +1296,8 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
     textTransform: 'capitalize',
   },
-  noWashHistory: { alignItems: 'flex-start', gap: 8, borderRadius: 16 },
-  washDetailHero: { alignItems: 'flex-start', gap: 8, borderRadius: 17 },
+  noWashHistory: { alignItems: 'flex-start', gap: 8, borderRadius: 12 },
+  washDetailHero: { alignItems: 'flex-start', gap: 8, borderRadius: 12 },
   washItemFooter: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1308,7 +1327,7 @@ const styles = StyleSheet.create({
     padding: 11,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.white,
   },
   selectedPlan: { borderColor: colors.primary, backgroundColor: '#EFF9F8' },
@@ -1317,7 +1336,7 @@ const styles = StyleSheet.create({
   datePicker: {
     backgroundColor: colors.white,
     padding: 18,
-    borderRadius: 16,
+    borderRadius: 12,
     gap: 12,
   },
 });

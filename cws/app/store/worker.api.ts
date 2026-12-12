@@ -247,43 +247,24 @@ export const workerApi = api.injectEndpoints({
           toExclusive,
         } = params ?? {};
         const pageSize = 100;
-        const bookings: Booking[] = [];
-        let page = Math.max(1, params?.page ?? 1);
-        let meta: ListEnvelope<Booking>['meta'];
-
-        while (true) {
-          const response = await baseQuery({
-            url: '/workers/assigned-bookings',
-            params: {
-              page,
-              limit: pageSize,
-              ...(from ? {from} : {}),
-              ...(toExclusive ? {toExclusive} : {}),
-              ...(status && status !== 'All' ? {status} : {}),
-              ...(search?.trim() ? {search: search.trim()} : {}),
-            },
-          });
-
-          if (response.error) return {error: response.error};
-
-          const normalized = normalizeList(
-            response.data as RawListResponse<Booking>,
-          );
-          bookings.push(...normalized.data);
-          meta = normalized.meta ?? meta;
-
-          const totalPages = Number(meta?.totalPage);
-          if (
-            normalized.data.length < pageSize ||
-            (Number.isFinite(totalPages) && totalPages > 0 && page >= totalPages)
-          ) {
-            break;
-          }
-          page += 1;
-        }
-
+        const page = Math.max(1, params?.page ?? 1);
+        const response = await baseQuery({
+          url: '/workers/assigned-bookings',
+          params: {
+            page,
+            limit: pageSize,
+            ...(from ? {from} : {}),
+            ...(toExclusive ? {toExclusive} : {}),
+            ...(status && status !== 'All' ? {status} : {}),
+            ...(search?.trim() ? {search: search.trim()} : {}),
+          },
+        });
+        if (response.error) return {error: response.error};
+        const normalized = normalizeList(
+          response.data as RawListResponse<Booking>,
+        );
         return {
-          data: {success: true, data: bookings, meta},
+          data: normalized,
         };
       },
       providesTags: ['Bookings'],

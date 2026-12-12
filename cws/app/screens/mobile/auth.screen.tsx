@@ -4,11 +4,12 @@ import {
   Image,
   PermissionsAndroid,
   Platform,
-  Pressable,
+
   StyleSheet,
-  Text,
-  View,
+
+
 } from 'react-native';
+import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
 import LinearGradient from 'react-native-linear-gradient';
 import {
   launchCamera,
@@ -88,6 +89,14 @@ const AuthScreen = ({
   const [codeSent, setCodeSent] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [emailError, setEmailError] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [nameError, setNameError] = useState('');
+  const [phoneError, setPhoneError] = useState('');
+  const [otpIdentifierError, setOtpIdentifierError] = useState('');
+  const [otpCodeError, setOtpCodeError] = useState('');
+  const [resetCodeError, setResetCodeError] = useState('');
+  const [newPasswordError, setNewPasswordError] = useState('');
 
   const [customerLogin, customerState] = useCustomerLoginMutation();
   const [workerLogin, workerState] = useWorkerLoginMutation();
@@ -203,12 +212,21 @@ const AuthScreen = ({
     setResetCode('');
     setError('');
     setNotice('');
+    setEmailError('');
+    setPasswordError('');
+    setNameError('');
+    setPhoneError('');
+    setOtpIdentifierError('');
+    setOtpCodeError('');
+    setResetCodeError('');
+    setNewPasswordError('');
   };
 
   const handleRequestLoginOtp = async () => {
     setError('');
     setNotice('');
     if (!otpIdentifier.trim()) {
+      setOtpIdentifierError('Enter your registered identifier.');
       setError(
         `Enter your registered ${
           otpChannel === 'email' ? 'email address' : 'phone number'
@@ -216,6 +234,7 @@ const AuthScreen = ({
       );
       return;
     }
+    setOtpIdentifierError('');
 
     try {
       const response = await requestLoginOtp({
@@ -237,9 +256,11 @@ const AuthScreen = ({
     setError('');
     setNotice('');
     if (otpCode.length !== 6) {
+      setOtpCodeError('Enter the 6-digit OTP.');
       setError('Enter the 6-digit OTP.');
       return;
     }
+    setOtpCodeError('');
     try {
       const response = await verifyLoginOtp({
         role,
@@ -257,9 +278,11 @@ const AuthScreen = ({
     setError('');
     setNotice('');
     if (!email.trim()) {
+      setEmailError('Enter your account email address.');
       setError('Enter your account email address.');
       return;
     }
+    setEmailError('');
 
     try {
       const response = await requestPasswordReset({
@@ -277,13 +300,17 @@ const AuthScreen = ({
     setError('');
     setNotice('');
     if (resetCode.length !== 6) {
+      setResetCodeError('Enter the 6-digit code from your email.');
       setError('Enter the 6-digit code from your email.');
       return;
     }
     if (newPassword.length < 8 || newPassword.length > 72) {
+      setNewPasswordError('Choose a password between 8 and 72 characters.');
       setError('Choose a password between 8 and 72 characters.');
       return;
     }
+    setResetCodeError('');
+    setNewPasswordError('');
 
     try {
       const response = await resetPassword({
@@ -306,11 +333,19 @@ const AuthScreen = ({
   const handleSubmit = async () => {
     setError('');
     setNotice('');
-    if (!email.trim() || !password) {
+    const missingEmail = !email.trim();
+    const missingPassword = !password;
+    setEmailError(missingEmail ? 'Enter your email address.' : '');
+    setPasswordError(missingPassword ? 'Enter your password.' : '');
+    if (missingEmail || missingPassword) {
       setError('Enter your email and password.');
       return;
     }
-    if (registering && (!name.trim() || phone.trim().length < 10)) {
+    const missingName = registering && !name.trim();
+    const invalidPhone = registering && phone.trim().length < 10;
+    setNameError(missingName ? 'Enter your full name.' : '');
+    setPhoneError(invalidPhone ? 'Enter a valid phone number.' : '');
+    if (missingName || invalidPhone) {
       setError('Enter your name and a valid phone number.');
       return;
     }
@@ -467,7 +502,12 @@ const AuthScreen = ({
               accessibilityLabel="Full name"
               placeholder="Full name"
               value={name}
-              onChangeText={setName}
+              onChangeText={value => {
+                setName(value);
+                setNameError('');
+              }}
+              invalid={Boolean(nameError)}
+              error={nameError}
               autoCapitalize="words"
               returnKeyType="next"
             />
@@ -542,7 +582,12 @@ const AuthScreen = ({
               accessibilityLabel="Email address"
               placeholder="Email address"
               value={email}
-              onChangeText={setEmail}
+              onChangeText={value => {
+                setEmail(value);
+                setEmailError('');
+              }}
+              invalid={Boolean(emailError)}
+              error={emailError}
               autoCapitalize="none"
               autoComplete="email"
               keyboardType="email-address"
@@ -596,6 +641,7 @@ const AuthScreen = ({
                 value={otpIdentifier}
                 onChangeText={value => {
                   setOtpIdentifier(value);
+                  setOtpIdentifierError('');
                   setOtpRequested(false);
                   setOtpCode('');
                   setOtpDestination('');
@@ -606,6 +652,8 @@ const AuthScreen = ({
                 keyboardType={
                   otpChannel === 'email' ? 'email-address' : 'phone-pad'
                 }
+                invalid={Boolean(otpIdentifierError)}
+                error={otpIdentifierError}
                 textContentType={
                   otpChannel === 'email' ? 'emailAddress' : 'telephoneNumber'
                 }
@@ -623,9 +671,12 @@ const AuthScreen = ({
                     accessibilityLabel="6-digit login OTP"
                     placeholder="6-digit OTP"
                     value={otpCode}
-                    onChangeText={value =>
-                      setOtpCode(value.replace(/\D/g, '').slice(0, 6))
-                    }
+                    onChangeText={value => {
+                      setOtpCode(value.replace(/\D/g, '').slice(0, 6));
+                      setOtpCodeError('');
+                    }}
+                    invalid={Boolean(otpCodeError)}
+                    error={otpCodeError}
                     keyboardType="number-pad"
                     autoComplete="one-time-code"
                     maxLength={6}
@@ -648,7 +699,12 @@ const AuthScreen = ({
               accessibilityLabel="Phone number"
               placeholder="Phone number"
               value={phone}
-              onChangeText={setPhone}
+              onChangeText={value => {
+                setPhone(value);
+                setPhoneError('');
+              }}
+              invalid={Boolean(phoneError)}
+              error={phoneError}
               keyboardType="phone-pad"
               textContentType="telephoneNumber"
               returnKeyType="next"
@@ -670,9 +726,12 @@ const AuthScreen = ({
                 accessibilityLabel="6-digit reset code"
                 placeholder="6-digit reset code"
                 value={resetCode}
-                onChangeText={value =>
-                  setResetCode(value.replace(/\D/g, '').slice(0, 6))
-                }
+                onChangeText={value => {
+                  setResetCode(value.replace(/\D/g, '').slice(0, 6));
+                  setResetCodeError('');
+                }}
+                invalid={Boolean(resetCodeError)}
+                error={resetCodeError}
                 keyboardType="number-pad"
                 autoComplete="one-time-code"
                 maxLength={6}
@@ -682,7 +741,12 @@ const AuthScreen = ({
                 accessibilityLabel="New password"
                 placeholder="New password (8+ characters)"
                 value={newPassword}
-                onChangeText={setNewPassword}
+                onChangeText={value => {
+                  setNewPassword(value);
+                  setNewPasswordError('');
+                }}
+                invalid={Boolean(newPasswordError)}
+                error={newPasswordError}
                 secureTextEntry
                 autoCapitalize="none"
                 textContentType="newPassword"
@@ -698,7 +762,12 @@ const AuthScreen = ({
                 registering ? 'Create password (8+ characters)' : 'Password'
               }
               value={password}
-              onChangeText={setPassword}
+              onChangeText={value => {
+                setPassword(value);
+                setPasswordError('');
+              }}
+              invalid={Boolean(passwordError)}
+              error={passwordError}
               secureTextEntry
               autoCapitalize="none"
               textContentType={registering ? 'newPassword' : 'password'}
@@ -764,7 +833,7 @@ const AuthScreen = ({
           </View>
         ) : role === 'CUSTOMER' ? (
           <View style={styles.footer}>
-            <Text style={styles.footerText}>
+            <Text style={styles.footer}>
               {registering ? 'Already have an account?' : 'New to CarWash?'}
             </Text>
             <Pressable
@@ -823,7 +892,7 @@ const styles = StyleSheet.create({
   authCard: {
     padding: 16,
     gap: 11,
-    borderRadius: 18,
+    borderRadius: 12,
   },
   cardLabel: {
     marginBottom: 1,
@@ -837,7 +906,7 @@ const styles = StyleSheet.create({
     minHeight: 178,
     justifyContent: 'space-between',
     overflow: 'hidden',
-    borderRadius: 24,
+    borderRadius: 12,
     padding: 18,
     marginBottom: 12,
   },
@@ -897,7 +966,7 @@ const styles = StyleSheet.create({
     bottom: -46,
     width: 150,
     height: 150,
-    borderRadius: 75,
+    borderRadius: 12,
     borderWidth: 24,
     borderColor: 'rgba(255,255,255,0.07)',
   },
@@ -907,7 +976,7 @@ const styles = StyleSheet.create({
     top: -58,
     width: 112,
     height: 112,
-    borderRadius: 56,
+    borderRadius: 12,
     backgroundColor: 'rgba(255,255,255,0.045)',
   },
   profilePhotoSection: {
@@ -917,16 +986,16 @@ const styles = StyleSheet.create({
     padding: 12,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.canvas,
   },
-  profilePhoto: { width: 64, height: 64, borderRadius: 32 },
+  profilePhoto: { width: 64, height: 64, borderRadius: 12 },
   profilePhotoPlaceholder: {
     width: 64,
     height: 64,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 32,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   profilePhotoInitial: {
@@ -942,18 +1011,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     padding: 4,
     marginBottom: 12,
-    borderRadius: 13,
+    borderRadius: 12,
     backgroundColor: '#E8EEF1',
   },
   roleOption: { flex: 1, alignItems: 'center', paddingVertical: 11 },
   roleSelected: {
     backgroundColor: colors.surface,
     borderRadius: 10,
-    elevation: 1,
-    shadowColor: '#173044',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
   },
   roleText: { fontSize: 14, fontWeight: '600', color: colors.muted },
   roleTextSelected: { color: colors.primaryDark },
@@ -961,7 +1025,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     marginBottom: 14,
     padding: 4,
-    borderRadius: 13,
+    borderRadius: 12,
     backgroundColor: '#E8EEF1',
   },
   otpChannelSwitch: { flexDirection: 'row', gap: 8 },
@@ -969,7 +1033,6 @@ const styles = StyleSheet.create({
   otpChannelSelected: {
     backgroundColor: colors.surface,
     borderRadius: 10,
-    elevation: 1,
   },
   otpHint: { fontSize: 13, color: colors.muted },
   footer: {

@@ -39,6 +39,7 @@ import {
 } from '../../utils/company-features';
 import { mobileTheme } from '../../theme/mobile-theme';
 import { useMobileSettings } from '../../settings/mobile-settings';
+import { translateText } from '../../settings/translations';
 
 const palette = mobileTheme.colors;
 
@@ -51,9 +52,13 @@ type PageProps<T> = PropsWithChildren<{
   listKeyExtractor?: (item: T, index: number) => string;
   listFooter?: React.ReactElement | null;
   isLoading?: boolean;
+  isError?: boolean;
+  errorMessage?: string;
   emptyTitle?: string;
   emptyMessage?: string;
   emptyAction?: React.ReactNode;
+  onEndReached?: () => void;
+  onEndReachedThreshold?: number;
 }>;
 
 export const Page = <T,>({
@@ -66,9 +71,13 @@ export const Page = <T,>({
   listKeyExtractor,
   listFooter,
   isLoading,
+  isError,
+  errorMessage,
   emptyTitle,
   emptyMessage,
   emptyAction,
+  onEndReached,
+  onEndReachedThreshold,
 }: PageProps<T>) => (
   <PageLayout
     contentStyle={contentStyle}
@@ -79,9 +88,13 @@ export const Page = <T,>({
     listKeyExtractor={listKeyExtractor}
     listFooter={listFooter}
     isLoading={isLoading}
+    isError={isError}
+    errorMessage={errorMessage}
     emptyTitle={emptyTitle}
     emptyMessage={emptyMessage}
     emptyAction={emptyAction}
+    onEndReached={onEndReached}
+    onEndReachedThreshold={onEndReachedThreshold}
   >
     {children}
   </PageLayout>
@@ -235,6 +248,7 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
   const [activeRoute, setActiveRoute] = React.useState('');
   const navigation = useNavigation<NavigationProp<NavigatorParamList>>();
   const user = useAppSelector(state => state.auth.user);
+  const { palette: themePalette, language } = useMobileSettings();
   const {data: featureResponse} = useGetMyCompanyFeaturesQuery(undefined, {
     skip: !user,
   });
@@ -407,16 +421,45 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
             onPress={() => setDrawerVisible(false)}
             style={styles.drawerScrim}
           />
-          <View style={styles.drawer}>
+          <View
+            style={[
+              styles.drawer,
+              { backgroundColor: themePalette.surface },
+            ]}
+          >
             <View style={styles.drawerHeader}>
-              <View style={styles.drawerAvatar}>
-                <Text style={styles.drawerAvatarText}>{initials || 'CW'}</Text>
+              <View
+                style={[
+                  styles.drawerAvatar,
+                  { backgroundColor: themePalette.paleBlue },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.drawerAvatarText,
+                    { color: themePalette.primaryDark },
+                  ]}
+                >
+                  {initials || 'CW'}
+                </Text>
               </View>
               <View style={styles.drawerIdentity}>
-                <Text style={styles.drawerName} numberOfLines={1}>
-                  {user?.name || 'CarWash user'}
+                <Text
+                  style={[
+                    styles.drawerName,
+                    { color: themePalette.ink },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {translateText(language, user?.name || 'CarWash user')}
                 </Text>
-                <Text style={styles.drawerEmail} numberOfLines={1}>
+                <Text
+                  style={[
+                    styles.drawerEmail,
+                    { color: themePalette.muted },
+                  ]}
+                  numberOfLines={1}
+                >
                   {user?.email || ''}
                 </Text>
               </View>
@@ -424,12 +467,22 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
                 accessibilityRole="button"
                 accessibilityLabel="Close navigation menu"
                 onPress={() => setDrawerVisible(false)}
-                style={styles.closeButton}
+                style={[
+                  styles.closeButton,
+                  { backgroundColor: themePalette.canvas },
+                ]}
               >
-                <Feather name="x" size={20} color={palette.ink} />
+                <Feather name="x" size={20} color={themePalette.ink} />
               </Pressable>
             </View>
-            <Text style={styles.drawerSection}>YOUR ACCOUNT</Text>
+            <Text
+              style={[
+                styles.drawerSection,
+                { color: themePalette.muted },
+              ]}
+            >
+              {translateText(language, 'YOUR ACCOUNT')}
+            </Text>
             <View style={styles.drawerItems}>
               {drawerItems.map(item => (
                 <Pressable
@@ -438,24 +491,37 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
                   onPress={() => navigateFromDrawer(item.route)}
                   style={({ pressed }) => [
                     styles.drawerItem,
-                    isActiveDrawerItem(item.route) && styles.drawerItemActive,
-                    pressed && styles.drawerItemPressed,
+                    isActiveDrawerItem(item.route) && [
+                      styles.drawerItemActive,
+                      { backgroundColor: themePalette.paleBlue },
+                    ],
+                    pressed && [
+                      styles.drawerItemPressed,
+                      { backgroundColor: themePalette.canvas },
+                    ],
                   ]}
                 >
-                  <Feather name={item.icon} size={18} color={palette.primary} />
+                  <Feather
+                    name={item.icon}
+                    size={18}
+                    color={themePalette.primary}
+                  />
                   <Text
                     style={[
                       styles.drawerItemText,
-                      isActiveDrawerItem(item.route) &&
+                      { color: themePalette.ink },
+                      isActiveDrawerItem(item.route) && [
                         styles.drawerItemTextActive,
+                        { color: themePalette.primaryDark },
+                      ],
                     ]}
                   >
-                    {item.label}
+                    {translateText(language, item.label)}
                   </Text>
                   <Feather
                     name="chevron-right"
                     size={17}
-                    color={palette.muted}
+                    color={themePalette.muted}
                   />
                 </Pressable>
               ))}
@@ -466,10 +532,20 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
                 setDrawerVisible(false);
                 logout();
               }}
-              style={styles.signOut}
+              style={[
+                styles.signOut,
+                { backgroundColor: themePalette.dangerSoft },
+              ]}
             >
-              <Feather name="log-out" size={18} color={palette.danger} />
-              <Text style={styles.signOutText}>Sign out</Text>
+              <Feather name="log-out" size={18} color={themePalette.danger} />
+              <Text
+                style={[
+                  styles.signOutText,
+                  { color: themePalette.danger },
+                ]}
+              >
+                {translateText(language, 'Sign out')}
+              </Text>
             </Pressable>
           </View>
         </View>
@@ -488,14 +564,18 @@ const PageLayout = <T,>({
   listKeyExtractor,
   listFooter,
   isLoading,
+  isError,
+  errorMessage,
   emptyTitle,
   emptyMessage,
   emptyAction,
+  onEndReached,
+  onEndReachedThreshold,
 }: PageProps<T>) => {
   const openDrawer = React.useContext(DrawerContext);
   const route = useRoute();
   const user = useAppSelector(state => state.auth.user);
-  const { palette: themePalette } = useMobileSettings();
+  const { palette: themePalette, language } = useMobileSettings();
   const { isConnected } = useNetInfo();
   const isWorker = user?.role === 'WORKER';
   const initials = user?.name
@@ -506,17 +586,9 @@ const PageLayout = <T,>({
     .join('');
 
   const hasList = Boolean(listData && renderListItem);
-  const isEmptyList =
-    hasList && listData!.length === 0 && !isLoading;
   const pageContent =
     isConnected === false ? (
       <NoInternetState />
-    ) : isEmptyList ? (
-      <NoDataState
-        title={emptyTitle}
-        message={emptyMessage}
-        action={emptyAction}
-      />
     ) : hasList ? (
       <FlatList
         data={listData}
@@ -524,6 +596,22 @@ const PageLayout = <T,>({
         keyExtractor={listKeyExtractor}
         ListHeaderComponent={<View style={styles.pageHeader}>{children}</View>}
         ListFooterComponent={listFooter ?? undefined}
+        ListEmptyComponent={
+          isLoading ? (
+            <LoadingMessage text="Loading data..." />
+          ) : isError ? (
+            <InfoMessage
+              text={errorMessage || 'Could not load data. Please retry.'}
+              variant="error"
+            />
+          ) : (
+            <NoDataState
+              title={emptyTitle}
+              message={emptyMessage}
+              action={emptyAction}
+            />
+          )
+        }
         refreshControl={refreshControl}
         contentContainerStyle={[styles.page, contentStyle]}
         keyboardShouldPersistTaps="handled"
@@ -532,6 +620,8 @@ const PageLayout = <T,>({
         bounces
         overScrollMode="never"
         style={{ backgroundColor: themePalette.canvas }}
+        onEndReached={onEndReached}
+        onEndReachedThreshold={onEndReachedThreshold ?? 0.45}
         showsVerticalScrollIndicator={false}
       />
     ) : (
@@ -559,32 +649,83 @@ const PageLayout = <T,>({
         style={[styles.safe, { backgroundColor: themePalette.canvas }]}
       >
       {user ? (
-        <View style={styles.appHeader}>
+        <View
+          style={[
+            styles.appHeader,
+            {
+              backgroundColor: themePalette.surface,
+              borderBottomColor: themePalette.border,
+            },
+          ]}
+        >
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Open navigation menu"
             onPress={() => openDrawer(route.name)}
             style={({ pressed }) => [
               styles.menuButton,
+              {
+                borderColor: themePalette.border,
+                backgroundColor: themePalette.paleBlue,
+              },
               pressed && styles.headerButtonPressed,
             ]}
           >
-            <Feather name="menu" size={21} color={palette.primaryDark} />
+            <Feather
+              name="menu"
+              size={21}
+              color={themePalette.primaryDark}
+            />
           </Pressable>
           <View style={styles.brandBlock}>
             <View style={styles.roleRow}>
-              <View style={styles.roleDot} />
-              <Text style={styles.roleLabel}>
-                {isWorker ? 'WORKER' : 'CUSTOMER'} PORTAL
+              <View
+                style={[
+                  styles.roleDot,
+                  { backgroundColor: themePalette.primary },
+                ]}
+              />
+              <Text
+                style={[
+                  styles.roleLabel,
+                  { color: themePalette.primary },
+                ]}
+              >
+                {translateText(
+                  language,
+                  isWorker ? 'WORKER' : 'CUSTOMER',
+                )}{' '}
+                PORTAL
               </Text>
             </View>
-            <Text style={styles.brand} numberOfLines={1}>
-              {screenTitles[route.name] || 'CarWash'}
+            <Text
+              style={[styles.brand, { color: themePalette.ink }]}
+              numberOfLines={1}
+            >
+              {translateText(
+                language,
+                screenTitles[route.name] || 'CarWash',
+              )}
             </Text>
           </View>
           {headerAction ?? (
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{initials || 'CW'}</Text>
+            <View
+              style={[
+                styles.avatar,
+                {
+                  borderColor: themePalette.border,
+                  backgroundColor: themePalette.paleBlue,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.avatarText,
+                  { color: themePalette.primaryDark },
+                ]}
+              >
+                {initials || 'CW'}
+              </Text>
             </View>
           )}
         </View>
@@ -602,37 +743,61 @@ export const PageTitle = ({
   title: string;
   subtitle?: string;
 }) => {
-  const { palette: themePalette } = useMobileSettings();
+  const { palette: themePalette, language } = useMobileSettings();
   return (
     <View style={styles.titleBlock}>
-      <Text style={[styles.title, { color: themePalette.ink }]}>{title}</Text>
+      <Text style={[styles.title, { color: themePalette.ink }]}>
+        {translateText(language, title)}
+      </Text>
       {subtitle ? (
         <Text style={[styles.subtitle, { color: themePalette.muted }]}>
-          {subtitle}
+          {translateText(language, subtitle)}
         </Text>
       ) : null}
     </View>
   );
 };
 
-export const TextField = (props: TextInputProps) => {
-  const { palette: themePalette } = useMobileSettings();
-  const { style, ...inputProps } = props;
+type MobileTextFieldProps = TextInputProps & {
+  invalid?: boolean;
+  error?: string;
+};
+
+export const TextField = (props: MobileTextFieldProps) => {
+  const { palette: themePalette, language } = useMobileSettings();
+  const { style, invalid, error, ...inputProps } = props;
   return (
-    <TextInput
-      placeholderTextColor={themePalette.muted}
-      {...inputProps}
-      style={[
-        styles.input,
-        props.multiline && styles.multiline,
-        {
-          color: themePalette.ink,
-          borderColor: themePalette.border,
-          backgroundColor: themePalette.surfaceMuted,
-        },
-        style,
-      ]}
-    />
+    <View style={styles.fieldGroup}>
+      <TextInput
+        placeholderTextColor={themePalette.muted}
+        {...inputProps}
+        aria-invalid={invalid}
+        placeholder={
+          props.placeholder
+            ? translateText(language, props.placeholder)
+            : props.placeholder
+        }
+        style={[
+          styles.input,
+          props.multiline && styles.multiline,
+          {
+            color: themePalette.ink,
+            borderColor: themePalette.border,
+            backgroundColor: themePalette.surfaceMuted,
+          },
+          invalid && {
+            borderColor: themePalette.danger,
+            backgroundColor: themePalette.dangerSoft,
+          },
+          style,
+        ]}
+      />
+      {error ? (
+        <Text style={[styles.fieldError, { color: themePalette.danger }]}>
+          {translateText(language, error)}
+        </Text>
+      ) : null}
+    </View>
   );
 };
 
@@ -650,18 +815,31 @@ export const SearchFilterBar = ({
   onFilterPress: () => void;
   filterAccessibilityLabel: string;
   hasActiveFilters: boolean;
-}) => (
+}) => {
+  const { palette: themePalette, language } = useMobileSettings();
+  return (
   <View style={styles.searchFilterBar}>
-    <View style={styles.searchField}>
-      <Feather name="search" size={17} color={palette.muted} />
+    <View
+      style={[
+        styles.searchField,
+        {
+          borderColor: themePalette.border,
+          backgroundColor: themePalette.surface,
+        },
+      ]}
+    >
+      <Feather name="search" size={17} color={themePalette.muted} />
       <TextInput
-        accessibilityLabel={placeholder}
-        placeholder={placeholder}
-        placeholderTextColor="#8797A5"
+        accessibilityLabel={translateText(language, placeholder)}
+        placeholder={translateText(language, placeholder)}
+        placeholderTextColor={themePalette.muted}
         value={value}
         onChangeText={onChangeText}
         returnKeyType="search"
-        style={styles.searchFieldInput}
+        style={[
+          styles.searchFieldInput,
+          { color: themePalette.ink },
+        ]}
       />
       {value ? (
         <Pressable
@@ -671,7 +849,7 @@ export const SearchFilterBar = ({
           hitSlop={8}
           style={styles.searchClearButton}
         >
-          <Feather name="x" size={15} color={palette.muted} />
+          <Feather name="x" size={15} color={themePalette.muted} />
         </Pressable>
       ) : null}
     </View>
@@ -679,14 +857,20 @@ export const SearchFilterBar = ({
       accessibilityRole="button"
       accessibilityLabel={filterAccessibilityLabel}
       onPress={onFilterPress}
-      style={styles.searchFilterButton}
+      style={[
+        styles.searchFilterButton,
+        { backgroundColor: themePalette.primary },
+      ]}
     >
-      <Feather name="sliders" size={17} color={palette.white} />
-      <Text style={styles.searchFilterButtonText}>Filter</Text>
+      <Feather name="sliders" size={17} color={themePalette.white} />
+      <Text style={styles.searchFilterButtonText}>
+        {translateText(language, 'Filter')}
+      </Text>
       {hasActiveFilters ? <View style={styles.searchFilterDot} /> : null}
     </Pressable>
   </View>
-);
+  );
+};
 
 export const ActionButton = ({
   title,
@@ -701,7 +885,7 @@ export const ActionButton = ({
   variant?: 'primary' | 'secondary' | 'danger';
   style?: StyleProp<ViewStyle>;
 }) => {
-  const { palette: themePalette } = useMobileSettings();
+  const { palette: themePalette, language } = useMobileSettings();
   return (
   <Pressable
     accessibilityRole="button"
@@ -736,7 +920,7 @@ export const ActionButton = ({
         { color: themePalette.white },
       ]}
     >
-      {title}
+      {translateText(language, title)}
     </Text>
   </Pressable>
   );
@@ -758,6 +942,7 @@ export const FilterBottomSheet = ({
   subtitle,
   groups,
   onApply,
+  onReset,
 }: {
   visible: boolean;
   setVisible: (visible: boolean) => void;
@@ -765,30 +950,69 @@ export const FilterBottomSheet = ({
   subtitle: string;
   groups: FilterSheetGroup[];
   onApply: () => void;
-}) => (
+  onReset?: () => void;
+}) => {
+  const { language, palette: themePalette } = useMobileSettings();
+  return (
   <BottomSheet visible={visible} setVisible={setVisible}>
-    <View style={styles.filterSheet}>
+    <View
+      style={[
+        styles.filterSheet,
+        { backgroundColor: themePalette.surface },
+      ]}
+    >
       <View style={styles.filterSheetHeader}>
-        <View style={styles.filterSheetIcon}>
-          <Feather name="sliders" size={18} color={palette.primary} />
+        <View
+          style={[
+            styles.filterSheetIcon,
+            { backgroundColor: themePalette.paleBlue },
+          ]}
+        >
+          <Feather
+            name="sliders"
+            size={18}
+            color={themePalette.primary}
+          />
         </View>
         <View style={styles.filterSheetTitleGroup}>
-          <Text style={styles.filterSheetTitle}>{title}</Text>
-          <Text style={styles.filterSheetSubtitle}>{subtitle}</Text>
+          <Text
+            style={[
+              styles.filterSheetTitle,
+              { color: themePalette.ink },
+            ]}
+          >
+            {translateText(language, title)}
+          </Text>
+          <Text
+            style={[
+              styles.filterSheetSubtitle,
+              { color: themePalette.muted },
+            ]}
+          >
+            {translateText(language, subtitle)}
+          </Text>
         </View>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Close filters"
           onPress={() => setVisible(false)}
-          style={styles.filterCloseButton}
+          style={[
+            styles.filterCloseButton,
+            { backgroundColor: themePalette.canvas },
+          ]}
         >
-          <Feather name="x" size={18} color={palette.ink} />
+          <Feather name="x" size={18} color={themePalette.ink} />
         </Pressable>
       </View>
       {groups.map(group => (
         <View key={group.key} style={styles.filterGroup}>
-          <Text style={styles.filterSectionLabel}>
-            {group.title.toUpperCase()}
+          <Text
+            style={[
+              styles.filterSectionLabel,
+              { color: themePalette.muted },
+            ]}
+          >
+            {translateText(language, group.title.toUpperCase())}
           </Text>
           <View style={styles.filterOptions}>
             {group.options.map(option => {
@@ -801,21 +1025,37 @@ export const FilterBottomSheet = ({
                   onPress={() => group.onChange(option.value)}
                   style={[
                     styles.filterOption,
-                    selected && styles.filterOptionSelected,
+                    {
+                      borderColor: themePalette.border,
+                      backgroundColor: themePalette.surface,
+                    },
+                    selected && [
+                      styles.filterOptionSelected,
+                      {
+                        borderColor: themePalette.primary,
+                        backgroundColor: themePalette.paleBlue,
+                      },
+                    ],
                   ]}
                 >
                   <Text
                     style={[
                       styles.filterOptionText,
-                      selected && styles.filterOptionTextSelected,
+                      { color: themePalette.ink },
+                      selected && [
+                        styles.filterOptionTextSelected,
+                        { color: themePalette.primaryDark },
+                      ],
                     ]}
                   >
-                    {option.label}
+                    {translateText(language, option.label)}
                   </Text>
                   <Feather
                     name={selected ? 'check-circle' : 'circle'}
                     size={19}
-                    color={selected ? palette.primary : '#AAB8C2'}
+                    color={
+                      selected ? themePalette.primary : themePalette.muted
+                    }
                   />
                 </Pressable>
               );
@@ -827,9 +1067,11 @@ export const FilterBottomSheet = ({
         <ActionButton
           title="Reset"
           variant="secondary"
-          onPress={() =>
-            groups.forEach(group => group.onChange(group.defaultValue))
-          }
+          onPress={() => {
+            groups.forEach(group => group.onChange(group.defaultValue));
+            onReset?.();
+            setVisible(false);
+          }}
           style={styles.filterResetButton}
         />
         <ActionButton
@@ -843,7 +1085,8 @@ export const FilterBottomSheet = ({
       </View>
     </View>
   </BottomSheet>
-);
+  );
+};
 
 export const InfoMessage = ({
   text,
@@ -852,7 +1095,7 @@ export const InfoMessage = ({
   text: string;
   variant?: 'info' | 'error' | 'success';
 }) => {
-  const { palette: themePalette } = useMobileSettings();
+  const { palette: themePalette, language } = useMobileSettings();
   const background =
     variant === 'error'
       ? themePalette.dangerSoft
@@ -883,39 +1126,67 @@ export const InfoMessage = ({
         { color: textColor },
       ]}
     >
-      {text}
+      {translateText(language, text)}
     </Text>
   </View>
   );
 };
 
 export const LoadingMessage = ({ text = 'Loading...' }: { text?: string }) => {
-  const { palette: themePalette } = useMobileSettings();
+  const { palette: themePalette, language } = useMobileSettings();
   return (
     <View style={styles.loading}>
       <ActivityIndicator color={themePalette.primary} />
       <Text style={[styles.muted, { color: themePalette.muted }]}>
-        {text}
+        {translateText(language, text)}
       </Text>
     </View>
   );
 };
 
-export const LoadingSkeleton = ({ rows = 3 }: { rows?: number }) => (
-  <View
-    accessibilityRole="progressbar"
-    accessibilityLabel="Loading content"
-    style={styles.skeletonList}
-  >
-    {Array.from({ length: rows }, (_, index) => (
-      <View key={index} style={styles.skeletonCard}>
-        <View style={styles.skeletonHeading} />
-        <View style={styles.skeletonLine} />
-        <View style={[styles.skeletonLine, styles.skeletonShortLine]} />
-      </View>
-    ))}
-  </View>
-);
+export const LoadingSkeleton = ({ rows = 3 }: { rows?: number }) => {
+  const { palette: themePalette } = useMobileSettings();
+  return (
+    <View
+      accessibilityRole="progressbar"
+      accessibilityLabel="Loading content"
+      style={styles.skeletonList}
+    >
+      {Array.from({ length: rows }, (_, index) => (
+        <View
+          key={index}
+          style={[
+            styles.skeletonCard,
+            {
+              backgroundColor: themePalette.surface,
+              borderColor: themePalette.border,
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.skeletonHeading,
+              { backgroundColor: themePalette.border },
+            ]}
+          />
+          <View
+            style={[
+              styles.skeletonLine,
+              { backgroundColor: themePalette.surfaceMuted },
+            ]}
+          />
+          <View
+            style={[
+              styles.skeletonLine,
+              styles.skeletonShortLine,
+              { backgroundColor: themePalette.surfaceMuted },
+            ]}
+          />
+        </View>
+      ))}
+    </View>
+  );
+};
 
 export const Card = ({
   children,
@@ -973,21 +1244,36 @@ export const DetailsSheet = ({
   setVisible: (visible: boolean) => void;
   title: string;
 }>) => {
+  const { palette: themePalette, language } = useMobileSettings();
   if (!visible) return null;
   return (
     <BottomSheet visible setVisible={setVisible}>
-      <View style={styles.detailsSheet}>
+      <View
+        style={[
+          styles.detailsSheet,
+          { backgroundColor: themePalette.surface },
+        ]}
+      >
         <View style={styles.detailsSheetHeader}>
-          <Text style={styles.detailsSheetTitle} numberOfLines={2}>
-            {title}
+          <Text
+            style={[
+              styles.detailsSheetTitle,
+              { color: themePalette.ink },
+            ]}
+            numberOfLines={2}
+          >
+            {translateText(language, title)}
           </Text>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Close details"
             onPress={() => setVisible(false)}
-            style={styles.detailsSheetClose}
+            style={[
+              styles.detailsSheetClose,
+              { backgroundColor: themePalette.canvas },
+            ]}
           >
-            <Feather name="x" size={19} color={palette.ink} />
+            <Feather name="x" size={19} color={themePalette.ink} />
           </Pressable>
         </View>
         <ScrollView
@@ -1022,14 +1308,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderBottomColor: '#E4ECE8',
-    borderRadius: 18,
+    borderRadius: 12,
   },
   menuButton: {
     width: 40,
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 13,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#D8E7E1',
     backgroundColor: '#EDF6F1',
@@ -1060,13 +1346,18 @@ const styles = StyleSheet.create({
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#D7E6DF',
     backgroundColor: '#EDF6F1',
   },
   avatarText: { fontSize: 13, fontWeight: '800', color: palette.primaryDark },
-  page: { padding: 14, paddingBottom: 30, gap: 10 },
+  page: {
+    flexGrow: 1,
+    padding: 14,
+    paddingBottom: 120,
+    gap: 10,
+  },
   pageHeader: { width: '100%', gap: 12 },
   titleBlock: { gap: 4, marginBottom: 4 },
   title: {
@@ -1090,8 +1381,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 26,
     backgroundColor: palette.white,
-    borderTopRightRadius: 24,
-    borderBottomRightRadius: 24,
+    borderTopRightRadius: 12,
+    borderBottomRightRadius: 12,
   },
   drawerHeader: {
     flexDirection: 'row',
@@ -1104,7 +1395,7 @@ const styles = StyleSheet.create({
     height: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 24,
+    borderRadius: 12,
     backgroundColor: palette.paleBlue,
   },
   drawerAvatarText: {
@@ -1120,7 +1411,7 @@ const styles = StyleSheet.create({
     height: 38,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: palette.canvas,
   },
   drawerSection: {
@@ -1137,7 +1428,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 13,
     paddingHorizontal: 12,
-    borderRadius: 13,
+    borderRadius: 12,
   },
   drawerItemPressed: { backgroundColor: palette.canvas },
   drawerItemActive: { backgroundColor: palette.paleBlue },
@@ -1155,7 +1446,7 @@ const styles = StyleSheet.create({
     gap: 12,
     marginTop: 'auto',
     paddingHorizontal: 12,
-    borderRadius: 13,
+    borderRadius: 12,
     backgroundColor: '#FFF5F4',
   },
   signOutText: { fontSize: 14, fontWeight: '700', color: palette.danger },
@@ -1163,25 +1454,22 @@ const styles = StyleSheet.create({
     minHeight: 52,
     borderWidth: 1,
     borderColor: palette.border,
-    borderRadius: 16,
+    borderRadius: 8,
     paddingHorizontal: 15,
     color: palette.ink,
     backgroundColor: '#FAFCFB',
     fontSize: 15,
   },
+  fieldGroup: { gap: 5 },
+  fieldError: { fontSize: 12, lineHeight: 17, fontWeight: '600' },
   multiline: { minHeight: 88, paddingTop: 12, textAlignVertical: 'top' },
   button: {
     minHeight: 52,
-    borderRadius: 16,
+    borderRadius: 12,
     backgroundColor: palette.primary,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
-    shadowColor: '#075F51',
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.14,
-    shadowRadius: 9,
-    elevation: 3,
   },
   buttonSecondary: {
     backgroundColor: palette.surface,
@@ -1214,15 +1502,10 @@ const styles = StyleSheet.create({
   skeletonCard: {
     gap: 10,
     padding: 14,
-    borderRadius: 18,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#E1E9EE',
     backgroundColor: palette.white,
-    shadowColor: '#173044',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.06,
-    shadowRadius: 9,
-    elevation: 2,
   },
   skeletonHeading: {
     width: '48%',
@@ -1244,17 +1527,12 @@ const styles = StyleSheet.create({
     gap: 9,
   },
   cardSurface: {
-    borderRadius: 18,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#DFE8E3',
-    shadowColor: '#233B34',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.055,
-    shadowRadius: 10,
-    elevation: 2,
   },
   listItemPressable: {
-    borderRadius: 20,
+    borderRadius: 12,
     overflow: 'hidden',
   },
   listItemPressed: {
@@ -1273,7 +1551,7 @@ const styles = StyleSheet.create({
     height: 72,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 24,
+    borderRadius: 12,
   },
   stateTitle: {
     marginTop: 18,
@@ -1295,7 +1573,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
-    borderRadius: 14,
+    borderRadius: 12,
   },
   stateActionPressed: { opacity: 0.82 },
   stateActionText: { fontSize: 14, fontWeight: '800' },
@@ -1306,8 +1584,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 24,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
     backgroundColor: palette.white,
   },
   detailsSheetHeader: {
@@ -1335,8 +1613,8 @@ const styles = StyleSheet.create({
     gap: 14,
     padding: 20,
     paddingBottom: 30,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
     backgroundColor: palette.white,
   },
   filterSheetHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -1345,7 +1623,7 @@ const styles = StyleSheet.create({
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 13,
+    borderRadius: 12,
     backgroundColor: palette.paleBlue,
   },
   filterSheetTitleGroup: { flex: 1, gap: 3 },
@@ -1376,7 +1654,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderWidth: 1,
     borderColor: palette.border,
-    borderRadius: 13,
+    borderRadius: 12,
     backgroundColor: palette.white,
   },
   filterOptionSelected: {
