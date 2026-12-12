@@ -92,9 +92,7 @@ const CustomerMembershipsScreen = () => {
     {skip: !carId},
   );
   const offersQuery = useGetMembershipOffersQuery(planId, { skip: !planId });
-  const membershipsQuery = useGetMyMembershipsQuery(undefined, {
-    pollingInterval: 30_000,
-  });
+  const membershipsQuery = useGetMyMembershipsQuery();
   const referralQuery = useGetMyReferralQuery();
   const [purchase, purchaseState] = usePurchaseMembershipMutation();
   const [startCheckout, checkoutState] =
@@ -219,6 +217,7 @@ const CustomerMembershipsScreen = () => {
           ? []
           : visibleMemberships
       }
+      isLoading={membershipsQuery.isLoading}
       listKeyExtractor={membership => membership._id}
       renderListItem={({ item: membership }) => (
         <MembershipHistoryCard

@@ -151,7 +151,7 @@ const ForgotPassword = () => {
           <button
             type="submit"
             disabled={busy}
-            className="h-12 w-full rounded-xl bg-black font-semibold text-white disabled:opacity-60"
+            className="h-12 w-full rounded-xl bg-black font-semibold text-white hover:bg-gray-800 disabled:opacity-60"
           >
             {busy
               ? "Please wait..."

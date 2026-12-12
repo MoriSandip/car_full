@@ -7,7 +7,7 @@
     "ios": "react-native run-ios",
     "lint": "eslint .",
     "start": "react-native start",
-    "build-android": "cd android && ./gradlew --stop && ./gradlew clean && ./gradlew generateCodegenArtifactsFromSchema && ./gradlew app:assembleRelease",
+    "build-android": "cd android && gradlew --stop && gradlew clean && gradlew generateCodegenArtifactsFromSchema && gradlew app:assembleRelease",
     "bundle-android": "cd android && ./gradlew --stop && ./gradlew clean && ./gradlew generateCodegenArtifactsFromSchema && ./gradlew app:bundleRelease",
     "prebuild-android": "npm run check-node",
     "prebundle-android": "npm run check-node",
@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "^3.1.1",
+    "@react-native-community/netinfo": "^11.4.1",
     "@react-native/new-app-screen": "0.87.1",
     "@react-navigation/bottom-tabs": "^7.2.1",
     "@react-navigation/native": "^7.0.13",

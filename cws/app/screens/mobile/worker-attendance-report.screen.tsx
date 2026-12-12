@@ -39,6 +39,7 @@ const WorkerAttendanceReportScreen = () => {
   return (
     <Page
       listData={isLoading || isError ? [] : report?.records ?? []}
+      isLoading={isLoading}
       listKeyExtractor={record => record._id}
       renderListItem={({item: record}) => (
         <ListItemPressable

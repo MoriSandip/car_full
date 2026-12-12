@@ -46,10 +46,7 @@ const carTitle = (car: Car) =>
 const CustomerBookingsScreen = ({ navigation }: Props) => {
   const { data: featureResponse } = useGetMyCompanyFeaturesQuery();
   const canLoadSocietyData = featureResponse?.data.features.societies === true;
-  const { data, isLoading, isError, refetch } = useGetMyBookingsQuery(
-    undefined,
-    { pollingInterval: 30_000 },
-  );
+  const { data, isLoading, isError, refetch } = useGetMyBookingsQuery();
   const carsQuery = useGetMyCarsQuery(undefined, {
     skip: !canLoadSocietyData,
   });
@@ -165,6 +162,7 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
   return (
     <Page
       listData={isLoading || isError ? [] : visibleBookings}
+      isLoading={isLoading}
       listKeyExtractor={booking => booking._id}
       renderListItem={({ item }) => (
         <BookingPreview

@@ -1,5 +1,20 @@
 jest.mock('react-native-vector-icons/Feather', () => 'Feather');
 jest.mock('../app/store/store', () => ({logout: jest.fn()}));
+jest.mock('@react-native-community/netinfo', () => ({
+  __esModule: true,
+  default: { refresh: jest.fn() },
+  useNetInfo: () => ({ isConnected: true }),
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaView: 'SafeAreaView',
+}));
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  __esModule: true,
+  default: {
+    getItem: jest.fn(() => Promise.resolve(null)),
+    setItem: jest.fn(() => Promise.resolve()),
+  },
+}));
 
 import {isCurrentDrawerDestination} from '../app/components/mobile/ui';
 

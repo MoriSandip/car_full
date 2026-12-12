@@ -1,7 +1,8 @@
-import React, {useEffect} from 'react';
+import React, {useEffect, useState} from 'react';
 import {
   ActivityIndicator,
   Pressable,
+  StatusBar,
   StyleSheet,
   Text,
   View,
@@ -19,7 +20,11 @@ import {createStackNavigator} from '@react-navigation/stack';
 import Feather from 'react-native-vector-icons/Feather';
 
 import {NavigatorParamList} from './navigation-route';
-import {colors} from '../theme/colors';
+import { mobileTheme } from '../theme/mobile-theme';
+import {
+  MobileSettingsProvider,
+  useMobileSettings,
+} from '../settings/mobile-settings';
 import {store} from '../store/store';
 import {restoreCredentials} from '../store/auth.slice';
 import {useAppSelector} from '../store/hooks';
@@ -45,12 +50,16 @@ import WorkerCashTransactionsScreen from '../screens/mobile/worker-cash-transact
 import WorkerLeavePayrollScreen from '../screens/mobile/worker-leave-payroll.screen';
 import ProfileScreen from '../screens/mobile/profile.screen';
 import CompanyDetailsScreen from '../screens/mobile/company-details.screen';
+import SettingsScreen from '../screens/mobile/settings.screen';
+import OnboardingScreen from '../screens/mobile/onboarding.screen';
 import ApiRequestUi from '../components/mobile/api-request-ui';
 import PaymentReturnHandler from '../components/mobile/payment-return-handler';
 import {MobileDrawerProvider} from '../components/mobile/ui';
 import {activityApi} from '../store/activity.api';
 import {useGetMyCompanyFeaturesQuery} from '../store/company.api';
 import type {CompanyFeatures} from '../store/company.api';
+
+const colors = mobileTheme.colors;
 
 const Stack = createStackNavigator<NavigatorParamList>();
 const Tab = createBottomTabNavigator<NavigatorParamList>();
@@ -254,6 +263,7 @@ const CustomerFlow = ({features}: {features: CompanyFeatures}) => (
       <Stack.Screen name="CustomerCar" component={CustomerAssetsScreen} />
     )}
     <Stack.Screen name="CustomerCompany" component={CompanyDetailsScreen} />
+    <Stack.Screen name="Settings" component={SettingsScreen} />
   </Stack.Navigator>
 );
 
@@ -283,17 +293,20 @@ const WorkerFlow = ({features}: {features: CompanyFeatures}) => (
     )}
     <Stack.Screen name="WorkerProfile" component={ProfileScreen} />
     <Stack.Screen name="WorkerCompany" component={CompanyDetailsScreen} />
+    <Stack.Screen name="Settings" component={SettingsScreen} />
   </Stack.Navigator>
 );
 
 const AppFlow = () => {
   const {hydrated, token, user} = useAppSelector(state => state.auth);
+  const [onboardingComplete, setOnboardingComplete] = useState<
+    boolean | null
+  >(null);
   const shouldLoadFeatures =
     Boolean(token) &&
     (user?.role === 'CUSTOMER' || user?.role === 'WORKER');
   const featuresQuery = useGetMyCompanyFeaturesQuery(undefined, {
     skip: !shouldLoadFeatures,
-    pollingInterval: shouldLoadFeatures ? 30_000 : 0,
   });
 
   useEffect(() => {
@@ -305,8 +318,12 @@ const AppFlow = () => {
         } catch {
           console.warn('Could not clear the previous local sign-in record.');
         }
-        const saved = await loadAuthCredentials();
+        const [saved, onboardingValue] = await Promise.all([
+          loadAuthCredentials(),
+          AsyncStorage.getItem('carwash.onboarding.complete'),
+        ]);
         if (!mounted) return;
+        setOnboardingComplete(onboardingValue === 'true');
         if (!saved) {
           store.dispatch(restoreCredentials(null));
           return;
@@ -338,6 +355,7 @@ const AppFlow = () => {
         }
       } catch {
         console.warn('Could not securely restore saved sign-in.');
+        if (mounted) setOnboardingComplete(false);
         store.dispatch(restoreCredentials(null));
       }
     };
@@ -348,7 +366,7 @@ const AppFlow = () => {
     };
   }, []);
 
-  if (!hydrated) {
+  if (!hydrated || onboardingComplete === null) {
     return (
       <View style={styles.loading}>
         <ActivityIndicator color={colors.primary} />
@@ -356,6 +374,21 @@ const AppFlow = () => {
           Starting CarWash...
         </Text>
       </View>
+    );
+  }
+
+  if (!onboardingComplete) {
+    return (
+      <OnboardingScreen
+        onComplete={() => {
+          setOnboardingComplete(true);
+          AsyncStorage.setItem('carwash.onboarding.complete', 'true').catch(
+            () => {
+              console.warn('Could not save onboarding completion.');
+            },
+          );
+        }}
+      />
     );
   }
 
@@ -395,24 +428,36 @@ const AppFlow = () => {
   );
 };
 
+const AppShell = () => {
+  const { themeMode } = useMobileSettings();
+  return (
+    <Provider store={store}>
+      <StatusBar
+        barStyle={themeMode === 'dark' ? 'light-content' : 'dark-content'}
+      />
+      <GestureHandlerRootView style={styles.root}>
+        <NavigationContainer
+          onReady={() => {
+            lastTrackedMobileRoute = '';
+            trackMobileRoute(navigationContainerRef.getRootState());
+          }}
+          ref={navigationContainerRef}
+          onStateChange={trackMobileRoute}>
+          <MobileDrawerProvider>
+            <AppFlow />
+          </MobileDrawerProvider>
+        </NavigationContainer>
+        <ApiRequestUi />
+        <PaymentReturnHandler />
+      </GestureHandlerRootView>
+    </Provider>
+  );
+};
+
 export const AppNavigator = () => (
-  <Provider store={store}>
-    <GestureHandlerRootView style={styles.root}>
-      <NavigationContainer
-        onReady={() => {
-          lastTrackedMobileRoute = '';
-          trackMobileRoute(navigationContainerRef.getRootState());
-        }}
-        ref={navigationContainerRef}
-        onStateChange={trackMobileRoute}>
-        <MobileDrawerProvider>
-          <AppFlow />
-        </MobileDrawerProvider>
-      </NavigationContainer>
-      <ApiRequestUi />
-      <PaymentReturnHandler />
-    </GestureHandlerRootView>
-  </Provider>
+  <MobileSettingsProvider>
+    <AppShell />
+  </MobileSettingsProvider>
 );
 
 const styles = StyleSheet.create({
@@ -420,19 +465,21 @@ const styles = StyleSheet.create({
   loading: {flex: 1, alignItems: 'center', justifyContent: 'center'},
   loadingText: {marginTop: 10, color: colors.gray},
   tabBar: {
-    height: 70,
-    marginHorizontal: 16,
-    marginBottom: 8,
-    paddingTop: 7,
-    paddingBottom: 8,
+    height: 68,
+    marginHorizontal: 12,
+    marginBottom: 10,
+    paddingTop: 6,
+    paddingBottom: 7,
     backgroundColor: colors.white,
     borderTopWidth: 0,
-    borderRadius: 23,
-    elevation: 14,
-    shadowColor: '#153244',
-    shadowOffset: {width: 0, height: 7},
-    shadowOpacity: 0.13,
-    shadowRadius: 14,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#DEE8E3',
+    elevation: 8,
+    shadowColor: '#233B34',
+    shadowOffset: {width: 0, height: 5},
+    shadowOpacity: 0.10,
+    shadowRadius: 12,
   },
   tabLabel: {fontSize: 11, fontWeight: '700', marginTop: 2},
   tabItem: {paddingVertical: 2},

@@ -136,6 +136,7 @@ const WorkerCashTransactionsScreen = () => {
   return (
     <Page
       listData={isLoading || isError ? [] : visibleTransactions}
+      isLoading={isLoading}
       listKeyExtractor={transaction => transaction._id}
       renderListItem={({ item }) => (
         <CashTransactionRow

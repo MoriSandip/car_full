@@ -108,18 +108,16 @@ export const api = createApi({
         const successMessage = responseMessage(
           !response.error ? response.data : undefined,
         );
-        if (needsConfirmation) {
-          finishRequest({
-            success: !response.error,
-            title: response.error ? 'Action failed' : 'Action completed',
-            message:
-              errorMessage ||
-              successMessage ||
-              (response.error
-                ? 'The action could not be completed. Please try again.'
-                : 'Your changes have been saved successfully.'),
-          });
-        }
+        finishRequest({
+          success: !response.error,
+          title: response.error ? 'Action failed' : 'Action completed',
+          message:
+            errorMessage ||
+            successMessage ||
+            (response.error
+              ? 'The action could not be completed. Please try again.'
+              : 'Your changes have been saved successfully.'),
+        });
       }
       return response;
     } finally {

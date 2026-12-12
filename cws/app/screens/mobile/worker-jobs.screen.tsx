@@ -200,7 +200,6 @@ const WorkerJobsScreen = () => {
       toExclusive: month.add(1, 'month').format('YYYY-MM-DD'),
     },
     {
-      pollingInterval: 30_000,
       refetchOnMountOrArgChange: true,
     },
   );
@@ -447,6 +446,7 @@ const WorkerJobsScreen = () => {
           ? []
           : sortedSelectedDayJobs
       }
+      isLoading={isLoading}
       listKeyExtractor={job => job._id}
       renderListItem={({ item: job }) => (
         <JobCard

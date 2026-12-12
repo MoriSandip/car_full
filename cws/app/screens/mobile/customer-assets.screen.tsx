@@ -610,6 +610,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
   return (
     <Page
       listData={isLoading || hasLoadError ? [] : visibleAssetList}
+      isLoading={isLoading}
       listKeyExtractor={item => item.value._id}
       renderListItem={({ item }) => {
         if (item.type === 'society') {

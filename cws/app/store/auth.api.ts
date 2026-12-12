@@ -90,6 +90,9 @@ export const authApi = api.injectEndpoints({
     resetPassword: builder.mutation<ApiResponse<null>, PasswordResetPayload>({
       query: body => ({url: '/auth/password/reset', method: 'POST', body}),
     }),
+    logout: builder.mutation<ApiResponse<null>, void>({
+      query: () => ({url: '/auth/logout', method: 'POST'}),
+    }),
   }),
 });
 
@@ -101,6 +104,7 @@ export const {
   useVerifyLoginOtpMutation,
   useRequestPasswordResetMutation,
   useResetPasswordMutation,
+  useLogoutMutation,
 } = authApi;
 
 export const userFromLogin = (

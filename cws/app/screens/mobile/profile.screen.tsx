@@ -19,8 +19,15 @@ import {
 } from '../../store/worker.api';
 import {logout} from '../../store/store';
 import {useAppSelector} from '../../store/hooks';
+import {NavigationProp, useNavigation} from '@react-navigation/native';
+import {NavigatorParamList} from '../../navigators/navigation-route';
+import {useLogoutMutation} from '../../store/auth.api';
+import {requestApiConfirmation} from '../../store/request-ui';
 
 const ProfileScreen = () => {
+  const navigation =
+    useNavigation<NavigationProp<NavigatorParamList>>();
+  const [logoutMutation] = useLogoutMutation();
   const [editing, setEditing] = useState(false);
   const [editError, setEditError] = useState('');
   const [draft, setDraft] = useState({
@@ -56,6 +63,16 @@ const ProfileScreen = () => {
     .join('');
   const isStatusActive = ['active', 'approved'].includes(status.toLowerCase());
   const isSaving = customerUpdate.isLoading || workerUpdate.isLoading;
+
+  const handleLogout = async () => {
+    const confirmed = await requestApiConfirmation('logout');
+    if (!confirmed) return;
+    try {
+      await logoutMutation().unwrap();
+    } finally {
+      await logout();
+    }
+  };
 
   useEffect(() => {
     if (!profile) return;
@@ -283,7 +300,19 @@ const ProfileScreen = () => {
 
       <Pressable
         accessibilityRole="button"
-        onPress={() => logout()}
+        onPress={() => navigation.navigate('Settings')}
+        style={({pressed}) => [
+          styles.settingsButton,
+          pressed && styles.buttonPressed,
+        ]}>
+        <Feather name="settings" size={17} color={colors.primary} />
+        <Text style={styles.settingsText}>App settings</Text>
+        <Feather name="chevron-right" size={17} color={colors.primary} />
+      </Pressable>
+
+      <Pressable
+        accessibilityRole="button"
+        onPress={handleLogout}
         style={({pressed}) => [
           styles.signOutButton,
           pressed && styles.signOutPressed,
@@ -480,6 +509,23 @@ const styles = StyleSheet.create({
     borderColor: '#F2D8D5',
     borderRadius: 15,
     backgroundColor: '#FFF8F7',
+  },
+  settingsButton: {
+    minHeight: 50,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  settingsText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.ink,
   },
   signOutText: {fontSize: 14, fontWeight: '700', color: colors.danger},
   buttonPressed: {opacity: 0.7},

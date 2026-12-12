@@ -38,6 +38,7 @@ const WorkerHomeScreen = ({navigation}: Props) => {
           ? []
           : dashboard?.recentBookings?.slice(0, 4) ?? []
       }
+      isLoading={isLoading}
       listKeyExtractor={job => job._id}
       renderListItem={({item: job}) => {
         const date = new Date(job.bookingDate);

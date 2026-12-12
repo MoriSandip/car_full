@@ -61,6 +61,7 @@ const loginUser = catchAsync(async (req, res) => {
       userAgent: req.get('user-agent'),
       details: { result: 'failed' },
     });
+
     throw error;
   }
   req.activityActor = {
@@ -90,6 +91,15 @@ const loginUser = catchAsync(async (req, res) => {
       accessToken: result.accessToken,
       refreshToken: result.refreshToken,
     },
+  });
+});
+
+const logoutUser = catchAsync(async (_req, res) => {
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Signed out successfully.',
+    data: null,
   });
 });
 
@@ -300,6 +310,7 @@ const logoutSuperAdminSession = catchAsync(async (req, res) => {
 export const UserControllers = {
   createUser,
   loginUser,
+  logoutUser,
   getSuperAdminBootstrapStatus,
   registerInitialSuperAdmin,
   loginSuperAdmin,

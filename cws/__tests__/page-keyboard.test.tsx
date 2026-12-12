@@ -9,6 +9,25 @@ jest.mock('@react-navigation/native', () => ({
 }));
 
 jest.mock('react-native-vector-icons/Feather', () => 'Feather');
+jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaView: 'SafeAreaView',
+}));
+
+let mockIsConnected = true;
+
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  __esModule: true,
+  default: {
+    getItem: jest.fn(() => Promise.resolve(null)),
+    setItem: jest.fn(() => Promise.resolve()),
+  },
+}));
+
+jest.mock('@react-native-community/netinfo', () => ({
+  __esModule: true,
+  default: { refresh: jest.fn() },
+  useNetInfo: () => ({ isConnected: mockIsConnected }),
+}));
 
 jest.mock('../app/store/hooks', () => ({
   useAppSelector: () => null,
@@ -62,5 +81,51 @@ describe('Page keyboard handling', () => {
         value: originalPlatform,
       });
     }
+  });
+
+  it('shows shared empty and offline states', () => {
+    let renderer: ReturnType<typeof ReactTestRenderer.create> | undefined;
+
+    ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(
+        <Page
+          listData={[]}
+          listKeyExtractor={() => 'empty'}
+          renderListItem={() => null}
+          isLoading={false}
+        />,
+      );
+    });
+    expect(
+      renderer?.root.findAllByType(Text).some(node =>
+        node.props.children?.includes('Nothing here yet'),
+      ),
+    ).toBe(true);
+
+    ReactTestRenderer.act(() => {
+      renderer?.unmount();
+    });
+
+    mockIsConnected = false;
+    ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(
+        <Page
+          listData={[]}
+          listKeyExtractor={() => 'offline'}
+          renderListItem={() => null}
+          isLoading={false}
+        />,
+      );
+    });
+    expect(
+      renderer?.root.findAllByType(Text).some(node =>
+        node.props.children?.includes('You are offline'),
+      ),
+    ).toBe(true);
+
+    ReactTestRenderer.act(() => {
+      renderer?.unmount();
+    });
+    mockIsConnected = true;
   });
 });

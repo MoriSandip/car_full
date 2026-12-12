@@ -13,9 +13,10 @@ import {
   resolveApiConfirmation,
   subscribeToRequestUi,
 } from '../../store/request-ui';
-import { colors } from '../../theme/colors';
+import { useMobileSettings } from '../../settings/mobile-settings';
 
 const ApiRequestUi = () => {
+  const { palette } = useMobileSettings();
   const { activeRequests, confirmation, outcome } = useSyncExternalStore(
     subscribeToRequestUi,
     getRequestUiSnapshot,
@@ -36,7 +37,7 @@ const ApiRequestUi = () => {
     return (
       <View pointerEvents="none" style={styles.loadingOverlay}>
         <View style={styles.loaderCard} accessibilityRole="progressbar">
-          <ActivityIndicator size="small" color={colors.primary} />
+          <ActivityIndicator size="small" color={palette.primary} />
           <Text style={styles.loaderText}>Please wait...</Text>
         </View>
       </View>
@@ -49,6 +50,10 @@ const ApiRequestUi = () => {
         <View
           style={[
             styles.outcomeToast,
+            {
+              backgroundColor: palette.surface,
+              borderColor: palette.border,
+            },
             outcome?.success ? styles.successToast : styles.errorToast,
           ]}
         >
@@ -89,7 +94,15 @@ const ApiRequestUi = () => {
       }}
     >
       <View style={styles.backdrop}>
-        <View style={styles.dialog}>
+        <View
+          style={[
+            styles.dialog,
+            {
+              backgroundColor: palette.surface,
+              borderColor: palette.border,
+            },
+          ]}
+        >
           <Text style={styles.title}>{confirmation?.title}</Text>
           <Text style={styles.message}>{confirmation?.message}</Text>
           <View style={styles.actions}>
@@ -113,7 +126,11 @@ const ApiRequestUi = () => {
                   resolveApiConfirmation(confirmation.id, true);
                 }
               }}
-              style={[styles.button, styles.confirmButton]}
+              style={[
+                styles.button,
+                styles.confirmButton,
+                { backgroundColor: palette.primary },
+              ]}
             >
               <Text style={styles.confirmText}>
                 {confirmation?.actionLabel ?? 'Confirm'}
@@ -191,7 +208,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   cancelButton: { backgroundColor: '#F1F4F6' },
-  confirmButton: { backgroundColor: colors.primary },
+  confirmButton: {},
   cancelText: { fontSize: 14, fontWeight: '700', color: '#34495A' },
   confirmText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
   loaderCard: {

@@ -9,6 +9,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
 import {
   launchCamera,
   launchImageLibrary,
@@ -28,7 +29,6 @@ import {
   colors,
   InfoMessage,
   Page,
-  PageTitle,
   TextField,
 } from '../../components/mobile/ui';
 import {
@@ -42,6 +42,7 @@ import {
   userFromLogin,
 } from '../../store/auth.api';
 import { AppRole, setCredentials } from '../../store/auth.slice';
+import { useMobileSettings } from '../../settings/mobile-settings';
 
 const readError = (error: unknown) => {
   const response = error as {
@@ -61,6 +62,7 @@ const AuthScreen = ({
 }: {
   initialRegistering?: boolean;
 }) => {
+  const { palette } = useMobileSettings();
   const dispatch = useDispatch();
   const [role, setRole] = useState<AppRole>('CUSTOMER');
   const [registering, setRegistering] = useState(initialRegistering);
@@ -355,30 +357,42 @@ const AuthScreen = ({
 
   return (
       <Page contentStyle={styles.page}>
-        <View style={styles.brand}>
-          <Text style={styles.brandMark}>CW</Text>
-          <Text style={styles.brandName}>CarWash</Text>
-        </View>
-        <PageTitle
-          title={
-            recovering
-              ? codeSent
-                ? 'Set a new password'
-                : 'Reset your password'
-              : registering
-              ? 'Create your account'
-              : 'Welcome back'
-          }
-          subtitle={
-            recovering
-              ? codeSent
-                ? `Enter the code sent to ${email} and choose a new password.`
-                : 'Enter your email and we will send a one-time reset code.'
-              : role === 'CUSTOMER'
-              ? 'Sign in to book a wash and track your car.'
-              : 'Sign in to see your assigned wash jobs.'
-          }
-        />
+        <LinearGradient
+          colors={[palette.primary, palette.primaryDark]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.hero}
+        >
+          <View style={styles.heroTop}>
+            <View style={styles.brand}>
+              <Text style={styles.brandMark}>CW</Text>
+              <Text style={styles.brandName}>CarWash</Text>
+            </View>
+            <Text style={styles.heroTag}>SECURE ACCESS</Text>
+          </View>
+          <View style={styles.heroCopy}>
+            <Text style={styles.heroTitle}>
+              {recovering
+                ? codeSent
+                  ? 'Set a new password'
+                  : 'Reset password'
+                : registering
+                ? 'Create account'
+                : 'Welcome back'}
+            </Text>
+            <Text style={styles.heroSubtitle}>
+              {recovering
+                ? codeSent
+                  ? `Enter the code sent to ${email}`
+                  : 'We will send a one-time reset code.'
+                : role === 'CUSTOMER'
+                ? 'Book a wash and keep every detail in one place.'
+                : 'View assignments and update your work shifts.'}
+            </Text>
+          </View>
+          <View style={styles.heroOrbOne} />
+          <View style={styles.heroOrbTwo} />
+        </LinearGradient>
 
         <View style={styles.roleSwitch}>
           {(['CUSTOMER', 'WORKER'] as const).map(option => (
@@ -438,7 +452,16 @@ const AuthScreen = ({
           </View>
         )}
 
-        <Card>
+        <Card style={styles.authCard}>
+          <Text style={styles.cardLabel}>
+            {recovering
+              ? 'ACCOUNT RECOVERY'
+              : registering
+              ? 'YOUR DETAILS'
+              : loginMethod === 'otp'
+              ? 'OTP LOGIN'
+              : 'SIGN IN'}
+          </Text>
           {!recovering && registering && (
             <TextField
               accessibilityLabel="Full name"
@@ -791,26 +814,102 @@ const AuthScreen = ({
 };
 
 const styles = StyleSheet.create({
-  page: { flexGrow: 1, justifyContent: 'center', paddingVertical: 40 },
+  page: {
+    flexGrow: 1,
+    justifyContent: 'flex-start',
+    paddingVertical: 12,
+    paddingBottom: 24,
+  },
+  authCard: {
+    padding: 16,
+    gap: 11,
+    borderRadius: 18,
+  },
+  cardLabel: {
+    marginBottom: 1,
+    fontSize: 10,
+    lineHeight: 14,
+    fontWeight: '800',
+    letterSpacing: 1.2,
+    color: colors.primary,
+  },
+  hero: {
+    minHeight: 178,
+    justifyContent: 'space-between',
+    overflow: 'hidden',
+    borderRadius: 24,
+    padding: 18,
+    marginBottom: 12,
+  },
+  heroTop: {
+    zIndex: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   brand: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    marginBottom: 20,
+    gap: 8,
   },
   brandMark: {
-    width: 44,
-    height: 44,
-    lineHeight: 44,
+    width: 38,
+    height: 38,
+    lineHeight: 38,
     overflow: 'hidden',
-    borderRadius: 14,
-    backgroundColor: colors.primary,
-    color: colors.white,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.35)',
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    color: '#FFFFFF',
     textAlign: 'center',
-    fontSize: 15,
+    fontSize: 12,
     fontWeight: '800',
   },
-  brandName: { fontSize: 21, fontWeight: '800', color: colors.ink },
+  brandName: { fontSize: 17, fontWeight: '800', color: '#FFFFFF' },
+  heroTag: {
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 1,
+    color: 'rgba(255,255,255,0.78)',
+  },
+  heroCopy: {
+    zIndex: 2,
+    maxWidth: '82%',
+  },
+  heroTitle: {
+    fontSize: 30,
+    lineHeight: 36,
+    fontWeight: '800',
+    letterSpacing: -0.8,
+    color: '#FFFFFF',
+  },
+  heroSubtitle: {
+    marginTop: 5,
+    maxWidth: 300,
+    fontSize: 13,
+    lineHeight: 19,
+    color: 'rgba(255,255,255,0.82)',
+  },
+  heroOrbOne: {
+    position: 'absolute',
+    right: -28,
+    bottom: -46,
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    borderWidth: 24,
+    borderColor: 'rgba(255,255,255,0.07)',
+  },
+  heroOrbTwo: {
+    position: 'absolute',
+    right: 74,
+    top: -58,
+    width: 112,
+    height: 112,
+    borderRadius: 56,
+    backgroundColor: 'rgba(255,255,255,0.045)',
+  },
   profilePhotoSection: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -842,14 +941,19 @@ const styles = StyleSheet.create({
   roleSwitch: {
     flexDirection: 'row',
     padding: 4,
+    marginBottom: 12,
     borderRadius: 13,
     backgroundColor: '#E8EEF1',
   },
-  roleOption: { flex: 1, alignItems: 'center', paddingVertical: 12 },
+  roleOption: { flex: 1, alignItems: 'center', paddingVertical: 11 },
   roleSelected: {
     backgroundColor: colors.surface,
     borderRadius: 10,
     elevation: 1,
+    shadowColor: '#173044',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
   },
   roleText: { fontSize: 14, fontWeight: '600', color: colors.muted },
   roleTextSelected: { color: colors.primaryDark },
@@ -861,14 +965,21 @@ const styles = StyleSheet.create({
     backgroundColor: '#E8EEF1',
   },
   otpChannelSwitch: { flexDirection: 'row', gap: 8 },
-  otpChannelOption: { flex: 1, alignItems: 'center', paddingVertical: 11 },
+  otpChannelOption: { flex: 1, alignItems: 'center', paddingVertical: 10 },
   otpChannelSelected: {
     backgroundColor: colors.surface,
     borderRadius: 10,
     elevation: 1,
   },
   otpHint: { fontSize: 13, color: colors.muted },
-  footer: { flexDirection: 'row', justifyContent: 'center', gap: 6 },
+  footer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 4,
+  },
   footerText: { color: colors.muted, fontSize: 14 },
   footerLink: { color: colors.primaryDark, fontSize: 14, fontWeight: '700' },
 });

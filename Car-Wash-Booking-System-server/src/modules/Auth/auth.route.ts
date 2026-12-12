@@ -24,6 +24,11 @@ route.post(
   validateRequest(UserValidation.loginValidationSchema),
   UserControllers.loginUser,
 );
+route.post(
+  '/logout',
+  auth(USER_ROLE.customer, USER_ROLE.worker),
+  UserControllers.logoutUser,
+);
 route.get(
   '/super-admin/bootstrap-status',
   UserControllers.getSuperAdminBootstrapStatus,

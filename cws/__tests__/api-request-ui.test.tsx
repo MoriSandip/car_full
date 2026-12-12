@@ -8,6 +8,14 @@ import {
   requestApiConfirmation,
 } from '../app/store/request-ui';
 
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  __esModule: true,
+  default: {
+    getItem: jest.fn(() => Promise.resolve(null)),
+    setItem: jest.fn(() => Promise.resolve()),
+  },
+}));
+
 describe('API request progress UI', () => {
   it('closes the confirmation modal after one cancel click', async () => {
     const confirmation = requestApiConfirmation('deleteCustomerCarMutation');

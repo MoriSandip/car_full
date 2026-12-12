@@ -47,7 +47,7 @@ test('uses the configured ngrok origin for remote image URLs', () => {
   process.env.NODE_ENV = 'development';
   delete process.env.VERCEL;
   process.env.NGROK_PUBLIC_ORIGIN =
-    'https://stingily-varying-bloomers.ngrok-free.dev';
+    'https://craftsman-transpose-simple.ngrok-free.dev';
 
   try {
     const request: Pick<Request, 'get' | 'protocol'> = {
@@ -56,7 +56,7 @@ test('uses the configured ngrok origin for remote image URLs', () => {
     };
     assert.equal(
       getPublicApiOrigin(request),
-      'https://stingily-varying-bloomers.ngrok-free.dev',
+      'https://craftsman-transpose-simple.ngrok-free.dev',
     );
   } finally {
     if (previousNodeEnv === undefined) delete process.env.NODE_ENV;

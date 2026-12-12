@@ -8,7 +8,6 @@ import {
   Platform,
   Pressable,
   PressableProps,
-  SafeAreaView,
   ScrollView,
   StyleProp,
   StyleSheet,
@@ -18,6 +17,8 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import NetInfo, { useNetInfo } from '@react-native-community/netinfo';
 import { BottomSheet } from '../bottomSheet/BottomSheet';
 import {
   NavigationProp,
@@ -36,20 +37,10 @@ import {
   isCompanyRouteEnabled,
   routeCompanyFeatures,
 } from '../../utils/company-features';
+import { mobileTheme } from '../../theme/mobile-theme';
+import { useMobileSettings } from '../../settings/mobile-settings';
 
-const palette = {
-  white: '#FFFFFF',
-  ink: '#172B3A',
-  muted: '#647887',
-  border: '#E2EAF0',
-  surface: '#FFFFFF',
-  canvas: '#F4F7FA',
-  primary: '#087F8C',
-  primaryDark: '#066A74',
-  danger: '#B42318',
-  success: '#13795B',
-  paleBlue: '#E6F3F4',
-};
+const palette = mobileTheme.colors;
 
 type PageProps<T> = PropsWithChildren<{
   contentStyle?: StyleProp<ViewStyle>;
@@ -59,6 +50,10 @@ type PageProps<T> = PropsWithChildren<{
   renderListItem?: ListRenderItem<T>;
   listKeyExtractor?: (item: T, index: number) => string;
   listFooter?: React.ReactElement | null;
+  isLoading?: boolean;
+  emptyTitle?: string;
+  emptyMessage?: string;
+  emptyAction?: React.ReactNode;
 }>;
 
 export const Page = <T,>({
@@ -70,6 +65,10 @@ export const Page = <T,>({
   renderListItem,
   listKeyExtractor,
   listFooter,
+  isLoading,
+  emptyTitle,
+  emptyMessage,
+  emptyAction,
 }: PageProps<T>) => (
   <PageLayout
     contentStyle={contentStyle}
@@ -79,10 +78,76 @@ export const Page = <T,>({
     renderListItem={renderListItem}
     listKeyExtractor={listKeyExtractor}
     listFooter={listFooter}
+    isLoading={isLoading}
+    emptyTitle={emptyTitle}
+    emptyMessage={emptyMessage}
+    emptyAction={emptyAction}
   >
     {children}
   </PageLayout>
 );
+
+export const NoDataState = ({
+  title,
+  message,
+  action,
+}: {
+  title?: string;
+  message?: string;
+  action?: React.ReactNode;
+}) => {
+  const { palette: themePalette, t } = useMobileSettings();
+  return (
+    <View style={styles.stateContainer}>
+      <View
+        style={[styles.stateIcon, { backgroundColor: themePalette.paleBlue }]}
+      >
+        <Feather name="inbox" size={30} color={themePalette.primary} />
+      </View>
+      <Text style={[styles.stateTitle, { color: themePalette.ink }]}>
+        {title || t('noDataTitle')}
+      </Text>
+      <Text style={[styles.stateMessage, { color: themePalette.muted }]}>
+        {message || t('noDataMessage')}
+      </Text>
+      {action}
+    </View>
+  );
+};
+
+export const NoInternetState = () => {
+  const { palette: themePalette, t } = useMobileSettings();
+  return (
+    <View style={styles.stateContainer}>
+      <View
+        style={[styles.stateIcon, { backgroundColor: themePalette.paleBlue }]}
+      >
+        <Feather name="wifi-off" size={30} color={themePalette.primary} />
+      </View>
+      <Text style={[styles.stateTitle, { color: themePalette.ink }]}>
+        {t('noInternetTitle')}
+      </Text>
+      <Text style={[styles.stateMessage, { color: themePalette.muted }]}>
+        {t('noInternetMessage')}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => NetInfo.refresh()}
+        style={({ pressed }) => [
+          styles.stateAction,
+          { backgroundColor: themePalette.primary },
+          pressed && styles.stateActionPressed,
+        ]}
+      >
+        <Text
+          style={[styles.stateActionText, { color: themePalette.white }]}
+        >
+          {t('retry')}
+        </Text>
+      </Pressable>
+    </View>
+  );
+};
 
 const customerDrawerItems: DrawerItem[] = [
   { label: 'Home', route: 'CustomerMain', icon: 'home' },
@@ -422,10 +487,16 @@ const PageLayout = <T,>({
   renderListItem,
   listKeyExtractor,
   listFooter,
+  isLoading,
+  emptyTitle,
+  emptyMessage,
+  emptyAction,
 }: PageProps<T>) => {
   const openDrawer = React.useContext(DrawerContext);
   const route = useRoute();
   const user = useAppSelector(state => state.auth.user);
+  const { palette: themePalette } = useMobileSettings();
+  const { isConnected } = useNetInfo();
   const isWorker = user?.role === 'WORKER';
   const initials = user?.name
     ?.split(/\s+/)
@@ -434,8 +505,19 @@ const PageLayout = <T,>({
     .map(part => part[0]?.toUpperCase())
     .join('');
 
+  const hasList = Boolean(listData && renderListItem);
+  const isEmptyList =
+    hasList && listData!.length === 0 && !isLoading;
   const pageContent =
-    listData && renderListItem ? (
+    isConnected === false ? (
+      <NoInternetState />
+    ) : isEmptyList ? (
+      <NoDataState
+        title={emptyTitle}
+        message={emptyMessage}
+        action={emptyAction}
+      />
+    ) : hasList ? (
       <FlatList
         data={listData}
         renderItem={renderListItem}
@@ -445,6 +527,11 @@ const PageLayout = <T,>({
         refreshControl={refreshControl}
         contentContainerStyle={[styles.page, contentStyle]}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets
+        bounces
+        overScrollMode="never"
+        style={{ backgroundColor: themePalette.canvas }}
         showsVerticalScrollIndicator={false}
       />
     ) : (
@@ -452,6 +539,10 @@ const PageLayout = <T,>({
         refreshControl={refreshControl}
         contentContainerStyle={[styles.page, contentStyle]}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets
+        contentInsetAdjustmentBehavior="automatic"
+        style={{ backgroundColor: themePalette.canvas }}
         showsVerticalScrollIndicator={false}
       >
         {children}
@@ -462,8 +553,11 @@ const PageLayout = <T,>({
     <KeyboardAvoidingView
       style={styles.keyboardAvoiding}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={0}
     >
-      <SafeAreaView style={styles.safe}>
+      <SafeAreaView
+        style={[styles.safe, { backgroundColor: themePalette.canvas }]}
+      >
       {user ? (
         <View style={styles.appHeader}>
           <Pressable
@@ -507,20 +601,40 @@ export const PageTitle = ({
 }: {
   title: string;
   subtitle?: string;
-}) => (
-  <View style={styles.titleBlock}>
-    <Text style={styles.title}>{title}</Text>
-    {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-  </View>
-);
+}) => {
+  const { palette: themePalette } = useMobileSettings();
+  return (
+    <View style={styles.titleBlock}>
+      <Text style={[styles.title, { color: themePalette.ink }]}>{title}</Text>
+      {subtitle ? (
+        <Text style={[styles.subtitle, { color: themePalette.muted }]}>
+          {subtitle}
+        </Text>
+      ) : null}
+    </View>
+  );
+};
 
-export const TextField = (props: TextInputProps) => (
-  <TextInput
-    placeholderTextColor="#8797A5"
-    style={[styles.input, props.multiline && styles.multiline]}
-    {...props}
-  />
-);
+export const TextField = (props: TextInputProps) => {
+  const { palette: themePalette } = useMobileSettings();
+  const { style, ...inputProps } = props;
+  return (
+    <TextInput
+      placeholderTextColor={themePalette.muted}
+      {...inputProps}
+      style={[
+        styles.input,
+        props.multiline && styles.multiline,
+        {
+          color: themePalette.ink,
+          borderColor: themePalette.border,
+          backgroundColor: themePalette.surfaceMuted,
+        },
+        style,
+      ]}
+    />
+  );
+};
 
 export const SearchFilterBar = ({
   value,
@@ -586,15 +700,27 @@ export const ActionButton = ({
   disabled?: boolean;
   variant?: 'primary' | 'secondary' | 'danger';
   style?: StyleProp<ViewStyle>;
-}) => (
+}) => {
+  const { palette: themePalette } = useMobileSettings();
+  return (
   <Pressable
     accessibilityRole="button"
     onPress={onPress}
     disabled={disabled}
     style={({ pressed }) => [
       styles.button,
-      variant === 'secondary' && styles.buttonSecondary,
-      variant === 'danger' && styles.buttonDanger,
+      { backgroundColor: themePalette.primary },
+      variant === 'secondary' && [
+        styles.buttonSecondary,
+        {
+          borderColor: themePalette.border,
+          backgroundColor: themePalette.surface,
+        },
+      ],
+      variant === 'danger' && [
+        styles.buttonDanger,
+        { backgroundColor: themePalette.danger },
+      ],
       disabled && styles.buttonDisabled,
       pressed && !disabled && styles.buttonPressed,
       style,
@@ -603,13 +729,18 @@ export const ActionButton = ({
     <Text
       style={[
         styles.buttonText,
-        variant === 'secondary' && styles.buttonSecondaryText,
+        variant === 'secondary' && [
+          styles.buttonSecondaryText,
+          { color: themePalette.ink },
+        ],
+        { color: themePalette.white },
       ]}
     >
       {title}
     </Text>
   </Pressable>
-);
+  );
+};
 
 export type FilterSheetGroup = {
   key: string;
@@ -720,13 +851,28 @@ export const InfoMessage = ({
 }: {
   text: string;
   variant?: 'info' | 'error' | 'success';
-}) => (
+}) => {
+  const { palette: themePalette } = useMobileSettings();
+  const background =
+    variant === 'error'
+      ? themePalette.dangerSoft
+      : variant === 'success'
+      ? themePalette.successSoft
+      : themePalette.primarySoft;
+  const textColor =
+    variant === 'error'
+      ? themePalette.danger
+      : variant === 'success'
+      ? themePalette.success
+      : themePalette.primaryDark;
+  return (
   <View
     accessibilityRole={variant === 'error' ? 'alert' : 'text'}
     style={[
       styles.message,
       variant === 'error' && styles.messageError,
       variant === 'success' && styles.messageSuccess,
+      { backgroundColor: background },
     ]}
   >
     <Text
@@ -734,19 +880,26 @@ export const InfoMessage = ({
         styles.messageText,
         variant === 'error' && styles.messageErrorText,
         variant === 'success' && styles.messageSuccessText,
+        { color: textColor },
       ]}
     >
       {text}
     </Text>
   </View>
-);
+  );
+};
 
-export const LoadingMessage = ({ text = 'Loading...' }: { text?: string }) => (
-  <View style={styles.loading}>
-    <ActivityIndicator color={palette.primary} />
-    <Text style={styles.muted}>{text}</Text>
-  </View>
-);
+export const LoadingMessage = ({ text = 'Loading...' }: { text?: string }) => {
+  const { palette: themePalette } = useMobileSettings();
+  return (
+    <View style={styles.loading}>
+      <ActivityIndicator color={themePalette.primary} />
+      <Text style={[styles.muted, { color: themePalette.muted }]}>
+        {text}
+      </Text>
+    </View>
+  );
+};
 
 export const LoadingSkeleton = ({ rows = 3 }: { rows?: number }) => (
   <View
@@ -767,9 +920,24 @@ export const LoadingSkeleton = ({ rows = 3 }: { rows?: number }) => (
 export const Card = ({
   children,
   style,
-}: PropsWithChildren<{ style?: StyleProp<ViewStyle> }>) => (
-  <View style={[styles.card, style, styles.cardSurface]}>{children}</View>
-);
+}: PropsWithChildren<{ style?: StyleProp<ViewStyle> }>) => {
+  const { palette: themePalette } = useMobileSettings();
+  return (
+    <View
+      style={[
+        styles.card,
+        style,
+        styles.cardSurface,
+        {
+          backgroundColor: themePalette.surface,
+          borderColor: themePalette.border,
+        },
+      ]}
+    >
+      {children}
+    </View>
+  );
+};
 
 export const ListItemPressable = ({
   accessibilityLabel,
@@ -841,47 +1009,42 @@ export const colors = palette;
 
 const styles = StyleSheet.create({
   keyboardAvoiding: {flex: 1},
-  safe: { flex: 1, backgroundColor: '#F3F6F9' },
+  safe: { flex: 1, backgroundColor: '#F2F6F3' },
   appHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 74,
-    marginHorizontal: 16,
-    marginTop: 8,
-    marginBottom: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: palette.white,
-    borderWidth: 1,
-    borderColor: '#E8EFF3',
-    borderRadius: 20,
-    shadowColor: '#163344',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.07,
-    shadowRadius: 12,
-    elevation: 3,
+    minHeight: 68,
+    marginHorizontal: 14,
+    marginTop: 6,
+    marginBottom: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E4ECE8',
+    borderRadius: 18,
   },
   menuButton: {
-    width: 42,
-    height: 42,
+    width: 40,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 13,
     borderWidth: 1,
-    borderColor: '#DDEDEE',
-    backgroundColor: '#F0F7F7',
+    borderColor: '#D8E7E1',
+    backgroundColor: '#EDF6F1',
   },
   headerButtonPressed: { opacity: 0.75 },
   brandBlock: { flex: 1, marginLeft: 12, gap: 2 },
   roleRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   roleDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
     backgroundColor: palette.primary,
   },
   brand: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '800',
     letterSpacing: -0.3,
     color: palette.ink,
@@ -893,23 +1056,23 @@ const styles = StyleSheet.create({
     color: palette.primary,
   },
   avatar: {
-    width: 42,
-    height: 42,
+    width: 40,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 21,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#CDE4E5',
-    backgroundColor: palette.paleBlue,
+    borderColor: '#D7E6DF',
+    backgroundColor: '#EDF6F1',
   },
   avatarText: { fontSize: 13, fontWeight: '800', color: palette.primaryDark },
-  page: { padding: 16, paddingBottom: 28, gap: 12 },
+  page: { padding: 14, paddingBottom: 30, gap: 10 },
   pageHeader: { width: '100%', gap: 12 },
-  titleBlock: { gap: 6, marginBottom: 2 },
+  titleBlock: { gap: 4, marginBottom: 4 },
   title: {
-    fontSize: 22,
+    fontSize: 24,
     fontWeight: '800',
-    letterSpacing: -0.35,
+    letterSpacing: -0.6,
     color: palette.ink,
   },
   subtitle: { fontSize: 13, lineHeight: 19, color: palette.muted },
@@ -997,23 +1160,28 @@ const styles = StyleSheet.create({
   },
   signOutText: { fontSize: 14, fontWeight: '700', color: palette.danger },
   input: {
-    minHeight: 46,
+    minHeight: 52,
     borderWidth: 1,
     borderColor: palette.border,
-    borderRadius: 14,
-    paddingHorizontal: 14,
+    borderRadius: 16,
+    paddingHorizontal: 15,
     color: palette.ink,
-    backgroundColor: palette.surface,
+    backgroundColor: '#FAFCFB',
     fontSize: 15,
   },
   multiline: { minHeight: 88, paddingTop: 12, textAlignVertical: 'top' },
   button: {
-    minHeight: 44,
-    borderRadius: 14,
+    minHeight: 52,
+    borderRadius: 16,
     backgroundColor: palette.primary,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
+    shadowColor: '#075F51',
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.14,
+    shadowRadius: 9,
+    elevation: 3,
   },
   buttonSecondary: {
     backgroundColor: palette.surface,
@@ -1023,7 +1191,7 @@ const styles = StyleSheet.create({
   buttonDanger: { backgroundColor: palette.danger },
   buttonDisabled: { opacity: 0.5 },
   buttonPressed: { opacity: 0.82 },
-  buttonText: { color: palette.surface, fontSize: 14, fontWeight: '700' },
+  buttonText: { color: palette.surface, fontSize: 15, fontWeight: '800' },
   buttonSecondaryText: { color: palette.ink },
   message: {
     padding: 10,
@@ -1078,15 +1246,59 @@ const styles = StyleSheet.create({
   cardSurface: {
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#E1E9EE',
-    shadowColor: '#173044',
+    borderColor: '#DFE8E3',
+    shadowColor: '#233B34',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.065,
+    shadowOpacity: 0.055,
     shadowRadius: 10,
-    elevation: 3,
+    elevation: 2,
   },
-  listItemPressable: { borderRadius: 18 },
-  listItemPressed: { opacity: 0.78, transform: [{ scale: 0.99 }] },
+  listItemPressable: {
+    borderRadius: 20,
+    overflow: 'hidden',
+  },
+  listItemPressed: {
+    opacity: 0.82,
+    transform: [{ scale: 0.985 }],
+  },
+  stateContainer: {
+    flex: 1,
+    minHeight: 320,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 30,
+  },
+  stateIcon: {
+    width: 72,
+    height: 72,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 24,
+  },
+  stateTitle: {
+    marginTop: 18,
+    textAlign: 'center',
+    fontSize: 20,
+    fontWeight: '800',
+    letterSpacing: -0.35,
+  },
+  stateMessage: {
+    marginTop: 8,
+    maxWidth: 330,
+    textAlign: 'center',
+    fontSize: 14,
+    lineHeight: 21,
+  },
+  stateAction: {
+    minHeight: 46,
+    marginTop: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    borderRadius: 14,
+  },
+  stateActionPressed: { opacity: 0.82 },
+  stateActionText: { fontSize: 14, fontWeight: '800' },
   detailsSheet: {
     maxHeight: '92%',
     minHeight: 180,

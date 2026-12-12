@@ -87,6 +87,7 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
       listData={
         bookingsQuery.isLoading || bookingsQuery.isError ? [] : upcoming
       }
+      isLoading={bookingsQuery.isLoading}
       listKeyExtractor={booking => booking._id}
       renderListItem={({ item }) => <BookingPreview booking={item} />}
       refreshControl={

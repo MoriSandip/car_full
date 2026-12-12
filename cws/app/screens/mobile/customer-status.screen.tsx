@@ -121,7 +121,7 @@ const checklistItems: {
 
 const CustomerStatusScreen = () => {
   const { data, isLoading, isFetching, isError, refetch } =
-    useGetMyBookingsQuery(undefined, { pollingInterval: 30_000 });
+    useGetMyBookingsQuery();
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [status, setStatus] = useState('All');
   const [draftStatus, setDraftStatus] = useState(status);
@@ -166,6 +166,7 @@ const CustomerStatusScreen = () => {
   return (
     <Page
       listData={isLoading || isError ? [] : visibleBookings}
+      isLoading={isLoading}
       listKeyExtractor={booking => booking._id}
       renderListItem={({ item: booking }) => (
         <ListItemPressable
