@@ -69,6 +69,26 @@ test("location operating hours allow an optional second shift without opening th
   );
 });
 
+test("location operating hours support services that cross midnight", () => {
+  const configured = {
+    ...operations,
+    businessHours: operations.businessHours.map((hours) =>
+      hours.dayOfWeek === 1
+        ? { ...hours, opensAt: "21:00", closesAt: "06:00" }
+        : hours,
+    ),
+  };
+
+  assert.equal(
+    getBookingOperationsBlockReason(configured, monday, "23:00", 60, true),
+    null,
+  );
+  assert.match(
+    getBookingOperationsBlockReason(configured, monday, "20:00", 60, true) ?? "",
+    /fit within/,
+  );
+});
+
 test("admin rescheduling can override operating hours but not system closures", () => {
   assert.equal(
     getBookingOperationsBlockReason(operations, monday, "23:00", 300, true, true),

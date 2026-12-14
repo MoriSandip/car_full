@@ -83,14 +83,20 @@ app.post(
 
 app.use(express.json({ limit: '45mb' }));
 
+const imageStaticOptions = {
+  dotfiles: 'deny' as const,
+  index: false,
+  immutable: true,
+  maxAge: '1y',
+};
+
 app.use(
   '/uploads/images',
-  express.static(IMAGE_UPLOAD_DIRECTORY, {
-    dotfiles: 'deny',
-    index: false,
-    immutable: true,
-    maxAge: '1y',
-  }),
+  express.static(IMAGE_UPLOAD_DIRECTORY, imageStaticOptions),
+);
+app.use(
+  '/api/v1/uploads/images',
+  express.static(IMAGE_UPLOAD_DIRECTORY, imageStaticOptions),
 );
 
 app.use('/api/v1', (req, res, next) => {

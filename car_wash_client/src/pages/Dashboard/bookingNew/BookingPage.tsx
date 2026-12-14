@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   Download,
@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import ImagePreview from "@/components/ImagePreview";
+import { resolveImageUrl } from "@/utils/imageUrl";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import RequestSoftDeleteAction from "@/components/layout/RequestSoftDeleteAction";
@@ -81,6 +83,7 @@ import {
 type AnyRecord = Record<string, any>;
 type PaymentType = "Membership" | "Individual";
 type DialogMode = "add" | "view";
+type BookingFlow = "manage" | "individual" | "membership" | "complimentary";
 
 type BookingForm = {
   societyId: string;
@@ -270,7 +273,7 @@ const statusClass = (status: string) => {
   }
 };
 
-const BookingPage: React.FC = () => {
+const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
   const { data: companyFeaturesResponse } = useGetMyCompanyFeaturesQuery();
   const canImportExport =
     companyFeaturesResponse?.data.features.dataImportExport !== false;
@@ -321,6 +324,10 @@ const BookingPage: React.FC = () => {
   const [selectedBooking, setSelectedBooking] =
     useState<AnyRecord | null>(null);
   const [actionError, setActionError] = useState("");
+
+  useEffect(() => {
+    if (flow === "complimentary") setComplimentaryOpen(true);
+  }, [flow]);
 
   const {
     data: bookingResponse,
@@ -472,7 +479,10 @@ const BookingPage: React.FC = () => {
 
   const openAddForm = () => {
     setSelectedBooking(null);
-    setForm({ ...initialForm });
+    setForm({
+      ...initialForm,
+      paymentType: flow === "membership" ? "Membership" : "Individual",
+    });
     setCreatedBookingDates([]);
     setCreateSummary(null);
     setDialogMode("add");
@@ -988,15 +998,27 @@ const BookingPage: React.FC = () => {
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">
-            Booking Management
+            {flow === "individual"
+              ? "Single Wash Bookings"
+              : flow === "membership"
+                ? "Membership Wash Bookings"
+                : flow === "complimentary"
+                  ? "Complimentary Services"
+                  : "Booking Management"}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Manage wash bookings, appointments and booking statuses.
+            {flow === "individual"
+              ? "Create and manage one-time paid wash bookings."
+              : flow === "membership"
+                ? "Create and manage washes covered by customer memberships."
+                : flow === "complimentary"
+                  ? "Allocate complimentary services to eligible memberships."
+                  : "Review wash bookings, appointments and booking statuses."}
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <SupportWriteAction>
+          {flow === "complimentary" ? <SupportWriteAction>
             <Button
               variant="outline"
               onClick={() => {
@@ -1006,7 +1028,7 @@ const BookingPage: React.FC = () => {
             >
               Allocate free plan service
             </Button>
-          </SupportWriteAction>
+          </SupportWriteAction> : null}
           {canImportExport ? <Button
             variant="outline"
             onClick={exportCSV}
@@ -1025,12 +1047,12 @@ const BookingPage: React.FC = () => {
             Refresh
           </Button>
 
-          <SupportWriteAction>
+          {flow === "individual" || flow === "membership" ? <SupportWriteAction>
             <Button onClick={openAddForm}>
               <Plus className="mr-2 h-4 w-4" />
-              Add Booking
+              {flow === "membership" ? "Add Membership Wash" : "Add Single Wash"}
             </Button>
-          </SupportWriteAction>
+          </SupportWriteAction> : null}
         </div>
       </div>
 
@@ -1743,31 +1765,33 @@ const BookingPage: React.FC = () => {
                   )}
                 </div>
 
-                <div className="space-y-2">
-                  <Label>How is this wash paid? *</Label>
-                  <Select
-                    value={form.paymentType}
-                    onValueChange={(value: PaymentType) =>
-                      setForm((current) => ({
-                        ...current,
-                        paymentType: value,
-                        membershipId: "",
-                      }))
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Individual">
-                        Individual paid booking
-                      </SelectItem>
-                      <SelectItem value="Membership">
-                        Membership-included wash
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+                {flow === "manage" && (
+                  <div className="space-y-2">
+                    <Label>How is this wash paid? *</Label>
+                    <Select
+                      value={form.paymentType}
+                      onValueChange={(value: PaymentType) =>
+                        setForm((current) => ({
+                          ...current,
+                          paymentType: value,
+                          membershipId: "",
+                        }))
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Individual">
+                          Individual paid booking
+                        </SelectItem>
+                        <SelectItem value="Membership">
+                          Membership-included wash
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
 
                 {form.paymentType === "Membership" && (
                   <div className="space-y-2 sm:col-span-2">
@@ -1988,8 +2012,8 @@ const BookingPage: React.FC = () => {
                     <figure key={label} className="space-y-2">
                       <figcaption className="text-sm font-medium">{label}</figcaption>
                       {typeof photo === "string" && photo ? (
-                        <a href={photo} target="_blank" rel="noreferrer">
-                          <img
+                        <a href={resolveImageUrl(photo)} target="_blank" rel="noreferrer">
+                          <ImagePreview
                             src={photo}
                             alt={`${label} vehicle`}
                             className="h-48 w-full rounded-md border object-cover"

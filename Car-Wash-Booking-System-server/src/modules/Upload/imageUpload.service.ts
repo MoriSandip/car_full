@@ -34,25 +34,15 @@ const isAllowedMimeType = (
   mimeType: string,
 ): mimeType is keyof typeof MIME_SIGNATURES => mimeType in MIME_SIGNATURES;
 
-const uploadImage = async (
-  base64Image: string,
+const storeImage = async (
+  image: Buffer,
   mimeType: string,
   publicApiOrigin: string,
 ) => {
-  const isValidBase64 =
-    base64Image.length > 0 &&
-    base64Image.length <= MAX_IMAGE_BASE64_LENGTH &&
-    /^[A-Za-z0-9+/]+={0,2}$/.test(base64Image) &&
-    base64Image.length % 4 === 0;
-  if (!isValidBase64 || !isAllowedMimeType(mimeType)) {
-    throw new AppError(httpStatus.BAD_REQUEST, 'Invalid image upload.');
-  }
-
-  const image = Buffer.from(base64Image, 'base64');
   if (
+    !isAllowedMimeType(mimeType) ||
     image.length === 0 ||
     image.length > MAX_IMAGE_SIZE_BYTES ||
-    image.toString('base64') !== base64Image ||
     !MIME_SIGNATURES[mimeType](image)
   ) {
     throw new AppError(
@@ -75,9 +65,38 @@ const uploadImage = async (
     { flag: 'wx' },
   );
 
+  const imagePath = `/uploads/images/${filename}`;
   return {
-    url: new URL(`/uploads/images/${filename}`, publicApiOrigin).toString(),
+    url: new URL(imagePath, publicApiOrigin).toString(),
+    path: imagePath,
   };
+};
+
+const uploadImageBuffer = async (
+  image: Buffer,
+  mimeType: string,
+  publicApiOrigin: string,
+) => storeImage(image, mimeType, publicApiOrigin);
+
+const uploadImage = async (
+  base64Image: string,
+  mimeType: string,
+  publicApiOrigin: string,
+) => {
+  const isValidBase64 =
+    base64Image.length > 0 &&
+    base64Image.length <= MAX_IMAGE_BASE64_LENGTH &&
+    /^[A-Za-z0-9+/]+={0,2}$/.test(base64Image) &&
+    base64Image.length % 4 === 0;
+  if (!isValidBase64) {
+    throw new AppError(httpStatus.BAD_REQUEST, 'Invalid image upload.');
+  }
+
+  const image = Buffer.from(base64Image, 'base64');
+  if (image.toString('base64') !== base64Image) {
+    throw new AppError(httpStatus.BAD_REQUEST, 'Invalid image upload.');
+  }
+  return storeImage(image, mimeType, publicApiOrigin);
 };
 
 const uploadDataUrl = async (imageDataUrl: string, publicApiOrigin: string) => {
@@ -91,4 +110,8 @@ const uploadDataUrl = async (imageDataUrl: string, publicApiOrigin: string) => {
   return uploadImage(match[2], match[1], publicApiOrigin);
 };
 
-export const ImageUploadService = { uploadImage, uploadDataUrl };
+export const ImageUploadService = {
+  uploadImage,
+  uploadImageBuffer,
+  uploadDataUrl,
+};

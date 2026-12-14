@@ -51,6 +51,16 @@ test('accepts a customer-selected booking time without an admin-created slot', (
   assert.equal(parsed.body.slotId, undefined);
 });
 
+test('accepts date-only customer booking requests', () => {
+  const { bookingTime: _bookingTime, ...dateOnlyBooking } = individualBooking;
+  const parsed = createBookingValidationSchema.parse({
+    body: dateOnlyBooking,
+  });
+
+  assert.equal(parsed.body.bookingTime, undefined);
+  assert.equal(parsed.body.slotId, undefined);
+});
+
 test('customer no-show review requires a decision and investigation note', () => {
   const params = {id: '507f1f77bcf86cd799439011'};
   assert.equal(

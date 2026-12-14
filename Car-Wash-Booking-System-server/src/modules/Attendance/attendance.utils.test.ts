@@ -1,19 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  ATTENDANCE_GEOFENCE_RADIUS_METERS,
   distanceBetweenCoordinatesMeters,
   isWithinAttendanceGeofence,
 } from "./attendance.utils";
 import { AttendanceValidation } from "./attendance.validation";
 
-test("GPS distance and fixed attendance radius use metres", () => {
+test("GPS distance and configurable attendance radius use metres", () => {
   const samePoint = distanceBetweenCoordinatesMeters(19.076, 72.8777, 19.076, 72.8777);
   const nearbyPoint = distanceBetweenCoordinatesMeters(19.076, 72.8777, 19.077, 72.8777);
 
   assert.equal(samePoint, 0);
   assert.ok(nearbyPoint > 100 && nearbyPoint < 120);
-  assert.equal(isWithinAttendanceGeofence(150), true);
-  assert.equal(isWithinAttendanceGeofence(150.01), false);
+  assert.ok(ATTENDANCE_GEOFENCE_RADIUS_METERS === 400 || ATTENDANCE_GEOFENCE_RADIUS_METERS === 500);
+  assert.equal(isWithinAttendanceGeofence(400, 400), true);
+  assert.equal(isWithinAttendanceGeofence(400.01, 400), false);
+  assert.equal(isWithinAttendanceGeofence(500, 500), true);
+  assert.equal(isWithinAttendanceGeofence(500.01, 500), false);
   assert.equal(isWithinAttendanceGeofence(Number.NaN), false);
 });
 

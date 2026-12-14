@@ -1,5 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import ImagePreview from "@/components/ImagePreview";
 import { useDeleteSingleMyBookingMutation } from "@/redux/features/booking/booking";
 import { TBooking } from "@/types/ServiceType";
 import { toast } from "sonner";
@@ -23,7 +24,7 @@ const CardPage = ({ bookings }: { bookings: TBooking[] }) => {
               {" "}
               {/* Key moved to Card */}
               <li className="flex items-center gap-4 px-6 py-4">
-                <img
+                <ImagePreview
                   src={booking?.serviceId?.image?.[0] || ""}
                   alt={booking?.serviceId?.title || "Service image"}
                   className="w-16 h-16 rounded object-cover"

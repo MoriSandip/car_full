@@ -176,9 +176,10 @@ const WorkerCashTransactionsScreen = () => {
         ) : undefined
       }
       listKeyExtractor={transaction => transaction._id}
-      renderListItem={({ item }) => (
+      renderListItem={({ item, index }) => (
         <CashTransactionRow
           transaction={item}
+          entranceIndex={index}
           onPress={() => setSelectedTransaction(item)}
         />
       )}
@@ -406,9 +407,11 @@ const WorkerCashTransactionsScreen = () => {
 const CashTransactionRow = ({
   transaction,
   onPress,
+  entranceIndex,
 }: {
   transaction: WorkerCashTransaction;
   onPress: () => void;
+  entranceIndex: number;
 }) => {
   const vehicle = [
     transaction.bookingId?.carId?.registrationNumber,
@@ -424,6 +427,7 @@ const CashTransactionRow = ({
         accessibilityLabel={`View ${formatMoney(
           transaction.amount,
         )} cash transaction details`}
+        entranceIndex={entranceIndex}
         onPress={onPress}
         style={styles.transactionDetailsTap}
       >

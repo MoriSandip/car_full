@@ -138,10 +138,18 @@ export type WorkerAttendance = {
 export type WorkerShift = {
   _id: string;
   workerId: string | Pick<TWorker, "_id" | "name" | "email">;
-  societyId: string | { _id: string; name: string };
+  societyId:
+    | string
+    | {
+        _id: string;
+        name: string;
+        latitude?: number;
+        longitude?: number;
+      };
   shiftDate: string;
   startTime: string;
   endTime: string;
+  attendanceRadiusMeters?: 400 | 500;
 };
 
 export type WorkerShiftList = {

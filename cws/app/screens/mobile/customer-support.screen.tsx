@@ -1,8 +1,14 @@
 import React, {useState} from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
+<<<<<<< HEAD
   Image,
 
+=======
+  Pressable,
+  Platform,
+>>>>>>> 85c1ddb (new_Changes)
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -12,11 +18,14 @@ import {
 import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
 import {launchImageLibrary} from 'react-native-image-picker';
 import Feather from 'react-native-vector-icons/Feather';
+import RemoteImage from '../../components/mobile/RemoteImage';
 import {
   ActionButton,
   Card,
   colors,
   InfoMessage,
+  ListItemEntrance,
+  ListItemPressable,
   LoadingSkeleton,
   Page,
   PageTitle,
@@ -36,6 +45,8 @@ import {
   imageDataUrl,
   photoPickerOptions,
 } from '../../utils/mobile-image';
+import {useReducedMotion} from '../../components/mobile/motion';
+import {useMobilePalette} from '../../theme/mobile-theme';
 
 const categories: CustomerSupportTicket['category'][] = [
   'Booking',
@@ -66,6 +77,8 @@ const errorMessage = (error: unknown) =>
   'Please try again in a moment.';
 
 const CustomerSupportScreen = () => {
+  const reduceMotion = useReducedMotion();
+  const theme = useMobilePalette();
   const [selectedId, setSelectedId] = useState('');
   const [createVisible, setCreateVisible] = useState(false);
   const [category, setCategory] =
@@ -205,7 +218,8 @@ const CustomerSupportScreen = () => {
               setSelectedId('');
               setActionError('');
             }}
-            style={styles.headerAction}>
+            style={styles.headerAction}
+          >
             <Feather name="arrow-left" size={19} color={colors.primary} />
           </Pressable>
         ) : (
@@ -213,11 +227,13 @@ const CustomerSupportScreen = () => {
             accessibilityRole="button"
             accessibilityLabel="Create a support ticket"
             onPress={() => setCreateVisible(true)}
-            style={styles.headerAction}>
+            style={styles.headerAction}
+          >
             <Feather name="plus" size={20} color={colors.primary} />
           </Pressable>
         )
-      }>
+      }
+    >
       {selectedId ? (
         <>
           {ticketQuery.isLoading ? (
@@ -231,7 +247,9 @@ const CustomerSupportScreen = () => {
             <>
               <PageTitle
                 title={ticket.subject}
-                subtitle={`${ticket.ticketNo} · ${ticket.category} · ${statusLabel(ticket.status)}`}
+                subtitle={`${ticket.ticketNo} · ${
+                  ticket.category
+                } · ${statusLabel(ticket.status)}`}
               />
               {ticket.bookingId && typeof ticket.bookingId !== 'string' ? (
                 <Card style={styles.bookingReferenceCard}>
@@ -254,9 +272,9 @@ const CustomerSupportScreen = () => {
                   <Text style={styles.sectionTitle}>Damage evidence</Text>
                   <View style={styles.evidenceList}>
                     {ticket.evidenceUrls.map((url, index) => (
-                      <Image
+                      <RemoteImage
                         key={`${url}-${index}`}
-                        source={{uri: url}}
+                        source={{ uri: url }}
                         accessibilityLabel={`Damage evidence ${index + 1}`}
                         style={styles.evidenceImage}
                       />
@@ -268,6 +286,7 @@ const CustomerSupportScreen = () => {
                 <InfoMessage text={actionError} variant="error" />
               ) : null}
               <View style={styles.messageList}>
+<<<<<<< HEAD
                 {ticket.messages.map(message => (
                   <Card
                     key={message._id}
@@ -289,6 +308,31 @@ const CustomerSupportScreen = () => {
                     </View>
                     <Text style={styles.message}>{message.message}</Text>
                   </Card>
+=======
+                {ticket.messages.map((message, index) => (
+                  <ListItemEntrance key={message._id} index={index}>
+                    <Card
+                      style={[
+                        styles.messageCard,
+                        message.senderRole === 'CUSTOMER'
+                          ? styles.customerMessage
+                          : styles.adminMessage,
+                      ]}
+                    >
+                      <View style={styles.messageMeta}>
+                        <Text style={styles.messageSender}>
+                          {message.senderRole === 'CUSTOMER'
+                            ? 'You'
+                            : 'Support team'}
+                        </Text>
+                        <Text style={styles.messageDate}>
+                          {formatDate(message.createdAt)}
+                        </Text>
+                      </View>
+                      <Text style={styles.messageText}>{message.message}</Text>
+                    </Card>
+                  </ListItemEntrance>
+>>>>>>> 85c1ddb (new_Changes)
                 ))}
               </View>
               {ticket.status === 'Closed' ? (
@@ -360,12 +404,21 @@ const CustomerSupportScreen = () => {
             </Card>
           ) : (
             <View style={styles.ticketList}>
-              {tickets.map(item => (
-                <Pressable
+              {tickets.map((item, index) => (
+                <ListItemPressable
                   key={item._id}
+<<<<<<< HEAD
                   accessibilityRole="button"
                   accessibilityLabel={`${item.subject}, ${statusLabel(item.status)}`}
                   onPress={() => selectTicket(item._id)}>
+=======
+                  entranceIndex={index}
+                  accessibilityLabel={`${item.subject}, ${statusLabel(
+                    item.status,
+                  )}`}
+                  onPress={() => setSelectedId(item._id)}
+                >
+>>>>>>> 85c1ddb (new_Changes)
                   <Card style={styles.ticketCard}>
                     <View style={styles.ticketHeading}>
                       <Text style={styles.ticketSubject}>{item.subject}</Text>
@@ -388,7 +441,7 @@ const CustomerSupportScreen = () => {
                       <Text style={styles.newUpdate}>New support update</Text>
                     ) : null}
                   </Card>
-                </Pressable>
+                </ListItemPressable>
               ))}
             </View>
           )}
@@ -420,131 +473,210 @@ const CustomerSupportScreen = () => {
       <Modal
         visible={createVisible}
         transparent
-        animationType="slide"
-        onRequestClose={() => setCreateVisible(false)}>
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>New support ticket</Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close new ticket form"
-                onPress={() => setCreateVisible(false)}>
-                <Feather name="x" size={21} color="#172B3A" />
-              </Pressable>
-            </View>
-            <Text style={styles.fieldLabel}>Category</Text>
-            <View style={styles.categoryList}>
-              {categories.map(item => (
-                <Pressable
-                  key={item}
-                  accessibilityRole="button"
-                  accessibilityState={{selected: category === item}}
-                  onPress={() => setCategory(item)}
-                  style={[
-                    styles.categoryChip,
-                    category === item && styles.categoryChipSelected,
-                  ]}>
-                  <Text
-                    style={[
-                      styles.categoryText,
-                      category === item && styles.categoryTextSelected,
-                    ]}>
-                    {item}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-            {category === 'Add-on billing' ? (
-              <Text style={styles.hint}>
-                Describe the extra work. Support will confirm the price and get
-                your approval before it is added.
-              </Text>
-            ) : category === 'Booking modification' ? (
-              <Text style={styles.hint}>
-                Request a package or booking change. The booking stays
-                unchanged until support confirms it.
-              </Text>
-            ) : category === 'Location change' ? (
-              <Text style={styles.hint}>
-                Request a service-location change. It will not be changed until
-                support confirms worker coverage and approves it.
-              </Text>
-            ) : category === 'Damage claim' ? (
-              <Text style={styles.hint}>
-                Link the booking and attach up to two photos. Support will
-                review the evidence before deciding next steps.
-              </Text>
-            ) : category === 'Re-service' ? (
-              <Text style={styles.hint}>
-                Link the completed booking and describe what was missed.
-                Support will review before scheduling a re-service.
-              </Text>
-            ) : null}
-            <Text style={styles.fieldLabel}>Subject</Text>
-            <TextField
-              accessibilityLabel="Ticket subject"
-              placeholder="What do you need help with?"
-              value={subject}
-              onChangeText={setSubject}
-              maxLength={120}
-            />
-            <Text style={styles.fieldLabel}>
-              Related booking
-              {['Damage claim', 'Re-service'].includes(category)
-                ? ' (required)'
-                : ' (optional)'}
-            </Text>
+        animationType={reduceMotion ? 'none' : 'slide'}
+        onRequestClose={() => setCreateVisible(false)}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalKeyboardAvoiding}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <View style={styles.modalBackdrop}>
             <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.bookingChipList}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{selected: !relatedBookingId}}
-                onPress={() => setRelatedBookingId('')}
-                style={[
-                  styles.categoryChip,
-                  !relatedBookingId && styles.categoryChipSelected,
-                ]}>
-                <Text
-                  style={[
-                    styles.categoryText,
-                    !relatedBookingId && styles.categoryTextSelected,
-                  ]}>
-                  None
+              style={styles.modalScroll}
+              contentContainerStyle={[
+                styles.modalCard,
+                { backgroundColor: theme.surface, borderColor: theme.border },
+              ]}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode={
+                Platform.OS === 'ios' ? 'interactive' : 'on-drag'
+              }
+              showsVerticalScrollIndicator={false}
+            >
+              <View style={styles.modalHeader}>
+                <Text style={[styles.modalTitle, { color: theme.ink }]}>
+                  New support ticket
                 </Text>
-              </Pressable>
-              {supportBookings.slice(0, 20).map(booking => (
                 <Pressable
-                  key={booking._id}
                   accessibilityRole="button"
-                  accessibilityState={{
-                    selected: relatedBookingId === booking._id,
-                  }}
-                  onPress={() => setRelatedBookingId(booking._id)}
+                  accessibilityLabel="Close new ticket form"
+                  onPress={() => setCreateVisible(false)}
+                >
+                  <Feather name="x" size={21} color={theme.ink} />
+                </Pressable>
+              </View>
+              <Text style={[styles.fieldLabel, { color: theme.ink }]}>
+                Category
+              </Text>
+              <View style={styles.categoryList}>
+                {categories.map(item => (
+                  <Pressable
+                    key={item}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: category === item }}
+                    onPress={() => setCategory(item)}
+                    style={[
+                      styles.categoryChip,
+                      category === item && styles.categoryChipSelected,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.categoryText,
+                        category === item && styles.categoryTextSelected,
+                      ]}
+                    >
+                      {item}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              {category === 'Add-on billing' ? (
+                <Text style={styles.hint}>
+                  Describe the extra work. Support will confirm the price and
+                  get your approval before it is added.
+                </Text>
+              ) : category === 'Booking modification' ? (
+                <Text style={styles.hint}>
+                  Request a package or booking change. The booking stays
+                  unchanged until support confirms it.
+                </Text>
+              ) : category === 'Location change' ? (
+                <Text style={styles.hint}>
+                  Request a service-location change. It will not be changed
+                  until support confirms worker coverage and approves it.
+                </Text>
+              ) : category === 'Damage claim' ? (
+                <Text style={styles.hint}>
+                  Link the booking and attach up to two photos. Support will
+                  review the evidence before deciding next steps.
+                </Text>
+              ) : category === 'Re-service' ? (
+                <Text style={styles.hint}>
+                  Link the completed booking and describe what was missed.
+                  Support will review before scheduling a re-service.
+                </Text>
+              ) : null}
+              <Text style={[styles.fieldLabel, { color: theme.ink }]}>
+                Subject
+              </Text>
+              <TextField
+                accessibilityLabel="Ticket subject"
+                placeholder="What do you need help with?"
+                value={subject}
+                onChangeText={setSubject}
+                maxLength={120}
+              />
+              <Text style={[styles.fieldLabel, { color: theme.ink }]}>
+                Related booking
+                {['Damage claim', 'Re-service'].includes(category)
+                  ? ' (required)'
+                  : ' (optional)'}
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.bookingChipList}
+              >
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: !relatedBookingId }}
+                  onPress={() => setRelatedBookingId('')}
                   style={[
                     styles.categoryChip,
-                    relatedBookingId === booking._id &&
-                      styles.categoryChipSelected,
-                  ]}>
+                    !relatedBookingId && styles.categoryChipSelected,
+                  ]}
+                >
                   <Text
                     style={[
                       styles.categoryText,
-                      relatedBookingId === booking._id &&
-                        styles.categoryTextSelected,
+                      !relatedBookingId && styles.categoryTextSelected,
                     ]}
-                    numberOfLines={1}>
-                    {booking.serviceNameSnapshot} ·{' '}
-                    {new Date(booking.bookingDate).toLocaleDateString()}
+                  >
+                    None
                   </Text>
                 </Pressable>
-              ))}
-            </ScrollView>
-            {bookingsQuery.isError ? (
-              <Text style={styles.bookingError}>
-                Could not load bookings; the ticket can still be submitted.
+                {supportBookings.slice(0, 20).map(booking => (
+                  <Pressable
+                    key={booking._id}
+                    accessibilityRole="button"
+                    accessibilityState={{
+                      selected: relatedBookingId === booking._id,
+                    }}
+                    onPress={() => setRelatedBookingId(booking._id)}
+                    style={[
+                      styles.categoryChip,
+                      relatedBookingId === booking._id &&
+                        styles.categoryChipSelected,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.categoryText,
+                        relatedBookingId === booking._id &&
+                          styles.categoryTextSelected,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {booking.serviceNameSnapshot} ·{' '}
+                      {new Date(booking.bookingDate).toLocaleDateString()}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+              {bookingsQuery.isError ? (
+                <Text style={styles.bookingError}>
+                  Could not load bookings; the ticket can still be submitted.
+                </Text>
+              ) : null}
+              {category === 'Damage claim' ? (
+                <>
+                  <Text style={[styles.fieldLabel, { color: theme.ink }]}>
+                    Damage photos (up to 2)
+                  </Text>
+                  <ActionButton
+                    title="Add damage photo"
+                    variant="secondary"
+                    onPress={addDamagePhoto}
+                    disabled={evidence.length >= 2}
+                  />
+                  <View style={styles.evidenceList}>
+                    {evidence.map((image, index) => (
+                      <View
+                        key={`${index}-${image.length}`}
+                        style={styles.evidenceItem}
+                      >
+                        <RemoteImage
+                          source={{ uri: image }}
+                          accessibilityLabel={`Selected damage photo ${
+                            index + 1
+                          }`}
+                          style={styles.evidenceImage}
+                        />
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() =>
+                            setEvidence(current =>
+                              current.filter(
+                                (_, itemIndex) => itemIndex !== index,
+                              ),
+                            )
+                          }
+                        >
+                          <Text style={styles.removeEvidence}>Remove</Text>
+                        </Pressable>
+                      </View>
+                    ))}
+                  </View>
+                  <Text style={styles.hint}>
+                    JPEG, PNG, or WebP; 5 MB per photo.
+                  </Text>
+                </>
+              ) : null}
+              <Text style={[styles.fieldLabel, { color: theme.ink }]}>
+                Message
               </Text>
+<<<<<<< HEAD
             ) : null}
             {category === 'Damage claim' ? (
               <>
@@ -601,8 +733,35 @@ const CustomerSupportScreen = () => {
                 initialMessage.trim().length < 2
               }
             />
+=======
+              <TextField
+                accessibilityLabel="Describe your issue"
+                placeholder="Share the details..."
+                value={initialMessage}
+                onChangeText={setInitialMessage}
+                multiline
+                maxLength={4000}
+                textAlignVertical="top"
+                style={styles.textArea}
+              />
+              {actionError ? (
+                <InfoMessage text={actionError} variant="error" />
+              ) : null}
+              <ActionButton
+                title={
+                  createState.isLoading ? 'Submitting...' : 'Submit ticket'
+                }
+                onPress={submitTicket}
+                disabled={
+                  createState.isLoading ||
+                  subject.trim().length < 4 ||
+                  initialMessage.trim().length < 2
+                }
+              />
+            </ScrollView>
+>>>>>>> 85c1ddb (new_Changes)
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </Page>
   );
@@ -672,14 +831,21 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'flex-end',
   },
+  modalKeyboardAvoiding: {flex: 1},
+  modalScroll: {flexGrow: 0, maxHeight: '90%'},
   modalCard: {
+<<<<<<< HEAD
     backgroundColor: colors.white,
     borderTopLeftRadius: 12,
     borderTopRightRadius: 12,
+=======
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+>>>>>>> 85c1ddb (new_Changes)
     gap: 12,
-    maxHeight: '90%',
     padding: 20,
     paddingBottom: 32,
+    borderWidth: 1,
   },
   modalHeader: {
     alignItems: 'center',

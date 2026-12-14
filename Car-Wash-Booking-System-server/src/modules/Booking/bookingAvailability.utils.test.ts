@@ -96,3 +96,25 @@ test('operating-time choices omit closed days, holidays, and short service windo
     [],
   );
 });
+
+test('operating-time choices support overnight windows', () => {
+  const operations = {
+    ...DEFAULT_APP_SETTINGS.operations,
+    businessHours: DEFAULT_APP_SETTINGS.operations.businessHours.map((hours) =>
+      hours.dayOfWeek === 1
+        ? { ...hours, opensAt: '21:00', closesAt: '06:00' }
+        : { ...hours, isOpen: false },
+    ),
+  };
+
+  assert.deepEqual(
+    generateOperatingTimeSlots(operations, ['2030-07-08'], 60).map(
+      ({ startTime, endTime }) => [startTime, endTime],
+    ),
+    [
+      ['21:00', '22:00'],
+      ['22:00', '23:00'],
+      ['23:00', '00:00'],
+    ],
+  );
+});

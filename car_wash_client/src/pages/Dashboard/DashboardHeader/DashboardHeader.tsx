@@ -20,6 +20,7 @@ import { ChevronDown, LogOut, Search, UserRound } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { useLogoutSuperAdminSessionMutation } from "@/redux/features/auth/authApi";
 import { toast } from "sonner";
+import ImagePreview from "@/components/ImagePreview";
 
 const DashboardHeader = () => {
   const user = useAppSelector(selectCurrentUser);
@@ -114,7 +115,7 @@ const DashboardHeader = () => {
       >
         <span         className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-primary to-primary/80 text-white shadow-sm shadow-primary/20">
           {user?.imageUrl ? (
-            <img
+            <ImagePreview
               src={user.imageUrl}
               width={36}
               height={36}

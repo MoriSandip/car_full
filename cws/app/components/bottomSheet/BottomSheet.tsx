@@ -1,6 +1,5 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import {
-  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -9,20 +8,19 @@ import {
 } from 'react-native';
 import { IBottomSheetProps } from './BottomSheet.props';
 import styles from './BottomSheet.styles';
+import {useReducedMotion} from '../mobile/motion';
 
 export const BottomSheet = ({
   visible,
   setVisible,
   children,
 }: IBottomSheetProps) => {
-  useEffect(() => {
-    if (visible) Keyboard.dismiss();
-  }, [visible]);
+  const reduceMotion = useReducedMotion();
 
   return (
     <Modal
       presentationStyle="overFullScreen"
-      animationType="fade"
+      animationType={reduceMotion ? 'none' : 'slide'}
       transparent={true}
       visible={visible}
       onRequestClose={() => setVisible(false)}

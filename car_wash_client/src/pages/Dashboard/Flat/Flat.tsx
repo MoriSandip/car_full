@@ -67,7 +67,6 @@ import {
   useRejectFlatMutation,
   type TFlat,
   type TFlatPayload,
-  type TFlatStatus,
   type TFlatVerificationStatus,
 } from "@/redux/features/flat/flatApi";
 import {
@@ -168,24 +167,6 @@ const verificationBadge = (status: TFlatVerificationStatus) => {
   }
 };
 
-const flatStatusBadge = (status: TFlat["status"]) => {
-  const styles: Record<TFlat["status"], string> = {
-    Available: "bg-green-100 text-green-700",
-    Occupied: "bg-blue-100 text-blue-700",
-    Maintenance: "bg-orange-100 text-orange-700",
-  };
-
-  return (
-    <span
-      className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
-        styles[status] || "bg-gray-100 text-gray-700"
-      }`}
-    >
-      {status}
-    </span>
-  );
-};
-
 const Flat: React.FC = () => {
   const {
     data: societyResponse,
@@ -200,7 +181,6 @@ const Flat: React.FC = () => {
 
   const [searchTerm, setSearchTerm] = useState("");
   const [societyFilter, setSocietyFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
   const [verificationFilter, setVerificationFilter] = useState("all");
   const table = useServerTable("createdAt");
   const [isExporting, setIsExporting] = useState(false);
@@ -215,7 +195,6 @@ const Flat: React.FC = () => {
     limit: table.pageSize,
     search: searchTerm.trim() || undefined,
     societyId: societyFilter === "all" ? undefined : societyFilter,
-    status: statusFilter === "all" ? undefined : (statusFilter as TFlatStatus),
     verificationStatus:
       verificationFilter === "all"
         ? undefined
@@ -401,7 +380,6 @@ const Flat: React.FC = () => {
         limit: 100,
         search: searchTerm.trim() || undefined,
         societyId: societyFilter === "all" ? undefined : societyFilter,
-        status: statusFilter === "all" ? undefined : (statusFilter as TFlatStatus),
         verificationStatus:
           verificationFilter === "all"
             ? undefined
@@ -422,9 +400,6 @@ const Flat: React.FC = () => {
         "Flat Number",
         "Block",
         "Floor",
-        "Flat Type",
-        "Area",
-        "Flat Status",
         "Verification Status",
         "Verification Note",
       ];
@@ -434,9 +409,6 @@ const Flat: React.FC = () => {
         flat.flatNumber,
         flat.block || "",
         flat.floorNumber ?? "",
-        flat.flatType || "",
-        flat.area ?? "",
-        flat.status,
         getVerificationStatus(flat),
         flat.verificationNote || "",
       ]);
@@ -603,7 +575,6 @@ const Flat: React.FC = () => {
             hasActiveFilters={
               Boolean(searchTerm.trim()) ||
               societyFilter !== "all" ||
-              statusFilter !== "all" ||
               verificationFilter !== "all"
             }
           >
@@ -612,7 +583,7 @@ const Flat: React.FC = () => {
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 className="pl-9"
-                placeholder="Search flat, block or type..."
+                placeholder="Search flat or block..."
                 value={searchTerm}
                 onChange={(event) => {
                   setSearchTerm(event.target.value);
@@ -648,24 +619,6 @@ const Flat: React.FC = () => {
             ) : null}
 
             <Select
-              value={statusFilter}
-              onValueChange={(value) => {
-                setStatusFilter(value);
-                table.setPage(1);
-              }}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Filter flat status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Flat Statuses</SelectItem>
-                <SelectItem value="Available">Available</SelectItem>
-                <SelectItem value="Occupied">Occupied</SelectItem>
-                <SelectItem value="Maintenance">Maintenance</SelectItem>
-              </SelectContent>
-            </Select>
-
-            <Select
               value={verificationFilter}
               onValueChange={(value) => {
                 setVerificationFilter(value);
@@ -693,9 +646,6 @@ const Flat: React.FC = () => {
                   <SortableTableHead label="Flat Number" sortKey="flatNumber" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                   <SortableTableHead label="Block / Wing" sortKey="block" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                   <SortableTableHead label="Floor" sortKey="floorNumber" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
-                  <SortableTableHead label="Type" sortKey="flatType" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
-                  <SortableTableHead label="Area" sortKey="area" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
-                  <SortableTableHead label="Flat Status" sortKey="status" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                   <SortableTableHead label="Verification" sortKey="verificationStatus" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                   <SortableTableHead label="Verification Note" sortKey="verificationNote" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                   <TableHead className="min-w-[190px] text-right">
@@ -708,7 +658,7 @@ const Flat: React.FC = () => {
                 {isLoading ? (
                   <TableRow>
                     <TableCell
-                      colSpan={10}
+                      colSpan={7}
                       className="h-28 text-center text-muted-foreground"
                     >
                       Loading flats...
@@ -717,7 +667,7 @@ const Flat: React.FC = () => {
                 ) : flats.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={10}
+                      colSpan={7}
                       className="h-28 text-center text-muted-foreground"
                     >
                       No flats found.
@@ -739,13 +689,6 @@ const Flat: React.FC = () => {
 
                         <TableCell>{flat.block || "—"}</TableCell>
                         <TableCell>{flat.floorNumber ?? "—"}</TableCell>
-                        <TableCell>{flat.flatType || "—"}</TableCell>
-                        <TableCell>
-                          {flat.area ? `${flat.area} sq. ft.` : "—"}
-                        </TableCell>
-
-                        <TableCell>{flatStatusBadge(flat.status)}</TableCell>
-
                         <TableCell>{verificationBadge(verification)}</TableCell>
                         <TableCell
                           className="max-w-[220px] truncate"

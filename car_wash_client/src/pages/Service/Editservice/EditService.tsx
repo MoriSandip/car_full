@@ -6,6 +6,7 @@ import CarInput from "@/components/form/CarInput";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
+import { parsePriceInput } from "@/utils/decimalInput";
 
 interface ServiceFormProps {
   onSubmit: (data: any) => void;
@@ -43,10 +44,12 @@ const EditService: React.FC<ServiceFormProps> = ({
   };
 
   const handleFormSubmit = (data: any) => {
+    const price = parsePriceInput(String(data.price ?? ""));
+    if (price === null) return;
     const payload = {
       title: String(data.title || "").trim(),
       description: message.trim(),
-      price: String(data.price ?? ""),
+      price,
       duration: Number(data.duration),
       image: imageInput
         .split(",")
@@ -75,8 +78,9 @@ const EditService: React.FC<ServiceFormProps> = ({
 
         <div>
           <CarInput
-            type="number"
+            type="text"
             name="price"
+            inputMode="decimal"
             label="Display price"
             placeholder="Display price"
           />

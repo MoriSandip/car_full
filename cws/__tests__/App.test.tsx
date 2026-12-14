@@ -91,6 +91,7 @@
 
 // import App from '../App';
 
+<<<<<<< HEAD
 // test('renders correctly', async () => {
 //   let renderer: ReturnType<typeof ReactTestRenderer.create> | undefined;
 //   await ReactTestRenderer.act(async () => {
@@ -102,3 +103,19 @@
 //     renderer?.root.findByProps({testID: 'gesture-handler-root'}),
 //   ).toBeDefined();
 // }, 20000);
+=======
+test('renders correctly', async () => {
+  let renderer: ReturnType<typeof ReactTestRenderer.create> | undefined;
+  await ReactTestRenderer.act(async () => {
+    renderer = ReactTestRenderer.create(<App />);
+    await new Promise<void>(resolve => setImmediate(resolve));
+  });
+  expect(renderer).toBeDefined();
+  expect(
+    renderer?.root.findByProps({testID: 'gesture-handler-root'}),
+  ).toBeDefined();
+  await ReactTestRenderer.act(async () => {
+    renderer?.unmount();
+  });
+}, 20000);
+>>>>>>> 85c1ddb (new_Changes)

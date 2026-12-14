@@ -51,7 +51,13 @@ export const getBookingOperationsBlockReason = (
   ];
   const fitsOperatingShift = shifts.some((shift) => {
     const opensAt = minutesFromClock(shift.opensAt);
-    const closesAt = minutesFromClock(shift.closesAt);
+    const closesAtValue = minutesFromClock(shift.closesAt);
+    const closesAt =
+      opensAt !== null &&
+      closesAtValue !== null &&
+      closesAtValue <= opensAt
+        ? closesAtValue + 24 * 60
+        : closesAtValue;
     return (
       opensAt !== null &&
       closesAt !== null &&

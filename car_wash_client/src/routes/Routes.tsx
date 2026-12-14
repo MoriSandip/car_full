@@ -203,6 +203,18 @@ const routes = createBrowserRouter([
         element: <BookingPage />,
       },
       {
+        path: "dashboard/bookings/single-wash",
+        element: <BookingPage flow="individual" />,
+      },
+      {
+        path: "dashboard/bookings/membership-wash",
+        element: <BookingPage flow="membership" />,
+      },
+      {
+        path: "dashboard/bookings/complimentary",
+        element: <BookingPage flow="complimentary" />,
+      },
+      {
         path: "dashboard/workers/shifts",
         element: <ShiftScheduling />,
       },
@@ -403,7 +415,25 @@ const routes = createBrowserRouter([
       },
       {
         path: "book-service",
-        element: <CustomerBookings openBookingOnLoad />,
+        element: <Navigate to="/customer/bookings/single-wash" replace />,
+      },
+      {
+        path: "bookings/single-wash",
+        element: (
+          <CustomerBookings
+            openBookingOnLoad
+            bookingMode="Individual"
+          />
+        ),
+      },
+      {
+        path: "bookings/membership-wash",
+        element: (
+          <CustomerBookings
+            openBookingOnLoad
+            bookingMode="Membership"
+          />
+        ),
       },
       {
         path: "bookings",

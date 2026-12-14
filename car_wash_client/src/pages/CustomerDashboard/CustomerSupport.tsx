@@ -2,6 +2,8 @@ import { FormEvent, useState } from "react";
 import { ArrowLeft, LifeBuoy, Plus, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import ImagePreview from "@/components/ImagePreview";
+import { resolveImageUrl } from "@/utils/imageUrl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
@@ -292,7 +294,7 @@ const CustomerSupport = () => {
                   </p>
                   {evidence.map((image, index) => (
                     <div key={index} className="flex items-center gap-2">
-                      <img src={image} alt={`Damage evidence ${index + 1}`} className="h-14 w-20 rounded object-cover" />
+                      <ImagePreview src={image} alt={`Damage evidence ${index + 1}`} className="h-14 w-20 rounded object-cover" />
                       <Button type="button" size="sm" variant="outline" onClick={() => setEvidence((current) => current.filter((_, itemIndex) => itemIndex !== index))}>
                         Remove photo
                       </Button>
@@ -404,7 +406,7 @@ const CustomerSupport = () => {
                   <div className="mt-3 flex flex-wrap gap-3 text-sm">
                     {linkedBooking.beforePhoto ? (
                       <a
-                        href={linkedBooking.beforePhoto}
+                        href={resolveImageUrl(linkedBooking.beforePhoto)}
                         target="_blank"
                         rel="noreferrer"
                         className="text-primary underline"
@@ -414,7 +416,7 @@ const CustomerSupport = () => {
                     ) : null}
                     {linkedBooking.afterPhoto ? (
                       <a
-                        href={linkedBooking.afterPhoto}
+                        href={resolveImageUrl(linkedBooking.afterPhoto)}
                         target="_blank"
                         rel="noreferrer"
                         className="text-primary underline"
@@ -429,8 +431,8 @@ const CustomerSupport = () => {
                     <p className="font-medium">Claim evidence</p>
                     <div className="mt-2 flex flex-wrap gap-3">
                       {ticket.evidenceUrls.map((url, index) => (
-                        <a key={`${url}-${index}`} href={url} target="_blank" rel="noreferrer">
-                          <img src={url} alt={`Claim evidence ${index + 1}`} className="h-24 w-32 rounded object-cover" />
+                        <a key={`${url}-${index}`} href={resolveImageUrl(url)} target="_blank" rel="noreferrer">
+                          <ImagePreview src={url} alt={`Claim evidence ${index + 1}`} className="h-24 w-32 rounded object-cover" />
                         </a>
                       ))}
                     </div>

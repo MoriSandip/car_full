@@ -1,7 +1,8 @@
 import React from 'react';
-import { Alert, Image, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import assets from '../../../assets';
 import HeaderComponent from '../../../components/header/component';
+import RemoteImage from '../../../components/mobile/RemoteImage';
 import { createStyles } from './edit.styles';
 import { renderMarginBottom } from '../../../utils/ui-utils';
 import InputComponent from '../../../components/input/component';
@@ -21,7 +22,7 @@ const EditScreen = () => {
       <HeaderComponent title="Edit Profile" hasBack />
       <ScrollView style={styles.main}>
         <Pressable onPress={selectImage} style={styles.profileContainer}>
-          <Image
+          <RemoteImage
             source={source}
             style={styles.profileImage}
             onError={

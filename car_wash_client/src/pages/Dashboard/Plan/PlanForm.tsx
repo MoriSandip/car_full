@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useGetWashServicesQuery } from "@/redux/features/washService/washServiceApi";
+import { isDecimalInput, parsePriceInput } from "@/utils/decimalInput";
 
 type TSocietyOption = { _id: string; name: string; city?: string };
 type Props = {
@@ -42,10 +43,17 @@ const defaultForm: TPlanPayload = {
   status: "Active",
 };
 
-const getSocieties = (response: any): TSocietyOption[] => {
-  const value = response?.data;
+const getSocieties = (response: unknown): TSocietyOption[] => {
+  const value = (response as { data?: unknown } | null)?.data;
   if (Array.isArray(value)) return value;
-  if (Array.isArray(value?.result)) return value.result;
+  if (
+    value &&
+    typeof value === "object" &&
+    "result" in value &&
+    Array.isArray(value.result)
+  ) {
+    return value.result as TSocietyOption[];
+  }
   return [];
 };
 
@@ -70,6 +78,7 @@ const PlanForm: React.FC<Props> = ({
 }) => {
   const [form, setForm] = useState<TPlanPayload>(defaultForm);
   const [servicesText, setServicesText] = useState(defaultForm.services.join(", "));
+  const [priceText, setPriceText] = useState(String(defaultForm.price));
   const [error, setError] = useState("");
   const { data: societyResponse, isLoading: societiesLoading } =
     useGetSocietiesQuery();
@@ -94,9 +103,11 @@ const PlanForm: React.FC<Props> = ({
         services,
         status: initialData.status || "Active",
       });
+      setPriceText(String(initialData.price ?? 0));
       setServicesText(services.join(", "));
     } else {
       setForm(defaultForm);
+      setPriceText(String(defaultForm.price));
       setServicesText(defaultForm.services.join(", "));
     }
     setError("");
@@ -121,7 +132,8 @@ const PlanForm: React.FC<Props> = ({
 
     if (!form.societyId) return setError("Please select a Society.");
     if (!form.name.trim()) return setError("Plan name is required.");
-    if (!Number.isFinite(Number(form.price)) || Number(form.price) < 0)
+    const price = parsePriceInput(priceText);
+    if (price === null)
       return setError("Price must be zero or greater.");
     if (!Number.isInteger(Number(form.includedWashes)) || Number(form.includedWashes) < 0)
       return setError("Included washes must be a whole number of zero or greater.");
@@ -141,15 +153,18 @@ const PlanForm: React.FC<Props> = ({
         ...form,
         name: form.name.trim(),
         description: form.description?.trim() || "",
-        price: Number(form.price),
+        price,
         includedWashes: Number(form.includedWashes),
         validityDays: Number(form.validityDays),
         dailyWashServiceId: form.dailyWashServiceId || undefined,
         services,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const error = err as { data?: { message?: string }; message?: string };
       setError(
-        err?.data?.message || err?.message || "Unable to save Plan. Please try again."
+        error.data?.message ||
+          error.message ||
+          "Unable to save Plan. Please try again."
       );
     }
   };
@@ -208,8 +223,10 @@ const PlanForm: React.FC<Props> = ({
         </h3>
         <div className="space-y-2">
           <Label htmlFor="price">Price (₹) *</Label>
-          <Input id="price" type="number" min={0} step="0.01" value={form.price}
-            onChange={(e) => updateField("price", e.target.value === "" ? 0 : Number(e.target.value))}
+          <Input id="price" type="text" inputMode="decimal" pattern="[0-9]*([.][0-9]{0,2})?" value={priceText}
+            onChange={(e) => {
+              if (isDecimalInput(e.target.value)) setPriceText(e.target.value);
+            }}
             required disabled={isView} />
         </div>
 

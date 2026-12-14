@@ -7,14 +7,15 @@ export const createStyles = () =>
   StyleSheet.create({
     container: {
       backgroundColor: colors.button,
-      borderRadius: scale(30),
+      borderRadius: scale(14),
       alignItems: 'center',
       justifyContent: 'center',
       paddingVertical: scale(14),
+      minHeight: scale(48),
     },
     text: {
       color: colors.white,
       fontSize: FontSize.FONT_16Px,
-      fontWeight: '400',
+      fontWeight: '700',
     },
   });

@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { ImagePlus, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import ImagePreview from "@/components/ImagePreview";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -175,7 +176,7 @@ const SuperAdminRegister = () => {
                 <p className="text-xs text-slate-500">JPEG, PNG or WebP, up to 15 MB.</p>
                 {profilePreview ? (
                   <div className="flex items-center gap-3">
-                    <img
+                    <ImagePreview
                       src={profilePreview}
                       alt="Selected profile preview"
                       className="h-20 w-20 rounded-full object-cover"

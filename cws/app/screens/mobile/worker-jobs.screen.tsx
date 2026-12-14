@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
-  Image,
+  KeyboardAvoidingView,
   Linking,
   Modal,
   PermissionsAndroid,
   Platform,
 
   RefreshControl,
+  ScrollView,
   StyleSheet,
 
 
@@ -22,6 +23,7 @@ import {
   request as requestPermission,
 } from 'react-native-permissions';
 import Feather from 'react-native-vector-icons/Feather';
+import RemoteImage from '../../components/mobile/RemoteImage';
 import {
   ActionButton,
   Card,
@@ -60,6 +62,7 @@ import {
   shouldShowStartWorkAction,
   type WorkAction,
 } from '../../store/worker-workflow';
+import {useReducedMotion} from '../../components/mobile/motion';
 
 const errorMessage = (error: unknown) => {
   const value = error as { data?: { message?: string }; message?: string };
@@ -496,9 +499,10 @@ const WorkerJobsScreen = () => {
         ) : undefined
       }
       listKeyExtractor={job => job._id}
-      renderListItem={({ item: job }) => (
+      renderListItem={({ item: job, index }) => (
         <JobCard
           job={job}
+          entranceIndex={index}
           requireCarScan={requireCarScan}
           disabled={mutation.isLoading || assignmentResponseMutation.isLoading}
           qrDisabled={qrMutation.isLoading}
@@ -751,6 +755,7 @@ const ScheduleStat = ({
 
 const JobCard = ({
   job,
+  entranceIndex,
   requireCarScan,
   disabled,
   qrDisabled,
@@ -768,6 +773,7 @@ const JobCard = ({
   actionError,
 }: {
   job: Booking;
+  entranceIndex: number;
   requireCarScan: boolean;
   disabled: boolean;
   qrDisabled: boolean;
@@ -795,6 +801,7 @@ const JobCard = ({
   actionError: string;
 }) => {
   console.log('job', job);
+  const reduceMotion = useReducedMotion();
   const [notes, setNotes] = useState(job.workerNotes || '');
   const [inspectionDraft, setInspectionDraft] = useState<TVehicleInspectionDraft>(
     () => getInspectionDraft(job.vehicleInspection),
@@ -1037,6 +1044,7 @@ const JobCard = ({
     <Card style={styles.jobCard}>
       <ListItemPressable
         accessibilityLabel={`View ${job.serviceNameSnapshot || 'job'} details`}
+        entranceIndex={entranceIndex}
         onPress={() => setTimelineExpanded(true)}
         style={styles.jobSummary}
       >
@@ -1258,7 +1266,7 @@ const JobCard = ({
             value={job.remarks || 'No booking note'}
           />
           {carDetails?.imageUrl ? (
-            <Image
+            <RemoteImage
               source={{ uri: carDetails.imageUrl }}
               style={styles.vehiclePhoto}
               resizeMode="cover"
@@ -1278,7 +1286,7 @@ const JobCard = ({
             <>
               <View style={styles.customerIdentity}>
                 {customer.imageUrl ? (
-                  <Image
+                  <RemoteImage
                     source={{ uri: customer.imageUrl }}
                     style={styles.customerAvatar}
                   />
@@ -1299,9 +1307,7 @@ const JobCard = ({
                 <ActionButton
                   title="Call customer"
                   variant="secondary"
-                  onPress={() =>
-                    openExternalUrl(`tel:${customer.phone}`)
-                  }
+                  onPress={() => openExternalUrl(`tel:${customer.phone}`)}
                 />
               ) : null}
               <DetailRow title="Email" value={customer.email || '—'} />
@@ -1321,7 +1327,7 @@ const JobCard = ({
             <View style={styles.photoItem}>
               <Text style={styles.copy}>Before cleaning</Text>
               {photoPreviews.beforePhoto || job.beforePhoto ? (
-                <Image
+                <RemoteImage
                   source={{
                     uri: photoPreviews.beforePhoto || job.beforePhoto || '',
                   }}
@@ -1342,7 +1348,7 @@ const JobCard = ({
             <View style={styles.photoItem}>
               <Text style={styles.copy}>After cleaning</Text>
               {photoPreviews.afterPhoto || job.afterPhoto ? (
-                <Image
+                <RemoteImage
                   source={{
                     uri: photoPreviews.afterPhoto || job.afterPhoto || '',
                   }}
@@ -1636,7 +1642,7 @@ const JobCard = ({
                 }
                 value={inspectionDraft.notes}
                 onChangeText={value =>
-                  setInspectionDraft(current => ({...current, notes: value}))
+                  setInspectionDraft(current => ({ ...current, notes: value }))
                 }
                 multiline
                 maxLength={1000}
@@ -1756,7 +1762,7 @@ const JobCard = ({
               </Pressable>
             ))}
             {photoPreviews.afterPhoto || job.afterPhoto ? (
-              <Image
+              <RemoteImage
                 source={{
                   uri: photoPreviews.afterPhoto || job.afterPhoto || '',
                 }}
@@ -1822,9 +1828,10 @@ const JobCard = ({
       <Modal
         visible={completionModalVisible}
         transparent
-        animationType="fade"
+        animationType={reduceMotion ? 'none' : 'fade'}
         onRequestClose={() => setCompletionModalVisible(false)}
       >
+<<<<<<< HEAD
         <View style={styles.completionModalBackdrop}>
           <Card style={styles.completionModalCard}>
             <Text style={styles.sectionTitle}>Confirm service completion</Text>
@@ -1879,33 +1886,106 @@ const JobCard = ({
                     job.paymentMethod === 'Cash' &&
                     job.paymentStatus !== 'Paid') &&
                     cashReceivedChoice === null)
+=======
+        <KeyboardAvoidingView
+          style={styles.completionModalKeyboardAvoiding}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <ScrollView
+            style={styles.completionModalScroll}
+            contentContainerStyle={styles.completionModalBackdrop}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={
+              Platform.OS === 'ios' ? 'interactive' : 'on-drag'
+            }
+            showsVerticalScrollIndicator={false}
+          >
+            <Card style={styles.completionModalCard}>
+              <Text style={styles.sectionTitle}>
+                Confirm service completion
+              </Text>
+              <Text style={styles.copy}>
+                Ask the customer to show the one-time code in their booking
+                details, then enter it here.
+              </Text>
+              <TextField
+                accessibilityLabel="Customer service completion code"
+                placeholder="6-digit customer code"
+                value={completionOtp}
+                onChangeText={value =>
+                  setCompletionOtp(value.replace(/\D/g, '').slice(0, 6))
+>>>>>>> 85c1ddb (new_Changes)
                 }
-                onPress={() => {
-                  if (completionOtp.length !== 6) return;
-                  if (
-                    job.paymentType === 'Individual' &&
-                    job.paymentMethod === 'Cash' &&
-                    job.paymentStatus !== 'Paid' &&
-                    cashReceivedChoice === null
-                  ) {
-                    return;
-                  }
-                  onAction(
-                    'done',
-                    job.paymentType === 'Individual' &&
-                      job.paymentMethod === 'Cash' &&
-                      job.paymentStatus !== 'Paid'
-                      ? cashReceivedChoice ?? undefined
-                      : undefined,
-                    completionOtp,
-                  );
-                  setCompletionModalVisible(false);
-                }}
-                style={styles.action}
+                keyboardType="number-pad"
+                maxLength={6}
               />
-            </View>
-          </Card>
-        </View>
+              {job.paymentType === 'Individual' &&
+              job.paymentMethod === 'Cash' &&
+              job.paymentStatus !== 'Paid' ? (
+                <>
+                  <Text style={styles.copy}>
+                    Was ₹{Number(job.amountPayable || 0).toFixed(2)} collected?
+                  </Text>
+                  <View style={styles.actions}>
+                    {([false, true] as const).map(received => (
+                      <ActionButton
+                        key={String(received)}
+                        title={received ? 'Cash received' : 'Not received'}
+                        variant={
+                          cashReceivedChoice === received
+                            ? 'primary'
+                            : 'secondary'
+                        }
+                        onPress={() => setCashReceivedChoice(received)}
+                        style={styles.action}
+                      />
+                    ))}
+                  </View>
+                </>
+              ) : null}
+              <View style={styles.actions}>
+                <ActionButton
+                  title="Cancel"
+                  variant="secondary"
+                  onPress={() => setCompletionModalVisible(false)}
+                  style={styles.action}
+                />
+                <ActionButton
+                  title="Complete service"
+                  disabled={
+                    completionOtp.length !== 6 ||
+                    (job.paymentType === 'Individual' &&
+                      job.paymentMethod === 'Cash' &&
+                      job.paymentStatus !== 'Paid' &&
+                      cashReceivedChoice === null)
+                  }
+                  onPress={() => {
+                    if (completionOtp.length !== 6) return;
+                    if (
+                      job.paymentType === 'Individual' &&
+                      job.paymentMethod === 'Cash' &&
+                      job.paymentStatus !== 'Paid' &&
+                      cashReceivedChoice === null
+                    ) {
+                      return;
+                    }
+                    onAction(
+                      'done',
+                      job.paymentType === 'Individual' &&
+                        job.paymentMethod === 'Cash' &&
+                        job.paymentStatus !== 'Paid'
+                        ? cashReceivedChoice ?? undefined
+                        : undefined,
+                      completionOtp,
+                    );
+                    setCompletionModalVisible(false);
+                  }}
+                  style={styles.action}
+                />
+              </View>
+            </Card>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Modal>
     </Card>
   );
@@ -2098,6 +2178,15 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: '#F8FAFC',
   },
+  completionModalBackdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: 22,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+  },
+  completionModalKeyboardAvoiding: {flex: 1},
+  completionModalScroll: {flex: 1},
+  completionModalCard: {padding: 18, gap: 12},
   etaForm: {gap: 8},
   sectionHeading: {
     flexDirection: 'row',

@@ -61,6 +61,7 @@ import SortableTableHead from "@/components/SortableTableHead";
 import useServerTable from "@/components/useServerTable";
 import ListPagination from "@/components/ListPagination";
 import IconActionButton from "@/components/IconActionButton";
+import { isDecimalInput, parsePriceInput } from "@/utils/decimalInput";
 
 type TStatus = "Active" | "Inactive";
 type TMode = "add" | "edit" | "view";
@@ -264,7 +265,7 @@ const WashServicePage: React.FC = () => {
     event.preventDefault();
     setActionError("");
 
-    const price = Number(form.price);
+    const price = parsePriceInput(form.price);
     const durationMinutes = Number(form.durationMinutes);
 
     if (!form.name.trim()) {
@@ -272,7 +273,7 @@ const WashServicePage: React.FC = () => {
       return;
     }
 
-    if (!Number.isFinite(price) || price < 0) {
+    if (price === null) {
       setActionError("Enter a valid service price.");
       return;
     }
@@ -717,16 +718,18 @@ const WashServicePage: React.FC = () => {
                 <Label htmlFor="servicePrice">Price (₹) *</Label>
                 <Input
                   id="servicePrice"
-                  type="number"
-                  min="0"
-                  step="0.01"
+                  type="text"
+                  inputMode="decimal"
+                  pattern="[0-9]*([.][0-9]{0,2})?"
                   value={form.price}
-                  onChange={(event) =>
-                    setForm((previous) => ({
-                      ...previous,
-                      price: event.target.value,
-                    }))
-                  }
+                  onChange={(event) => {
+                    if (isDecimalInput(event.target.value)) {
+                      setForm((previous) => ({
+                        ...previous,
+                        price: event.target.value,
+                      }));
+                    }
+                  }}
                   required
                   disabled={mode === "view"}
                 />

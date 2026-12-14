@@ -1,4 +1,8 @@
 const earthRadiusMeters = 6_371_000;
+const configuredRadius = Number(process.env.ATTENDANCE_GEOFENCE_RADIUS_METERS);
+
+export const ATTENDANCE_GEOFENCE_RADIUS_METERS =
+  configuredRadius === 400 || configuredRadius === 500 ? configuredRadius : 500;
 
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
 
@@ -18,5 +22,10 @@ export const distanceBetweenCoordinatesMeters = (
   return 2 * earthRadiusMeters * Math.asin(Math.sqrt(haversine));
 };
 
-export const isWithinAttendanceGeofence = (distanceMeters: number) =>
-  Number.isFinite(distanceMeters) && distanceMeters <= 150;
+export const isWithinAttendanceGeofence = (
+  distanceMeters: number,
+  radiusMeters = ATTENDANCE_GEOFENCE_RADIUS_METERS,
+) =>
+  Number.isFinite(distanceMeters) &&
+  Number.isFinite(radiusMeters) &&
+  distanceMeters <= radiusMeters;

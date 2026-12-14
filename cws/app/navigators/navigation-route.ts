@@ -2,7 +2,7 @@ import type {NavigatorScreenParams} from '@react-navigation/native';
 
 export type CustomerTabParamList = {
   ['CustomerDashboard']: undefined;
-  ['CustomerBooking']: undefined;
+  ['CustomerBooking']: {mode?: 'Individual' | 'Membership'} | undefined;
   ['CustomerProfile']: undefined;
 };
 
@@ -37,7 +37,7 @@ export type NavigatorParamList = {
   ['AuthScreen']: undefined;
   ['CustomerDashboard']: undefined;
   ['CustomerMain']: NavigatorScreenParams<CustomerTabParamList> | undefined;
-  ['CustomerBooking']: undefined;
+  ['CustomerBooking']: {mode?: 'Individual' | 'Membership'} | undefined;
   ['CustomerBookings']: undefined;
   ['CustomerTransactions']: undefined;
   ['CustomerWallet']: undefined;

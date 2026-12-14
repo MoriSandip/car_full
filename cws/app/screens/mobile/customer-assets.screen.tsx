@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
-  Image,
   PermissionsAndroid,
 
   Platform,
@@ -17,13 +16,13 @@ import {
   type Asset,
 } from 'react-native-image-picker';
 import {
+  createImageUploadFormData,
   describeImageAsset,
-  MAX_IMAGE_UPLOAD_BASE64_LENGTH,
-  MAX_IMAGE_UPLOAD_SIZE_BYTES,
-  normalizeImageAsset,
+  getImageUploadDescriptor,
   photoPickerOptions,
 } from '../../utils/mobile-image';
 import Feather from 'react-native-vector-icons/Feather';
+import RemoteImage from '../../components/mobile/RemoteImage';
 import {
   ActionButton,
   Card,
@@ -74,12 +73,6 @@ const verificationOptions = [
   { label: 'Pending', value: 'PENDING' },
   { label: 'Verified', value: 'VERIFIED' },
   { label: 'Rejected', value: 'REJECTED' },
-];
-const flatStatusOptions = [
-  { label: 'All occupancy statuses', value: 'All' },
-  { label: 'Available', value: 'Available' },
-  { label: 'Occupied', value: 'Occupied' },
-  { label: 'Maintenance', value: 'Maintenance' },
 ];
 const carStatusOptions = [
   { label: 'All vehicle statuses', value: 'All' },
@@ -277,16 +270,15 @@ const CustomerAssetsScreen = ({ route }: Props) => {
     setNotice('');
     if (
       !flatForm.societyId ||
-      !flatForm.flatNumber.trim() ||
-      !flatForm.flatType.trim()
+      !flatForm.flatNumber.trim()
     ) {
-      setError('Choose a verified society and enter the flat number and type.');
+      setError('Choose a verified society and enter the flat number.');
       return;
     }
     const body = {
       ...flatForm,
       flatNumber: flatForm.flatNumber.trim(),
-      flatType: flatForm.flatType.trim(),
+      flatType: flatForm.flatType.trim() || '2BHK',
       floorNumber:
         flatForm.floorNumber === undefined
           ? undefined
@@ -330,16 +322,13 @@ const CustomerAssetsScreen = ({ route }: Props) => {
     try {
       let imageUrl = carForm.imageUrl || '';
       if (pickedCarImage) {
-        const { base64, type } = normalizeImageAsset(pickedCarImage);
-        if (base64.length > MAX_IMAGE_UPLOAD_BASE64_LENGTH) {
-          throw new Error('Car image must be 15 MB or smaller.');
-        }
+        const formData = createImageUploadFormData(pickedCarImage);
         setImageUploading(true);
-        const uploadedImage = await uploadImage({
-          image: base64,
-          mimeType: type,
-        }).unwrap();
+        const uploadedImage = await uploadImage(formData).unwrap();
         imageUrl = uploadedImage.data.url;
+        setCarForm(previous => ({ ...previous, imageUrl }));
+        setCarImagePreview(imageUrl);
+        setPickedCarImage(null);
       }
       const body = {
         ...carForm,
@@ -391,7 +380,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
           return;
         }
       }
-      const options = photoPickerOptions(0.7, 1280);
+      const options = photoPickerOptions(0.7, 1280, false);
       const result =
         source === 'camera'
           ? await launchCamera({
@@ -414,27 +403,9 @@ const CustomerAssetsScreen = ({ route }: Props) => {
         setError(describeImageAsset());
         return;
       }
+      const descriptor = getImageUploadDescriptor(asset);
       setPickedCarImage(asset);
-      setCarImagePreview(asset.uri || '');
-      const normalizedAsset = normalizeImageAsset(asset);
-      if (!asset.uri) {
-        setError(
-          `Image data is available, but the picker did not return a preview URI. ${describeImageAsset(
-            asset,
-          )}`,
-        );
-        return;
-      }
-      if (
-        (normalizedAsset.fileSize !== undefined &&
-          normalizedAsset.fileSize > MAX_IMAGE_UPLOAD_SIZE_BYTES) ||
-        normalizedAsset.base64.length > MAX_IMAGE_UPLOAD_BASE64_LENGTH
-      ) {
-        setError('Car image must be 15 MB or smaller.');
-        return;
-      }
-      setPickedCarImage(normalizedAsset);
-      setCarImagePreview(normalizedAsset.uri || '');
+      setCarImagePreview(descriptor.uri);
     } catch (pickerError) {
       setError(errorText(pickerError));
     }
@@ -574,6 +545,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
         return false;
       }
       if (
+        item.type === 'car' &&
         assetStatusFilter !== 'All' &&
         item.value.status !== assetStatusFilter
       ) {
@@ -585,10 +557,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
           ? [
               item.value.flatNumber,
               item.value.block,
-              item.value.flatType,
               item.value.floorNumber,
-              item.value.area,
-              item.value.status,
               item.value.verificationStatus,
               label(item.value.societyId),
             ]
@@ -615,7 +584,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
     verificationOptions.find(option => option.value === verificationFilter)
       ?.label ?? verificationFilter;
   const assetStatusOptions =
-    section === 'flat' ? flatStatusOptions : carStatusOptions;
+    carStatusOptions;
   const assetStatusLabel =
     assetStatusOptions.find(option => option.value === assetStatusFilter)
       ?.label ?? assetStatusFilter;
@@ -687,11 +656,12 @@ const CustomerAssetsScreen = ({ route }: Props) => {
         )
       }
       listKeyExtractor={item => item.value._id}
-      renderListItem={({ item }) => {
+      renderListItem={({ item, index }) => {
         if (item.type === 'society') {
           return (
             <SocietyCard
               society={item.value}
+              entranceIndex={index}
               onPress={() => setSelectedSociety(item.value)}
             />
           );
@@ -700,6 +670,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
           return (
             <FlatCard
               flat={item.value}
+              entranceIndex={index}
               onPress={() => setSelectedFlat(item.value)}
               onEdit={() => startFlatEdit(item.value)}
               onDelete={() => removeFlat(item.value)}
@@ -710,6 +681,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
         return (
           <CarCard
             car={item.value}
+            entranceIndex={index}
             onPress={() => setSelectedCar(item.value)}
             onEdit={() => startCarEdit(item.value)}
             onDelete={() => removeCar(item.value)}
@@ -771,7 +743,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
         filterAccessibilityLabel={`Filter ${section} records`}
         hasActiveFilters={
           verificationFilter !== 'All' ||
-          (section !== 'society' && assetStatusFilter !== 'All')
+          (section === 'car' && assetStatusFilter !== 'All')
         }
         onFilterPress={() => {
           setDraftVerificationFilter(verificationFilter);
@@ -785,11 +757,14 @@ const CustomerAssetsScreen = ({ route }: Props) => {
           <Text style={styles.activeFilter}>
             {section === 'society'
               ? verificationLabel
-              : verificationFilter === 'All' && assetStatusFilter === 'All'
+              : verificationFilter === 'All' &&
+                  (section !== 'car' || assetStatusFilter === 'All')
               ? 'All statuses'
               : [
                   verificationFilter !== 'All' ? verificationLabel : null,
-                  assetStatusFilter !== 'All' ? assetStatusLabel : null,
+                  section === 'car' && assetStatusFilter !== 'All'
+                    ? assetStatusLabel
+                    : null,
                 ]
                   .filter(Boolean)
                   .join(' · ')}
@@ -811,13 +786,12 @@ const CustomerAssetsScreen = ({ route }: Props) => {
             options: verificationOptions,
             onChange: setDraftVerificationFilter,
           },
-          ...(section === 'society'
+          ...(section !== 'car'
             ? []
             : [
                 {
                   key: 'assetStatus',
-                  title:
-                    section === 'flat' ? 'Occupancy status' : 'Vehicle status',
+                  title: 'Vehicle status',
                   value: draftAssetStatusFilter,
                   defaultValue: 'All',
                   options: assetStatusOptions,
@@ -828,7 +802,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
         onApply={() => {
           setVerificationFilter(draftVerificationFilter);
           setAssetStatusFilter(
-            section === 'society' ? 'All' : draftAssetStatusFilter,
+            section === 'car' ? draftAssetStatusFilter : 'All',
           );
         }}
         onReset={() => {
@@ -988,24 +962,6 @@ const CustomerAssetsScreen = ({ route }: Props) => {
                 }
                 keyboardType="number-pad"
               />
-              <TextField
-                placeholder="Flat type (e.g. 2BHK) *"
-                value={flatForm.flatType}
-                onChangeText={flatType =>
-                  setFlatForm({ ...flatForm, flatType })
-                }
-              />
-              <TextField
-                placeholder="Area (sq. ft.)"
-                value={flatForm.area?.toString() ?? ''}
-                onChangeText={value =>
-                  setFlatForm({
-                    ...flatForm,
-                    area: value ? Number(value) : undefined,
-                  })
-                }
-                keyboardType="decimal-pad"
-              />
             </Card>
             <ActionButton
               title={
@@ -1139,10 +1095,10 @@ const CustomerAssetsScreen = ({ route }: Props) => {
               <FormSectionHeader
                 icon="image"
                 title="Car photo"
-                subtitle="Optional · JPEG or PNG up to 15 MB"
+                subtitle="Optional · JPEG, PNG, or WebP up to 15 MB"
               />
               {carImagePreview ? (
-                <Image
+                <RemoteImage
                   source={{ uri: carImagePreview }}
                   style={styles.carImagePreview}
                   onError={event =>
@@ -1171,15 +1127,14 @@ const CustomerAssetsScreen = ({ route }: Props) => {
                   carUpdateMutation.isLoading
                 }
               />
-              {pickedCarImage ? (
+              {carImagePreview ? (
                 <ActionButton
-                  title="Remove selected image"
+                  title="Remove car image"
                   variant="secondary"
                   onPress={() => {
                     setPickedCarImage(null);
-                    setCarImagePreview(
-                      editingCar ? selectedCar?.imageUrl ?? '' : '',
-                    );
+                    setCarForm(previous => ({ ...previous, imageUrl: '' }));
+                    setCarImagePreview('');
                   }}
                   disabled={
                     imageUploading ||
@@ -1317,14 +1272,12 @@ const CustomerAssetsScreen = ({ route }: Props) => {
                     {selectedFlat.flatNumber}
                   </Text>
                   <Text style={styles.detail} numberOfLines={1}>
-                    {label(selectedFlat.societyId)} ·{' '}
-                    {selectedFlat.flatType || 'Flat'}
+                    {label(selectedFlat.societyId)}
                   </Text>
                 </View>
                 <Status value={selectedFlat.verificationStatus} />
               </View>
               <View style={styles.assetTagRow}>
-                <Status value={selectedFlat.status} />
                 {selectedFlat.floorNumber !== undefined ? (
                   <View style={styles.assetTag}>
                     <Text style={styles.assetTag}>
@@ -1332,6 +1285,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
                     </Text>
                   </View>
                 ) : null}
+<<<<<<< HEAD
                 {selectedFlat.area ? (
                   <View style={styles.assetTag}>
                     <Text style={styles.assetTag}>
@@ -1339,6 +1293,8 @@ const CustomerAssetsScreen = ({ route }: Props) => {
                     </Text>
                   </View>
                 ) : null}
+=======
+>>>>>>> 85c1ddb (new_Changes)
               </View>
             </Card>
             <AssetSection icon="grid" title="Flat information">
@@ -1346,16 +1302,9 @@ const CustomerAssetsScreen = ({ route }: Props) => {
                 title="Society"
                 value={label(selectedFlat.societyId)}
               />
-              <AssetDetail title="Type" value={selectedFlat.flatType} />
               <AssetDetail
                 title="Floor"
                 value={selectedFlat.floorNumber?.toString()}
-              />
-              <AssetDetail
-                title="Area"
-                value={
-                  selectedFlat.area ? `${selectedFlat.area} sq. ft.` : undefined
-                }
               />
               <AssetDetail
                 title="Description"
@@ -1366,10 +1315,6 @@ const CustomerAssetsScreen = ({ route }: Props) => {
               <AssetDetail
                 title="Verification status"
                 value={selectedFlat.verificationStatus}
-              />
-              <AssetDetail
-                title="Occupancy status"
-                value={selectedFlat.status}
               />
               <AssetDetail
                 title="Admin note"
@@ -1388,7 +1333,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
           <>
             <Card style={styles.detailHero}>
               {selectedCar.imageUrl ? (
-                <Image
+                <RemoteImage
                   source={{ uri: selectedCar.imageUrl }}
                   style={styles.carDetailImage}
                 />
@@ -1495,7 +1440,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
             <Text style={styles.cardTitle}>
               {carQrQuery.data.data.registrationNumber}
             </Text>
-            <Image
+            <RemoteImage
               source={{uri: carQrQuery.data.data.qrCodeImage}}
               style={styles.qrCodeImage}
               resizeMode="contain"
@@ -1670,13 +1615,16 @@ const Status = ({ value }: { value: string }) => {
 const SocietyCard = ({
   society,
   onPress,
+  entranceIndex,
 }: {
   society: Society;
   onPress: () => void;
+  entranceIndex: number;
 }) => (
   <Card style={styles.assetCard}>
     <ListItemPressable
       accessibilityLabel={`View ${society.name} details`}
+      entranceIndex={entranceIndex}
       onPress={onPress}
       style={styles.assetSummary}
     >
@@ -1715,16 +1663,19 @@ const FlatCard = ({
   onEdit,
   onDelete,
   busy,
+  entranceIndex,
 }: {
   flat: Flat;
   onPress: () => void;
   onEdit: () => void;
   onDelete: () => void;
   busy: boolean;
+  entranceIndex: number;
 }) => (
   <Card style={styles.assetCard}>
     <ListItemPressable
       accessibilityLabel={`View flat ${flat.flatNumber} details`}
+      entranceIndex={entranceIndex}
       onPress={onPress}
       style={styles.assetSummary}
     >
@@ -1744,21 +1695,27 @@ const FlatCard = ({
         <Status value={flat.verificationStatus || 'PENDING'} />
       </View>
       <View style={styles.assetTagRow}>
+<<<<<<< HEAD
         <View style={styles.assetTag}>
           <Feather name="layers" size={12} color={colors.primary} />
           <Text style={styles.assetTag}>{flat.flatType || 'Flat'}</Text>
         </View>
         <Status value={flat.status} />
+=======
+>>>>>>> 85c1ddb (new_Changes)
         {flat.floorNumber !== undefined ? (
           <View style={styles.assetTag}>
             <Text style={styles.assetTag}>Floor {flat.floorNumber}</Text>
           </View>
         ) : null}
+<<<<<<< HEAD
         {flat.area ? (
           <View style={styles.assetTag}>
             <Text style={styles.assetTag}>{flat.area} sq. ft.</Text>
           </View>
         ) : null}
+=======
+>>>>>>> 85c1ddb (new_Changes)
       </View>
       {flat.verificationNote ? (
         <Text style={styles.note} numberOfLines={2}>
@@ -1786,22 +1743,25 @@ const CarCard = ({
   onEdit,
   onDelete,
   busy,
+  entranceIndex,
 }: {
   car: Car;
   onPress: () => void;
   onEdit: () => void;
   onDelete: () => void;
   busy: boolean;
+  entranceIndex: number;
 }) => (
   <Card style={styles.assetCard}>
     <ListItemPressable
       accessibilityLabel={`View ${car.registrationNumber} details`}
+      entranceIndex={entranceIndex}
       onPress={onPress}
       style={styles.assetSummary}
     >
       <View style={styles.assetCardHeader}>
         {car.imageUrl ? (
-          <Image source={{ uri: car.imageUrl }} style={styles.carThumbnail} />
+          <RemoteImage source={{ uri: car.imageUrl }} style={styles.carThumbnail} />
         ) : (
           <View style={styles.assetIcon}>
             <Feather name="truck" size={18} color={colors.primary} />

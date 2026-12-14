@@ -2,6 +2,8 @@ import { FormEvent, useState } from "react";
 import { LifeBuoy, Search, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import ImagePreview from "@/components/ImagePreview";
+import { resolveImageUrl } from "@/utils/imageUrl";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { useSupportReadOnly } from "@/components/layout/SupportModeReadOnlyContext";
@@ -354,7 +356,7 @@ const ComplaintManagement = () => {
                     <div className="mt-2 flex flex-wrap gap-3 text-sm">
                       {linkedBooking.beforePhoto ? (
                         <a
-                          href={linkedBooking.beforePhoto}
+                          href={resolveImageUrl(linkedBooking.beforePhoto)}
                           target="_blank"
                           rel="noreferrer"
                           className="text-primary underline"
@@ -364,7 +366,7 @@ const ComplaintManagement = () => {
                       ) : null}
                       {linkedBooking.afterPhoto ? (
                         <a
-                          href={linkedBooking.afterPhoto}
+                          href={resolveImageUrl(linkedBooking.afterPhoto)}
                           target="_blank"
                           rel="noreferrer"
                           className="text-primary underline"
@@ -382,11 +384,11 @@ const ComplaintManagement = () => {
                       {ticket.evidenceUrls.map((url, index) => (
                         <a
                           key={`${url}-${index}`}
-                          href={url}
+                          href={resolveImageUrl(url)}
                           target="_blank"
                           rel="noreferrer"
                         >
-                          <img
+                          <ImagePreview
                             src={url}
                             alt={`Customer damage evidence ${index + 1}`}
                             className="h-24 w-32 rounded object-cover"

@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import ImagePreview from "@/components/ImagePreview";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -39,7 +40,10 @@ import type {
   TCarType,
 } from "@/redux/features/car/carApi";
 import imageUpload from "@/utils/ImageUp";
-import { MAX_IMAGE_UPLOAD_SIZE_BYTES } from "@/utils/imageLimits";
+import {
+  getSupportedImageMimeType,
+  MAX_IMAGE_UPLOAD_SIZE_BYTES,
+} from "@/utils/imageLimits";
 
 type TVerificationStatus = "PENDING" | "VERIFIED" | "REJECTED";
 
@@ -462,10 +466,14 @@ const CarForm: React.FC<CarFormProps> = ({
         const uploaded = (await imageUpload(imageFile)) as {
           data?: { url?: string };
         };
-        if (!uploaded.data?.url) {
+        const imageUrl = uploaded.data?.url;
+        if (!imageUrl) {
           throw new Error("Car image upload failed. Please try again.");
         }
-        payload.imageUrl = uploaded.data.url;
+        payload.imageUrl = imageUrl;
+        setForm((previous) => ({ ...previous, imageUrl }));
+        setImageFile(null);
+        if (imageInputRef.current) imageInputRef.current.value = "";
       }
       await onSubmit(payload);
     } catch (submitError: any) {
@@ -865,7 +873,7 @@ const CarForm: React.FC<CarFormProps> = ({
                   disabled={isView || loading || imageUploading}
                   onChange={(event) => {
                     const file = event.target.files?.[0] ?? null;
-                    if (file && (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > MAX_IMAGE_UPLOAD_SIZE_BYTES)) {
+                    if (file && (!getSupportedImageMimeType(file) || file.size > MAX_IMAGE_UPLOAD_SIZE_BYTES)) {
                       setError("Choose a JPEG, PNG, or WebP image up to 15 MB.");
                       event.target.value = "";
                       return;
@@ -876,18 +884,22 @@ const CarForm: React.FC<CarFormProps> = ({
                 />
                 {imagePreview ? (
                   <div className="space-y-2">
-                    <img
+                    <ImagePreview
                       src={imagePreview}
                       alt="Car preview"
                       className="h-40 w-full rounded-md border object-cover sm:max-w-sm"
                     />
-                    {imageFile ? (
+                    {imagePreview ? (
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
                         onClick={() => {
                           setImageFile(null);
+                          setForm((previous) => ({
+                            ...previous,
+                            imageUrl: "",
+                          }));
                           if (imageInputRef.current) {
                             imageInputRef.current.value = "";
                           }

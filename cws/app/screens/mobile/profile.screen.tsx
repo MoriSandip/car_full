@@ -1,6 +1,11 @@
 import React, {useEffect, useState} from 'react';
+<<<<<<< HEAD
 import {Image,  StyleSheet,  } from 'react-native';
 import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
+=======
+import {Pressable, StyleSheet, Text, View} from 'react-native';
+import RemoteImage from '../../components/mobile/RemoteImage';
+>>>>>>> 85c1ddb (new_Changes)
 import Feather from 'react-native-vector-icons/Feather';
 import {
   Card,
@@ -132,7 +137,7 @@ const ProfileScreen = () => {
         <View style={styles.heroDecoration} />
         <View style={styles.heroTop}>
         {profile?.imageUrl ? (
-          <Image source={{uri: profile.imageUrl}} style={styles.avatar} />
+          <RemoteImage source={{uri: profile.imageUrl}} style={styles.avatar} />
         ) : (
           <View style={styles.avatar}>
             <Text style={styles.avatar}>{initials || 'CW'}</Text>

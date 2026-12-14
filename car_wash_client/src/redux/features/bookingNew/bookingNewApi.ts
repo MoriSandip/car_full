@@ -115,7 +115,7 @@ export type BookingPayload = {
   slotId?: string;
   membershipId?: string;
   bookingDate: string;
-  bookingTime: string;
+  bookingTime?: string;
   paymentType: "Membership" | "Individual";
   paymentMethod?: "Stripe" | "Cash" | "UPI";
   remarks?: string;

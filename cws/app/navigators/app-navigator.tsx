@@ -1,9 +1,14 @@
+<<<<<<< HEAD
 import React, {useEffect, useState} from 'react';
+=======
+import React, {useEffect, useRef} from 'react';
+>>>>>>> 85c1ddb (new_Changes)
 import {
-  ActivityIndicator,
+  Animated,
   Pressable,
   StatusBar,
   StyleSheet,
+  StatusBar,
   Text,
   View,
 } from 'react-native';
@@ -20,11 +25,16 @@ import {createStackNavigator} from '@react-navigation/stack';
 import Feather from 'react-native-vector-icons/Feather';
 
 import {NavigatorParamList} from './navigation-route';
+<<<<<<< HEAD
 import { mobileTheme } from '../theme/mobile-theme';
 import {
   MobileSettingsProvider,
   useMobileSettings,
 } from '../settings/mobile-settings';
+=======
+import {useMobilePalette} from '../theme/mobile-theme';
+import {motion, stackTransition, useReducedMotion} from '../components/mobile/motion';
+>>>>>>> 85c1ddb (new_Changes)
 import {store} from '../store/store';
 import {restoreCredentials} from '../store/auth.slice';
 import {useAppSelector} from '../store/hooks';
@@ -55,6 +65,7 @@ import OnboardingScreen from '../screens/mobile/onboarding.screen';
 import ApiRequestUi from '../components/mobile/api-request-ui';
 import PaymentReturnHandler from '../components/mobile/payment-return-handler';
 import {MobileDrawerProvider} from '../components/mobile/ui';
+import MotionAwareActivityIndicator from '../components/mobile/motion-aware-activity-indicator';
 import {activityApi} from '../store/activity.api';
 import {useGetMyCompanyFeaturesQuery} from '../store/company.api';
 import type {CompanyFeatures} from '../store/company.api';
@@ -66,20 +77,72 @@ const Tab = createBottomTabNavigator<NavigatorParamList>();
 const navigationContainerRef =
   createNavigationContainerRef<NavigatorParamList>();
 
-const HomeTabIcon = ({color, size}: {color: string; size: number}) => (
-  <Feather name="home" color={color} size={size} />
+const AnimatedTabIcon = ({
+  name,
+  color,
+  size,
+  focused,
+}: {
+  name: React.ComponentProps<typeof Feather>['name'];
+  color: string;
+  size: number;
+  focused: boolean;
+}) => {
+  const reducedMotion = useReducedMotion();
+  const progress = useRef(new Animated.Value(focused ? 1 : 0)).current;
+
+  useEffect(() => {
+    if (reducedMotion) {
+      progress.setValue(focused ? 1 : 0);
+      return;
+    }
+    const animation = Animated.spring(progress, {
+      toValue: focused ? 1 : 0,
+      ...motion.spring.tab,
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [focused, progress, reducedMotion]);
+
+  return (
+    <Animated.View
+      style={{
+        transform: [
+          {
+            scale: progress.interpolate({
+              inputRange: [0, 1],
+              outputRange: [1, 1.08],
+            }),
+          },
+          {
+            translateY: progress.interpolate({
+              inputRange: [0, 1],
+              outputRange: [1, -1],
+            }),
+          },
+        ],
+      }}
+    >
+      <Feather name={name} color={color} size={size} />
+    </Animated.View>
+  );
+};
+
+const HomeTabIcon = (props: {color: string; size: number; focused: boolean}) => (
+  <AnimatedTabIcon name="home" {...props} />
 );
-const BookingTabIcon = ({color, size}: {color: string; size: number}) => (
-  <Feather name="plus-circle" color={color} size={size} />
+const BookingTabIcon = (props: {color: string; size: number; focused: boolean}) => (
+  <AnimatedTabIcon name="plus-circle" {...props} />
 );
-const ProfileTabIcon = ({color, size}: {color: string; size: number}) => (
-  <Feather name="user" color={color} size={size} />
+const ProfileTabIcon = (props: {color: string; size: number; focused: boolean}) => (
+  <AnimatedTabIcon name="user" {...props} />
 );
-const ScheduleTabIcon = ({color, size}: {color: string; size: number}) => (
-  <Feather name="calendar" color={color} size={size} />
+const ScheduleTabIcon = (props: {color: string; size: number; focused: boolean}) => (
+  <AnimatedTabIcon name="calendar" {...props} />
 );
-const ClockTabIcon = ({color, size}: {color: string; size: number}) => (
-  <Feather name="clock" color={color} size={size} />
+const ClockTabIcon = (props: {color: string; size: number; focused: boolean}) => (
+  <AnimatedTabIcon name="clock" {...props} />
 );
 
 const activeRouteName = (
@@ -112,7 +175,11 @@ const trackMobileRoute = (
 };
 
 const CustomerTabs = ({features}: {features: CompanyFeatures}) => {
+<<<<<<< HEAD
   const {palette} = useMobileSettings();
+=======
+  const theme = useMobilePalette();
+>>>>>>> 85c1ddb (new_Changes)
   return (
   <Tab.Navigator
     initialRouteName={
@@ -120,6 +187,7 @@ const CustomerTabs = ({features}: {features: CompanyFeatures}) => {
     }
     screenOptions={{
       headerShown: false,
+<<<<<<< HEAD
       tabBarActiveTintColor: palette.primary,
       tabBarInactiveTintColor: palette.muted,
       tabBarStyle: [
@@ -129,8 +197,14 @@ const CustomerTabs = ({features}: {features: CompanyFeatures}) => {
           borderColor: palette.border,
         },
       ],
+=======
+      tabBarActiveTintColor: theme.primary,
+      tabBarInactiveTintColor: theme.muted,
+      tabBarStyle: [styles.tabBar, {backgroundColor: theme.surface, borderColor: theme.border}],
+>>>>>>> 85c1ddb (new_Changes)
       tabBarLabelStyle: styles.tabLabel,
       tabBarItemStyle: styles.tabItem,
+      tabBarHideOnKeyboard: true,
     }}>
     {features.bookings && (
       <Tab.Screen
@@ -168,7 +242,11 @@ const CustomerTabs = ({features}: {features: CompanyFeatures}) => {
 };
 
 const WorkerTabs = ({features}: {features: CompanyFeatures}) => {
+<<<<<<< HEAD
   const {palette} = useMobileSettings();
+=======
+  const theme = useMobilePalette();
+>>>>>>> 85c1ddb (new_Changes)
   return (
   <Tab.Navigator
     initialRouteName={
@@ -180,6 +258,7 @@ const WorkerTabs = ({features}: {features: CompanyFeatures}) => {
     }
     screenOptions={{
       headerShown: false,
+<<<<<<< HEAD
       tabBarActiveTintColor: palette.primary,
       tabBarInactiveTintColor: palette.muted,
       tabBarStyle: [
@@ -189,8 +268,14 @@ const WorkerTabs = ({features}: {features: CompanyFeatures}) => {
           borderColor: palette.border,
         },
       ],
+=======
+      tabBarActiveTintColor: theme.primary,
+      tabBarInactiveTintColor: theme.muted,
+      tabBarStyle: [styles.tabBar, {backgroundColor: theme.surface, borderColor: theme.border}],
+>>>>>>> 85c1ddb (new_Changes)
       tabBarLabelStyle: styles.tabLabel,
       tabBarItemStyle: styles.tabItem,
+      tabBarHideOnKeyboard: true,
     }}>
     {features.workers && features.bookings && (
       <Tab.Screen
@@ -238,8 +323,16 @@ const WorkerTabs = ({features}: {features: CompanyFeatures}) => {
   );
 };
 
-const CustomerFlow = ({features}: {features: CompanyFeatures}) => (
-  <Stack.Navigator screenOptions={{headerShown: false}}>
+const CustomerFlow = ({features}: {features: CompanyFeatures}) => {
+  const reducedMotion = useReducedMotion();
+  return (
+  <Stack.Navigator
+    screenOptions={{
+      headerShown: false,
+      animation: reducedMotion ? 'none' : 'fade_from_bottom',
+    transitionSpec: reducedMotion ? undefined : stackTransition,
+    }}
+  >
     <Stack.Screen
       name="CustomerMain"
       children={() => <CustomerTabs features={features} />}
@@ -283,10 +376,19 @@ const CustomerFlow = ({features}: {features: CompanyFeatures}) => (
     <Stack.Screen name="CustomerCompany" component={CompanyDetailsScreen} />
     <Stack.Screen name="Settings" component={SettingsScreen} />
   </Stack.Navigator>
-);
+  );
+};
 
-const WorkerFlow = ({features}: {features: CompanyFeatures}) => (
-  <Stack.Navigator screenOptions={{headerShown: false}}>
+const WorkerFlow = ({features}: {features: CompanyFeatures}) => {
+  const reducedMotion = useReducedMotion();
+  return (
+  <Stack.Navigator
+    screenOptions={{
+      headerShown: false,
+      animation: reducedMotion ? 'none' : 'fade_from_bottom',
+    transitionSpec: reducedMotion ? undefined : stackTransition,
+    }}
+  >
     <Stack.Screen
       name="WorkerMain"
       children={() => <WorkerTabs features={features} />}
@@ -313,9 +415,11 @@ const WorkerFlow = ({features}: {features: CompanyFeatures}) => (
     <Stack.Screen name="WorkerCompany" component={CompanyDetailsScreen} />
     <Stack.Screen name="Settings" component={SettingsScreen} />
   </Stack.Navigator>
-);
+  );
+};
 
 const AppFlow = () => {
+  const theme = useMobilePalette();
   const {hydrated, token, user} = useAppSelector(state => state.auth);
   const {palette} = useMobileSettings();
   const [onboardingComplete, setOnboardingComplete] = useState<
@@ -387,10 +491,16 @@ const AppFlow = () => {
 
   if (!hydrated || onboardingComplete === null) {
     return (
+<<<<<<< HEAD
       <View
         style={[styles.loading, { backgroundColor: palette.canvas }]}>
         <ActivityIndicator color={palette.primary} />
         <Text style={[styles.loadingText, { color: palette.muted }]}>
+=======
+      <View style={styles.loading}>
+        <MotionAwareActivityIndicator color={theme.primary} />
+        <Text style={[styles.loadingText, {color: theme.muted}]}>
+>>>>>>> 85c1ddb (new_Changes)
           Starting CarWash...
         </Text>
       </View>
@@ -415,6 +525,7 @@ const AppFlow = () => {
   if (shouldLoadFeatures && !featuresQuery.data?.data.features) {
     if (featuresQuery.isError) {
       return (
+<<<<<<< HEAD
         <View
           style={[styles.loading, { backgroundColor: palette.canvas }]}>
           <Text style={[styles.loadingText, { color: palette.muted }]}>
@@ -425,17 +536,31 @@ const AppFlow = () => {
               style={[styles.loadingText, { color: palette.primary }]}>
               Tap to retry
             </Text>
+=======
+        <View style={styles.loading}>
+          <Text style={[styles.loadingText, {color: theme.ink}]}>
+            Could not load company modules.
+          </Text>
+          <Pressable onPress={() => featuresQuery.refetch()}>
+            <Text style={[styles.loadingText, {color: theme.primary}]}>Tap to retry</Text>
+>>>>>>> 85c1ddb (new_Changes)
           </Pressable>
         </View>
       );
     }
     return (
+<<<<<<< HEAD
       <View
         style={[styles.loading, { backgroundColor: palette.canvas }]}>
         <ActivityIndicator color={palette.primary} />
         <Text style={[styles.loadingText, { color: palette.muted }]}>
           Loading company modules…
         </Text>
+=======
+      <View style={styles.loading}>
+        <MotionAwareActivityIndicator color={theme.primary} />
+        <Text style={[styles.loadingText, {color: theme.muted}]}>Loading company modules…</Text>
+>>>>>>> 85c1ddb (new_Changes)
       </View>
     );
   }
@@ -455,6 +580,7 @@ const AppFlow = () => {
   );
 };
 
+<<<<<<< HEAD
 const AppShell = () => {
   const { themeMode } = useMobileSettings();
   return (
@@ -463,6 +589,16 @@ const AppShell = () => {
         barStyle={themeMode === 'dark' ? 'light-content' : 'dark-content'}
       />
       <GestureHandlerRootView style={styles.root}>
+=======
+export const AppNavigator = () => {
+  const theme = useMobilePalette();
+  return (
+    <Provider store={store}>
+      <GestureHandlerRootView style={styles.root}>
+        <StatusBar
+          barStyle={theme.isDark ? 'light-content' : 'dark-content'}
+        />
+>>>>>>> 85c1ddb (new_Changes)
         <NavigationContainer
           onReady={() => {
             lastTrackedMobileRoute = '';
@@ -480,24 +616,36 @@ const AppShell = () => {
     </Provider>
   );
 };
+<<<<<<< HEAD
 
 export const AppNavigator = () => (
   <MobileSettingsProvider>
     <AppShell />
   </MobileSettingsProvider>
 );
+=======
+>>>>>>> 85c1ddb (new_Changes)
 
 const styles = StyleSheet.create({
   root: {flex: 1},
   loading: {flex: 1, alignItems: 'center', justifyContent: 'center'},
-  loadingText: {marginTop: 10, color: colors.gray},
+  loadingText: {marginTop: 10, color: '#647384'},
   tabBar: {
+<<<<<<< HEAD
     height: 68,
     marginHorizontal: 12,
     marginBottom: 10,
     paddingTop: 6,
     paddingBottom: 7,
     backgroundColor: colors.white,
+=======
+    height: 70,
+    marginHorizontal: 16,
+    marginBottom: 8,
+    paddingTop: 7,
+    paddingBottom: 8,
+    backgroundColor: '#FFFFFF',
+>>>>>>> 85c1ddb (new_Changes)
     borderTopWidth: 0,
     borderRadius: 12,
     borderWidth: 1,

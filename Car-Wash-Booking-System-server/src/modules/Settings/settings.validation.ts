@@ -55,11 +55,35 @@ const bookingSettings = z
   .strict();
 
 const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const clockMinutes = (time: string) => {
+  const [hours, minutes] = time.split(":").map(Number);
+  return hours * 60 + minutes;
+};
+const shiftsOverlap = (
+  first: { opensAt: string; closesAt: string },
+  second: { opensAt: string; closesAt: string },
+) => {
+  const normalizeEnd = (shift: { opensAt: string; closesAt: string }) => {
+    const start = clockMinutes(shift.opensAt);
+    const end = clockMinutes(shift.closesAt);
+    return end <= start ? end + 24 * 60 : end;
+  };
+  const firstStart = clockMinutes(first.opensAt);
+  const firstEnd = normalizeEnd(first);
+  const secondStart = clockMinutes(second.opensAt);
+  const secondEnd = normalizeEnd(second);
+
+  return [-24 * 60, 0, 24 * 60].some((offset) => {
+    const start = secondStart + offset;
+    const end = secondEnd + offset;
+    return firstStart < end && start < firstEnd;
+  });
+};
 const shiftHours = z
   .object({ opensAt: clockTime, closesAt: clockTime })
   .strict()
-  .refine((hours) => hours.opensAt < hours.closesAt, {
-    message: "Closing time must be after opening time.",
+  .refine((hours) => hours.opensAt !== hours.closesAt, {
+    message: "Opening and closing times must be different.",
     path: ["closesAt"],
   });
 const businessHour = z
@@ -72,10 +96,10 @@ const businessHour = z
   })
   .strict()
   .superRefine((hours, ctx) => {
-    if (hours.isOpen && hours.opensAt >= hours.closesAt) {
+    if (hours.isOpen && hours.opensAt === hours.closesAt) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Closing time must be after opening time.",
+        message: "Opening and closing times must be different.",
         path: ["closesAt"],
       });
     }
@@ -84,8 +108,10 @@ const businessHour = z
     if (
       hours.isOpen &&
       secondShift &&
-      hours.opensAt < secondShift.closesAt &&
-      secondShift.opensAt < hours.closesAt
+      shiftsOverlap(
+        { opensAt: hours.opensAt, closesAt: hours.closesAt },
+        secondShift,
+      )
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

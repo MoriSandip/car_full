@@ -106,7 +106,7 @@ Booking service availability, worker/shift coverage, company plan limits, aur me
 ## 7. Worker: shift aur wash completion
 
 1. Worker account se sign in karke `My Schedule` mein assigned bookings dekhein.
-2. Shift ke kaam ke liye `Attendance` mein location permission dein aur worksite ke paas se `Punch in` karein. App configured worksite geofence (150 metres) ke andar punch-in/out mang sakti hai.
+2. Shift ke kaam ke liye `Attendance` mein location permission dein, camera se photo lein, aur `Verify location` ke baad punch karein. Punch-in/out assigned Society ke configured 400 ya 500 metre geofence ke andar hi allowed hai.
 3. Booking ke car QR code ko scan karke sahi vehicle confirm karein.
 4. Booking par `Start Work` karein; wash checklist aur required photos complete karein.
 5. Zaroorat par work pause karke baad mein resume karein. Completion se pehle required checklist items aur after photo complete karein.

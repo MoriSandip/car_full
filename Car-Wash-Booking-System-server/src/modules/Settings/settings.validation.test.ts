@@ -134,3 +134,22 @@ test("location operating hours accept non-overlapping day and night windows", ()
     false,
   );
 });
+
+test("location operating hours accept an overnight window", () => {
+  const settings = {
+    ...DEFAULT_APP_SETTINGS,
+    operations: {
+      ...DEFAULT_APP_SETTINGS.operations,
+      businessHours: DEFAULT_APP_SETTINGS.operations.businessHours.map((day) =>
+        day.dayOfWeek === 1
+          ? { ...day, opensAt: "21:00", closesAt: "06:00" }
+          : day,
+      ),
+    },
+  };
+
+  assert.equal(
+    updateConfigSchema.safeParse({ body: { settings } }).success,
+    true,
+  );
+});

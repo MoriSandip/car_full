@@ -69,7 +69,7 @@ export const defaultCompanyFeatures = (): CompanyFeatures => ({
   payments: true,
   support: false,
   attendance: true,
-  locationBasedAttendance: false,
+  locationBasedAttendance: true,
   complaints: false,
   payroll: false,
   leaveManagement: false,

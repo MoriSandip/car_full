@@ -220,7 +220,7 @@ export type CustomerBookingPayload = {
   serviceId: string;
   slotId?: string;
   bookingDate: string;
-  bookingTime: string;
+  bookingTime?: string;
   paymentType: 'Individual' | 'Membership';
   paymentMethod?: 'Stripe' | 'Cash';
   membershipId?: string;
@@ -330,8 +330,8 @@ export const customerApi = api.injectEndpoints({
       query: id => `/cars/${id}/qr`,
     }),
     uploadImage: builder.mutation<
-      ApiEnvelope<{ url: string }>,
-      { image: string; mimeType: string }
+      ApiEnvelope<{ url: string; path?: string }>,
+      FormData
     >({
       query: body => ({ url: '/uploads/images', method: 'POST', body }),
     }),
@@ -613,7 +613,11 @@ export const customerApi = api.injectEndpoints({
       ApiEnvelope<Booking>,
       {
         id: string;
-        body: { bookingDate: string; bookingTime: string; slotId: string };
+        body: {
+          bookingDate: string;
+          bookingTime?: string;
+          slotId?: string;
+        };
       }
     >({
       query: ({ id, body }) => ({

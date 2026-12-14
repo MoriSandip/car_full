@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
 import {
   Alert,
+<<<<<<< HEAD
   Image,
+=======
+>>>>>>> 85c1ddb (new_Changes)
   PermissionsAndroid,
   Platform,
 
@@ -32,6 +35,7 @@ import {
   Page,
   TextField,
 } from '../../components/mobile/ui';
+import RemoteImage from '../../components/mobile/RemoteImage';
 import {
   useCustomerLoginMutation,
   useCustomerRegisterMutation,
@@ -515,7 +519,7 @@ const AuthScreen = ({
           {!recovering && registering && (
             <View style={styles.profilePhotoSection}>
               {profileImage?.uri ? (
-                <Image
+                <RemoteImage
                   source={{ uri: profileImagePreview || profileImage.uri }}
                   style={styles.profilePhoto}
                   onError={event =>
@@ -528,7 +532,7 @@ const AuthScreen = ({
                   }
                 />
               ) : profileImagePreview ? (
-                <Image
+                <RemoteImage
                   source={{ uri: profileImagePreview }}
                   style={styles.profilePhoto}
                   onError={event =>
@@ -883,6 +887,7 @@ const AuthScreen = ({
 };
 
 const styles = StyleSheet.create({
+<<<<<<< HEAD
   page: {
     flexGrow: 1,
     justifyContent: 'flex-start',
@@ -916,6 +921,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+=======
+  page: { flexGrow: 1, justifyContent: 'center', paddingVertical: 40 },
+>>>>>>> 85c1ddb (new_Changes)
   brand: {
     flexDirection: 'row',
     alignItems: 'center',

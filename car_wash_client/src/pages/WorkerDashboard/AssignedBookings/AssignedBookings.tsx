@@ -21,6 +21,8 @@ import { addMonths, endOfMonth, format, startOfMonth } from "date-fns";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import ImagePreview from "@/components/ImagePreview";
+import { resolveImageUrl } from "@/utils/imageUrl";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import ListImage from "@/components/ListImage";
 import IconActionButton from "@/components/IconActionButton";
@@ -969,7 +971,7 @@ const AssignedBookings: React.FC = () => {
         <div className="space-y-2">
           {booking.beforePhoto ? (
             <div className="space-y-1">
-              <img
+              <ImagePreview
                 src={booking.beforePhoto}
                 alt="Before cleaning"
                 className="h-20 w-28 rounded object-cover"
@@ -1026,7 +1028,7 @@ const AssignedBookings: React.FC = () => {
           </div>
           {booking.afterPhoto ? (
             <div className="space-y-1">
-              <img
+              <ImagePreview
                 src={booking.afterPhoto}
                 alt="After cleaning"
                 className="h-20 w-28 rounded object-cover"
@@ -1772,7 +1774,7 @@ const AssignedBookings: React.FC = () => {
                               <div className="mt-3 space-y-4 rounded-md border bg-background p-3">
                                 {typeof booking.carId !== "string" &&
                                 booking.carId?.imageUrl ? (
-                                  <img
+                                  <ImagePreview
                                     src={booking.carId.imageUrl}
                                     alt={`${getCarName(booking.carId)} car`}
                                     className="h-52 w-full rounded-md object-cover"
@@ -1874,7 +1876,7 @@ const AssignedBookings: React.FC = () => {
                                     <>
                                       <div className="flex items-center gap-3">
                                         {booking.customerId.imageUrl ? (
-                                          <img
+                                          <ImagePreview
                                             src={booking.customerId.imageUrl}
                                             alt={`${booking.customerId.name || "Customer"} profile`}
                                             className="h-12 w-12 rounded-full object-cover"
@@ -1925,8 +1927,8 @@ const AssignedBookings: React.FC = () => {
                                           {label}
                                         </figcaption>
                                         {photo ? (
-                                          <a href={photo} target="_blank" rel="noreferrer">
-                                            <img
+                                          <a href={resolveImageUrl(photo)} target="_blank" rel="noreferrer">
+                                            <ImagePreview
                                               src={photo}
                                               alt={label}
                                               className="h-24 w-full rounded object-cover"

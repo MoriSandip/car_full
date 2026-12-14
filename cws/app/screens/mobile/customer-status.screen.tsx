@@ -1,6 +1,12 @@
+<<<<<<< HEAD
 import React, { useEffect, useMemo, useState } from 'react';
 import { Image, RefreshControl, StyleSheet,  } from 'react-native';
 import { ThemedText as Text, ThemedView as View } from '../../components/mobile/themed';
+=======
+import React, { useMemo, useState } from 'react';
+import { RefreshControl, StyleSheet, Text, View } from 'react-native';
+import RemoteImage from '../../components/mobile/RemoteImage';
+>>>>>>> 85c1ddb (new_Changes)
 import Feather from 'react-native-vector-icons/Feather';
 import {
   Card,
@@ -213,11 +219,12 @@ const CustomerStatusScreen = () => {
         ) : undefined
       }
       listKeyExtractor={booking => booking._id}
-      renderListItem={({ item: booking }) => (
+      renderListItem={({ item: booking, index }) => (
         <ListItemPressable
           accessibilityLabel={`View ${
             booking.serviceNameSnapshot || 'cleaning task'
           } details`}
+          entranceIndex={index}
           onPress={() => setSelectedBooking(booking)}
         >
           <Card style={styles.bookingCard}>
@@ -429,7 +436,7 @@ const CustomerStatusScreen = () => {
                   <Text style={styles.sectionTitle}>Vehicle details</Text>
                 </View>
                 {selectedBooking.carId.imageUrl ? (
-                  <Image
+                  <RemoteImage
                     source={{ uri: selectedBooking.carId.imageUrl }}
                     style={styles.detailCarImage}
                     resizeMode="cover"
@@ -461,7 +468,7 @@ const CustomerStatusScreen = () => {
                 <>
                   <View style={styles.workerIdentity}>
                     {selectedBooking.workerId.imageUrl ? (
-                      <Image
+                      <RemoteImage
                         source={{ uri: selectedBooking.workerId.imageUrl }}
                         style={styles.workerAvatar}
                       />
@@ -614,7 +621,7 @@ const Photo = ({ title, uri }: { title: string; uri?: string }) => (
   <View style={styles.photoColumn}>
     <Text style={styles.detailLabel}>{title}</Text>
     {uri ? (
-      <Image source={{ uri }} style={styles.photo} />
+      <RemoteImage source={{ uri }} style={styles.photo} />
     ) : (
       <View style={[styles.photo, styles.photoPlaceholder]}>
         <Text style={styles.body}>Not uploaded</Text>

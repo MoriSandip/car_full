@@ -8,11 +8,16 @@ import {
 } from "@/redux/features/worker/workerApi";
 
 import { Button } from "@/components/ui/button";
+import ImagePreview from "@/components/ImagePreview";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import imageUpload from "@/utils/ImageUp";
-import { MAX_IMAGE_UPLOAD_SIZE_BYTES } from "@/utils/imageLimits";
+import {
+  getSupportedImageMimeType,
+  MAX_IMAGE_UPLOAD_SIZE_BYTES,
+} from "@/utils/imageLimits";
+import { isDecimalInput, parsePriceInput } from "@/utils/decimalInput";
 
 import {
   Select,
@@ -45,10 +50,15 @@ const defaultForm: TWorkerPayload = {
   isExperienced: false,
 };
 
-const getErrorMessage = (error: any) =>
-  error?.data?.message ||
-  error?.message ||
+const getErrorMessage = (error: unknown) => {
+  const value = error as {
+    data?: { message?: string };
+    message?: string;
+  };
+  return value.data?.message ||
+  value.message ||
   "Unable to save worker. Please try again.";
+};
 
 const WorkerForm: React.FC<TWorkerFormProps> = ({
   initialData,
@@ -63,6 +73,9 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
     ...defaultForm,
   });
   const [error, setError] = useState("");
+  const [salaryText, setSalaryText] = useState(
+    String(defaultForm.monthlySalary ?? ""),
+  );
   const [profileImage, setProfileImage] = useState<File | null>(null);
   const [profilePreview, setProfilePreview] = useState("");
   const [isUploadingImage, setIsUploadingImage] = useState(false);
@@ -83,6 +96,7 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
   useEffect(() => {
     if (!initialData) {
       setForm({ ...defaultForm });
+      setSalaryText(String(defaultForm.monthlySalary ?? ""));
       setError("");
       setProfileImage(null);
       return;
@@ -102,6 +116,7 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
     });
 
     setError("");
+    setSalaryText(String(initialData.monthlySalary ?? ""));
     setProfileImage(null);
   }, [initialData, mode]);
 
@@ -125,9 +140,14 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
     const email = form.email.trim().toLowerCase();
     const phone = form.phone.trim();
     const assignedSocietyIds = form.societyIds || [];
+    const monthlySalary = parsePriceInput(salaryText);
 
     if (!name || !email || !phone || assignedSocietyIds.length === 0) {
       setError("Name, email, phone and at least one society are required.");
+      return;
+    }
+    if (monthlySalary === null || monthlySalary <= 0) {
+      setError("Enter a valid monthly salary greater than zero.");
       return;
     }
 
@@ -153,7 +173,7 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
       status: form.status,
       address: form.address?.trim() || "",
       imageUrl: form.imageUrl || "",
-      monthlySalary: Number(form.monthlySalary) || 0,
+      monthlySalary,
       isExperienced: Boolean(form.isExperienced),
     };
 
@@ -172,7 +192,7 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
     try {
       if (profileImage) {
         if (
-          !["image/jpeg", "image/png", "image/webp"].includes(profileImage.type) ||
+          !getSupportedImageMimeType(profileImage) ||
           profileImage.size > MAX_IMAGE_UPLOAD_SIZE_BYTES
         ) {
           setError("Choose a JPEG, PNG, or WebP profile photo up to 15 MB.");
@@ -181,9 +201,17 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
         setIsUploadingImage(true);
         const uploaded = await imageUpload(profileImage);
         payload.imageUrl = uploaded.data.url;
+        setForm((previous) => ({
+          ...previous,
+          imageUrl: uploaded.data.url,
+        }));
+        setProfileImage(null);
+        if (profileImageInputRef.current) {
+          profileImageInputRef.current.value = "";
+        }
       }
       await onSubmit(payload);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(getErrorMessage(err));
     } finally {
       setIsUploadingImage(false);
@@ -312,11 +340,15 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
           <Label htmlFor="worker-salary">Monthly salary (₹) *</Label>
           <Input
             id="worker-salary"
-            type="number"
-            min="0.01"
-            step="0.01"
-            value={form.monthlySalary ?? 0}
-            onChange={(event) => updateField("monthlySalary", Number(event.target.value))}
+            type="text"
+            inputMode="decimal"
+            pattern="[0-9]*([.][0-9]{0,2})?"
+            value={salaryText}
+            onChange={(event) => {
+              if (isDecimalInput(event.target.value)) {
+                setSalaryText(event.target.value);
+              }
+            }}
             disabled={isView}
             required
           />
@@ -348,24 +380,41 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
             type="file"
             accept="image/jpeg,image/png,image/webp"
             disabled={isView}
-            onChange={(event) =>
-              setProfileImage(event.target.files?.[0] ?? null)
-            }
+            onChange={(event) => {
+              const file = event.target.files?.[0] ?? null;
+              if (
+                file &&
+                (!getSupportedImageMimeType(file) ||
+                  file.size > MAX_IMAGE_UPLOAD_SIZE_BYTES)
+              ) {
+                setError(
+                  "Choose a JPEG, PNG, or WebP profile photo up to 15 MB.",
+                );
+                event.target.value = "";
+                return;
+              }
+              setError("");
+              setProfileImage(file);
+            }}
           />
           {profilePreview ? (
             <div className="flex items-center gap-3">
-              <img
+              <ImagePreview
                 src={profilePreview}
                 alt={`${form.name || "Worker"} profile`}
                 className="h-16 w-16 rounded-full object-cover"
               />
-              {profileImage ? (
+              {profilePreview ? (
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   onClick={() => {
                     setProfileImage(null);
+                    setForm((previous) => ({
+                      ...previous,
+                      imageUrl: "",
+                    }));
                     if (profileImageInputRef.current) {
                       profileImageInputRef.current.value = "";
                     }

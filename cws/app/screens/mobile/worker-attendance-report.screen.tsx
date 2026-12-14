@@ -1,6 +1,11 @@
 import React, {useState} from 'react';
+<<<<<<< HEAD
 import {Image, RefreshControl, StyleSheet,  } from 'react-native';
 import { ThemedText as Text, ThemedView as View } from '../../components/mobile/themed';
+=======
+import {RefreshControl, StyleSheet, Text, View} from 'react-native';
+import RemoteImage from '../../components/mobile/RemoteImage';
+>>>>>>> 85c1ddb (new_Changes)
 import Feather from 'react-native-vector-icons/Feather';
 import {
   Card,
@@ -43,9 +48,10 @@ const WorkerAttendanceReportScreen = () => {
       emptyTitle="No attendance records yet"
       emptyMessage="Your completed punch-in and punch-out days will appear here."
       listKeyExtractor={record => record._id}
-      renderListItem={({item: record}) => (
+      renderListItem={({item: record, index}) => (
         <ListItemPressable
           accessibilityLabel={`View attendance for ${formatDate(record.dateKey)}`}
+          entranceIndex={index}
           onPress={() => setSelectedRecord(record)}>
           <Card style={styles.recordCard}>
             <View style={styles.header}>
@@ -144,12 +150,12 @@ const WorkerAttendanceReportScreen = () => {
             <View style={styles.selfies}>
               <View style={styles.selfieColumn}>
                 <Text style={styles.label}>Punch-in selfie</Text>
-                <Image source={{uri: selectedRecord.punchInSelfie}} style={styles.selfie} />
+                <RemoteImage source={{uri: selectedRecord.punchInSelfie}} style={styles.selfie} />
               </View>
               {selectedRecord.punchOutSelfie ? (
                 <View style={styles.selfieColumn}>
                   <Text style={styles.label}>Punch-out selfie</Text>
-                  <Image source={{uri: selectedRecord.punchOutSelfie}} style={styles.selfie} />
+                  <RemoteImage source={{uri: selectedRecord.punchOutSelfie}} style={styles.selfie} />
                 </View>
               ) : null}
             </View>

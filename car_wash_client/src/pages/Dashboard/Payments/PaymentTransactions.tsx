@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
+import { isDecimalInput } from "@/utils/decimalInput";
 import {
   Check,
   RefreshCw,
@@ -335,16 +336,15 @@ const PaymentTransactions = () => {
               <Label htmlFor="refund-amount">Refund amount (INR)</Label>
               <Input
                 id="refund-amount"
-                type="number"
-                min="0.01"
-                max={
-                  selected
-                    ? selected.amount - (selected.refundedAmount ?? 0)
-                    : undefined
-                }
-                step="0.01"
+                type="text"
+                inputMode="decimal"
+                pattern="[0-9]*([.][0-9]{0,2})?"
                 value={refundAmount}
-                onChange={(event) => setRefundAmount(event.target.value)}
+                onChange={(event) => {
+                  if (isDecimalInput(event.target.value)) {
+                    setRefundAmount(event.target.value);
+                  }
+                }}
               />
               {selected ? (
                 <p className="text-xs text-muted-foreground">

@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Image,
   PermissionsAndroid,
   Platform,
   RefreshControl,
@@ -10,6 +9,7 @@ import {
 } from 'react-native';
 import { ThemedText as Text, ThemedView as View } from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
+import RemoteImage from '../../components/mobile/RemoteImage';
 import { launchCamera } from 'react-native-image-picker';
 // import Geolocation from '@react-native-community/geolocation';
 import {PERMISSIONS, RESULTS, request} from 'react-native-permissions';
@@ -26,7 +26,6 @@ import {
   useGetMyShiftQuery,
   usePunchAttendanceMutation,
 } from '../../store/worker.api';
-import {useGetMyCompanyFeaturesQuery} from '../../store/company.api';
 import {
   describeImageAsset,
   imageDataUrl,
@@ -55,14 +54,23 @@ const getCurrentLocation = async () => {
       PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
     );
     if (permission !== PermissionsAndroid.RESULTS.GRANTED) {
-      throw new Error('Allow precise location to record attendance.');
+      throw new Error(
+        permission === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN
+          ? 'Location permission is blocked. Enable precise location in Settings to record attendance.'
+          : 'Allow precise location to record attendance.',
+      );
     }
   } else if (Platform.OS === 'ios') {
     const permission = await request(PERMISSIONS.IOS.LOCATION_WHEN_IN_USE);
     if (permission !== RESULTS.GRANTED) {
-      throw new Error('Allow location access to record attendance.');
+      throw new Error(
+        permission === RESULTS.BLOCKED
+          ? 'Location permission is blocked. Enable location access in Settings to record attendance.'
+          : 'Allow location access to record attendance.',
+      );
     }
   }
+<<<<<<< HEAD
   // return new Promise<{latitude: number; longitude: number}>(
   //   (resolve, reject) => {
   //     Geolocation.getCurrentPosition(
@@ -80,22 +88,117 @@ const getCurrentLocation = async () => {
   //     );
   //   },
   // );
+=======
+  return new Promise<{latitude: number; longitude: number}>(
+    (resolve, reject) => {
+      Geolocation.getCurrentPosition(
+        ({coords, timestamp}) => {
+          if (!Number.isFinite(timestamp) || Date.now() - timestamp > 30_000) {
+            reject(new Error('GPS returned a stale location. Retry to get a current fix.'));
+            return;
+          }
+          if (!Number.isFinite(coords.accuracy) || coords.accuracy > 100) {
+            reject(
+              new Error(
+                `GPS accuracy is too low (${Math.round(coords.accuracy)} m). Move outdoors and retry.`,
+              ),
+            );
+            return;
+          }
+          resolve({latitude: coords.latitude, longitude: coords.longitude});
+        },
+        error =>
+          reject(
+            new Error(
+              error.code === 3
+                ? 'GPS location timed out. Move outdoors and try again.'
+                : error.code === 1
+                  ? 'Location permission was denied. Allow precise location to record attendance.'
+                  : 'Location is unavailable. Check that GPS/location services are enabled and try again.',
+            ),
+          ),
+        {enableHighAccuracy: true, maximumAge: 0, timeout: 15_000},
+      );
+    },
+  );
+>>>>>>> 85c1ddb (new_Changes)
+};
+
+const distanceBetweenCoordinatesMeters = (
+  latitudeA: number,
+  longitudeA: number,
+  latitudeB: number,
+  longitudeB: number,
+) => {
+  const radians = (degrees: number) => (degrees * Math.PI) / 180;
+  const deltaLatitude = radians(latitudeB - latitudeA);
+  const deltaLongitude = radians(longitudeB - longitudeA);
+  const haversine =
+    Math.sin(deltaLatitude / 2) ** 2 +
+    Math.cos(radians(latitudeA)) *
+      Math.cos(radians(latitudeB)) *
+      Math.sin(deltaLongitude / 2) ** 2;
+  return 6_371_000 * 2 * Math.asin(Math.sqrt(haversine));
 };
 
 const WorkerAttendanceScreen = () => {
   const { data, isLoading, isError, refetch, isFetching } =
     useGetMyAttendanceQuery();
   const shiftQuery = useGetMyShiftQuery();
-  const companyFeaturesQuery = useGetMyCompanyFeaturesQuery();
-  const locationBasedAttendance =
-    companyFeaturesQuery.data?.data.features.locationBasedAttendance !== false;
   const [punch, mutation] = usePunchAttendanceMutation();
   const [selfie, setSelfie] = useState('');
   const [selfiePreview, setSelfiePreview] = useState('');
   const [error, setError] = useState('');
+  const [locationDistance, setLocationDistance] = useState<number | null>(null);
+  const [verifyingLocation, setVerifyingLocation] = useState(false);
   const attendance = data?.data ?? null;
   const isPunchedIn = Boolean(attendance);
   const isPunchedOut = Boolean(attendance?.punchOutAt);
+  const shift = shiftQuery.data?.data;
+  const assignedSociety =
+    shift?.societyId && typeof shift.societyId === 'object'
+      ? shift.societyId
+      : null;
+  const attendanceRadius = shift?.attendanceRadiusMeters ?? 500;
+
+  const verifyLocation = async () => {
+    setError('');
+    setLocationDistance(null);
+    setVerifyingLocation(true);
+    try {
+      const current = await getCurrentLocation();
+      const latitude = assignedSociety?.latitude;
+      const longitude = assignedSociety?.longitude;
+      if (
+        typeof latitude !== 'number' ||
+        typeof longitude !== 'number' ||
+        !Number.isFinite(latitude) ||
+        !Number.isFinite(longitude)
+      ) {
+        throw new Error(
+          'The scheduled Society has no registered GPS location. Contact your administrator.',
+        );
+      }
+      const distance = distanceBetweenCoordinatesMeters(
+        current.latitude,
+        current.longitude,
+        latitude,
+        longitude,
+      );
+      setLocationDistance(distance);
+      if (distance > attendanceRadius) {
+        setError(
+          `You are ${Math.round(distance)} m from the assigned Society. Attendance is allowed within ${attendanceRadius} m.`,
+        );
+      }
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : 'Could not verify your location.',
+      );
+    } finally {
+      setVerifyingLocation(false);
+    }
+  };
 
   const captureSelfie = async () => {
     setError('');
@@ -105,7 +208,21 @@ const WorkerAttendanceScreen = () => {
           PermissionsAndroid.PERMISSIONS.CAMERA,
         );
         if (permission !== PermissionsAndroid.RESULTS.GRANTED) {
-          setError('Camera permission is required to record attendance.');
+          setError(
+            permission === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN
+              ? 'Camera permission is blocked. Enable camera access in Settings to capture an attendance photo.'
+              : 'Camera permission is required to record attendance.',
+          );
+          return;
+        }
+      } else {
+        const permission = await request(PERMISSIONS.IOS.CAMERA);
+        if (permission !== RESULTS.GRANTED) {
+          setError(
+            permission === RESULTS.BLOCKED
+              ? 'Camera permission is blocked. Enable camera access in Settings to capture an attendance photo.'
+              : 'Camera permission is required to record attendance.',
+          );
           return;
         }
       }
@@ -158,9 +275,33 @@ const WorkerAttendanceScreen = () => {
     }
     setError('');
     try {
-      const location = locationBasedAttendance
-        ? await getCurrentLocation()
-        : {};
+      let location: {latitude?: number; longitude?: number} = {};
+      const current = await getCurrentLocation();
+      const latitude = assignedSociety?.latitude;
+      const longitude = assignedSociety?.longitude;
+      if (
+        typeof latitude !== 'number' ||
+        typeof longitude !== 'number' ||
+        !Number.isFinite(latitude) ||
+        !Number.isFinite(longitude)
+      ) {
+        throw new Error(
+          'The scheduled Society has no registered GPS location. Contact your administrator.',
+        );
+      }
+      const distance = distanceBetweenCoordinatesMeters(
+        current.latitude,
+        current.longitude,
+        latitude,
+        longitude,
+      );
+      setLocationDistance(distance);
+      if (distance > attendanceRadius) {
+        throw new Error(
+          `You are ${Math.round(distance)} m from the assigned Society. Attendance is allowed within ${attendanceRadius} m.`,
+        );
+      }
+      location = current;
       await punch({
         action: isPunchedIn ? 'out' : 'in',
         selfie,
@@ -217,10 +358,27 @@ const WorkerAttendanceScreen = () => {
                 </Text>
                 {shiftQuery.data?.data ? (
                   <Text style={styles.copy}>
-                    {locationBasedAttendance
-                      ? 'Punch in and out within 150 metres of this worksite.'
-                      : 'This company uses attendance without location verification.'}
+                    {`Punch in and out within ${attendanceRadius} metres of this worksite.`}
                   </Text>
+                ) : null}
+                {shift ? (
+                  <View style={styles.locationVerification}>
+                    <Text style={styles.copy}>
+                      {locationDistance === null
+                        ? 'Verify your current GPS location before punching.'
+                        : `Current distance: ${Math.round(locationDistance)} m · Allowed: ${attendanceRadius} m`}
+                    </Text>
+                    <ActionButton
+                      title={
+                        verifyingLocation
+                          ? 'Verifying location...'
+                          : 'Verify location'
+                      }
+                      onPress={verifyLocation}
+                      disabled={verifyingLocation || mutation.isLoading}
+                      variant="secondary"
+                    />
+                  </View>
                 ) : null}
               </View>
             </View>
@@ -259,7 +417,7 @@ const WorkerAttendanceScreen = () => {
               </View>
             </View>
             {selfiePreview || selfie ? (
-              <Image
+              <RemoteImage
                 source={{ uri: selfiePreview || selfie }}
                 style={styles.preview}
                 onError={event =>
@@ -317,6 +475,8 @@ const WorkerAttendanceScreen = () => {
               onPress={submitPunch}
               disabled={
                 mutation.isLoading ||
+                locationDistance === null ||
+                locationDistance > attendanceRadius ||
                 (!!selfiePreview && !selfie) ||
                 shiftQuery.isLoading ||
                 shiftQuery.isError ||
@@ -344,6 +504,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.paleBlue,
   },
   cardHeadingCopy: { flex: 1, gap: 3 },
+  locationVerification: { gap: 8, marginTop: 4 },
   heading: { fontSize: 15, fontWeight: '800', color: colors.ink },
   copy: { fontSize: 13, lineHeight: 19, color: colors.muted },
   row: {

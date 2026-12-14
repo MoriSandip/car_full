@@ -4,6 +4,7 @@ import { Loader2, UserRound, Mail, Phone, MapPin, Lock, Building2, X } from "luc
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import ImagePreview from "@/components/ImagePreview";
 import {
   Card,
   CardContent,
@@ -226,7 +227,7 @@ const CustomerRegister: React.FC = () => {
               {companyBranding ? (
                 <div className="flex items-center gap-3 rounded-md border border-slate-200 bg-white p-3">
                   {companyBranding.branding.logoUrl ? (
-                    <img
+                    <ImagePreview
                       src={companyBranding.branding.logoUrl}
                       alt={`${companyBranding.companyName} logo`}
                       className="h-10 w-10 rounded object-contain"
@@ -317,7 +318,7 @@ const CustomerRegister: React.FC = () => {
               />
               {profilePreview ? (
                 <div className="flex items-center gap-3">
-                  <img
+                  <ImagePreview
                     src={profilePreview}
                     alt="Selected profile preview"
                     className="h-20 w-20 rounded-full object-cover"

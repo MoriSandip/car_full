@@ -165,12 +165,12 @@ test("normal company defaults include core booking operations and exclude premiu
   ] as const) {
     assert.equal(features[coreFeature], true);
   }
+  assert.equal(features.locationBasedAttendance, true);
   for (const premiumFeature of [
     "userManagement",
     "inventory",
     "offers",
     "reports",
-    "locationBasedAttendance",
     "complaints",
     "payroll",
     "leaveManagement",

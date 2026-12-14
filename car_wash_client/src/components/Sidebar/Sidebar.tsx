@@ -11,6 +11,7 @@ import {
   CarFront,
   CreditCard,
   CalendarDays,
+  CalendarCheck,
   CalendarClock,
   Droplets,
   ClipboardList,
@@ -87,7 +88,7 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
     items: [{ title: "Company", href: "/dashboard/company", icon: Building2 }],
   },
    {
-    title: "Locations & Vehicles",
+    title: "Society Management",
     items: [
       { title: "Society", href: "/dashboard/society", icon: Building2 },
       { title: "Flat", href: "/dashboard/flat", icon: Building },
@@ -108,6 +109,31 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
         title: "Wash Services",
         href: "/dashboard/wash-services",
         icon: Droplets,
+      },
+    ],
+  },
+  {
+    title: "Booking Management",
+    items: [
+      {
+        title: "All Bookings",
+        href: "/dashboard/bookingsNew",
+        icon: CalendarDays,
+      },
+      {
+        title: "Single Wash Bookings",
+        href: "/dashboard/bookings/single-wash",
+        icon: Droplets,
+      },
+      {
+        title: "Membership Wash Bookings",
+        href: "/dashboard/bookings/membership-wash",
+        icon: CreditCard,
+      },
+      {
+        title: "Complimentary Services",
+        href: "/dashboard/bookings/complimentary",
+        icon: CalendarCheck,
       },
     ],
   },
@@ -138,7 +164,7 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
       {
         title: "Attendance",
         href: "/dashboard/attendance",
-        icon: ClipboardCheck,
+        icon: CalendarCheck,
       },
     ],
   },

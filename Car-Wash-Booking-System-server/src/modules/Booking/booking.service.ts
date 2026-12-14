@@ -213,6 +213,55 @@ const validateOperationalBooking = (
   if (reason) throw new AppError(409, reason);
 };
 
+const getOperatingBookingTimes = (
+  settings: Awaited<ReturnType<typeof SettingsService.getPublicSettings>>,
+  bookingDate: Date,
+  service: { durationMinutes: number; requiresWater?: boolean },
+  additionalTimes: string[] = [],
+) =>
+  [
+    ...new Set([
+      ...generateOperatingTimeSlots(
+        settings.operations,
+        [getBookingDateKey(bookingDate)],
+        Number(service.durationMinutes),
+      ).map((slot) => slot.startTime),
+      ...additionalTimes,
+    ]),
+  ]
+    .sort()
+    .filter(
+      (bookingTime) =>
+        /^([01]\d|2[0-3]):[0-5]\d$/.test(bookingTime) &&
+        getScheduledDateTime(bookingDate, bookingTime).getTime() > Date.now() &&
+        !getBookingOperationsBlockReason(
+          settings.operations,
+          bookingDate,
+          bookingTime,
+          Number(service.durationMinutes),
+          service.requiresWater !== false,
+        ),
+    );
+
+const getDefaultBookingTime = (
+  settings: Awaited<ReturnType<typeof SettingsService.getPublicSettings>>,
+  bookingDate: Date,
+  service: { durationMinutes: number; requiresWater?: boolean },
+) => {
+  const bookingTime = getOperatingBookingTimes(
+    settings,
+    bookingDate,
+    service,
+  )[0];
+  if (!bookingTime) {
+    throw new AppError(
+      409,
+      'No service hours are available for this date. Choose another date.',
+    );
+  }
+  return bookingTime;
+};
+
 const getCustomerAvailableSlots = async (query: {
   societyId: string;
   serviceId: string;
@@ -430,6 +479,7 @@ const getBookingWorkerAvailability = async <
 const autoAssignBooking = async (
   booking: HydratedDocument<IBooking>,
   allowLateBackup = false,
+  flexibleBookingTime = false,
 ) => {
   const companyId = booking.get('companyId');
   if (companyId) {
@@ -461,16 +511,60 @@ const autoAssignBooking = async (
   })
     .select('_id name email societyIds isExperienced')
     .lean();
-  const { workers, loads } = await getBookingWorkerAvailability(
-    booking,
-    societyWorkers,
-  );
-  const worker = selectLeastLoadedWorker(workers, loads);
+  let assignedBookingTime = booking.bookingTime;
+  let worker: (typeof societyWorkers)[number] | null = null;
+  if (flexibleBookingTime) {
+    const settings = await SettingsService.getPublicSettings(
+      String(booking.societyId),
+    );
+    const workerShifts = societyWorkers.length
+      ? await WorkerShift.find({
+          workerId: { $in: societyWorkers.map((candidate) => candidate._id) },
+          societyId: booking.societyId,
+          shiftDate: getBookingDateKey(booking.bookingDate),
+        })
+          .select('startTime')
+          .lean()
+      : [];
+    const serviceTimes = getOperatingBookingTimes(
+      settings,
+      booking.bookingDate,
+      {
+        durationMinutes: Number(booking.serviceDurationSnapshot),
+        requiresWater: false,
+      },
+      workerShifts.map((shift) => shift.startTime),
+    );
+    for (const bookingTime of serviceTimes) {
+      const candidateBooking =
+        bookingTime === booking.bookingTime
+          ? booking
+          : Booking.hydrate({ ...booking.toObject(), bookingTime });
+      const { workers, loads } = await getBookingWorkerAvailability(
+        candidateBooking,
+        societyWorkers,
+      );
+      worker = selectLeastLoadedWorker(workers, loads);
+      if (worker) {
+        assignedBookingTime = bookingTime;
+        break;
+      }
+    }
+  } else {
+    const { workers, loads } = await getBookingWorkerAvailability(
+      booking,
+      societyWorkers,
+    );
+    worker = selectLeastLoadedWorker(workers, loads);
+  }
   if (!worker) return null;
   const assignedAt = new Date();
   const responseDeadline = canAssignLateBackup
     ? new Date(assignedAt.getTime() + WORKER_ASSIGNMENT_RESPONSE_WINDOW_MS)
-    : getAssignmentResponseDeadline(booking, assignedAt);
+    : getWorkerAssignmentResponseDeadline(
+        getScheduledDateTime(booking.bookingDate, assignedBookingTime),
+        assignedAt,
+      );
   const updatedBooking = await Booking.findOneAndUpdate(
     {
       _id: booking._id,
@@ -481,6 +575,7 @@ const autoAssignBooking = async (
     {
       $set: {
         workerId: worker._id,
+        ...(flexibleBookingTime ? { bookingTime: assignedBookingTime } : {}),
         assignedAt,
         assignedBy: null,
         assignmentSource: 'Automatic',
@@ -501,8 +596,8 @@ const autoAssignBooking = async (
           ? 'Backup worker assigned to your delayed CarWash booking'
           : 'Worker assigned to your CarWash booking',
         canAssignLateBackup
-          ? `A backup worker has been assigned to your delayed booking on ${new Date(booking.bookingDate).toLocaleDateString()} at ${booking.bookingTime}.`
-          : `A worker has been assigned to your booking on ${new Date(booking.bookingDate).toLocaleDateString()} at ${booking.bookingTime}.`,
+            ? `A backup worker has been assigned to your delayed booking on ${new Date(updatedBooking.bookingDate).toLocaleDateString()} at ${updatedBooking.bookingTime}.`
+            : `A worker has been assigned to your booking on ${new Date(updatedBooking.bookingDate).toLocaleDateString()} at ${updatedBooking.bookingTime}.`,
       ),
     );
   }
@@ -515,7 +610,7 @@ const autoAssignBooking = async (
           : 'New CarWash job assigned',
         canAssignLateBackup
           ? `You have been assigned a delayed ${booking.serviceNameSnapshot} booking. Accept or decline within 10 minutes.`
-          : `You have been assigned a ${booking.serviceNameSnapshot} booking on ${new Date(booking.bookingDate).toLocaleDateString()} at ${booking.bookingTime}. Accept or decline before the booking starts, within 10 minutes.`,
+          : `You have been assigned a ${booking.serviceNameSnapshot} booking on ${new Date(updatedBooking.bookingDate).toLocaleDateString()} at ${updatedBooking.bookingTime}. Accept or decline before the booking starts, within 10 minutes.`,
       ),
     );
   }
@@ -525,9 +620,10 @@ const autoAssignBooking = async (
 
 const autoAssignBookingWithoutBlocking = async (
   booking: HydratedDocument<IBooking>,
+  flexibleBookingTime = false,
 ) => {
   try {
-    return (await autoAssignBooking(booking)) ?? booking;
+    return (await autoAssignBooking(booking, false, flexibleBookingTime)) ?? booking;
   } catch (error) {
     console.error(
       'Booking was created, but automatic worker assignment failed.',
@@ -1579,15 +1675,21 @@ const createBooking = async (data: any) => {
   if (Number.isNaN(bookingDate.getTime())) {
     throw new Error('Invalid booking date');
   }
-  validateFutureSchedule(bookingDate, data.bookingTime);
   const bookingSettings = await validateConfiguredBookingWindow(
     data.societyId,
     bookingDate,
   );
+  const bookingTime =
+    data.bookingTime ??
+    getDefaultBookingTime(bookingSettings, bookingDate, {
+      durationMinutes: Number(service.durationMinutes),
+      requiresWater: service.requiresWater !== false,
+    });
+  validateFutureSchedule(bookingDate, bookingTime);
   validateOperationalBooking(
     bookingSettings,
     bookingDate,
-    data.bookingTime,
+    bookingTime,
     service,
   );
   const servicePrice = getLocationServicePrice(
@@ -1599,6 +1701,7 @@ const createBooking = async (data: any) => {
   const baseBooking = {
     ...data,
     bookingDate,
+    bookingTime,
     serviceNameSnapshot: service.name,
     servicePriceSnapshot: servicePrice,
     serviceDurationSnapshot: Number(service.durationMinutes),
@@ -1703,7 +1806,7 @@ const createBooking = async (data: any) => {
 
       throw error;
     }
-    return autoAssignBookingWithoutBlocking(booking);
+    return autoAssignBookingWithoutBlocking(booking, !data.bookingTime);
   }
 
   const reservedSlot = await reserveCustomerSlot(
@@ -1729,7 +1832,7 @@ const createBooking = async (data: any) => {
     await releaseSlot(reservedSlot?._id);
     throw error;
   }
-  return autoAssignBookingWithoutBlocking(booking);
+  return autoAssignBookingWithoutBlocking(booking, !data.bookingTime);
 };
 
 type CreateBookingBatchPayload = Omit<CreateBookingPayload, 'bookingDate'> & {
@@ -2485,7 +2588,10 @@ const updateBooking = async (id: string, payload: any, customerId?: string) => {
   const nextDate = payload.bookingDate
     ? new Date(payload.bookingDate)
     : new Date(booking.bookingDate);
-  const nextTime = payload.bookingTime ?? booking.bookingTime;
+  let nextTime = payload.bookingTime ?? booking.bookingTime;
+  const flexibleDateOnlyReschedule = Boolean(
+    customerId && payload.bookingDate && !payload.bookingTime,
+  );
   const scheduleChanged =
     nextDate.getTime() !== new Date(booking.bookingDate).getTime() ||
     nextTime !== booking.bookingTime ||
@@ -2513,7 +2619,6 @@ const updateBooking = async (id: string, payload: any, customerId?: string) => {
   if (Number.isNaN(nextDate.getTime())) {
     throw new Error('Invalid booking date');
   }
-  validateFutureSchedule(nextDate, nextTime);
   const isCustomerReschedule = Boolean(customerId);
   const bookingSettings = await validateConfiguredBookingWindow(
     booking.societyId,
@@ -2528,13 +2633,6 @@ const updateBooking = async (id: string, payload: any, customerId?: string) => {
   if (!service) {
     throw new AppError(409, 'The wash service is no longer available.');
   }
-  validateOperationalBooking(
-    bookingSettings,
-    nextDate,
-    nextTime,
-    service,
-    !isCustomerReschedule,
-  );
   const currentSchedule = getScheduledDateTime(
     new Date(booking.bookingDate),
     booking.bookingTime,
@@ -2542,8 +2640,34 @@ const updateBooking = async (id: string, payload: any, customerId?: string) => {
   const reschedulingCutoff = isCustomerReschedule
     ? Math.max(24, bookingSettings.booking.reschedulingCutoffHours)
     : 0;
-  const nextSchedule = getScheduledDateTime(nextDate, nextTime);
   const minimumCustomerSchedule = Date.now() + reschedulingCutoff * 3_600_000;
+  if (flexibleDateOnlyReschedule) {
+    const availableTimes = getOperatingBookingTimes(
+      bookingSettings,
+      nextDate,
+      service,
+    ).filter(
+      (time) =>
+        getScheduledDateTime(nextDate, time).getTime() >=
+        minimumCustomerSchedule,
+    );
+    if (!availableTimes.length) {
+      throw new AppError(
+        409,
+        'No service hours meet the rescheduling notice requirement for this date.',
+      );
+    }
+    nextTime = availableTimes[0];
+  }
+  validateFutureSchedule(nextDate, nextTime);
+  validateOperationalBooking(
+    bookingSettings,
+    nextDate,
+    nextTime,
+    service,
+    !isCustomerReschedule,
+  );
+  const nextSchedule = getScheduledDateTime(nextDate, nextTime);
   if (
     isCustomerReschedule &&
     nextSchedule.getTime() < minimumCustomerSchedule
@@ -2706,31 +2830,59 @@ const updateBooking = async (id: string, payload: any, customerId?: string) => {
       })
         .select('_id name email societyIds isExperienced')
         .lean();
-      const candidateBooking = Booking.hydrate({
-        ...booking.toObject(),
-        bookingDate: nextDate,
-        bookingTime: nextTime,
-        vehicleQrVerifiedAt: null,
-        vehicleQrVerifiedBy: null,
-        vehicleQrVerifiedCarId: null,
-        customerAttendanceStatus: 'Pending',
-        customerNoShowReportedAt: null,
-        customerNoShowReportedByWorker: null,
-        customerNoShowReviewedAt: null,
-        customerNoShowReviewedBy: null,
-        customerNoShowReviewNote: '',
-        ...(nextSlot ? { slotId: nextSlot._id } : {}),
-      });
-      const { workers, loads } = await getBookingWorkerAvailability(
-        candidateBooking,
-        societyWorkers,
-      );
-      replacementWorker =
-        workers.find(
-          (worker) => String(worker._id) === String(booking.workerId),
-        ) ??
-        selectLeastLoadedWorker(workers, loads) ??
-        undefined;
+      const workerShifts =
+        flexibleDateOnlyReschedule && societyWorkers.length
+          ? await WorkerShift.find({
+              workerId: { $in: societyWorkers.map((worker) => worker._id) },
+              societyId: booking.societyId,
+              shiftDate: getBookingDateKey(nextDate),
+            })
+              .select('startTime')
+              .lean()
+          : [];
+      const candidateTimes = flexibleDateOnlyReschedule
+        ? getOperatingBookingTimes(
+            bookingSettings,
+            nextDate,
+            service,
+            workerShifts.map((shift) => shift.startTime),
+          ).filter(
+              (time) =>
+                getScheduledDateTime(nextDate, time).getTime() >=
+                minimumCustomerSchedule,
+            )
+        : [nextTime];
+      for (const candidateTime of candidateTimes) {
+        const candidateBooking = Booking.hydrate({
+          ...booking.toObject(),
+          bookingDate: nextDate,
+          bookingTime: candidateTime,
+          vehicleQrVerifiedAt: null,
+          vehicleQrVerifiedBy: null,
+          vehicleQrVerifiedCarId: null,
+          customerAttendanceStatus: 'Pending',
+          customerNoShowReportedAt: null,
+          customerNoShowReportedByWorker: null,
+          customerNoShowReviewedAt: null,
+          customerNoShowReviewedBy: null,
+          customerNoShowReviewNote: '',
+          ...(nextSlot ? { slotId: nextSlot._id } : {}),
+        });
+        const { workers, loads } = await getBookingWorkerAvailability(
+          candidateBooking,
+          societyWorkers,
+        );
+        replacementWorker =
+          workers.find(
+            (worker) => String(worker._id) === String(booking.workerId),
+          ) ??
+          selectLeastLoadedWorker(workers, loads) ??
+          undefined;
+        if (replacementWorker) {
+          nextTime = candidateTime;
+          break;
+        }
+      }
     }
   } catch (error) {
     await releaseSlot(nextSlot?._id);

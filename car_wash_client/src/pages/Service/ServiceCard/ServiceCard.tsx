@@ -1,4 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import ImagePreview from "@/components/ImagePreview";
 import {
   Dialog,
   DialogContent,
@@ -65,7 +66,7 @@ const ProductCard: React.FC<TService> = ({
     <Card className="max-w-sm bg-[#1C1F26] text-white">
       <CardHeader>
         <div className="h-[200px]">
-          <img
+          <ImagePreview
             src={image[0]}
             alt="Product Image"
             width={400}

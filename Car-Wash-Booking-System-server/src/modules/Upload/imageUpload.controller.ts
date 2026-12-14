@@ -5,11 +5,18 @@ import { getPublicApiOrigin } from '../../app/utils/imageStorage';
 import { ImageUploadService } from './imageUpload.service';
 
 const uploadImage = catchAsync(async (req, res) => {
-  const result = await ImageUploadService.uploadImage(
-    req.body.image,
-    req.body.mimeType,
-    getPublicApiOrigin(req),
-  );
+  const publicApiOrigin = getPublicApiOrigin(req);
+  const result = req.file
+    ? await ImageUploadService.uploadImageBuffer(
+        req.file.buffer,
+        req.file.mimetype,
+        publicApiOrigin,
+      )
+    : await ImageUploadService.uploadImage(
+        req.body.image,
+        req.body.mimeType,
+        publicApiOrigin,
+      );
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,

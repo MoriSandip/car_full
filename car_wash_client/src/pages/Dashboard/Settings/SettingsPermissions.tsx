@@ -54,6 +54,7 @@ import {
   useUpdateAppConfigurationMutation,
 } from "@/redux/features/settings/settingsApi";
 import { useGetWashServicesQuery } from "@/redux/features/washService/washServiceApi";
+import { isDecimalInput, parsePriceInput } from "@/utils/decimalInput";
 
 type RoleDraft = {
   id?: string;
@@ -145,6 +146,9 @@ const SettingsPermissions = () => {
     { skip: !canViewSettings },
   );
   const [configForm, setConfigForm] = useState<AppSettings | null>(null);
+  const [servicePriceDrafts, setServicePriceDrafts] = useState<
+    Record<string, string>
+  >({});
   const [roleDialogOpen, setRoleDialogOpen] = useState(false);
   const [roleDraft, setRoleDraft] = useState<RoleDraft | null>(null);
   const [roleSearch, setRoleSearch] = useState("");
@@ -182,6 +186,13 @@ const SettingsPermissions = () => {
 
   useEffect(() => {
     setConfigForm(configuration?.effective ?? null);
+    setServicePriceDrafts(
+      Object.fromEntries(
+        (configuration?.effective.operations.servicePriceOverrides ?? []).map(
+          (override) => [override.serviceId, String(override.price)],
+        ),
+      ),
+    );
     setHolidayDraft(
       configuration?.effective.operations.holidays
         .map((holiday) => `${holiday.date}, ${holiday.label}`)
@@ -311,12 +322,35 @@ const SettingsPermissions = () => {
       toast.error("Enter holidays as YYYY-MM-DD, Holiday name (one per line).");
       return;
     }
+    const servicePriceOverrides = [...configForm.operations.servicePriceOverrides]
+      .filter(
+        (override) =>
+          !services.some((service) => service._id === override.serviceId),
+      );
+    for (const service of services) {
+      const current = configForm.operations.servicePriceOverrides.find(
+        (override) => override.serviceId === service._id,
+      );
+      const rawPrice =
+        servicePriceDrafts[service._id] ?? String(current?.price ?? "");
+      if (!rawPrice) continue;
+      const price = parsePriceInput(rawPrice);
+      if (price === null) {
+        toast.error(`Enter a valid override price for ${service.name}.`);
+        return;
+      }
+      servicePriceOverrides.push({ serviceId: service._id, price });
+    }
     try {
       await saveConfiguration({
         ...(selectedSocietyId ? { societyId: selectedSocietyId } : {}),
         settings: {
           ...configForm,
-          operations: { ...configForm.operations, holidays },
+          operations: {
+            ...configForm.operations,
+            holidays,
+            servicePriceOverrides,
+          },
         },
       }).unwrap();
       toast.success(
@@ -559,8 +593,9 @@ const SettingsPermissions = () => {
                 </h3>
                 <p className="text-sm text-slate-500">
                   Configure up to two daily booking windows for the selected
-                  service location. Customer slots follow these hours; a
-                  booking can remain unassigned if no worker is available.
+                  service location, including overnight windows. Customers
+                  choose dates only; service times follow these hours and
+                  available workers in the society are assigned automatically.
                 </p>
               </div>
               <div className="grid gap-3 md:grid-cols-2">
@@ -801,34 +836,23 @@ const SettingsPermissions = () => {
                         </Label>
                         <Input
                           id={`location-price-${service._id}`}
-                          type="number"
-                          min={0}
-                          step="0.01"
+                          type="text"
+                          inputMode="decimal"
+                          pattern="[0-9]*([.][0-9]{0,2})?"
                           placeholder="Base price"
-                          value={override ? String(override.price) : ""}
+                          value={
+                            servicePriceDrafts[service._id] ??
+                            (override ? String(override.price) : "")
+                          }
                           disabled={!canManageSettings}
                           onChange={(event) => {
                             const raw = event.target.value;
-                            const existing =
-                              configForm.operations.servicePriceOverrides.filter(
-                                (item) => item.serviceId !== service._id,
-                              );
-                            const price = Number(raw);
-                            setConfigForm({
-                              ...configForm,
-                              operations: {
-                                ...configForm.operations,
-                                servicePriceOverrides:
-                                  raw !== "" &&
-                                  Number.isFinite(price) &&
-                                  price >= 0
-                                    ? [
-                                        ...existing,
-                                        { serviceId: service._id, price },
-                                      ]
-                                    : existing,
-                              },
-                            });
+                            if (isDecimalInput(raw)) {
+                              setServicePriceDrafts((current) => ({
+                                ...current,
+                                [service._id]: raw,
+                              }));
+                            }
                           }}
                         />
                       </div>

@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 export const mobileColors = {
   primary: '#087F68',
   primaryDark: '#075F51',
@@ -71,3 +72,47 @@ export const mobileTheme = {
   spacing: mobileSpacing,
   radius: mobileRadius,
 };
+=======
+import {useColorScheme} from 'react-native';
+
+const light = {
+  isDark: false,
+  white: '#FFFFFF',
+  ink: '#182331',
+  muted: '#647384',
+  border: '#E3E8EE',
+  surface: '#FFFFFF',
+  canvas: '#F5F7FA',
+  primary: '#E96C2C',
+  primaryDark: '#C6531D',
+  danger: '#B42318',
+  success: '#13795B',
+  paleBlue: '#FFF0E8',
+  skeleton: '#E8EDF2',
+  skeletonHighlight: '#F8FAFC',
+};
+
+const dark = {
+  isDark: true,
+  white: '#171C24',
+  ink: '#F2F4F7',
+  muted: '#A8B1BE',
+  border: '#303845',
+  surface: '#202631',
+  canvas: '#11161D',
+  primary: '#F18448',
+  primaryDark: '#FF9A63',
+  danger: '#F97066',
+  success: '#6CE9A6',
+  paleBlue: '#39271F',
+  skeleton: '#2A323E',
+  skeletonHighlight: '#3A4553',
+};
+
+export type MobilePalette = typeof light;
+
+export const useMobilePalette = (): MobilePalette =>
+  useColorScheme() === 'dark' ? dark : light;
+
+export const mobilePalette = light;
+>>>>>>> 85c1ddb (new_Changes)

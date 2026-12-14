@@ -264,9 +264,10 @@ const CustomerMembershipsScreen = () => {
         ) : undefined
       }
       listKeyExtractor={membership => membership._id}
-      renderListItem={({ item: membership }) => (
+      renderListItem={({ item: membership, index }) => (
         <MembershipHistoryCard
           membership={membership}
+          entranceIndex={index}
           onPay={() => pay(membership)}
           paymentError={error}
         />
@@ -635,10 +636,12 @@ const MembershipHistoryCard = ({
   membership,
   onPay,
   paymentError,
+  entranceIndex,
 }: {
   membership: Membership;
   onPay: () => Promise<boolean>;
   paymentError: string;
+  entranceIndex: number;
 }) => {
   const [detailsVisible, setDetailsVisible] = useState(false);
   const [selectedWash, setSelectedWash] = useState<
@@ -689,6 +692,7 @@ const MembershipHistoryCard = ({
         accessibilityLabel={`View ${
           membership.planNameSnapshot || 'membership'
         } details`}
+        entranceIndex={entranceIndex}
         onPress={() => setDetailsVisible(true)}
       >
         <Card style={styles.membershipCard}>
@@ -872,9 +876,10 @@ const MembershipHistoryCard = ({
               </View>
             </View>
             {membership.washHistory?.length ? (
-              membership.washHistory.map(wash => (
+              membership.washHistory.map((wash, index) => (
                 <ListItemPressable
                   key={wash._id}
+                  entranceIndex={index}
                   accessibilityLabel={`View ${wash.serviceNameSnapshot} wash details`}
                   onPress={() => setSelectedWash(wash)}
                 >

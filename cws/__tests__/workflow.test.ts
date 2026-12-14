@@ -5,7 +5,11 @@ import {
   shouldShowStartWorkAction,
 } from '../app/store/worker-workflow';
 import type { WorkerAttendance } from '../app/store/types';
-import { normalizeImageAsset } from '../app/utils/mobile-image';
+import {
+  getImageUploadDescriptor,
+  normalizeImageAsset,
+  resolveMobileImageUri,
+} from '../app/utils/mobile-image';
 
 describe('worker attendance workflow', () => {
   const actions = ['start', 'stop', 'resume', 'done'] as const;
@@ -125,6 +129,41 @@ describe('single-day availability range', () => {
   });
 
   describe('mobile image picker normalization', () => {
+    it('creates multipart metadata from a URI even when the picker omitted base64', () => {
+      expect(
+        getImageUploadDescriptor({
+          uri: 'content://media/external/images/car-photo',
+          fileName: 'car-photo.jpeg',
+          type: 'image/jpeg',
+          fileSize: 1024,
+        }),
+      ).toEqual({
+        uri: 'content://media/external/images/car-photo',
+        name: 'car-photo.jpg',
+        type: 'image/jpeg',
+      });
+    });
+
+    it('resolves stored relative paths and preserves picker-local URIs', () => {
+      expect(resolveMobileImageUri('/uploads/images/car-photo.jpg')).toMatch(
+        /\/uploads\/images\/car-photo\.jpg$/,
+      );
+      expect(
+        resolveMobileImageUri('content://media/external/images/car-photo'),
+      ).toBe('content://media/external/images/car-photo');
+    });
+
+    it('rejects empty images before starting an upload', () => {
+      expect(() =>
+        getImageUploadDescriptor({
+          uri: 'file:///empty.jpg',
+          fileName: 'empty.jpg',
+          type: 'image/jpeg',
+          fileSize: 0,
+        }),
+      ).toThrow('The selected image file is empty.');
+    });
+
     it('uses the encoded image format when the picker MIME type is missing or incorrect', () => {
       expect(
         normalizeImageAsset({

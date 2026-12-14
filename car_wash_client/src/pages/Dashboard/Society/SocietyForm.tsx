@@ -363,7 +363,7 @@ const SocietyForm: React.FC<SocietyFormProps> = ({
           <p className="text-sm font-medium">Attendance geofence</p>
           <p className="text-xs text-muted-foreground">
             Set the society worksite coordinates. Worker punch-in and punch-out
-            must be within 150 metres.
+            must be within the configured 400 or 500 metre radius.
           </p>
         </div>
         <div className="space-y-2">

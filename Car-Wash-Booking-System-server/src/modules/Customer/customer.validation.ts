@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { MAX_IMAGE_BASE64_LENGTH } from '../../app/utils/imageStorage';
+import {
+  isValidImageReference,
+  MAX_IMAGE_BASE64_LENGTH,
+} from '../../app/utils/imageStorage';
 import { CUSTOMER_STATUS } from './customer.constant';
 
 const registerCustomerValidationSchema = z.object({
@@ -37,7 +40,13 @@ const updateCustomerValidationSchema = z.object({
       email: z.string().trim().email().optional(),
       phone: z.string().trim().min(10).optional(),
       address: z.string().trim().optional(),
-      imageUrl: z.string().trim().url().max(2048).optional().or(z.literal('')),
+      imageUrl: z
+        .string()
+        .trim()
+        .max(2048)
+        .refine(isValidImageReference, 'Invalid image URL or local image path')
+        .optional()
+        .or(z.literal('')),
       status: z.nativeEnum(CUSTOMER_STATUS).optional(),
     })
     .refine((data) => Object.keys(data).length > 0, {
@@ -52,7 +61,16 @@ const updateMyProfileValidationSchema = z.object({
         email: z.string().trim().email().optional(),
         phone: z.string().trim().min(10).optional(),
         address: z.string().trim().optional(),
-        imageUrl: z.string().trim().url().max(2048).optional().or(z.literal('')),
+        imageUrl: z
+          .string()
+          .trim()
+          .max(2048)
+          .refine(
+            isValidImageReference,
+            'Invalid image URL or local image path',
+          )
+          .optional()
+          .or(z.literal('')),
       })
       .refine((data) => Object.keys(data).length > 0, {
         message: 'At least one profile field is required',

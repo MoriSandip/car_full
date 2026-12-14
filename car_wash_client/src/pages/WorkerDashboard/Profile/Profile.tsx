@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import ImagePreview from "@/components/ImagePreview";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -240,7 +241,7 @@ export default function Profile() {
             <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-end">
               <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-4 border-white bg-primary/10 text-2xl font-bold text-primary shadow-sm sm:h-28 sm:w-28">
                 {worker.imageUrl || worker.profileImage || worker.image ? (
-                  <img
+                  <ImagePreview
                     src={worker.imageUrl || worker.profileImage || worker.image}
                     alt={name}
                     className="h-full w-full object-cover"

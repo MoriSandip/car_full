@@ -1,6 +1,5 @@
 import React, { useEffect, useSyncExternalStore } from 'react';
 import {
-  ActivityIndicator,
   Modal,
   Pressable,
   StyleSheet,
@@ -13,12 +12,22 @@ import {
   resolveApiConfirmation,
   subscribeToRequestUi,
 } from '../../store/request-ui';
+<<<<<<< HEAD
 import { useMobileSettings } from '../../settings/mobile-settings';
 import { translateText } from '../../settings/translations';
 import Feather from 'react-native-vector-icons/Feather';
 
 const ApiRequestUi = () => {
   const { palette, language } = useMobileSettings();
+=======
+import {useMobilePalette} from '../../theme/mobile-theme';
+import MotionAwareActivityIndicator from './motion-aware-activity-indicator';
+import {useReducedMotion} from './motion';
+
+const ApiRequestUi = () => {
+  const theme = useMobilePalette();
+  const reduceMotion = useReducedMotion();
+>>>>>>> 85c1ddb (new_Changes)
   const { activeRequests, confirmation, outcome } = useSyncExternalStore(
     subscribeToRequestUi,
     getRequestUiSnapshot,
@@ -46,6 +55,7 @@ const ApiRequestUi = () => {
       <Modal
         visible
         transparent
+<<<<<<< HEAD
         animationType="fade"
         statusBarTranslucent
       >
@@ -78,6 +88,29 @@ const ApiRequestUi = () => {
                 {translateText(language, 'Please wait...')}
               </Text>
             </View>
+=======
+        animationType={reduceMotion ? 'none' : 'fade'}
+        statusBarTranslucent
+        onRequestClose={() => undefined}
+      >
+        <View
+          accessibilityViewIsModal
+          style={styles.loadingOverlay}
+        >
+          <View
+            style={[styles.loaderCard, {backgroundColor: theme.surface}]}
+            accessibilityRole="progressbar"
+            accessibilityLabel="Request in progress"
+          >
+            <MotionAwareActivityIndicator
+              size="small"
+              color={theme.primary}
+              accessibilityLabel="Request in progress"
+            />
+            <Text style={[styles.loaderText, {color: theme.ink}]}>
+              Please wait...
+            </Text>
+>>>>>>> 85c1ddb (new_Changes)
           </View>
         </View>
       </Modal>
@@ -90,6 +123,7 @@ const ApiRequestUi = () => {
         <View
           style={[
             styles.outcomeToast,
+<<<<<<< HEAD
             {
               backgroundColor: palette.surface,
               borderColor: palette.border,
@@ -98,6 +132,9 @@ const ApiRequestUi = () => {
                 : palette.danger,
             },
             styles.highlighted,
+=======
+            {backgroundColor: theme.surface, borderColor: theme.border},
+>>>>>>> 85c1ddb (new_Changes)
             outcome?.success ? styles.successToast : styles.errorToast,
           ]}
         >
@@ -105,6 +142,7 @@ const ApiRequestUi = () => {
             <Text
               style={[
                 styles.title,
+                {color: outcome?.success ? theme.success : theme.danger},
                 outcome?.success ? styles.successTitle : styles.errorTitle,
               ]}
             >
@@ -115,11 +153,16 @@ const ApiRequestUi = () => {
             >
               {translateText(language, outcome?.message ?? '')}
             </Text>
+<<<<<<< HEAD
+=======
+            <Text style={[styles.message, {color: theme.muted}]}>{outcome?.message}</Text>
+>>>>>>> 85c1ddb (new_Changes)
           </View>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Dismiss action result"
             onPress={dismissApiOutcome}
+<<<<<<< HEAD
             style={[
               styles.dismissButton,
               { backgroundColor: palette.surfaceMuted },
@@ -133,6 +176,11 @@ const ApiRequestUi = () => {
             >
               {translateText(language, 'Dismiss')}
             </Text>
+=======
+            style={[styles.dismissButton, {backgroundColor: theme.canvas}]}
+          >
+            <Text style={[styles.dismissText, {color: theme.ink}]}>Dismiss</Text>
+>>>>>>> 85c1ddb (new_Changes)
           </Pressable>
         </View>
       </View>
@@ -143,7 +191,7 @@ const ApiRequestUi = () => {
     <Modal
       visible
       transparent
-      animationType="fade"
+      animationType={reduceMotion ? 'none' : 'fade'}
       statusBarTranslucent
       onRequestClose={() => {
         if (confirmation) {
@@ -152,6 +200,7 @@ const ApiRequestUi = () => {
       }}
     >
       <View style={styles.backdrop}>
+<<<<<<< HEAD
         <View
           style={[
             styles.dialog,
@@ -184,6 +233,11 @@ const ApiRequestUi = () => {
           <Text style={[styles.message, { color: palette.muted }]}>
             {translateText(language, confirmation?.message ?? '')}
           </Text>
+=======
+        <View style={[styles.dialog, {backgroundColor: theme.surface}]}>
+          <Text style={[styles.title, {color: theme.ink}]}>{confirmation?.title}</Text>
+          <Text style={[styles.message, {color: theme.muted}]}>{confirmation?.message}</Text>
+>>>>>>> 85c1ddb (new_Changes)
           <View style={styles.actions}>
             <Pressable
               accessibilityRole="button"
@@ -193,6 +247,7 @@ const ApiRequestUi = () => {
                   resolveApiConfirmation(confirmation.id, false);
                 }
               }}
+<<<<<<< HEAD
               style={[
                 styles.button,
                 styles.cancelButton,
@@ -204,6 +259,11 @@ const ApiRequestUi = () => {
               >
                 {translateText(language, 'Cancel')}
               </Text>
+=======
+              style={[styles.button, styles.cancelButton, {backgroundColor: theme.canvas}]}
+            >
+              <Text style={[styles.cancelText, {color: theme.ink}]}>Cancel</Text>
+>>>>>>> 85c1ddb (new_Changes)
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -213,11 +273,15 @@ const ApiRequestUi = () => {
                   resolveApiConfirmation(confirmation.id, true);
                 }
               }}
+<<<<<<< HEAD
               style={[
                 styles.button,
                 styles.confirmButton,
                 { backgroundColor: palette.primary },
               ]}
+=======
+              style={[styles.button, styles.confirmButton, {backgroundColor: theme.primary}]}
+>>>>>>> 85c1ddb (new_Changes)
             >
               <Text style={styles.confirmText}>
                 {translateText(
@@ -235,11 +299,18 @@ const ApiRequestUi = () => {
 
 const styles = StyleSheet.create({
   loadingOverlay: {
+<<<<<<< HEAD
     ...StyleSheet.absoluteFill,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
     backgroundColor: 'rgba(15, 23, 42, 0.42)',
+=======
+    flex: 1,
+    alignItems: 'center',
+    paddingTop: 56,
+    backgroundColor: 'transparent',
+>>>>>>> 85c1ddb (new_Changes)
   },
   outcomeOverlay: {
     ...StyleSheet.absoluteFill,
@@ -312,7 +383,11 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   cancelButton: { backgroundColor: '#F1F4F6' },
+<<<<<<< HEAD
   confirmButton: {},
+=======
+  confirmButton: { backgroundColor: '#E96C2C' },
+>>>>>>> 85c1ddb (new_Changes)
   cancelText: { fontSize: 14, fontWeight: '700', color: '#34495A' },
   confirmText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
   loaderCard: {
@@ -320,11 +395,19 @@ const styles = StyleSheet.create({
     minHeight: 92,
     flexDirection: 'row',
     alignItems: 'center',
+<<<<<<< HEAD
     gap: 12,
     paddingHorizontal: 18,
     paddingVertical: 16,
     borderRadius: 12,
     backgroundColor: '#FFFFFF',
+=======
+    gap: 10,
+    paddingHorizontal: 15,
+    paddingVertical: 10,
+    borderRadius: 22,
+    elevation: 5,
+>>>>>>> 85c1ddb (new_Changes)
   },
   loaderIcon: {
     width: 44,

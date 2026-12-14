@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
-  Image,
   Linking,
 
   RefreshControl,
@@ -12,6 +11,7 @@ import {
 } from 'react-native';
 import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
+import RemoteImage from '../../components/mobile/RemoteImage';
 import DateTimePicker, {
   DateType,
   useDefaultStyles,
@@ -44,7 +44,6 @@ import {
 import { useAppSelector } from '../../store/hooks';
 import { useGetMyCompanyFeaturesQuery } from '../../store/company.api';
 import { Booking } from '../../store/types';
-import { Slot } from '../../store/types';
 import { singleDayAvailabilityRange } from '../../utils/availability-range';
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { NavigatorParamList } from '../../navigators/navigation-route';
@@ -99,7 +98,9 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
         />
       }
       listKeyExtractor={booking => booking._id}
-      renderListItem={({ item }) => <BookingPreview booking={item} />}
+      renderListItem={({ item, index }) => (
+        <BookingPreview booking={item} entranceIndex={index} />
+      )}
       refreshControl={
         <RefreshControl
           refreshing={bookingsQuery.isFetching || carsQuery.isFetching}
@@ -334,14 +335,15 @@ const DetailRow = ({ title, value }: { title: string; value: string }) => (
 export const BookingPreview = ({
   booking,
   onMonthlyReminder,
+  entranceIndex,
 }: {
   booking: Booking;
   onMonthlyReminder?: (booking: Booking) => void;
+  entranceIndex?: number;
 }) => {
   const [rescheduling, setRescheduling] = useState(false);
   const [datePickerVisible, setDatePickerVisible] = useState(false);
   const [rescheduleDate, setRescheduleDate] = useState('');
-  const [selectedSlotId, setSelectedSlotId] = useState('');
   const [rescheduleError, setRescheduleError] = useState('');
   const [rating, setRating] = useState(0);
   const [review, setReview] = useState('');
@@ -411,7 +413,12 @@ export const BookingPreview = ({
   const availableSlots = useMemo(
     () =>
       (slotsQuery.data?.data ?? []).filter(
-        slot => slot.isBooked === 'available',
+        slot =>
+          slot.isBooked === 'available' &&
+          new Date(
+            `${slot.date.slice(0, 10)}T${slot.startTime}:00+05:30`,
+          ).getTime() >=
+            Date.now() + 24 * 60 * 60 * 1000,
       ),
     [slotsQuery.data],
   );
@@ -466,9 +473,8 @@ export const BookingPreview = ({
   };
 
   const saveReschedule = async () => {
-    const slot = availableSlots.find(item => item._id === selectedSlotId);
-    if (!slot || !rescheduleDate) {
-      setRescheduleError('Choose an available date and time slot.');
+    if (!rescheduleDate || availableSlots.length === 0) {
+      setRescheduleError('Choose an available service date.');
       return;
     }
     try {
@@ -477,12 +483,9 @@ export const BookingPreview = ({
         id: booking._id,
         body: {
           bookingDate: rescheduleDate,
-          bookingTime: slot.startTime,
-          slotId: slot._id,
         },
       }).unwrap();
       setRescheduling(false);
-      setSelectedSlotId('');
     } catch (error) {
       setRescheduleError(
         (error as { data?: { message?: string } }).data?.message ||
@@ -534,6 +537,7 @@ export const BookingPreview = ({
         accessibilityLabel={`View ${
           booking.serviceNameSnapshot || 'booking'
         } details`}
+        entranceIndex={entranceIndex}
         onPress={() => setDetailsVisible(true)}
         style={styles.bookingSummary}
       >
@@ -726,7 +730,7 @@ export const BookingPreview = ({
             <Text style={styles.bookingDetailsHeading}>Vehicle details</Text>
           </View>
           {car?.imageUrl ? (
-            <Image
+            <RemoteImage
               source={{ uri: car.imageUrl }}
               style={styles.vehicleDetailImage}
               resizeMode="cover"
@@ -753,7 +757,7 @@ export const BookingPreview = ({
             <>
               <View style={styles.workerIdentity}>
                 {worker.imageUrl ? (
-                  <Image
+                  <RemoteImage
                     source={{ uri: worker.imageUrl }}
                     style={styles.workerAvatar}
                   />
@@ -843,7 +847,7 @@ export const BookingPreview = ({
               <View key={title} style={styles.photoItem}>
                 <Text style={styles.body}>{title}</Text>
                 {photo ? (
-                  <Image source={{ uri: photo }} style={styles.photo} />
+                  <RemoteImage source={{ uri: photo }} style={styles.photo} />
                 ) : (
                   <Text style={styles.photoPlaceholder}>Not uploaded</Text>
                 )}
@@ -1169,87 +1173,38 @@ export const BookingPreview = ({
                     <View style={styles.rescheduleSlotsHeading}>
                       <View style={styles.rescheduleSlotsHeadingCopy}>
                         <Text style={styles.rescheduleSectionTitle}>
-                          Available time slots
+                          Service availability
                         </Text>
                         <Text style={styles.rescheduleSectionHint}>
                           {rescheduleDate
-                            ? 'Select one time for your service'
-                            : 'Choose a date to see available times'}
+                            ? 'Service time is scheduled within your society’s operating hours'
+                            : 'Choose a date to check operating hours'}
                         </Text>
                       </View>
                       {availableSlots.length > 0 ? (
                         <View style={styles.rescheduleSlotCount}>
+<<<<<<< HEAD
                           <Text style={styles.rescheduleSlotCount}>
                             {availableSlots.length}
+=======
+                          <Text style={styles.rescheduleSlotCountText}>
+                            Available
+>>>>>>> 85c1ddb (new_Changes)
                           </Text>
                         </View>
                       ) : null}
                     </View>
                     {slotsQuery.isFetching ? (
                       <View style={styles.rescheduleMessageCard}>
-                        <LoadingMessage text="Finding available times..." />
+                        <LoadingMessage text="Checking service availability..." />
                       </View>
                     ) : slotsQuery.isError ? (
                       <InfoMessage
-                        text="Available slots could not be loaded. Please try again."
+                        text="Service availability could not be loaded. Please try again."
                         variant="error"
                       />
                     ) : availableSlots.length ? (
-                      <View style={styles.slotList}>
-                        {availableSlots.map((slot: Slot) => {
-                          const selected = selectedSlotId === slot._id;
-                          return (
-                            <Pressable
-                              key={slot._id}
-                              accessibilityRole="button"
-                              accessibilityLabel={`${slot.startTime} to ${slot.endTime}`}
-                              accessibilityState={{ selected }}
-                              onPress={() => setSelectedSlotId(slot._id)}
-                              style={({ pressed }) => [
-                                styles.rescheduleSlot,
-                                selected && styles.rescheduleSlotSelected,
-                                pressed && styles.rescheduleSlotPressed,
-                              ]}
-                            >
-                              <View
-                                style={[
-                                  styles.rescheduleSlotIcon,
-                                  selected && styles.rescheduleSlotIconSelected,
-                                ]}
-                              >
-                                <Feather
-                                  name="clock"
-                                  size={16}
-                                  color={
-                                    selected ? colors.primary : colors.muted
-                                  }
-                                />
-                              </View>
-                              <View style={styles.rescheduleSlotCopy}>
-                                <Text
-                                  style={[
-                                    styles.rescheduleSlotTime,
-                                    selected &&
-                                      styles.rescheduleSlotTimeSelected,
-                                  ]}
-                                >
-                                  {slot.startTime}
-                                </Text>
-                                <Text style={styles.rescheduleSlotEnd}>
-                                  Until {slot.endTime}
-                                </Text>
-                              </View>
-                              <Feather
-                                name={selected ? 'check-circle' : 'circle'}
-                                size={19}
-                                color={
-                                  selected ? colors.primary : colors.border
-                                }
-                              />
-                            </Pressable>
-                          );
-                        })}
-                      </View>
+                      <InfoMessage text="An available worker from your society will be assigned automatically." />
                     ) : (
                       <View style={styles.rescheduleEmpty}>
                         <View style={styles.rescheduleEmptyIcon}>
@@ -1260,10 +1215,15 @@ export const BookingPreview = ({
                           />
                         </View>
                         <Text style={styles.rescheduleEmptyTitle}>
-                          No times available
+                          No service hours available
                         </Text>
+<<<<<<< HEAD
                         <Text style={styles.rescheduleEmpty}>
                           Try another date to find an open service slot.
+=======
+                        <Text style={styles.rescheduleEmptyText}>
+                          Try another date with configured operating hours.
+>>>>>>> 85c1ddb (new_Changes)
                         </Text>
                       </View>
                     )}
@@ -1275,11 +1235,12 @@ export const BookingPreview = ({
                 <View style={styles.rescheduleFooter}>
                   <ActionButton
                     title={
-                      updateState.isLoading ? 'Saving...' : 'Save new schedule'
+                      updateState.isLoading ? 'Saving...' : 'Save new date'
                     }
                     onPress={saveReschedule}
                     disabled={
-                      !selectedSlotId ||
+                      !rescheduleDate ||
+                      !availableSlots.length ||
                       updateState.isLoading ||
                       slotsQuery.isFetching
                     }
@@ -1655,6 +1616,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: colors.canvas,
   },
+<<<<<<< HEAD
   slotList: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   rescheduleSlot: {
     width: '48%',
@@ -1686,6 +1648,8 @@ const styles = StyleSheet.create({
   rescheduleSlotTime: { fontSize: 12, fontWeight: '800', color: colors.ink },
   rescheduleSlotTimeSelected: { color: colors.primaryDark },
   rescheduleSlotEnd: { fontSize: 9, color: colors.muted },
+=======
+>>>>>>> 85c1ddb (new_Changes)
   rescheduleEmpty: {
     alignItems: 'center',
     gap: 6,

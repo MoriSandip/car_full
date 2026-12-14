@@ -71,8 +71,17 @@ export default function CustomerWallet() {
   const recharge = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
+    const rechargeAmount = Number(amount);
+    if (
+      !Number.isInteger(rechargeAmount) ||
+      rechargeAmount < 100 ||
+      rechargeAmount > 50_000
+    ) {
+      setError("Enter a whole-number recharge amount from ₹100 to ₹50,000.");
+      return;
+    }
     try {
-      const result = await startRecharge({ amount: Number(amount) }).unwrap();
+      const result = await startRecharge({ amount: rechargeAmount }).unwrap();
       if (result.alreadyPaid) {
         await refetchWallet();
         setError("This wallet recharge is already complete.");
@@ -168,13 +177,16 @@ export default function CustomerWallet() {
               <label className="grid gap-1 text-sm font-medium">
                 Amount (₹100–₹50,000)
                 <input
-                  type="number"
-                  min="100"
-                  max="50000"
-                  step="1"
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]+"
                   required
                   value={amount}
-                  onChange={(event) => setAmount(event.target.value)}
+                  onChange={(event) => {
+                    if (/^\d*$/.test(event.target.value)) {
+                      setAmount(event.target.value);
+                    }
+                  }}
                   className="h-10 rounded-md border px-3"
                 />
               </label>

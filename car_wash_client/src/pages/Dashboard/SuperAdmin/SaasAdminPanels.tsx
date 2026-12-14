@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import ImagePreview from "@/components/ImagePreview";
 import IconActionButton from "@/components/IconActionButton";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import ListPagination from "@/components/ListPagination";
@@ -67,7 +68,11 @@ import {
 } from "@/redux/features/settings/settingsApi";
 import { parseCsv } from "@/utils/parseCsv";
 import imageUpload from "@/utils/ImageUp";
-import { MAX_IMAGE_UPLOAD_SIZE_BYTES } from "@/utils/imageLimits";
+import {
+  getSupportedImageMimeType,
+  MAX_IMAGE_UPLOAD_SIZE_BYTES,
+} from "@/utils/imageLimits";
+import { isDecimalInput, parsePriceInput } from "@/utils/decimalInput";
 import SuperAdminMetrics from "./SuperAdminMetrics";
 
 const defaultFeatures: CompanyFeatures = {
@@ -83,7 +88,7 @@ const defaultFeatures: CompanyFeatures = {
   payments: true,
   support: false,
   attendance: true,
-  locationBasedAttendance: false,
+  locationBasedAttendance: true,
   complaints: false,
   payroll: false,
   leaveManagement: false,
@@ -112,7 +117,7 @@ const featureLabels: Record<VisibleCompanyFeature, string> = {
   payments: "Payments",
   support: "Complaints & support",
   attendance: "Worker attendance",
-  locationBasedAttendance: "Location-based attendance",
+  locationBasedAttendance: "Location-based attendance (required)",
   complaints: "Customer complaints",
   payroll: "Admin payroll",
   leaveManagement: "Admin leave management",
@@ -272,6 +277,11 @@ export const PlanCatalog = () => {
 
   const submitPlan = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const price = parsePriceInput(planForm.price);
+    if (price === null) {
+      toast.error("Enter a valid plan price.");
+      return;
+    }
     const carQrEnabled =
       planForm.features.workerCarScan && planForm.features.customerCarQr;
     const limits: CompanyLimits = {
@@ -282,12 +292,13 @@ export const PlanCatalog = () => {
     const payload = {
       name: planForm.name.trim(),
       description: planForm.description.trim(),
-      price: Number(planForm.price),
+      price,
       currency: planForm.currency.trim().toUpperCase(),
       billingInterval: planForm.billingInterval,
       limits,
       features: {
         ...planForm.features,
+        locationBasedAttendance: true,
         customerCarQr: carQrEnabled,
         workerCarScan: carQrEnabled,
       },
@@ -450,8 +461,12 @@ export const PlanCatalog = () => {
               </div>
               <div className="space-y-1">
                 <Label htmlFor="plan-price">Price</Label>
-                <Input id="plan-price" type="number" min="0" step="0.01" value={planForm.price}
-                  onChange={(event) => setPlanForm({ ...planForm, price: event.target.value })} required />
+                <Input id="plan-price" type="text" inputMode="decimal" pattern="[0-9]*([.][0-9]{0,2})?" value={planForm.price}
+                  onChange={(event) => {
+                    if (isDecimalInput(event.target.value)) {
+                      setPlanForm({ ...planForm, price: event.target.value });
+                    }
+                  }} required />
               </div>
               <div className="space-y-1">
                 <Label htmlFor="plan-currency">Currency</Label>
@@ -498,11 +513,14 @@ export const PlanCatalog = () => {
                     <input
                       type="checkbox"
                       checked={
-                        key === "workerCarScan"
+                        key === "locationBasedAttendance"
+                          ? true
+                          : key === "workerCarScan"
                           ? planForm.features.workerCarScan &&
                             planForm.features.customerCarQr
                           : planForm.features[key]
                       }
+                      disabled={key === "locationBasedAttendance"}
                       onChange={(event) => setPlanForm({
                         ...planForm,
                         features: {
@@ -619,11 +637,20 @@ export const CompanyEntitlements = ({
     setRenewalAt(dateForInput(company.subscriptionRenewalAt));
     setSubscriptionPrice(String(company.subscriptionPrice ?? 0));
     setSubscriptionNotes(company.subscriptionNotes ?? "");
-    setFeatures({ ...defaultFeatures, ...company.features });
+    setFeatures({
+      ...defaultFeatures,
+      ...company.features,
+      locationBasedAttendance: true,
+    });
   }, [company]);
 
   const saveSubscription = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const price = parsePriceInput(subscriptionPrice);
+    if (price === null) {
+      toast.error("Enter a valid subscription price.");
+      return;
+    }
     try {
       await updateSubscription({
         id: company._id,
@@ -634,7 +661,7 @@ export const CompanyEntitlements = ({
         renewalAt: renewalAt
           ? new Date(`${renewalAt}T23:59:59.999Z`).toISOString()
           : null,
-        price: Number(subscriptionPrice),
+        price,
         notes: subscriptionNotes,
       }).unwrap();
       toast.success("Company subscription updated.");
@@ -651,6 +678,7 @@ export const CompanyEntitlements = ({
         id: company._id,
         features: {
           ...features,
+          locationBasedAttendance: true,
           workerCarScan: carQrEnabled,
           customerCarQr: carQrEnabled,
         },
@@ -680,7 +708,9 @@ export const CompanyEntitlements = ({
               Included modules for <strong>{currentPlan.name}</strong>:{" "}
               {featureLabelEntries
                 .filter(([key]) =>
-                  key === "workerCarScan"
+                  key === "locationBasedAttendance"
+                    ? true
+                    : key === "workerCarScan"
                     ? currentPlan.features.workerCarScan &&
                       currentPlan.features.customerCarQr
                     : currentPlan.features[key],
@@ -756,11 +786,15 @@ export const CompanyEntitlements = ({
           <Label htmlFor={`price-${company._id}`}>Manual plan price</Label>
           <Input
             id={`price-${company._id}`}
-            type="number"
-            min="0"
-            step="0.01"
+            type="text"
+            inputMode="decimal"
+            pattern="[0-9]*([.][0-9]{0,2})?"
             value={subscriptionPrice}
-            onChange={(event) => setSubscriptionPrice(event.target.value)}
+            onChange={(event) => {
+              if (isDecimalInput(event.target.value)) {
+                setSubscriptionPrice(event.target.value);
+              }
+            }}
           />
         </div>
         <div className="space-y-1">
@@ -833,11 +867,27 @@ export const CompanyEntitlements = ({
               <input
                 type="checkbox"
                 checked={
-                  key === "workerCarScan"
+                  key === "locationBasedAttendance"
+                    ? true
+                    : key === "workerCarScan"
                     ? features.workerCarScan && features.customerCarQr
                     : features[key]
                 }
+<<<<<<< HEAD
                 disabled={featuresState.isLoading}
+=======
+                disabled={
+                  key === "locationBasedAttendance" ||
+                  featuresState.isLoading ||
+                  Boolean(
+                    currentPlan &&
+                      (key === "workerCarScan"
+                        ? !currentPlan.features.workerCarScan ||
+                          !currentPlan.features.customerCarQr
+                        : !currentPlan.features[key]),
+                  )
+                }
+>>>>>>> 85c1ddb (new_Changes)
                 onChange={(event) => {
                   const enabled = event.target.checked;
                   setFeatures({
@@ -951,7 +1001,7 @@ export const CompanyBrandingForm = ({ company }: { company: Company }) => {
             const file = event.target.files?.[0];
             setLogoPreviewFile(
               file &&
-                ["image/jpeg", "image/png", "image/webp"].includes(file.type) &&
+                getSupportedImageMimeType(file) &&
                 file.size <= MAX_IMAGE_UPLOAD_SIZE_BYTES
                 ? file
                 : null,
@@ -963,7 +1013,7 @@ export const CompanyBrandingForm = ({ company }: { company: Company }) => {
         <p className="text-xs text-slate-500">JPEG, PNG, or WebP up to 15 MB.</p>
         {logoPreview || branding.logoUrl ? (
           <div className="flex items-center gap-3">
-            <img
+            <ImagePreview
               src={logoPreview || branding.logoUrl}
               alt={`${company.name} logo preview`}
               className="h-12 max-w-36 rounded border object-contain p-1"

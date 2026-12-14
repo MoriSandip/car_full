@@ -27,6 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { isDecimalInput, parsePriceInput } from "@/utils/decimalInput";
 import {
   Table,
   TableBody,
@@ -49,7 +50,8 @@ import {
 } from "@/redux/features/offer/offerApi";
 
 type TMode = "add" | "edit";
-type TOfferForm = Omit<TOfferPayload, "startDate" | "endDate"> & {
+type TOfferForm = Omit<TOfferPayload, "startDate" | "endDate" | "discountValue"> & {
+  discountValue: string;
   startDate: string;
   endDate: string;
 };
@@ -59,7 +61,7 @@ const blankOffer: TOfferForm = {
   title: "",
   description: "",
   discountType: "Percentage",
-  discountValue: 10,
+  discountValue: "10",
   startDate: new Date().toISOString().slice(0, 10),
   endDate: "",
   status: "Active",
@@ -171,7 +173,7 @@ export default function Offers() {
             title: offer.title,
             description: offer.description ?? "",
             discountType: offer.discountType,
-            discountValue: offer.discountValue,
+            discountValue: String(offer.discountValue),
             startDate: offer.startDate.slice(0, 10),
             endDate: offer.endDate.slice(0, 10),
             status: offer.status,
@@ -194,18 +196,23 @@ export default function Offers() {
     if (form.endDate < form.startDate) {
       return setFormError("End date must be on or after the start date.");
     }
+    const discountValue = parsePriceInput(form.discountValue);
+    if (discountValue === null) {
+      return setFormError("Enter a valid discount amount.");
+    }
     if (
       form.discountType === "Percentage" &&
-      (form.discountValue <= 0 || form.discountValue > 100)
+      (discountValue <= 0 || discountValue > 100)
     ) {
       return setFormError("Percentage discount must be between 1 and 100.");
     }
-    if (form.discountValue <= 0) {
+    if (discountValue <= 0) {
       return setFormError("Discount value must be greater than zero.");
     }
 
     const payload: TOfferPayload = {
       ...form,
+      discountValue,
       title: form.title.trim(),
       description: form.description?.trim() ?? "",
       couponCode: form.couponCode?.trim().toUpperCase() || undefined,
@@ -481,7 +488,19 @@ export default function Offers() {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="discount-value">Discount {form.discountType === "Percentage" ? "(%)" : "(₹)"} *</Label>
-                <Input id="discount-value" type="number" min="0.01" max={form.discountType === "Percentage" ? 100 : undefined} step="0.01" value={form.discountValue} onChange={(event) => setField("discountValue", Number(event.target.value))} required />
+                <Input
+                  id="discount-value"
+                  type="text"
+                  inputMode="decimal"
+                  pattern="[0-9]*([.][0-9]{0,2})?"
+                  value={form.discountValue}
+                  onChange={(event) => {
+                    if (isDecimalInput(event.target.value)) {
+                      setField("discountValue", event.target.value);
+                    }
+                  }}
+                  required
+                />
               </div>
               <h3 className="col-span-full border-b pb-2 text-sm font-semibold">
                 Offer period and status

@@ -1,9 +1,21 @@
 import React, {useCallback, useRef, useState} from 'react';
+<<<<<<< HEAD
 import {Linking,  StyleSheet,   } from 'react-native';
 import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable, ThemedTextInput as TextInput } from '../../components/mobile/themed';
+=======
+import {Linking, Pressable, StyleSheet, Text, View} from 'react-native';
+>>>>>>> 85c1ddb (new_Changes)
 import {useFocusEffect} from '@react-navigation/native';
 import Feather from 'react-native-vector-icons/Feather';
-import {ActionButton, Card, colors, InfoMessage, Page} from '../../components/mobile/ui';
+import {
+  ActionButton,
+  Card,
+  colors,
+  InfoMessage,
+  ListItemEntrance,
+  Page,
+  TextField,
+} from '../../components/mobile/ui';
 import {
   useCreateWalletRechargeCheckoutMutation,
   useGetMyWalletQuery,
@@ -114,7 +126,7 @@ const CustomerWalletScreen = () => {
         <Text style={styles.copy}>
           Earn 1 point per ₹100 actually paid. Convert 1 point to ₹1 wallet credit.
         </Text>
-        <TextInput
+        <TextField
           accessibilityLabel="Loyalty points to convert"
           value={points}
           onChangeText={setPoints}
@@ -131,7 +143,7 @@ const CustomerWalletScreen = () => {
       <Card style={styles.card}>
         <Text style={styles.cardTitle}>Recharge wallet</Text>
         <Text style={styles.copy}>Choose an amount from ₹100 to ₹50,000.</Text>
-        <TextInput
+        <TextField
           accessibilityLabel="Recharge amount"
           value={amount}
           onChangeText={setAmount}
@@ -160,6 +172,7 @@ const CustomerWalletScreen = () => {
         {walletQuery.isLoading ? (
           <Text style={styles.copy}>Loading wallet activity…</Text>
         ) : wallet?.transactions.length ? (
+<<<<<<< HEAD
           wallet.transactions.map(transaction => (
             <View key={transaction._id} style={styles.transaction}>
               <View style={styles.transaction}>
@@ -177,10 +190,33 @@ const CustomerWalletScreen = () => {
                   <Text style={styles.copy}>
                     {transaction.pointsChange > 0 ? '+' : ''}
                     {transaction.pointsChange} points
+=======
+          wallet.transactions.map((transaction, index) => (
+            <ListItemEntrance key={transaction._id} index={index}>
+              <View style={styles.transaction}>
+                <View style={styles.transactionText}>
+                  <Text style={styles.transactionTitle}>
+                    {transaction.description}
+>>>>>>> 85c1ddb (new_Changes)
                   </Text>
-                ) : null}
+                  <Text style={styles.copy}>
+                    {new Date(transaction.createdAt).toLocaleString('en-IN')}
+                  </Text>
+                </View>
+                <View style={styles.transactionAmount}>
+                  <Text style={styles.amount}>
+                    {transaction.balanceChange >= 0 ? '+' : '−'}
+                    {money(Math.abs(transaction.balanceChange))}
+                  </Text>
+                  {transaction.pointsChange !== 0 ? (
+                    <Text style={styles.copy}>
+                      {transaction.pointsChange > 0 ? '+' : ''}
+                      {transaction.pointsChange} points
+                    </Text>
+                  ) : null}
+                </View>
               </View>
-            </View>
+            </ListItemEntrance>
           ))
         ) : (
           <Text style={styles.copy}>No wallet activity yet.</Text>

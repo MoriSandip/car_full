@@ -1,8 +1,9 @@
 import React, {useRef, useState} from 'react';
-import {View, Image, FlatList, Animated, Dimensions} from 'react-native';
+import {View, FlatList, Animated, Dimensions} from 'react-native';
 import {createStyles} from './slider.styles';
 import {scale} from '../../theme/scale';
 import FavouriteComponent from '../favourite/component';
+import RemoteImage from '../mobile/RemoteImage';
 
 const {width} = Dimensions.get('window');
 
@@ -27,7 +28,7 @@ const ImageSlider = ({images}: {images: string[]}) => {
         showsHorizontalScrollIndicator={false}
         keyExtractor={(_, index) => index.toString()}
         renderItem={({item}) => (
-          <Image
+          <RemoteImage
             source={{uri: item}}
             style={{width, height: scale(220)}}
             resizeMode="cover"

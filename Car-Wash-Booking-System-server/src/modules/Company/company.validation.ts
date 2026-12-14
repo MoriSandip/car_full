@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidImageReference } from "../../app/utils/imageStorage";
 import { SUPPORTABLE_ADMIN_PAGES } from "../Settings/settings.constants";
 import { companyFeatureKeys } from "./saas.types";
 
@@ -91,7 +92,13 @@ const updateFeaturesSchema = z.object({
 const updateBrandingSchema = z.object({
   params: z.object({ id: objectId }),
   body: z.object({
-    logoUrl: z.string().trim().url().max(2048).or(z.literal("")).optional(),
+    logoUrl: z
+      .string()
+      .trim()
+      .max(2048)
+      .refine(isValidImageReference, "Invalid logo URL or local image path")
+      .or(z.literal(""))
+      .optional(),
     appName: z.string().trim().max(120).optional(),
     supportEmail: z.string().trim().email().max(254).or(z.literal("")).optional(),
     supportPhone: z.string().trim().max(30).optional(),

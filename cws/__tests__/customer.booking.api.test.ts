@@ -9,6 +9,7 @@ import {
   subscribeToRequestUi,
 } from '../app/store/request-ui';
 import type { CustomerBookingPayload } from '../app/store/customer.api';
+import { createImageUploadFormData } from '../app/utils/mobile-image';
 
 const createTestStore = () =>
   configureStore({
@@ -468,12 +469,15 @@ describe('customer booking API', () => {
       ),
     );
 
+    const formData = createImageUploadFormData({
+      uri: 'content://photo/car.jpg',
+      fileName: 'car.jpg',
+      type: 'image/jpeg',
+    });
+
     await store
       .dispatch(
-        customerApi.endpoints.uploadImage.initiate({
-          image: '/9j/4AAQSkZJRg==',
-          mimeType: 'image/jpeg',
-        }),
+        customerApi.endpoints.uploadImage.initiate(formData),
       )
       .unwrap();
 
@@ -482,10 +486,12 @@ describe('customer booking API', () => {
     expect(fetchRequest.headers.get('authorization')).toBe(
       'Bearer customer-test-token',
     );
-    expect(await fetchRequest.clone().json()).toEqual({
-      image: '/9j/4AAQSkZJRg==',
-      mimeType: 'image/jpeg',
-    });
+    expect(fetchRequest.headers.get('content-type')).toMatch(
+      /^multipart\/form-data; boundary=/,
+    );
+    expect(
+      (fetchRequest as Request & { body: unknown }).body,
+    ).not.toBeNull();
   });
 
   it('creates a society without waiting for an extra confirmation', async () => {

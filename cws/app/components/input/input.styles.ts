@@ -4,25 +4,25 @@ import {scale} from '../../theme/scale';
 import {FontSize} from '../../theme/font-size';
 import {typography} from '../../theme/typography';
 
-export const createStyles = () =>
+export const createStyles = (isDark = false) =>
   StyleSheet.create({
     container: {
       borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: scale(10),
-      backgroundColor: colors.white,
+      borderColor: isDark ? '#303845' : colors.border,
+      borderRadius: scale(14),
+      backgroundColor: isDark ? '#202631' : colors.white,
       paddingVertical: scale(2),
       marginTop: scale(12),
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
       paddingRight: scale(10),
-      height: scale(50),
+      height: scale(52),
       paddingHorizontal: scale(12),
     },
     input: {
       fontSize: FontSize.FONT_13Px,
-      color: colors.black,
+      color: isDark ? '#F2F4F7' : colors.black,
       fontFamily: typography.regular,
       paddingVertical: scale(12),
       flex: 1,

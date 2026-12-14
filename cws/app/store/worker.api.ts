@@ -43,7 +43,15 @@ export type WorkerShiftRecord = {
   shiftDate: string;
   startTime: string;
   endTime: string;
-  societyId: string | { _id: string; name: string };
+  societyId:
+    | string
+    | {
+        _id: string;
+        name: string;
+        latitude?: number;
+        longitude?: number;
+      };
+  attendanceRadiusMeters?: 400 | 500;
 };
 
 export type WorkerLeaveRequest = {

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Activity, CheckCircle2, Clock3, Eye, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import ImagePreview from "@/components/ImagePreview";
 import ListImage from "@/components/ListImage";
 import IconActionButton from "@/components/IconActionButton";
 import ListPagination from "@/components/ListPagination";
@@ -322,7 +323,7 @@ const CustomerWorkStatus = () => {
                   <h3 className="font-semibold">Assigned wash professional</h3>
                   <div className="flex items-center gap-3">
                     {selectedBooking.workerId.imageUrl ? (
-                      <img
+                      <ImagePreview
                         src={selectedBooking.workerId.imageUrl}
                         alt={`${selectedBooking.workerId.name || "Worker"} profile`}
                         className="h-14 w-14 rounded-full object-cover"
@@ -437,7 +438,7 @@ const CustomerWorkStatus = () => {
                     <figure key={title}>
                       <figcaption className="mb-1 text-sm text-slate-500">{title}</figcaption>
                       {photo ? (
-                        <img
+                        <ImagePreview
                           src={photo}
                           alt={title}
                           className="h-40 w-full rounded-md object-cover"

@@ -13,6 +13,19 @@ export const MAX_IMAGE_BASE64_LENGTH =
   Math.ceil((MAX_IMAGE_SIZE_BYTES * 4) / 3) + 4;
 export const MAX_IMAGE_DATA_URL_LENGTH = MAX_IMAGE_BASE64_LENGTH + 32;
 
+export const isValidImageReference = (value: string) => {
+  if (/^\/?(?:api\/v\d+\/)?uploads\/images\/[A-Za-z0-9._-]+$/.test(value)) {
+    return true;
+  }
+
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
 export const getPublicApiOrigin = (
   request: Pick<Request, 'get' | 'protocol'>,
 ) => {

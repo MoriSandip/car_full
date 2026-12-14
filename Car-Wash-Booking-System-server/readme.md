@@ -91,10 +91,14 @@ notifications.
 
 Image uploads are stored on the API server in
 `Car-Wash-Booking-System-server/uploads/images` and served from
-`/uploads/images/<filename>`. No ImgBB key is required. The server must have a
-persistent writable filesystem. Vercel serverless functions do not provide
-persistent local storage, so this upload mode requires running the API on a
-server or volume that retains files across requests and restarts.
+`/uploads/images/<filename>`. `POST /api/v1/uploads/images` accepts a
+`multipart/form-data` file field named `image` (JPEG, PNG, or WebP, up to 15 MB)
+and returns both an absolute `data.url` and the relative `data.path`. The
+existing base64 JSON request shape remains supported for older app versions.
+No ImgBB key is required. The server must have a persistent writable
+filesystem. Vercel serverless functions do not provide persistent local
+storage, so this upload mode requires running the API on a server or volume
+that retains files across requests and restarts.
 Development image URLs use the API request host so mobile devices can load
 uploads through the LAN address. Production deployments should set
 `API_PUBLIC_URL` to the externally reachable API origin.
@@ -437,8 +441,11 @@ single-day `date` field remains supported.
 Workers can punch in once per India-local calendar day and punch out once after
 punching in. A shift must be scheduled for the date, and both actions require a
 JPEG, PNG, or WebP selfie (up to 5 MB) plus the device's current GPS coordinates
-within 150 metres of the shift's society. The server stores the verified
-distance, not the submitted coordinates.
+within the configured geofence of the shift's society. Configure
+`ATTENDANCE_GEOFENCE_RADIUS_METERS` as `400` or `500` (default `500`). The shift
+API provides the assigned society coordinates and active radius for client-side
+verification; the server independently verifies coordinates before recording
+attendance and stores the calculated distance, not the submitted coordinates.
 Worker-only endpoints are `GET /api/v1/workers/attendance/me`,
 `GET /api/v1/workers/attendance/my-history?page=1&limit=10`,
 `POST /api/v1/workers/attendance/punch-in`, and

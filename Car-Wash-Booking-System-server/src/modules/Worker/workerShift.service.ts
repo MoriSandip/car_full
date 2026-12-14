@@ -11,6 +11,7 @@ import {
   minutesFromClock,
 } from "./workerShift.utils";
 import { LeaveRequest } from "./leaveRequest.model";
+import { ATTENDANCE_GEOFENCE_RADIUS_METERS } from "../Attendance/attendance.utils";
 
 type TShiftInput = {
   workerId: string;
@@ -181,9 +182,12 @@ const getMyShift = async (workerId: string, date: string) => {
   if (!Types.ObjectId.isValid(workerId) || !isValidDateKey(date)) {
     throw new AppError(httpStatus.BAD_REQUEST, "Worker ID or shift date is invalid.");
   }
-  return WorkerShift.findOne({ workerId, shiftDate: date })
-    .populate("societyId", "name address city")
+  const shift = await WorkerShift.findOne({ workerId, shiftDate: date })
+    .populate("societyId", "name address city latitude longitude")
     .lean();
+  return shift
+    ? { ...shift, attendanceRadiusMeters: ATTENDANCE_GEOFENCE_RADIUS_METERS }
+    : null;
 };
 
 const createShift = async (payload: TShiftInput, adminId: string) => {

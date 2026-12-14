@@ -1,4 +1,5 @@
 import type { Asset, PhotoQuality } from 'react-native-image-picker';
+import { API_BASE_URL } from '../config/api';
 
 export type SupportedImageMimeType = 'image/jpeg' | 'image/png' | 'image/webp';
 export const MAX_IMAGE_UPLOAD_SIZE_BYTES = 15 * 1024 * 1024;
@@ -10,6 +11,60 @@ export const MAX_IMAGE_UPLOAD_DATA_URL_LENGTH =
 export type NormalizedImageAsset = Asset & {
   base64: string;
   type: SupportedImageMimeType;
+};
+
+const MIME_EXTENSION: Record<SupportedImageMimeType, string> = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+};
+
+const getApiOrigin = () => API_BASE_URL.replace(/\/api\/v\d+\/?$/i, '');
+
+export const resolveMobileImageUri = (value?: string | null) => {
+  const source = value?.trim() || '';
+  if (!source || /^(?:data:|file:|content:|ph:)/i.test(source)) return source;
+
+  const apiOrigin = getApiOrigin();
+  if (/^https?:\/\//i.test(source)) {
+    try {
+      const url = new URL(source);
+      const imagePath = url.pathname.replace(
+        /^\/api\/v\d+(?=\/uploads\/images(?:\/|$))/i,
+        '',
+      );
+      const isLocalHost = ['localhost', '127.0.0.1', '10.0.2.2'].includes(
+        url.hostname,
+      );
+      if (
+        apiOrigin &&
+        isLocalHost &&
+        imagePath.startsWith('/uploads/images/')
+      ) {
+        return new URL(
+          `${imagePath}${url.search}${url.hash}`,
+          apiOrigin,
+        ).toString();
+      }
+      if (imagePath !== url.pathname) {
+        return `${url.origin}${imagePath}${url.search}${url.hash}`;
+      }
+    } catch {
+      return source;
+    }
+    return source;
+  }
+
+  if (source.startsWith('//')) {
+    return `${apiOrigin.startsWith('https:') ? 'https:' : 'http:'}${source}`;
+  }
+  if (!apiOrigin) return source;
+
+  const imagePath = source
+    .replace(/\\/g, '/')
+    .replace(/^\/?api\/v\d+(?=\/uploads\/images(?:\/|$))/i, '');
+  return new URL(imagePath.startsWith('/') ? imagePath : `/${imagePath}`, apiOrigin)
+    .toString();
 };
 
 export const describeImageAsset = (asset?: Asset) => {
@@ -38,15 +93,61 @@ export const describeImageAsset = (asset?: Asset) => {
 export const photoPickerOptions = (
   quality: PhotoQuality,
   maxDimension: number,
+  includeBase64 = true,
 ) => ({
   mediaType: 'photo' as const,
   selectionLimit: 1,
-  includeBase64: true,
+  includeBase64,
   quality,
   maxWidth: maxDimension,
   maxHeight: maxDimension,
   assetRepresentationMode: 'compatible' as const,
 });
+
+export const getImageUploadDescriptor = (asset: Asset) => {
+  const uri = asset.uri?.trim() || '';
+  if (!uri) {
+    throw new Error(
+      `The picker returned no image URI. ${describeImageAsset(asset)}`,
+    );
+  }
+  if (
+    asset.fileSize !== undefined &&
+    asset.fileSize > MAX_IMAGE_UPLOAD_SIZE_BYTES
+  ) {
+    throw new Error('Image must be 15 MB or smaller.');
+  }
+  if (asset.fileSize === 0) {
+    throw new Error('The selected image file is empty.');
+  }
+
+  const type =
+    normalizeMimeType(asset.type) ||
+    mimeTypeFromSignature(asset.base64 || '') ||
+    mimeTypeFromFileName(asset);
+  if (!type) {
+    throw new Error(
+      `The picker returned an unsupported image format. Use JPEG, PNG, or WebP. ${describeImageAsset(
+        asset,
+      )}`,
+    );
+  }
+
+  const suppliedName = (asset.fileName || uri.split('/').pop() || 'image')
+    .split(/[?#]/)[0]
+    .split(/[\\/]/)
+    .pop()
+    ?.replace(/\.[^.]+$/, '');
+  const name = `${suppliedName || 'image'}${MIME_EXTENSION[type]}`;
+  return { uri, name, type };
+};
+
+export const createImageUploadFormData = (asset: Asset) => {
+  const descriptor = getImageUploadDescriptor(asset);
+  const formData = new FormData();
+  formData.append('image', descriptor);
+  return formData;
+};
 
 const normalizeMimeType = (value?: string): SupportedImageMimeType | null => {
   const mimeType = value?.split(';')[0].trim().toLowerCase();

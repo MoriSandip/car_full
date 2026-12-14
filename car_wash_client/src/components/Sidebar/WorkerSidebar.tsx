@@ -6,9 +6,11 @@ import {
   UserRound,
   Settings,
   CalendarCheck,
+  CalendarDays,
+  CalendarClock,
+  BarChart3,
   ChevronDown,
   ChevronRight,
-  ClipboardCheck,
   Banknote,
   Wallet,
   Building2,
@@ -50,7 +52,7 @@ const navGroups = [
       {
         title: "My Schedule",
         href: "/bookings",
-        icon: CalendarCheck,
+        icon: CalendarDays,
       },
       {
         title: "Attendance",
@@ -60,7 +62,7 @@ const navGroups = [
       {
         title: "My Attendance Report",
         href: "/worker/attendance/report",
-        icon: ClipboardCheck,
+        icon: BarChart3,
       },
       {
         title: "Cash Transactions",
@@ -75,7 +77,7 @@ const navGroups = [
       {
         title: "Leave Requests",
         href: "/worker/leave-payroll",
-        icon: ClipboardCheck,
+        icon: CalendarClock,
       },
       {
         title: "Payslips",

@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import ImagePreview from "@/components/ImagePreview";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { Input } from "@/components/ui/input";
 import {
@@ -738,7 +739,7 @@ const CCar: React.FC = () => {
             </div>
           ) : (
             <div className="flex flex-col items-center gap-3">
-              <img
+              <ImagePreview
                 src={carQrQuery.data.data.qrCodeImage}
                 alt={`Verification QR for ${carQrQuery.data.data.registrationNumber}`}
                 className="h-64 w-64 rounded-md border bg-white p-2"

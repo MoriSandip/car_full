@@ -14,7 +14,8 @@ const createBody = z
     bookingDate: z.coerce.date(),
     bookingTime: z
       .string()
-      .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be HH:mm'),
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be HH:mm')
+      .optional(),
 
     paymentType: z.enum(['Membership', 'Individual']),
     paymentMethod: z.enum(['Stripe', 'Cash', 'UPI']).optional(),

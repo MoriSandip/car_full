@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Linking,
   Modal,
 
@@ -30,11 +29,13 @@ import {
   useStartStripeBookingCheckoutMutation,
 } from '../../store/customer.api';
 import { useGetMyCompanyFeaturesQuery } from '../../store/company.api';
-import { Booking, Car, Membership, Slot } from '../../store/types';
+import { Booking, Car, Membership } from '../../store/types';
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { NavigatorParamList } from '../../navigators/navigation-route';
 import { savePendingStripePayment } from '../../store/pending-payment';
 import { inclusiveBookingDates } from '../../utils/booking-date-range';
+import {useReducedMotion} from '../../components/mobile/motion';
+import MotionAwareActivityIndicator from '../../components/mobile/motion-aware-activity-indicator';
 
 type Props = BottomTabScreenProps<NavigatorParamList, 'CustomerBooking'>;
 
@@ -60,7 +61,8 @@ const errorText = (error: unknown) => {
   return value.data?.message || value.message || 'Could not create booking.';
 };
 
-const CustomerBookingScreen = ({ navigation }: Props) => {
+const CustomerBookingScreen = ({ navigation, route }: Props) => {
+  const bookingMode = route.params?.mode;
   const { data: featureResponse } = useGetMyCompanyFeaturesQuery();
   const canLoadSocietyData = featureResponse?.data.features.societies === true;
   const canLoadMembershipData =
@@ -68,7 +70,7 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
   const [serviceId, setServiceId] = useState('');
   const [carId, setCarId] = useState('');
   const [paymentType, setPaymentType] = useState<'Individual' | 'Membership'>(
-    'Individual',
+    bookingMode ?? 'Individual',
   );
   const [paymentMethod, setPaymentMethod] = useState<'Stripe' | 'Cash'>(
     'Stripe',
@@ -81,23 +83,39 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [entryInstructions, setEntryInstructions] = useState('');
-  const [selectedSlots, setSelectedSlots] = useState<Record<string, Slot>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
   useEffect(() => {
-    if (!canLoadMembershipData && paymentType === 'Membership') {
+    if (bookingMode) {
+      setPaymentType(bookingMode);
+      setMembershipId('');
+      setServiceId('');
+      setStartDate('');
+      setEndDate('');
+    }
+  }, [bookingMode]);
+
+  useEffect(() => {
+    if (
+      !canLoadMembershipData &&
+      paymentType === 'Membership' &&
+      bookingMode !== 'Membership'
+    ) {
       setPaymentType('Individual');
       setMembershipId('');
     }
-  }, [canLoadMembershipData, paymentType]);
+  }, [bookingMode, canLoadMembershipData, paymentType]);
 
   const carsQuery = useGetMyCarsQuery(undefined, {
-    skip: !canLoadSocietyData,
+    skip: !bookingMode || !canLoadSocietyData,
   });
   const membershipsQuery = useGetMyMembershipsQuery(undefined, {
-    skip: !canLoadMembershipData,
+    skip:
+      !bookingMode ||
+      !canLoadMembershipData ||
+      bookingMode === 'Individual',
   });
   const [startCheckout] = useStartStripeBookingCheckoutMutation();
   const cars = (carsQuery.data?.data ?? []).filter(
@@ -107,6 +125,7 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
   const selectedSocietyId = idOf(selectedCar?.societyId);
   const servicesQuery = useGetWashServicesQuery(
     selectedSocietyId || undefined,
+    { skip: !bookingMode || !selectedSocietyId },
   );
   const publicSettingsQuery = useGetPublicAppSettingsQuery(
     selectedSocietyId || undefined,
@@ -145,18 +164,8 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
     [startDate, endDate],
   );
   const chosenBookings = useMemo(
-    () =>
-      dateRange.flatMap(date => {
-        const selected = selectedSlots[date];
-        const available = slots.some(
-          slot =>
-            slot._id === selected?._id &&
-            slot.date.slice(0, 10) === date &&
-            slot.isBooked === 'available',
-        );
-        return selected && available ? [{ date, slot: selected }] : [];
-      }),
-    [dateRange, selectedSlots, slots],
+    () => dateRange.filter(date => datesWithSlots.has(date)),
+    [dateRange, datesWithSlots],
   );
   const selectedService = services.find(service => service._id === serviceId);
   const operations = publicSettingsQuery.data?.data.operations;
@@ -251,7 +260,7 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
       return;
     }
     if (chosenBookings.length === 0) {
-      setError('Choose an available time slot for at least one date.');
+      setError('Choose at least one date with service hours available.');
       return;
     }
     if (paymentType === 'Membership' && !selectedMembership) {
@@ -279,14 +288,12 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
     const checkoutFailures: string[] = [];
     try {
       const result = await createBookingsBatch({
-        bookings: chosenBookings.map(({ date, slot }) => ({
+        bookings: chosenBookings.map(date => ({
           societyId,
           flatId,
           carId: selectedCar._id,
           serviceId,
-          ...(!slot.isVirtual ? { slotId: slot._id } : {}),
           bookingDate: date,
-          bookingTime: slot.startTime,
           paymentType,
           ...(paymentType === 'Individual' ? { paymentMethod } : {}),
           ...(paymentType === 'Membership' && selectedMembership
@@ -365,7 +372,7 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
     if (bookingFailures.length === 0) {
       setCarId('');
       setServiceId('');
-      setPaymentType('Individual');
+      setPaymentType(bookingMode ?? 'Individual');
       setPaymentMethod('Stripe');
       setMembershipId('');
       const currentMonth = new Date();
@@ -375,23 +382,67 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
       setStartDate('');
       setEndDate('');
       setEntryInstructions('');
-      setSelectedSlots({});
     }
     setIsSubmitting(false);
   };
 
+  if (!bookingMode) {
+    return (
+      <Page>
+        <View style={styles.bookingIntro}>
+          <View style={styles.introIcon}>
+            <Feather name="droplet" size={22} color={colors.white} />
+          </View>
+          <View style={styles.introCopy}>
+            <Text style={styles.introEyebrow}>CHOOSE YOUR BOOKING</Text>
+            <Text style={styles.introTitle}>How would you like to wash?</Text>
+            <Text style={styles.introDescription}>
+              Pick a single wash or use an eligible purchased membership.
+            </Text>
+          </View>
+        </View>
+        <ActionButton
+          title="Book a single wash"
+          onPress={() =>
+            navigation.navigate('CustomerBooking', { mode: 'Individual' })
+          }
+        />
+        {canLoadMembershipData ? (
+          <ActionButton
+            title="Use a membership wash"
+            variant="secondary"
+            onPress={() =>
+              navigation.navigate('CustomerBooking', { mode: 'Membership' })
+            }
+          />
+        ) : null}
+      </Page>
+    );
+  }
+
   return (
     <Page>
+      <ActionButton
+        title="All booking options"
+        variant="secondary"
+        onPress={() => navigation.navigate('CustomerBooking', {})}
+      />
       <View style={styles.bookingIntro}>
         <View style={styles.introIcon}>
           <Feather name="droplet" size={22} color={colors.white} />
         </View>
         <View style={styles.introCopy}>
-          <Text style={styles.introEyebrow}>MADE FOR YOUR SCHEDULE</Text>
-          <Text style={styles.introTitle}>A cleaner car, your way</Text>
+          <Text style={styles.introEyebrow}>
+            {bookingMode === 'Membership' ? 'MEMBERSHIP WASH' : 'SINGLE WASH'}
+          </Text>
+          <Text style={styles.introTitle}>
+            {bookingMode === 'Membership'
+              ? 'Book with your membership'
+              : 'Book a single wash'}
+          </Text>
           <Text style={styles.introDescription}>
-            Pick a verified car, choose a wash, and book the time that suits
-            you.
+            Choose the dates that suit you. Your service time will be scheduled
+            automatically.
           </Text>
         </View>
       </View>
@@ -447,7 +498,7 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
             }))}
             onChange={value => {
               setCarId(value);
-              setPaymentType('Individual');
+              setPaymentType(bookingMode ?? 'Individual');
               setMembershipId('');
             }}
           />
@@ -482,8 +533,7 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
               setServiceId(value);
               setStartDate('');
               setEndDate('');
-              setSelectedSlots({});
-              setPaymentType('Individual');
+              setPaymentType(bookingMode ?? 'Individual');
               setMembershipId('');
             }}
           />
@@ -494,7 +544,11 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
         <View style={styles.stepHeader}>
           <StepHeading step="03" title="Select a date range" />
           {slotsQuery.isFetching ? (
-            <ActivityIndicator size="small" color={colors.primary} />
+            <MotionAwareActivityIndicator
+              size="small"
+              color={colors.primary}
+              accessibilityLabel="Checking service availability"
+            />
           ) : null}
         </View>
         <View style={styles.calendarCard}>
@@ -548,7 +602,7 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
                   disabled={!enabled}
                   accessibilityRole="button"
                   accessibilityLabel={`${date}${
-                    hasSlots ? ', slots available' : ''
+                    hasSlots ? ', service hours available' : ''
                   }`}
                   accessibilityState={{
                     selected: isRangeEndpoint || isInRange,
@@ -564,7 +618,6 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
                       setStartDate(date);
                       setEndDate('');
                     }
-                    setSelectedSlots({});
                     setMembershipId('');
                   }}
                   style={[
@@ -592,8 +645,8 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
             })}
           </View>
           <Text style={styles.legend}>
-            Tap a start date, then an end date. Green dots indicate available
-            slots.
+            Tap a start date, then an end date. Green dots indicate dates with
+            service hours.
           </Text>
           {startDate ? (
             <View style={styles.rangeLabel}>
@@ -611,7 +664,6 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
               onPress={() => {
                 setStartDate('');
                 setEndDate('');
-                setSelectedSlots({});
                 setMembershipId('');
               }}
             >
@@ -637,26 +689,18 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
       </View>
 
       <View style={styles.section}>
-        <StepHeading step="04" title="Choose a time for each date" />
+        <StepHeading step="04" title="Service schedule" />
         {operationsNotice ? <InfoMessage text={operationsNotice} /> : null}
         {!startDate ? (
-          <InfoMessage text="Select a start and end date in the calendar to view the range schedule." />
+          <InfoMessage text="Select a start and end date. The service time is scheduled within the operating hours configured for your society." />
         ) : !endDate ? (
-          <InfoMessage text="Choose an end date to load available times for every date in the range." />
+          <InfoMessage text="Choose an end date to check which dates have service hours." />
         ) : slotsQuery.isFetching ? (
-          <LoadingMessage text="Loading time slots for the selected date range..." />
+          <LoadingMessage text="Checking service hours for the selected date range..." />
         ) : (
           <View style={styles.dateSlotList}>
             {dateRange.map(date => {
-              const availableSlots = slots
-                .filter(
-                  slot =>
-                    slot.date.slice(0, 10) === date &&
-                    slot.isBooked === 'available',
-                )
-                .sort((first, second) =>
-                  first.startTime.localeCompare(second.startTime),
-                );
+              const isAvailable = datesWithSlots.has(date);
               return (
                 <View key={date} style={styles.dateSlotCard}>
                   <View style={styles.dateSlotHeader}>
@@ -673,65 +717,33 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
                         )}
                       </Text>
                     </View>
+<<<<<<< HEAD
                     <View style={styles.slotCountBadge}>
                       <Text style={styles.slotCount}>
                         {availableSlots.length}{' '}
                         {availableSlots.length === 1 ? 'time' : 'times'}
                       </Text>
                     </View>
+=======
+                    <Text
+                      style={[
+                        styles.availabilityStatus,
+                        isAvailable && styles.availableDateText,
+                      ]}
+                    >
+                      {isAvailable ? 'Available' : 'Unavailable'}
+                    </Text>
+>>>>>>> 85c1ddb (new_Changes)
                   </View>
-                  {availableSlots.length === 0 ? (
+                  {!isAvailable ? (
                     <Text style={styles.noSlots}>
-                      No service times available · this date will be skipped
+                      No operating hours available · this date will be skipped
                     </Text>
                   ) : (
-                    <View style={styles.slotGrid}>
-                      {availableSlots.map(slot => {
-                        const selected = selectedSlots[date]?._id === slot._id;
-                        return (
-                          <Pressable
-                            key={slot._id}
-                            accessibilityRole="button"
-                            accessibilityLabel={`${slot.startTime} to ${slot.endTime}`}
-                            accessibilityState={{ selected }}
-                            onPress={() =>
-                              setSelectedSlots(current => ({
-                                ...current,
-                                [date]: slot,
-                              }))
-                            }
-                            style={({ pressed }) => [
-                              styles.slot,
-                              selected && styles.slotSelected,
-                              pressed && styles.slotPressed,
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.slotText,
-                                selected && styles.slotTextSelected,
-                              ]}
-                            >
-                              {slot.startTime}
-                            </Text>
-                            <Text
-                              style={[
-                                styles.slotEnd,
-                                selected && styles.slotTextSelected,
-                              ]}
-                            >
-                              {slot.endTime}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  )}
-                  {selectedSlots[date] && availableSlots.length > 0 ? (
-                    <Text style={styles.selectedSlotLabel}>
-                      Selected: {selectedSlots[date].startTime}
+                    <Text style={styles.noSlots}>
+                      We’ll assign an available worker from your society.
                     </Text>
-                  ) : null}
+                  )}
                 </View>
               );
             })}
@@ -739,7 +751,7 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
         )}
         {dateRange.length > 0 && !slotsQuery.isFetching ? (
           <Text style={styles.rangeSummary}>
-            {chosenBookings.length} selected ·{' '}
+            {chosenBookings.length} date(s) available ·{' '}
             {dateRange.length - chosenBookings.length} day(s) will be skipped
           </Text>
         ) : null}
@@ -762,37 +774,17 @@ const CustomerBookingScreen = ({ navigation }: Props) => {
       </View>
 
       <View style={styles.section}>
-        <StepHeading step="06" title="Booking type" />
-        <SelectField
-          label="Payment type"
-          placeholder="Choose how to book"
-          icon="credit-card"
-          value={paymentType}
-          options={[
-            {
-              value: 'Individual',
-              label: 'Pay for each wash',
-              description: 'Book only the dates you selected.',
-            },
-            ...(canLoadMembershipData
-              ? [
-                  {
-                    value: 'Membership',
-                    label: 'Use a purchased membership',
-                    description: 'Reserve one wash for each selected date.',
-                  },
-                ]
-              : []),
-          ]}
-          onChange={value => {
-            if (value === 'Individual') {
-              setPaymentType('Individual');
-              setMembershipId('');
-            } else if (value === 'Membership') {
-              setPaymentType('Membership');
-            }
-          }}
+        <StepHeading
+          step="06"
+          title={
+            bookingMode === 'Membership'
+              ? 'Membership wash'
+              : 'Single wash payment'
+          }
         />
+        {bookingMode === 'Individual' ? (
+          <InfoMessage text="Each selected date is booked and paid for individually." />
+        ) : null}
         {paymentType === 'Membership' ? (
           membershipsQuery.isLoading ? (
             <LoadingMessage text="Loading your memberships..." />
@@ -940,6 +932,7 @@ const SelectField = ({
   onChange: (value: string) => void;
 }) => {
   const [visible, setVisible] = useState(false);
+  const reduceMotion = useReducedMotion();
   const selectedOption = options.find(option => option.value === value);
 
   return (
@@ -996,7 +989,7 @@ const SelectField = ({
       <Modal
         visible={visible}
         transparent
-        animationType="fade"
+        animationType={reduceMotion ? 'none' : 'fade'}
         onRequestClose={() => setVisible(false)}
       >
         <View style={styles.selectOverlay}>
@@ -1375,21 +1368,16 @@ const styles = StyleSheet.create({
   },
   dateSlotLabel: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   dateSlotTitle: { fontSize: 14, fontWeight: '800', color: colors.ink },
-  slotCountBadge: {
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 10,
-    backgroundColor: colors.paleBlue,
-  },
-  slotCountText: { fontSize: 10, fontWeight: '800', color: colors.primaryDark },
+  availabilityStatus: { fontSize: 10, fontWeight: '800', color: colors.muted },
+  availableDateText: { color: colors.primaryDark },
   noSlots: { fontSize: 12, color: colors.muted },
-  selectedSlotLabel: { fontSize: 11, color: colors.primary, fontWeight: '700' },
   rangeSummary: {
     fontSize: 12,
     color: colors.ink,
     textAlign: 'right',
     fontWeight: '700',
   },
+<<<<<<< HEAD
   slotGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   slot: {
     width: '31%',
@@ -1412,6 +1400,8 @@ const styles = StyleSheet.create({
   slotEnd: { fontSize: 10, color: colors.muted },
   slotTextSelected: { color: colors.white },
   slotTextDisabled: { color: '#8797A5' },
+=======
+>>>>>>> 85c1ddb (new_Changes)
   summaryCard: {
     paddingHorizontal: 16,
     paddingVertical: 14,

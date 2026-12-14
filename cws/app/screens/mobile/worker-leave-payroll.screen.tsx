@@ -6,6 +6,7 @@ import {
   Card,
   colors,
   InfoMessage,
+  ListItemEntrance,
   Page,
   TextField,
 } from '../../components/mobile/ui';
@@ -163,12 +164,19 @@ const WorkerLeavePayrollScreen = () => {
       {leavesQuery.isError ? (
         <InfoMessage text="Leave requests could not be loaded." variant="error" />
       ) : null}
-      {leaves.map(leave => (
-        <Card key={leave._id} style={styles.itemCard}>
-          <View style={styles.itemTop}>
-            <Text style={styles.itemTitle}>
-              {leave.startDate} – {leave.endDate}
+      {leaves.map((leave, index) => (
+        <ListItemEntrance key={leave._id} index={index}>
+          <Card style={styles.itemCard}>
+            <View style={styles.itemTop}>
+              <Text style={styles.itemTitle}>
+                {leave.startDate} – {leave.endDate}
+              </Text>
+              <Text style={styles.status}>{leave.status}</Text>
+            </View>
+            <Text style={styles.helper}>
+              {leave.leaveType} · {leave.halfDay ? 'Half day' : 'Full day'}
             </Text>
+<<<<<<< HEAD
             <Text style={styles.status}>{leave.status}</Text>
           </View>
           <Text style={styles.helper}>
@@ -188,6 +196,23 @@ const WorkerLeavePayrollScreen = () => {
             </Pressable>
           ) : null}
         </Card>
+=======
+            <Text style={styles.body}>{leave.reason}</Text>
+            {leave.reviewNote ? (
+              <Text style={styles.helper}>Admin: {leave.reviewNote}</Text>
+            ) : null}
+            {leave.status === 'Pending' ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={cancelState.isLoading}
+                onPress={() => cancel(leave._id)}
+                style={styles.secondaryButton}>
+                <Text style={styles.secondaryButtonText}>Cancel request</Text>
+              </Pressable>
+            ) : null}
+          </Card>
+        </ListItemEntrance>
+>>>>>>> 85c1ddb (new_Changes)
       ))}
       {!leaves.length && !leavesQuery.isLoading ? (
         <Text style={styles.empty}>No leave requests yet.</Text>
@@ -199,6 +224,7 @@ const WorkerLeavePayrollScreen = () => {
       {payrollQuery.isError ? (
         <InfoMessage text="Payroll records could not be loaded." variant="error" />
       ) : null}
+<<<<<<< HEAD
       {payroll.map(record => (
         <Card key={record._id} style={styles.itemCard}>
           <View style={styles.itemTop}>
@@ -266,6 +292,77 @@ const WorkerLeavePayrollScreen = () => {
             </Pressable>
           ) : null}
         </Card>
+=======
+      {payroll.map((record, index) => (
+        <ListItemEntrance key={record._id} index={index}>
+          <Card style={styles.itemCard}>
+            <View style={styles.itemTop}>
+              <Text style={styles.itemTitle}>
+                {record.periodStart} – {record.periodEnd}
+              </Text>
+              <Text style={styles.status}>{record.status}</Text>
+            </View>
+            <View style={styles.details}>
+              <Detail label="Monthly salary" value={money(record.monthlySalary)} />
+              <Detail label="Base pay" value={money(record.basePay)} />
+              <Detail label="Absent days" value={String(record.absentDays)} />
+              <Detail
+                label="Paid / unpaid leave"
+                value={`${record.paidLeaveDays} / ${record.unpaidLeaveDays} days`}
+              />
+              <Detail
+                label="Overtime"
+                value={`${record.overtimeHours}h · ${money(record.overtimePay)}`}
+              />
+              <Detail
+                label="Incentive"
+                value={`${money(record.incentiveAmount || 0)}${record.incentiveNote ? ` · ${record.incentiveNote}` : ''}`}
+              />
+              <Detail label="Deductions" value={money(record.deductions)} />
+              <Detail
+                label="Extra deduction"
+                value={`${money(record.additionalDeductionAmount || 0)}${record.deductionNote ? ` · ${record.deductionNote}` : ''}`}
+              />
+            </View>
+            <View style={styles.netRow}>
+              <Text style={styles.netLabel}>Net pay</Text>
+              <Text style={styles.netAmount}>{money(record.netPay)}</Text>
+            </View>
+            {record.status === 'Paid' ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() =>
+                  Share.share({
+                    title: 'CarWash payslip',
+                    message: [
+                      `Payslip ${record.periodStart} to ${record.periodEnd}`,
+                      `Status: ${record.status}`,
+                      `Monthly salary: ${money(record.monthlySalary)}`,
+                      `Base pay: ${money(record.basePay)}`,
+                      `Paid leave: ${record.paidLeaveDays} days`,
+                      `Unpaid leave: ${record.unpaidLeaveDays} days`,
+                      `Absent: ${record.absentDays} days`,
+                      `Overtime: ${record.overtimeHours}h (${money(record.overtimePay)})`,
+                      `Incentive: ${money(record.incentiveAmount || 0)}${record.incentiveNote ? ` (${record.incentiveNote})` : ''}`,
+                      `Deductions: ${money(record.deductions)}`,
+                      `Extra deduction: ${money(record.additionalDeductionAmount || 0)}${record.deductionNote ? ` (${record.deductionNote})` : ''}`,
+                      `Net pay: ${money(record.netPay)}`,
+                      record.paymentReference
+                        ? `Payment reference: ${record.paymentReference}`
+                        : '',
+                    ]
+                      .filter(Boolean)
+                      .join('\n'),
+                  })
+                }
+                style={styles.secondaryButton}>
+                <Feather name="share-2" size={15} color={colors.primary} />
+                <Text style={styles.secondaryButtonText}>Share payslip</Text>
+              </Pressable>
+            ) : null}
+          </Card>
+        </ListItemEntrance>
+>>>>>>> 85c1ddb (new_Changes)
       ))}
       {!payroll.length && !payrollQuery.isLoading ? (
         <Text style={styles.empty}>No payslips available yet.</Text>

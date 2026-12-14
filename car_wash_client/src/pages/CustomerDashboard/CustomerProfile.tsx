@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import ImagePreview from "@/components/ImagePreview";
 import {
   Card,
   CardContent,
@@ -226,7 +227,7 @@ export default function CustomerProfile() {
             <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-end">
               <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-4 border-white bg-primary/10 text-2xl font-bold text-primary shadow-sm sm:h-28 sm:w-28">
                 {customer.imageUrl ? (
-                  <img
+                  <ImagePreview
                     src={customer.imageUrl}
                     alt={`${name} profile`}
                     className="h-full w-full object-cover"

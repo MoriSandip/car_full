@@ -53,18 +53,26 @@ export const generateOperatingTimeSlots = (
 
     for (const shift of shifts) {
       const opensAt = minutesFromClock(shift.opensAt);
-      const closesAt = minutesFromClock(shift.closesAt);
+      const closesAtValue = minutesFromClock(shift.closesAt);
+      const closesAt =
+        opensAt !== null &&
+        closesAtValue !== null &&
+        closesAtValue <= opensAt
+          ? closesAtValue + 24 * 60
+          : closesAtValue;
       if (opensAt === null || closesAt === null) continue;
 
       for (
         let start = opensAt;
-        start + serviceDurationMinutes <= closesAt;
+        start < 24 * 60 && start + serviceDurationMinutes <= closesAt;
         start += serviceDurationMinutes
       ) {
         slots.push({
           date,
           startTime: clockFromMinutes(start),
-          endTime: clockFromMinutes(start + serviceDurationMinutes),
+          endTime: clockFromMinutes(
+            (start + serviceDurationMinutes) % (24 * 60),
+          ),
         });
       }
     }

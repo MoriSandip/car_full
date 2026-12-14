@@ -1,6 +1,11 @@
 import React, {useState} from 'react';
+<<<<<<< HEAD
 import {Image,  RefreshControl, StyleSheet,  } from 'react-native';
 import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
+=======
+import {Pressable, RefreshControl, StyleSheet, Text, View} from 'react-native';
+import RemoteImage from '../../components/mobile/RemoteImage';
+>>>>>>> 85c1ddb (new_Changes)
 import {
   Card,
   colors,
@@ -43,7 +48,7 @@ const WorkerHomeScreen = ({navigation}: Props) => {
       emptyTitle="No assignments yet"
       emptyMessage="New jobs will appear here when assigned to you."
       listKeyExtractor={job => job._id}
-      renderListItem={({item: job}) => {
+      renderListItem={({item: job, index}) => {
         const date = new Date(job.bookingDate);
         const dateLabel = Number.isNaN(date.getTime())
           ? 'Date unavailable'
@@ -55,6 +60,7 @@ const WorkerHomeScreen = ({navigation}: Props) => {
         return (
           <ListItemPressable
             accessibilityLabel={`View ${job.serviceNameSnapshot || 'job'} details`}
+            entranceIndex={index}
             onPress={() => setSelectedJob(job)}>
             <Card style={styles.jobCard}>
               <View style={styles.jobCardHeader}>
@@ -326,13 +332,13 @@ const WorkerHomeScreen = ({navigation}: Props) => {
                   {selectedJob.beforePhoto ? (
                     <View style={styles.photoColumn}>
                       <Text style={styles.photoLabel}>BEFORE</Text>
-                      <Image source={{uri: selectedJob.beforePhoto}} style={styles.photo} />
+                      <RemoteImage source={{uri: selectedJob.beforePhoto}} style={styles.photo} />
                     </View>
                   ) : null}
                   {selectedJob.afterPhoto ? (
                     <View style={styles.photoColumn}>
                       <Text style={styles.photoLabel}>AFTER</Text>
-                      <Image source={{uri: selectedJob.afterPhoto}} style={styles.photo} />
+                      <RemoteImage source={{uri: selectedJob.afterPhoto}} style={styles.photo} />
                     </View>
                   ) : null}
                 </View>

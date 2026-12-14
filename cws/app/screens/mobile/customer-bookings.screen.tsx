@@ -1,12 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
 
   RefreshControl,
+  ScrollView,
+  Platform,
   StyleSheet,
+<<<<<<< HEAD
 
 
 
+=======
+  Text,
+  View,
+>>>>>>> 85c1ddb (new_Changes)
 } from 'react-native';
 import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable, ThemedTextInput as TextInput } from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
@@ -16,8 +24,14 @@ import {
   colors,
   FilterBottomSheet,
   InfoMessage,
+<<<<<<< HEAD
+=======
+  ListItemEntrance,
+  LoadingSkeleton,
+>>>>>>> 85c1ddb (new_Changes)
   Page,
   SearchFilterBar,
+  TextField,
 } from '../../components/mobile/ui';
 import {
   useCancelMonthlyBookingReminderMutation,
@@ -32,6 +46,7 @@ import { Booking, Car, RelatedEntity } from '../../store/types';
 import { StackScreenProps } from '@react-navigation/stack';
 import { NavigatorParamList } from '../../navigators/navigation-route';
 import { useGetMyCompanyFeaturesQuery } from '../../store/company.api';
+import {useReducedMotion} from '../../components/mobile/motion';
 
 type Props = StackScreenProps<NavigatorParamList, 'CustomerBookings'>;
 
@@ -44,6 +59,7 @@ const carTitle = (car: Car) =>
     .join(' · ') || 'My car';
 
 const CustomerBookingsScreen = ({ navigation }: Props) => {
+  const reduceMotion = useReducedMotion();
   const { data: featureResponse } = useGetMyCompanyFeaturesQuery();
   const canLoadSocietyData = featureResponse?.data.features.societies === true;
   const [page, setPage] = useState(1);
@@ -215,9 +231,10 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
         )
       }
       listKeyExtractor={booking => booking._id}
-      renderListItem={({ item }) => (
+      renderListItem={({ item, index }) => (
         <BookingPreview
           booking={item}
+          entranceIndex={index}
           onMonthlyReminder={
             reminders.some(
               reminder =>
@@ -265,17 +282,27 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
         ) : (
           reminders
             .filter(item => item.status === 'Active')
-            .map((reminder: MonthlyBookingReminder) => (
-              <View key={reminder._id} style={styles.reminderRow}>
-                <View style={styles.reminderDetails}>
-                  <Text style={styles.reminderTitle}>
-                    {reminder.serviceNameSnapshot}
-                  </Text>
-                  <Text style={styles.reminderCopy}>
-                    Next: {formatDate(reminder.nextOccurrenceDate)} · ends{' '}
-                    {formatDate(reminder.endDate)}
-                  </Text>
+            .map((reminder: MonthlyBookingReminder, index) => (
+              <ListItemEntrance key={reminder._id} index={index}>
+                <View style={styles.reminderRow}>
+                  <View style={styles.reminderDetails}>
+                    <Text style={styles.reminderTitle}>
+                      {reminder.serviceNameSnapshot}
+                    </Text>
+                    <Text style={styles.reminderCopy}>
+                      Next: {formatDate(reminder.nextOccurrenceDate)} · ends{' '}
+                      {formatDate(reminder.endDate)}
+                    </Text>
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => stopMonthlyReminder(reminder._id)}
+                    style={styles.stopReminderButton}
+                  >
+                    <Text style={styles.stopReminderText}>Stop</Text>
+                  </Pressable>
                 </View>
+<<<<<<< HEAD
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => stopMonthlyReminder(reminder._id)}
@@ -283,6 +310,9 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
                   <Text style={styles.stopReminder}>Stop</Text>
                 </Pressable>
               </View>
+=======
+              </ListItemEntrance>
+>>>>>>> 85c1ddb (new_Changes)
             ))
         )}
         {monthlyReminderError ? (
@@ -325,54 +355,66 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
       <Modal
         visible={Boolean(monthlyReminderBooking)}
         transparent
-        animationType="slide"
+        animationType={reduceMotion ? 'none' : 'slide'}
         onRequestClose={() => {
           setMonthlyReminderBooking(null);
           setMonthlyReminderError('');
-        }}>
-        <View style={styles.modalBackdrop}>
-          <View style={styles.reminderModal}>
-            <Text style={styles.modalTitle}>
-              Set monthly rebooking reminders
-            </Text>
-            <Text style={styles.reminderCopy}>
-              We’ll email you 24 hours before each monthly date to remind you to
-              book. No booking or payment will be created.
-            </Text>
-            <TextInput
-              accessibilityLabel="Last reminder date"
-              value={monthlyReminderEndDate}
-              onChangeText={setMonthlyReminderEndDate}
-              placeholder="End date (YYYY-MM-DD)"
-              keyboardType="numbers-and-punctuation"
-              autoCapitalize="none"
-              style={styles.endDateInput}
-            />
-            {monthlyReminderError ? (
-              <InfoMessage text={monthlyReminderError} variant="error" />
-            ) : null}
-            <ActionButton
-              title={
-                createReminderState.isLoading
-                  ? 'Saving...'
-                  : 'Set reminders'
+        }}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalKeyboardAvoiding}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <View style={styles.modalBackdrop}>
+            <ScrollView
+              style={styles.reminderScroll}
+              contentContainerStyle={styles.reminderModal}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode={
+                Platform.OS === 'ios' ? 'interactive' : 'on-drag'
               }
-              onPress={saveMonthlyReminder}
-              disabled={
-                createReminderState.isLoading || !monthlyReminderEndDate
-              }
-            />
-            <ActionButton
-              title="Cancel"
-              variant="secondary"
-              onPress={() => {
-                setMonthlyReminderBooking(null);
-                setMonthlyReminderError('');
-              }}
-              disabled={createReminderState.isLoading}
-            />
+              showsVerticalScrollIndicator={false}
+            >
+              <Text style={styles.modalTitle}>
+                Set monthly rebooking reminders
+              </Text>
+              <Text style={styles.reminderCopy}>
+                We’ll email you 24 hours before each monthly date to remind you
+                to book. No booking or payment will be created.
+              </Text>
+              <TextField
+                accessibilityLabel="Last reminder date"
+                value={monthlyReminderEndDate}
+                onChangeText={setMonthlyReminderEndDate}
+                placeholder="End date (YYYY-MM-DD)"
+                keyboardType="numbers-and-punctuation"
+                autoCapitalize="none"
+                style={styles.endDateInput}
+              />
+              {monthlyReminderError ? (
+                <InfoMessage text={monthlyReminderError} variant="error" />
+              ) : null}
+              <ActionButton
+                title={
+                  createReminderState.isLoading ? 'Saving...' : 'Set reminders'
+                }
+                onPress={saveMonthlyReminder}
+                disabled={
+                  createReminderState.isLoading || !monthlyReminderEndDate
+                }
+              />
+              <ActionButton
+                title="Cancel"
+                variant="secondary"
+                onPress={() => {
+                  setMonthlyReminderBooking(null);
+                  setMonthlyReminderError('');
+                }}
+                disabled={createReminderState.isLoading}
+              />
+            </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
       {refreshError ? (
         <InfoMessage
@@ -432,12 +474,15 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     backgroundColor: 'rgba(15, 23, 42, 0.45)',
   },
+  modalKeyboardAvoiding: {flex: 1},
+  reminderScroll: {flexGrow: 0, maxHeight: '90%'},
   reminderModal: {
     gap: 14,
     padding: 22,
     borderTopLeftRadius: 12,
     borderTopRightRadius: 12,
     backgroundColor: colors.white,
+    flexGrow: 1,
   },
   modalTitle: {fontSize: 18, fontWeight: '800', color: colors.ink},
   endDateInput: {

@@ -8,6 +8,7 @@ import {
   useGetWorkersQuery,
 } from "@/redux/features/worker/workerApi";
 import ListImage from "@/components/ListImage";
+import { resolveImageUrl } from "@/utils/imageUrl";
 import SortableTableHead from "@/components/SortableTableHead";
 import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import useServerTable from "@/components/useServerTable";
@@ -312,7 +313,7 @@ const AttendanceReport = () => {
                         </td>
                         <td className="px-4 py-3">
                           {attendance?.punchInSelfie ? (
-                            <a href={attendance.punchInSelfie} target="_blank" rel="noreferrer">
+                            <a href={resolveImageUrl(attendance.punchInSelfie)} target="_blank" rel="noreferrer">
                               <ListImage
                                 source={attendance.punchInSelfie}
                                 alt={`${worker.name} punch-in selfie`}
@@ -335,7 +336,7 @@ const AttendanceReport = () => {
                         </td>
                         <td className="px-4 py-3">
                           {attendance?.punchOutSelfie ? (
-                            <a href={attendance.punchOutSelfie} target="_blank" rel="noreferrer">
+                            <a href={resolveImageUrl(attendance.punchOutSelfie)} target="_blank" rel="noreferrer">
                               <ListImage
                                 source={attendance.punchOutSelfie}
                                 alt={`${worker.name} punch-out selfie`}

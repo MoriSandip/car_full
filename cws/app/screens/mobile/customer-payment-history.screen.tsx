@@ -1,10 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
+  KeyboardAvoidingView,
   Linking,
   Modal,
+<<<<<<< HEAD
 
+=======
+  Pressable,
+  Platform,
+>>>>>>> 85c1ddb (new_Changes)
   RefreshControl,
+  ScrollView,
   StyleSheet,
 
 
@@ -28,6 +35,7 @@ import {
   useRequestPaymentRefundMutation,
 } from '../../store/customer.api';
 import type { CustomerPaymentTransaction } from '../../store/customer.api';
+import {useReducedMotion} from '../../components/mobile/motion';
 type ProviderFilter = '' | 'Stripe' | 'Cash' | 'UPI' | 'Wallet';
 type StatusFilter = '' | 'Pending' | 'Paid' | 'Failed' | 'Refunded';
 
@@ -163,11 +171,14 @@ const PaymentRow = ({
   transaction,
   onReceipt,
   receiptDisabled,
+  entranceIndex,
 }: {
   transaction: CustomerPaymentTransaction;
   onReceipt: (bookingId: string) => void;
   receiptDisabled: boolean;
+  entranceIndex: number;
 }) => {
+  const reduceMotion = useReducedMotion();
   const [detailsVisible, setDetailsVisible] = useState(false);
   const [refundRequestVisible, setRefundRequestVisible] = useState(false);
   const [refundReason, setRefundReason] = useState('');
@@ -230,6 +241,7 @@ const PaymentRow = ({
       <Card style={styles.transactionCard}>
         <ListItemPressable
           accessibilityLabel={`View ${title} payment details`}
+          entranceIndex={entranceIndex}
           onPress={() => setDetailsVisible(true)}
           style={styles.transactionDetailsTap}
         >
@@ -442,41 +454,58 @@ const PaymentRow = ({
       <Modal
         visible={refundRequestVisible}
         transparent
-        animationType="slide"
-        onRequestClose={() => setRefundRequestVisible(false)}>
-        <View style={styles.refundModalBackdrop}>
-          <View style={styles.refundModalCard}>
-            <Text style={styles.detailCardTitle}>Request a refund</Text>
-            <Text style={styles.copy}>
-              Your request will be reviewed. No refund is issued until it is approved.
-            </Text>
-            <TextField
-              accessibilityLabel="Refund request reason"
-              placeholder="Explain why you are requesting a refund"
-              value={refundReason}
-              onChangeText={setRefundReason}
-              multiline
-              maxLength={500}
-              textAlignVertical="top"
-              style={styles.refundReasonInput}
-            />
-            <ActionButton
-              title={
-                refundRequestState.isLoading
-                  ? 'Submitting...'
-                  : 'Submit request'
+        animationType={reduceMotion ? 'none' : 'slide'}
+        onRequestClose={() => setRefundRequestVisible(false)}
+      >
+        <KeyboardAvoidingView
+          style={styles.refundModalKeyboardAvoiding}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <View style={styles.refundModalBackdrop}>
+            <ScrollView
+              style={styles.refundModalScroll}
+              contentContainerStyle={styles.refundModalCard}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode={
+                Platform.OS === 'ios' ? 'interactive' : 'on-drag'
               }
-              onPress={submitRefundRequest}
-              disabled={refundRequestState.isLoading || refundReason.trim().length < 3}
-            />
-            <ActionButton
-              title="Cancel"
-              variant="secondary"
-              onPress={() => setRefundRequestVisible(false)}
-              disabled={refundRequestState.isLoading}
-            />
+              showsVerticalScrollIndicator={false}
+            >
+              <Text style={styles.detailCardTitle}>Request a refund</Text>
+              <Text style={styles.copy}>
+                Your request will be reviewed. No refund is issued until it is
+                approved.
+              </Text>
+              <TextField
+                accessibilityLabel="Refund request reason"
+                placeholder="Explain why you are requesting a refund"
+                value={refundReason}
+                onChangeText={setRefundReason}
+                multiline
+                maxLength={500}
+                textAlignVertical="top"
+                style={styles.refundReasonInput}
+              />
+              <ActionButton
+                title={
+                  refundRequestState.isLoading
+                    ? 'Submitting...'
+                    : 'Submit request'
+                }
+                onPress={submitRefundRequest}
+                disabled={
+                  refundRequestState.isLoading || refundReason.trim().length < 3
+                }
+              />
+              <ActionButton
+                title="Cancel"
+                variant="secondary"
+                onPress={() => setRefundRequestVisible(false)}
+                disabled={refundRequestState.isLoading}
+              />
+            </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </>
   );
@@ -604,9 +633,10 @@ const CustomerPaymentHistoryScreen = () => {
         ) : undefined
       }
       listKeyExtractor={transaction => transaction._id}
-      renderListItem={({ item }) => (
+      renderListItem={({ item, index }) => (
         <PaymentRow
           transaction={item}
+          entranceIndex={index}
           onReceipt={openReceipt}
           receiptDisabled={receiptState.isLoading}
         />
@@ -915,6 +945,8 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     backgroundColor: 'rgba(20, 35, 48, 0.45)',
   },
+  refundModalKeyboardAvoiding: {flex: 1},
+  refundModalScroll: {flexGrow: 0, maxHeight: '90%'},
   refundModalCard: {
     gap: 14,
     borderTopLeftRadius: 12,
@@ -922,6 +954,7 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingBottom: 32,
     backgroundColor: colors.surface,
+    flexGrow: 1,
   },
   refundReasonInput: { minHeight: 110, textAlignVertical: 'top' },
   paymentDetail: {

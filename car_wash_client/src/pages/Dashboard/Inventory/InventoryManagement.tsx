@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useGetSocietiesQuery } from "@/redux/features/society/societyApi";
+import { isDecimalInput } from "@/utils/decimalInput";
 import {
   inventoryUnits,
   type InventoryItem,
@@ -1111,7 +1112,7 @@ export default function InventoryManagement() {
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="inventory-cost">Default unit cost (₹)</Label>
-                <Input id="inventory-cost" type="number" min="0" step="0.01" value={itemForm.defaultUnitCost} onChange={(event) => setItemForm({ ...itemForm, defaultUnitCost: event.target.value })} />
+                <Input id="inventory-cost" type="text" inputMode="decimal" pattern="[0-9]*([.][0-9]{0,2})?" value={itemForm.defaultUnitCost} onChange={(event) => { if (isDecimalInput(event.target.value)) setItemForm({ ...itemForm, defaultUnitCost: event.target.value }); }} />
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="inventory-reorder">Low-stock threshold</Label>
@@ -1214,7 +1215,7 @@ export default function InventoryManagement() {
               {stockForm.type === "Receipt" ? (
                 <div className="grid gap-2">
                   <Label htmlFor="stock-unit-cost">Unit cost (₹, optional)</Label>
-                  <Input id="stock-unit-cost" type="number" min="0" step="0.01" value={stockForm.unitCost} onChange={(event) => setStockForm({ ...stockForm, unitCost: event.target.value })} />
+                  <Input id="stock-unit-cost" type="text" inputMode="decimal" pattern="[0-9]*([.][0-9]{0,2})?" value={stockForm.unitCost} onChange={(event) => { if (isDecimalInput(event.target.value)) setStockForm({ ...stockForm, unitCost: event.target.value }); }} />
                 </div>
               ) : null}
               <div className="grid gap-2 sm:col-span-2">
@@ -1285,7 +1286,7 @@ export default function InventoryManagement() {
                   </div>
                   <div className="grid gap-2">
                     <Label htmlFor={`order-cost-${index}`}>Unit cost (₹)</Label>
-                    <Input id={`order-cost-${index}`} type="number" min="0" step="0.01" required value={line.unitCost} onChange={(event) => setOrderLine(index, { unitCost: event.target.value })} />
+                    <Input id={`order-cost-${index}`} type="text" inputMode="decimal" pattern="[0-9]*([.][0-9]{0,2})?" required value={line.unitCost} onChange={(event) => { if (isDecimalInput(event.target.value)) setOrderLine(index, { unitCost: event.target.value }); }} />
                   </div>
                   <Button type="button" size="sm" variant="ghost" className="self-end" disabled={orderLines.length === 1} onClick={() => setOrderLines((current) => current.filter((_, lineIndex) => lineIndex !== index))}>
                     Remove

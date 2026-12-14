@@ -82,7 +82,11 @@ describe('API request progress UI', () => {
     });
   });
 
+<<<<<<< HEAD
   it('shows a custom full-screen loader while a request is pending', () => {
+=======
+  it('shows a transparent blocking loader while a request is pending', () => {
+>>>>>>> 85c1ddb (new_Changes)
     const finishRequest = beginApiRequest();
     let renderer: ReturnType<typeof ReactTestRenderer.create> | undefined;
 
@@ -91,8 +95,13 @@ describe('API request progress UI', () => {
     });
 
     expect(renderer?.root.findAllByType(Modal)).toHaveLength(1);
+<<<<<<< HEAD
     expect(renderer?.root.findByProps({ accessibilityRole: 'progressbar' })).toBeDefined();
     expect(renderer?.root.findByProps({ children: 'CarWash' })).toBeDefined();
+=======
+    expect(renderer?.root.findByType(Modal).props.transparent).toBe(true);
+    expect(renderer?.root.findByType(Modal).props.visible).toBe(true);
+>>>>>>> 85c1ddb (new_Changes)
     expect(
       renderer?.root.findByProps({ accessibilityRole: 'progressbar' }),
     ).toBeDefined();

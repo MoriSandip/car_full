@@ -304,14 +304,12 @@ const CFlat: React.FC = () => {
     return flats.filter((flat) => {
       const flatNumber = (flat.flatNumber || "").toLowerCase();
       const block = (flat.block || "").toLowerCase();
-      const flatType = (flat.flatType || "").toLowerCase();
       const societyName = getSocietyName(flat.societyId).toLowerCase();
 
       const matchesSearch =
         !term ||
         flatNumber.includes(term) ||
         block.includes(term) ||
-        flatType.includes(term) ||
         societyName.includes(term);
 
       const status = getVerificationStatus(
@@ -626,10 +624,7 @@ const CFlat: React.FC = () => {
                       <SortableTableHead label="Flat" sortKey="flatNumber" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                       <SortableTableHead label="Block" sortKey="block" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                       <SortableTableHead label="Society" sortKey="societyId" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
-                      <SortableTableHead label="Type" sortKey="flatType" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                       <SortableTableHead label="Floor" sortKey="floorNumber" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
-                      <SortableTableHead label="Area (sq ft)" sortKey="area" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
-                      <SortableTableHead label="Occupancy" sortKey="status" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                       <SortableTableHead label="Approval" sortKey="verificationStatus" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                       <SortableTableHead label="Rejection note" sortKey="verificationNote" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                       <SortableTableHead label="Registered" sortKey="createdAt" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
@@ -648,10 +643,7 @@ const CFlat: React.FC = () => {
                         <td className="px-4 py-4 font-semibold">{flat.flatNumber}</td>
                         <td className="px-4 py-4">{flat.block || "—"}</td>
                         <td className="px-4 py-4">{getSocietyName(flat.societyId)}</td>
-                        <td className="px-4 py-4">{flat.flatType || "—"}</td>
                         <td className="px-4 py-4">{flat.floorNumber ?? "—"}</td>
-                        <td className="px-4 py-4">{flat.area ?? "—"}</td>
-                        <td className="px-4 py-4">{flat.status}</td>
 
                         <td className="px-4 py-4">
                           {getVerificationBadge(flat.verificationStatus)}

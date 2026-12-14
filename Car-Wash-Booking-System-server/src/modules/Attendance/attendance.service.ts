@@ -8,37 +8,20 @@ import { WorkerShift } from '../Worker/workerShift.model';
 import { minutesFromClock } from '../Worker/workerShift.utils';
 import { Society } from '../Society/society.model';
 import {
+  ATTENDANCE_GEOFENCE_RADIUS_METERS,
   distanceBetweenCoordinatesMeters,
   isWithinAttendanceGeofence,
 } from './attendance.utils';
 import { ImageUploadService } from '../Upload/imageUpload.service';
-import { Company } from '../Company/company.model';
-
-const isLocationAttendanceEnabled = async () => {
-  const companyId = currentTenantContext()?.companyId;
-  if (!companyId) return true;
-  const company = await Company.findById(companyId)
-    .select('features.locationBasedAttendance')
-    .lean();
-  return company?.features?.locationBasedAttendance !== false;
-};
-
 const getAttendanceLocation = async (
   societyId: Types.ObjectId,
   latitude?: number,
   longitude?: number,
 ) => {
-  if (!(await isLocationAttendanceEnabled())) {
-    return {
-      latitude: null,
-      longitude: null,
-      distance: null,
-    };
-  }
   if (latitude === undefined || longitude === undefined) {
     throw new AppError(
       httpStatus.BAD_REQUEST,
-      "Location coordinates are required for this company's attendance.",
+      'Current location coordinates are required for attendance.',
     );
   }
   return {
@@ -77,7 +60,7 @@ const getGeofenceDistance = async (
   if (!isWithinAttendanceGeofence(distance)) {
     throw new AppError(
       httpStatus.FORBIDDEN,
-      `Attendance can only be recorded within 150 metres of the scheduled society. Current distance: ${Math.round(distance)} metres.`,
+      `Attendance can only be recorded within ${ATTENDANCE_GEOFENCE_RADIUS_METERS} metres of the scheduled society. Current distance: ${Math.round(distance)} metres.`,
     );
   }
   return distance;

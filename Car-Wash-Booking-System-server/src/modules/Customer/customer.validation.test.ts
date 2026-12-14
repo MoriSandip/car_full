@@ -33,3 +33,18 @@ test('customer registration rejects profile images larger than 15 MB', () => {
     }),
   );
 });
+
+test('customer profile updates accept existing relative local image paths', () => {
+  assert.equal(
+    CustomerValidation.updateMyProfileValidationSchema.safeParse({
+      body: { imageUrl: '/uploads/images/legacy-photo.jpg' },
+    }).success,
+    true,
+  );
+  assert.equal(
+    CustomerValidation.updateMyProfileValidationSchema.safeParse({
+      body: { imageUrl: '../uploads/images/legacy-photo.jpg' },
+    }).success,
+    false,
+  );
+});

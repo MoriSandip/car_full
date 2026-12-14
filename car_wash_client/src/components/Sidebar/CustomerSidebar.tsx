@@ -4,6 +4,7 @@ import {
   Menu,
   PanelLeft,
   ClipboardList,
+  Droplets,
   ReceiptText,
   Activity,
   UserRound,
@@ -49,17 +50,27 @@ const navGroups = [
     items: [{ title: "Dashboard", href: "/customer", icon: Home }],
   },
    {
-    title: "My Assets",
+    title: "Society Management",
     items: [
-      { title: "My Society", href: "/customer/society", icon: Building2 },
-      { title: "My Flat", href: "/customer/flat", icon: Building },
-      { title: "My Cars", href: "/customer/car", icon: CarFront }
+      { title: "Society", href: "/customer/society", icon: Building2 },
+      { title: "Flat", href: "/customer/flat", icon: Building },
+      { title: "Car", href: "/customer/car", icon: CarFront }
     ],
   },
   
   {
     title: "Bookings",
     items: [
+      {
+        title: "Single Wash",
+        href: "/customer/bookings/single-wash",
+        icon: Droplets,
+      },
+      {
+        title: "Membership Wash",
+        href: "/customer/bookings/membership-wash",
+        icon: Sparkles,
+      },
       {
         title: "My Bookings",
         href: "/customer/bookings",
