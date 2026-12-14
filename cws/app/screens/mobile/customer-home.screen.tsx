@@ -665,7 +665,7 @@ export const BookingPreview = ({
         </View>
         <View style={styles.timezoneHint}>
           <Feather name="clock" size={13} color={colors.muted} />
-          <Text style={styles.timezone}>Times shown in India time</Text>
+          <Text style={styles.timezoneText}>Times shown in India time</Text>
         </View>
         <View style={styles.bookingDetailsSection}>
           <View style={styles.bookingSectionHeading}>
@@ -817,7 +817,6 @@ export const BookingPreview = ({
                   '0',
                 )}-${String(date.getDate()).padStart(2, '0')}`,
               );
-              setSelectedSlotId('');
               setRescheduleError('');
               setDetailsVisible(false);
               setRescheduling(true);
@@ -1183,13 +1182,8 @@ export const BookingPreview = ({
                       </View>
                       {availableSlots.length > 0 ? (
                         <View style={styles.rescheduleSlotCount}>
-<<<<<<< HEAD
-                          <Text style={styles.rescheduleSlotCount}>
-                            {availableSlots.length}
-=======
                           <Text style={styles.rescheduleSlotCountText}>
                             Available
->>>>>>> 85c1ddb (new_Changes)
                           </Text>
                         </View>
                       ) : null}
@@ -1217,13 +1211,8 @@ export const BookingPreview = ({
                         <Text style={styles.rescheduleEmptyTitle}>
                           No service hours available
                         </Text>
-<<<<<<< HEAD
-                        <Text style={styles.rescheduleEmpty}>
-                          Try another date to find an open service slot.
-=======
                         <Text style={styles.rescheduleEmptyText}>
                           Try another date with configured operating hours.
->>>>>>> 85c1ddb (new_Changes)
                         </Text>
                       </View>
                     )}
@@ -1270,7 +1259,6 @@ export const BookingPreview = ({
                         '0',
                       )}`,
                     );
-                    setSelectedSlotId('');
                     setRescheduleError('');
                   }
                 }}
@@ -1616,7 +1604,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: colors.canvas,
   },
-<<<<<<< HEAD
   slotList: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   rescheduleSlot: {
     width: '48%',
@@ -1648,8 +1635,6 @@ const styles = StyleSheet.create({
   rescheduleSlotTime: { fontSize: 12, fontWeight: '800', color: colors.ink },
   rescheduleSlotTimeSelected: { color: colors.primaryDark },
   rescheduleSlotEnd: { fontSize: 9, color: colors.muted },
-=======
->>>>>>> 85c1ddb (new_Changes)
   rescheduleEmpty: {
     alignItems: 'center',
     gap: 6,

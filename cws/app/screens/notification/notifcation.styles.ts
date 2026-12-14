@@ -13,6 +13,18 @@ export const createStyles = (unRead?: boolean) =>
     main: {
       flex: 1,
     },
+    markAllRead: {
+      alignSelf: 'flex-end',
+      paddingHorizontal: scale(18),
+      paddingVertical: scale(8),
+    },
+    emptyMessage: {
+      padding: scale(20),
+      color: colors.placeholder,
+    },
+    emptyContent: {
+      flexGrow: 1,
+    },
     notificationContainer: {
       marginBottom: scale(12),
       paddingHorizontal: scale(18),

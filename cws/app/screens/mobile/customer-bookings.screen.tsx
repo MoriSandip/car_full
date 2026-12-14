@@ -7,16 +7,8 @@ import {
   ScrollView,
   Platform,
   StyleSheet,
-<<<<<<< HEAD
-
-
-
-=======
-  Text,
-  View,
->>>>>>> 85c1ddb (new_Changes)
 } from 'react-native';
-import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable, ThemedTextInput as TextInput } from '../../components/mobile/themed';
+import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
 import {
   ActionButton,
@@ -24,11 +16,7 @@ import {
   colors,
   FilterBottomSheet,
   InfoMessage,
-<<<<<<< HEAD
-=======
   ListItemEntrance,
-  LoadingSkeleton,
->>>>>>> 85c1ddb (new_Changes)
   Page,
   SearchFilterBar,
   TextField,
@@ -302,17 +290,7 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
                     <Text style={styles.stopReminderText}>Stop</Text>
                   </Pressable>
                 </View>
-<<<<<<< HEAD
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => stopMonthlyReminder(reminder._id)}
-                  style={styles.stopReminderButton}>
-                  <Text style={styles.stopReminder}>Stop</Text>
-                </Pressable>
-              </View>
-=======
               </ListItemEntrance>
->>>>>>> 85c1ddb (new_Changes)
             ))
         )}
         {monthlyReminderError ? (
@@ -322,7 +300,7 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
       <View style={styles.activeFilters}>
         <Text style={styles.activeFilterLabel}>Showing</Text>
         <View style={styles.activeFilterChip}>
-          <Text style={styles.activeFilter}>{activeCarLabel}</Text>
+          <Text style={styles.activeFilterText}>{activeCarLabel}</Text>
         </View>
       </View>
       <FilterBottomSheet

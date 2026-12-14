@@ -1,12 +1,7 @@
-<<<<<<< HEAD
-import React, { useEffect, useMemo, useState } from 'react';
-import { Image, RefreshControl, StyleSheet,  } from 'react-native';
+import React, {useEffect, useMemo, useState} from 'react';
+import {RefreshControl, StyleSheet} from 'react-native';
 import { ThemedText as Text, ThemedView as View } from '../../components/mobile/themed';
-=======
-import React, { useMemo, useState } from 'react';
-import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import RemoteImage from '../../components/mobile/RemoteImage';
->>>>>>> 85c1ddb (new_Changes)
 import Feather from 'react-native-vector-icons/Feather';
 import {
   Card,
@@ -325,7 +320,7 @@ const CustomerStatusScreen = () => {
       <View style={styles.activeFilters}>
         <Text style={styles.activeFilterLabel}>Showing</Text>
         <View style={styles.activeFilterChip}>
-          <Text style={styles.activeFilter}>{activeFilterLabel}</Text>
+          <Text style={styles.activeFilterText}>{activeFilterLabel}</Text>
         </View>
       </View>
       <FilterBottomSheet
@@ -524,7 +519,7 @@ const CustomerStatusScreen = () => {
                           {formatDuration(session.durationSeconds)}
                         </Text>
                       ) : (
-                        <Text style={styles.success}>
+                        <Text style={styles.successText}>
                           Currently working
                         </Text>
                       )}
@@ -535,7 +530,7 @@ const CustomerStatusScreen = () => {
                 <Text style={styles.body}>Work has not been started yet.</Text>
               )}
               {selectedBooking.workCompletedAt ? (
-                <Text style={styles.success}>
+                <Text style={styles.successText}>
                   Completed at{' '}
                   {formatTimestamp(selectedBooking.workCompletedAt)} · Total
                   time {formatDuration(selectedBooking.totalWorkingSeconds)}
@@ -560,7 +555,7 @@ const CustomerStatusScreen = () => {
                     />
                     <Text style={styles.checklistLabel}>{item.label}</Text>
                     <Text
-                      style={done ? styles.successText : styles.pending}
+                      style={done ? styles.successText : styles.pendingText}
                     >
                       {done ? 'Done' : 'Pending'}
                     </Text>

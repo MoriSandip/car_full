@@ -1,11 +1,7 @@
 import React, {useEffect, useState} from 'react';
-<<<<<<< HEAD
-import {Image,  StyleSheet,  } from 'react-native';
+import {StyleSheet} from 'react-native';
 import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
-=======
-import {Pressable, StyleSheet, Text, View} from 'react-native';
 import RemoteImage from '../../components/mobile/RemoteImage';
->>>>>>> 85c1ddb (new_Changes)
 import Feather from 'react-native-vector-icons/Feather';
 import {
   Card,
@@ -299,7 +295,7 @@ const ProfileScreen = () => {
           color={colors.primary}
           style={isFetching ? styles.refreshingIcon : undefined}
         />
-        <Text style={styles.refresh}>
+        <Text style={styles.refreshText}>
           {isFetching ? 'Refreshing profile...' : 'Refresh profile'}
         </Text>
       </Pressable>
@@ -324,7 +320,7 @@ const ProfileScreen = () => {
           pressed && styles.signOutPressed,
         ]}>
         <Feather name="log-out" size={17} color={colors.danger} />
-        <Text style={styles.signOut}>Sign out</Text>
+        <Text style={styles.signOutText}>Sign out</Text>
       </Pressable>
     </Page>
   );

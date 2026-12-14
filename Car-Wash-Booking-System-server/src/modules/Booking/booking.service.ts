@@ -615,6 +615,7 @@ const autoAssignBooking = async (
     );
   }
   await Promise.all(notifications);
+  await NotificationService.notifyBookingAssigned(String(updatedBooking._id));
   return updatedBooking;
 };
 
@@ -746,6 +747,11 @@ const respondToWorkerAssignment = async (
         'This assignment is no longer available or its response deadline has passed.',
       );
     }
+    await NotificationService.notifyBookingEvent(
+      String(acceptedBooking._id),
+      'booking.assignment_accepted',
+      { id: workerId, role: 'WORKER' },
+    );
     return acceptedBooking;
   }
 
@@ -776,6 +782,12 @@ const respondToWorkerAssignment = async (
       'This assignment is no longer available or its response deadline has passed.',
     );
   }
+  await NotificationService.notifyBookingEvent(
+    String(declinedBooking._id),
+    'booking.assignment_declined',
+    { id: workerId, role: 'WORKER' },
+    workerId,
+  );
   return (await autoAssignBooking(declinedBooking)) ?? declinedBooking;
 };
 
@@ -1806,7 +1818,15 @@ const createBooking = async (data: any) => {
 
       throw error;
     }
-    return autoAssignBookingWithoutBlocking(booking, !data.bookingTime);
+    const assignedBooking = await autoAssignBookingWithoutBlocking(
+      booking,
+      !data.bookingTime,
+    );
+    await NotificationService.notifyBookingCreated(String(assignedBooking._id), {
+      id: data.customerId,
+      role: data.customerId ? 'CUSTOMER' : 'SYSTEM',
+    });
+    return assignedBooking;
   }
 
   const reservedSlot = await reserveCustomerSlot(
@@ -1832,7 +1852,15 @@ const createBooking = async (data: any) => {
     await releaseSlot(reservedSlot?._id);
     throw error;
   }
-  return autoAssignBookingWithoutBlocking(booking, !data.bookingTime);
+  const assignedBooking = await autoAssignBookingWithoutBlocking(
+    booking,
+    !data.bookingTime,
+  );
+  await NotificationService.notifyBookingCreated(String(assignedBooking._id), {
+    id: data.customerId,
+    role: data.customerId ? 'CUSTOMER' : 'SYSTEM',
+  });
+  return assignedBooking;
 };
 
 type CreateBookingBatchPayload = Omit<CreateBookingPayload, 'bookingDate'> & {
@@ -2029,7 +2057,12 @@ const createComplimentaryBooking = async (data: {
     isDeleted: false,
   });
 
-  return (await autoAssignBooking(booking)) ?? booking;
+  const assignedBooking = (await autoAssignBooking(booking)) ?? booking;
+  await NotificationService.notifyBookingCreated(String(assignedBooking._id), {
+    id: data.adminId,
+    role: 'ADMIN',
+  });
+  return assignedBooking;
 };
 
 const getBookings = async (params: ListParams) => {
@@ -2563,7 +2596,12 @@ const grantMembershipWashRecovery = async (
   return recoveredBooking;
 };
 
-const updateBooking = async (id: string, payload: any, customerId?: string) => {
+const updateBooking = async (
+  id: string,
+  payload: any,
+  customerId?: string,
+  actorId?: string,
+) => {
   const booking = await Booking.findOne({
     _id: id,
     isDeleted: false,
@@ -2981,6 +3019,10 @@ const updateBooking = async (id: string, payload: any, customerId?: string) => {
       `You have been assigned a ${booking.serviceNameSnapshot} booking on ${nextDate.toLocaleDateString()} at ${nextTime}.`,
     );
   }
+  await NotificationService.notifyBookingEvent(id, 'booking.rescheduled', {
+    id: customerId || actorId,
+    role: customerId ? 'CUSTOMER' : 'ADMIN',
+  });
   return updated;
 };
 
@@ -3011,7 +3053,13 @@ const submitBookingReview = async (
     },
     { new: true, runValidators: true },
   );
-  if (updated) return updated;
+  if (updated) {
+    await NotificationService.notifyBookingEvent(id, 'booking.reviewed', {
+      id: customerId,
+      role: 'CUSTOMER',
+    });
+    return updated;
+  }
 
   const booking = await Booking.findOne({
     _id: id,
@@ -3096,7 +3144,14 @@ const submitCustomerSatisfaction = async (
     },
     { new: true, runValidators: true },
   );
-  if (updated) return updated;
+  if (updated) {
+    await NotificationService.notifyBookingEvent(
+      id,
+      'booking.satisfaction_submitted',
+      { id: customerId, role: 'CUSTOMER' },
+    );
+    return updated;
+  }
 
   const booking = await Booking.findOne({
     _id: id,
@@ -3110,7 +3165,11 @@ const submitCustomerSatisfaction = async (
   throw new AppError(409, 'Satisfaction has already been submitted for this booking.');
 };
 
-const changeBookingStatus = async (id: string, payload: any) => {
+const changeBookingStatus = async (
+  id: string,
+  payload: any,
+  adminId?: string,
+) => {
   const booking = await Booking.findOne({
     _id: id,
     isDeleted: false,
@@ -3221,11 +3280,20 @@ const changeBookingStatus = async (id: string, payload: any) => {
 
     await releaseSlot(booking.slotId);
   }
-  if (updated && nextStatus !== booking.status && booking.customerId) {
-    await NotificationService.sendCustomerNotification(
-      booking.customerId,
-      `CarWash booking ${nextStatus.toLowerCase()}`,
-      `Your booking for ${booking.serviceNameSnapshot} on ${new Date(booking.bookingDate).toLocaleDateString()} is now ${nextStatus}.`,
+  if (updated && nextStatus !== booking.status) {
+    if (booking.customerId) {
+      await NotificationService.sendCustomerNotification(
+        booking.customerId,
+        `CarWash booking ${nextStatus.toLowerCase()}`,
+        `Your booking for ${booking.serviceNameSnapshot} on ${new Date(booking.bookingDate).toLocaleDateString()} is now ${nextStatus}.`,
+      );
+    }
+    await NotificationService.notifyBookingEvent(
+      id,
+      nextStatus === 'Cancelled'
+        ? 'booking.cancelled'
+        : 'booking.status_changed',
+      { id: adminId, role: 'ADMIN' },
     );
   }
   return updated;
@@ -3275,7 +3343,7 @@ const reviewCustomerNoShow = async (
   return booking;
 };
 
-const deleteBooking = async (id: string) => {
+const deleteBooking = async (id: string, adminId?: string) => {
   const booking = await Booking.findOne({
     _id: id,
     isDeleted: false,
@@ -3341,6 +3409,11 @@ const deleteBooking = async (id: string) => {
   }
 
   await releaseSlot(booking.slotId);
+  await NotificationService.notifyBookingEvent(
+    id,
+    'booking.cancelled',
+    { id: adminId, role: 'ADMIN' },
+  );
   return deleted;
 };
 
@@ -3539,6 +3612,10 @@ const assignWorkerToBooking = async (
       `You have been assigned a ${booking.serviceNameSnapshot} booking on ${new Date(booking.bookingDate).toLocaleDateString()} at ${booking.bookingTime}. Accept or decline before the booking starts, within 10 minutes.`,
     ),
   ]);
+  await NotificationService.notifyBookingAssigned(bookingId, {
+    id: adminId,
+    role: 'ADMIN',
+  });
 
   return updatedBooking;
 };

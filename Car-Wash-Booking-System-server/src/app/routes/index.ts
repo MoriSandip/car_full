@@ -23,6 +23,7 @@ import { complaintRoute } from '../../modules/Complaint/complaint.route';
 import { settingsRoute } from '../../modules/Settings/settings.route';
 import { companyRoute } from '../../modules/Company/company.route';
 import { activityRoute } from '../../modules/Settings/activity.route';
+import { NotificationRoutes } from '../../modules/Notification/notification.route';
 
 const router = Router();
 
@@ -53,6 +54,10 @@ const moduleRoutes = [
   {
     path: '/uploads',
     route: ImageUploadRoutes,
+  },
+  {
+    path: '/notifications',
+    route: NotificationRoutes,
   },
   {
     path: '/services',

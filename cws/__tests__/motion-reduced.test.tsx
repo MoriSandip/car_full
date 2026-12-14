@@ -29,6 +29,11 @@ jest.mock('../app/components/mobile/motion', () => ({
 }));
 
 jest.mock('react-native-vector-icons/Feather', () => 'Feather');
+jest.mock('@react-native-community/netinfo', () => ({
+  __esModule: true,
+  default: {refresh: jest.fn()},
+  useNetInfo: () => ({isConnected: true}),
+}));
 
 describe('reduced-motion rendering', () => {
   it('uses a static indicator and omits the shimmer highlight', () => {

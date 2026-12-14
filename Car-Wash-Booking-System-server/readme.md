@@ -103,6 +103,42 @@ Development image URLs use the API request host so mobile devices can load
 uploads through the LAN address. Production deployments should set
 `API_PUBLIC_URL` to the externally reachable API origin.
 
+### Firebase push notifications
+
+The API sends mobile and web push notifications through Firebase Cloud Messaging HTTP
+v1. Configure `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL`, and `FCM_PRIVATE_KEY` from
+a service account with the Firebase Cloud Messaging API permission. The private
+key belongs only in the API environment/secrets manager. If these settings are
+missing, notification records are still saved, but push delivery is marked
+failed or pending and is not sent.
+
+Authenticated clients register and remove device tokens at
+`POST/DELETE /api/v1/notifications/devices`. The notification center API is
+`GET /api/v1/notifications?page=1&limit=20`, `PATCH
+/api/v1/notifications/:id/read`, and `PATCH /api/v1/notifications/read-all`.
+Device tokens are scoped to the signed-in user and role; refresh replaces the
+old token for that installation. Invalid FCM tokens are deactivated. One
+notification record is stored per recipient and event, with push attempts and
+delivery status.
+
+Configure a Firebase Android app for `com.cwapp`, then add its
+`google-services.json` to `cws/android/app`. Add the matching
+`GoogleService-Info.plist` to the `CwApp` iOS target and configure APNs
+authentication in Firebase Console. The Android app creates its default
+notification channel at startup and requests Android 13+ notification
+permission. iOS notification permission is requested by the app. No Firebase
+configuration file or credential is committed to this repository.
+
+For browser push, set the public Firebase Web App values and Web Push VAPID key
+as `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`,
+`VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`,
+`VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`, and
+`VITE_FIREBASE_VAPID_KEY` in the web build environment. Enable Firebase Cloud
+Messaging and configure the site's allowed web push domain. These client values
+are public configuration; never put a Firebase service-account key in the web
+client. Browser push requires HTTPS (localhost is permitted for development)
+and users must grant notification permission.
+
 Web and mobile sign-in also offer an OTP flow for admin, customer, and worker
 accounts. Request a code with `POST /api/v1/auth/otp/request` using `role`,
 `channel` (`email` or `phone`), and the registered `identifier`, then verify

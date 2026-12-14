@@ -677,7 +677,7 @@ const WorkerJobsScreen = () => {
       <View style={styles.activeFilters}>
         <Text style={styles.activeFilterLabel}>Showing</Text>
         <View style={styles.activeFilterChip}>
-          <Text style={styles.activeFilter}>{statusLabel(status)}</Text>
+          <Text style={styles.activeFilterText}>{statusLabel(status)}</Text>
         </View>
         {search.trim() ? (
           <Text style={styles.searchHint} numberOfLines={1}>
@@ -1065,7 +1065,7 @@ const JobCard = ({
               style={[styles.jobStatusText, statusTextTone]}
               numberOfLines={1}
             >
-              {status}
+              {job.status}
             </Text>
           </View>
         </View>
@@ -1119,7 +1119,7 @@ const JobCard = ({
           onPress={() => setTimelineExpanded(value => !value)}
           style={styles.manageButton}
         >
-          <Text style={styles.timelineToggle}>Manage job</Text>
+          <Text style={styles.timelineToggleText}>Manage job</Text>
           <Feather name="arrow-up-right" size={16} color={colors.primary} />
         </Pressable>
       </View>
@@ -1146,7 +1146,7 @@ const JobCard = ({
                 style={[styles.jobStatusText, statusTextTone]}
                 numberOfLines={1}
               >
-                {status}
+                {job.status}
               </Text>
             </View>
           </View>
@@ -1177,7 +1177,7 @@ const JobCard = ({
         </View>
         <View style={styles.timezoneHint}>
           <Feather name="clock" size={13} color={colors.muted} />
-          <Text style={styles.timezone}>Times shown in India time</Text>
+          <Text style={styles.timezoneText}>Times shown in India time</Text>
         </View>
         {actionError ? (
           <InfoMessage text={actionError} variant="error" />
@@ -1558,7 +1558,7 @@ const JobCard = ({
               />
             ) : null}
             {!requireCarScan ? null : job.vehicleQrVerifiedForWorker ? (
-              <Text style={styles.qrVerified}>
+              <Text style={styles.qrVerifiedText}>
                 Car QR verified for this wash.
               </Text>
             ) : (
@@ -1831,62 +1831,6 @@ const JobCard = ({
         animationType={reduceMotion ? 'none' : 'fade'}
         onRequestClose={() => setCompletionModalVisible(false)}
       >
-<<<<<<< HEAD
-        <View style={styles.completionModalBackdrop}>
-          <Card style={styles.completionModalCard}>
-            <Text style={styles.sectionTitle}>Confirm service completion</Text>
-            <Text style={styles.copy}>
-              Ask the customer to show the one-time code in their booking
-              details, then enter it here.
-            </Text>
-            <TextField
-              accessibilityLabel="Customer service completion code"
-              placeholder="6-digit customer code"
-              value={completionOtp}
-              onChangeText={value =>
-                setCompletionOtp(value.replace(/\D/g, '').slice(0, 6))
-              }
-              keyboardType="number-pad"
-              maxLength={6}
-            />
-            {job.paymentType === 'Individual' &&
-            job.paymentMethod === 'Cash' &&
-            job.paymentStatus !== 'Paid' ? (
-              <>
-                <Text style={styles.copy}>
-                  Was ₹{Number(job.amountPayable || 0).toFixed(2)} collected?
-                </Text>
-                <View style={styles.actions}>
-                  {([false, true] as const).map(received => (
-                    <ActionButton
-                      key={String(received)}
-                      title={received ? 'Cash received' : 'Not received'}
-                      variant={
-                        cashReceivedChoice === received ? 'primary' : 'secondary'
-                      }
-                      onPress={() => setCashReceivedChoice(received)}
-                      style={styles.action}
-                    />
-                  ))}
-                </View>
-              </>
-            ) : null}
-            <View style={styles.actions}>
-              <ActionButton
-                title="Cancel"
-                variant="secondary"
-                onPress={() => setCompletionModalVisible(false)}
-                style={styles.action}
-              />
-              <ActionButton
-                title="Complete service"
-                disabled={
-                  completionOtp.length !== 6 ||
-                  ((job.paymentType === 'Individual' &&
-                    job.paymentMethod === 'Cash' &&
-                    job.paymentStatus !== 'Paid') &&
-                    cashReceivedChoice === null)
-=======
         <KeyboardAvoidingView
           style={styles.completionModalKeyboardAvoiding}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -1914,7 +1858,6 @@ const JobCard = ({
                 value={completionOtp}
                 onChangeText={value =>
                   setCompletionOtp(value.replace(/\D/g, '').slice(0, 6))
->>>>>>> 85c1ddb (new_Changes)
                 }
                 keyboardType="number-pad"
                 maxLength={6}
@@ -2469,13 +2412,6 @@ const styles = StyleSheet.create({
   },
   emptyStateTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
   emptyStateDescription: { fontSize: 12, lineHeight: 18, color: colors.muted },
-  completionModalBackdrop: {
-    flex: 1,
-    justifyContent: 'center',
-    padding: 22,
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
-  },
-  completionModalCard: { padding: 18, gap: 12 },
 });
 
 export default WorkerJobsScreen;

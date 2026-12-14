@@ -754,7 +754,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
       <View style={styles.activeFilters}>
         <Text style={styles.activeFilterLabel}>Showing</Text>
         <View style={styles.activeFilterChip}>
-          <Text style={styles.activeFilter}>
+          <Text style={styles.activeFilterText}>
             {section === 'society'
               ? verificationLabel
               : verificationFilter === 'All' &&
@@ -1285,7 +1285,6 @@ const CustomerAssetsScreen = ({ route }: Props) => {
                     </Text>
                   </View>
                 ) : null}
-<<<<<<< HEAD
                 {selectedFlat.area ? (
                   <View style={styles.assetTag}>
                     <Text style={styles.assetTag}>
@@ -1293,8 +1292,6 @@ const CustomerAssetsScreen = ({ route }: Props) => {
                     </Text>
                   </View>
                 ) : null}
-=======
->>>>>>> 85c1ddb (new_Changes)
               </View>
             </Card>
             <AssetSection icon="grid" title="Flat information">
@@ -1695,27 +1692,21 @@ const FlatCard = ({
         <Status value={flat.verificationStatus || 'PENDING'} />
       </View>
       <View style={styles.assetTagRow}>
-<<<<<<< HEAD
         <View style={styles.assetTag}>
           <Feather name="layers" size={12} color={colors.primary} />
           <Text style={styles.assetTag}>{flat.flatType || 'Flat'}</Text>
         </View>
         <Status value={flat.status} />
-=======
->>>>>>> 85c1ddb (new_Changes)
         {flat.floorNumber !== undefined ? (
           <View style={styles.assetTag}>
             <Text style={styles.assetTag}>Floor {flat.floorNumber}</Text>
           </View>
         ) : null}
-<<<<<<< HEAD
         {flat.area ? (
           <View style={styles.assetTag}>
             <Text style={styles.assetTag}>{flat.area} sq. ft.</Text>
           </View>
         ) : null}
-=======
->>>>>>> 85c1ddb (new_Changes)
       </View>
       {flat.verificationNote ? (
         <Text style={styles.note} numberOfLines={2}>

@@ -5,10 +5,7 @@ import {
   KeyboardAvoidingView,
   ListRenderItem,
   Modal,
-<<<<<<< HEAD
-=======
   Keyboard,
->>>>>>> 85c1ddb (new_Changes)
   Platform,
   Pressable,
   PressableProps,
@@ -42,18 +39,14 @@ import {
   isCompanyRouteEnabled,
   routeCompanyFeatures,
 } from '../../utils/company-features';
-<<<<<<< HEAD
 import { mobileTheme } from '../../theme/mobile-theme';
 import { useMobileSettings } from '../../settings/mobile-settings';
 import { translateText } from '../../settings/translations';
-
-const palette = mobileTheme.colors;
-=======
-import {mobilePalette, useMobilePalette} from '../../theme/mobile-theme';
+import {useMobilePalette} from '../../theme/mobile-theme';
 import {motion, useReducedMotion} from './motion';
 import MotionAwareActivityIndicator from './motion-aware-activity-indicator';
 
-const palette = mobilePalette;
+const palette = mobileTheme.colors;
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const sharedShimmerProgress = new Animated.Value(-1);
 let activeShimmerCount = 0;
@@ -82,7 +75,6 @@ const subscribeToShimmer = () => {
     }
   };
 };
->>>>>>> 85c1ddb (new_Changes)
 
 type PageProps<T> = PropsWithChildren<{
   contentStyle?: StyleProp<ViewStyle>;
@@ -205,6 +197,7 @@ export const NoInternetState = () => {
 
 const customerDrawerItems: DrawerItem[] = [
   { label: 'Home', route: 'CustomerMain', icon: 'home' },
+  {label: 'Notifications', route: 'NotificationScreen', icon: 'bell'},
   { label: 'My bookings', route: 'CustomerBookings', icon: 'calendar' },
   { label: 'Cleaning status', route: 'CustomerStatus', icon: 'activity' },
   { label: 'Memberships', route: 'CustomerMemberships', icon: 'award' },
@@ -224,6 +217,7 @@ const customerDrawerItems: DrawerItem[] = [
 
 const workerDrawerItems: DrawerItem[] = [
   { label: 'Home', route: 'WorkerMain', icon: 'home' },
+  {label: 'Notifications', route: 'NotificationScreen', icon: 'bell'},
   {
     label: 'Attendance report',
     route: 'WorkerAttendanceReport',
@@ -264,6 +258,7 @@ const DrawerContext = React.createContext<(routeName: string) => void>(
 
 const screenTitles: Record<string, string> = {
   CustomerDashboard: 'Home',
+  NotificationScreen: 'Notifications',
   CustomerBooking: 'Book a wash',
   CustomerProfile: 'Profile',
   CustomerCompany: 'Company',
@@ -302,17 +297,13 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
     React.useState(false);
   const navigation = useNavigation<NavigationProp<NavigatorParamList>>();
   const user = useAppSelector(state => state.auth.user);
-<<<<<<< HEAD
   const { palette: themePalette, language } = useMobileSettings();
-=======
-  const theme = useMobilePalette();
   const reduceMotion = useReducedMotion();
   const {width: windowWidth} = useWindowDimensions();
   const drawerProgress = React.useRef(new Animated.Value(0)).current;
   const submenuProgress = React.useRef(new Animated.Value(0)).current;
   const drawerAnimation = React.useRef<Animated.CompositeAnimation | null>(null);
   const drawerFrame = React.useRef<number | null>(null);
->>>>>>> 85c1ddb (new_Changes)
   const {data: featureResponse} = useGetMyCompanyFeaturesQuery(undefined, {
     skip: !user,
   });
@@ -366,7 +357,8 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
       | 'CustomerTransactions'
       | 'CustomerWallet'
       | 'CustomerSupport'
-      | 'CustomerCompany',
+      | 'CustomerCompany'
+      | 'NotificationScreen',
   ) => {
     const homeRoute = {
       name: 'CustomerMain' as const,
@@ -383,7 +375,8 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
       | 'WorkerCashTransactions'
       | 'WorkerProfile'
       | 'WorkerLeavePayroll'
-      | 'WorkerCompany',
+      | 'WorkerCompany'
+      | 'NotificationScreen',
   ) => {
     const homeRoute = {
       name: 'WorkerMain' as const,
@@ -514,6 +507,10 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
       case 'CustomerCompany':
         resetCustomerStack('CustomerCompany');
         break;
+      case 'NotificationScreen':
+        if (isWorker) resetWorkerStack('NotificationScreen');
+        else resetCustomerStack('NotificationScreen');
+        break;
       case 'WorkerAttendanceReport':
         resetWorkerStack('WorkerAttendanceReport');
         break;
@@ -571,51 +568,10 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
             onPress={closeDrawer}
             style={styles.drawerScrim}
           />
-<<<<<<< HEAD
-          <View
-            style={[
-              styles.drawer,
-              { backgroundColor: themePalette.surface },
-            ]}
-          >
-            <View style={styles.drawerHeader}>
-              <View
-                style={[
-                  styles.drawerAvatar,
-                  { backgroundColor: themePalette.paleBlue },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.drawerAvatarText,
-                    { color: themePalette.primaryDark },
-                  ]}
-                >
-                  {initials || 'CW'}
-                </Text>
-              </View>
-              <View style={styles.drawerIdentity}>
-                <Text
-                  style={[
-                    styles.drawerName,
-                    { color: themePalette.ink },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {translateText(language, user?.name || 'CarWash user')}
-                </Text>
-                <Text
-                  style={[
-                    styles.drawerEmail,
-                    { color: themePalette.muted },
-                  ]}
-                  numberOfLines={1}
-                >
-=======
           <Animated.View
             style={[
               styles.drawer,
-              {backgroundColor: theme.surface},
+              {backgroundColor: themePalette.surface},
               {
                 transform: [
                   {
@@ -629,48 +585,29 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
             ]}
           >
             <View style={styles.drawerHeader}>
-              <View style={[styles.drawerAvatar, {backgroundColor: theme.paleBlue}]}>
-                <Text style={[styles.drawerAvatarText, {color: theme.primaryDark}]}>{initials || 'CW'}</Text>
+              <View style={[styles.drawerAvatar, {backgroundColor: themePalette.paleBlue}]}>
+                <Text style={[styles.drawerAvatarText, {color: themePalette.primaryDark}]}>{initials || 'CW'}</Text>
               </View>
               <View style={styles.drawerIdentity}>
-                <Text style={[styles.drawerName, {color: theme.ink}]} numberOfLines={1}>
-                  {user?.name || 'CarWash user'}
+                <Text style={[styles.drawerName, {color: themePalette.ink}]} numberOfLines={1}>
+                  {translateText(language, user?.name || 'CarWash user')}
                 </Text>
-                <Text style={[styles.drawerEmail, {color: theme.muted}]} numberOfLines={1}>
->>>>>>> 85c1ddb (new_Changes)
+                <Text style={[styles.drawerEmail, {color: themePalette.muted}]} numberOfLines={1}>
                   {user?.email || ''}
                 </Text>
               </View>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Close navigation menu"
-<<<<<<< HEAD
-                onPress={() => setDrawerVisible(false)}
-                style={[
-                  styles.closeButton,
-                  { backgroundColor: themePalette.canvas },
-                ]}
+                onPress={closeDrawer}
+                style={[styles.closeButton, {backgroundColor: themePalette.canvas}]}
               >
                 <Feather name="x" size={20} color={themePalette.ink} />
               </Pressable>
             </View>
-            <Text
-              style={[
-                styles.drawerSection,
-                { color: themePalette.muted },
-              ]}
-            >
+            <Text style={[styles.drawerSection, {color: themePalette.muted}]}>
               {translateText(language, 'YOUR ACCOUNT')}
             </Text>
-            <View style={styles.drawerItems}>
-=======
-                onPress={closeDrawer}
-                style={[styles.closeButton, {backgroundColor: theme.canvas}]}
-              >
-                <Feather name="x" size={20} color={theme.ink} />
-              </Pressable>
-            </View>
-            <Text style={[styles.drawerSection, {color: theme.muted}]}>YOUR ACCOUNT</Text>
             <ScrollView
               style={styles.drawerItems}
               contentContainerStyle={styles.drawerItemsContent}
@@ -690,18 +627,18 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
                       styles.drawerItem,
                       societyDrawerItems.some(item =>
                         isActiveDrawerItem(item.route),
-                      ) && {backgroundColor: theme.paleBlue},
+                      ) && {backgroundColor: themePalette.paleBlue},
                       pressed && styles.drawerItemPressed,
                     ]}
                   >
-                    <Feather name="layers" size={18} color={theme.primary} />
-                    <Text style={[styles.drawerItemText, {color: theme.ink}]}>
-                      Society Management
+                    <Feather name="layers" size={18} color={themePalette.primary} />
+                    <Text style={[styles.drawerItemText, {color: themePalette.ink}]}>
+                      {translateText(language, 'Society Management')}
                     </Text>
                     <Feather
                       name={societyManagementExpanded ? 'chevron-down' : 'chevron-right'}
                       size={17}
-                      color={theme.muted}
+                      color={themePalette.muted}
                     />
                   </Pressable>
                   {societyDrawerItems.length ? (
@@ -727,7 +664,7 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
                             styles.drawerItem,
                             styles.drawerSubItem,
                             isActiveDrawerItem(item.route) && {
-                              backgroundColor: theme.paleBlue,
+                              backgroundColor: themePalette.paleBlue,
                             },
                             pressed && styles.drawerItemPressed,
                           ]}
@@ -735,22 +672,22 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
                           <Feather
                             name={item.icon}
                             size={18}
-                            color={theme.primary}
+                            color={themePalette.primary}
                           />
                           <Text
                             style={[
                               styles.drawerItemText,
-                              {color: theme.ink},
+                              {color: themePalette.ink},
                               isActiveDrawerItem(item.route) &&
                                 styles.drawerItemTextActive,
                             ]}
                           >
-                            {item.label}
+                            {translateText(language, item.label)}
                           </Text>
                           <Feather
                             name="chevron-right"
                             size={17}
-                            color={theme.muted}
+                            color={themePalette.muted}
                           />
                         </Pressable>
                       ))}
@@ -758,7 +695,6 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
                   ) : null}
                 </>
               ) : null}
->>>>>>> 85c1ddb (new_Changes)
               {drawerItems.map(item => (
                 <Pressable
                   accessibilityRole="button"
@@ -766,15 +702,11 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
                   onPress={() => navigateFromDrawer(item.route)}
                   style={({ pressed }) => [
                     styles.drawerItem,
-<<<<<<< HEAD
-                    isActiveDrawerItem(item.route) && [
-                      styles.drawerItemActive,
-                      { backgroundColor: themePalette.paleBlue },
-                    ],
-                    pressed && [
-                      styles.drawerItemPressed,
-                      { backgroundColor: themePalette.canvas },
-                    ],
+                    isActiveDrawerItem(item.route) && {
+                      ...styles.drawerItemActive,
+                      backgroundColor: themePalette.paleBlue,
+                    },
+                    pressed && {backgroundColor: themePalette.canvas},
                   ]}
                 >
                   <Feather
@@ -785,23 +717,12 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
                   <Text
                     style={[
                       styles.drawerItemText,
-                      { color: themePalette.ink },
-                      isActiveDrawerItem(item.route) && [
-=======
-                    isActiveDrawerItem(item.route) && {backgroundColor: theme.paleBlue},
-                    pressed && styles.drawerItemPressed,
-                  ]}
-                >
-                  <Feather name={item.icon} size={18} color={theme.primary} />
-                  <Text
-                    style={[
-                      styles.drawerItemText,
-                      { color: theme.ink },
+                      {color: themePalette.ink},
                       isActiveDrawerItem(item.route) &&
->>>>>>> 85c1ddb (new_Changes)
                         styles.drawerItemTextActive,
-                        { color: themePalette.primaryDark },
-                      ],
+                      isActiveDrawerItem(item.route) && {
+                        color: themePalette.primaryDark,
+                      },
                     ]}
                   >
                     {translateText(language, item.label)}
@@ -809,11 +730,7 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
                   <Feather
                     name="chevron-right"
                     size={17}
-<<<<<<< HEAD
                     color={themePalette.muted}
-=======
-                    color={theme.muted}
->>>>>>> 85c1ddb (new_Changes)
                   />
                 </Pressable>
               ))}
@@ -824,14 +741,10 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
                 closeDrawer();
                 logout();
               }}
-<<<<<<< HEAD
               style={[
                 styles.signOut,
                 { backgroundColor: themePalette.dangerSoft },
               ]}
-=======
-              style={[styles.signOut, {backgroundColor: theme.paleBlue}]}
->>>>>>> 85c1ddb (new_Changes)
             >
               <Feather name="log-out" size={18} color={themePalette.danger} />
               <Text
@@ -870,7 +783,6 @@ const PageLayout = <T,>({
 }: PageProps<T>) => {
   const openDrawer = React.useContext(DrawerContext);
   const route = useRoute();
-  const theme = useMobilePalette();
   const reduceMotion = useReducedMotion();
   const shouldAnimateEntrance = tabScreenNames.has(route.name);
   const entrance = React.useRef(new Animated.Value(0)).current;
@@ -885,9 +797,7 @@ const PageLayout = <T,>({
     .map(part => part[0]?.toUpperCase())
     .join('');
 
-<<<<<<< HEAD
   const hasList = Boolean(listData && renderListItem);
-=======
   React.useEffect(() => {
     if (reduceMotion || !shouldAnimateEntrance) {
       entrance.setValue(1);
@@ -904,7 +814,6 @@ const PageLayout = <T,>({
     return () => animation.stop();
   }, [entrance, reduceMotion, route.name, shouldAnimateEntrance]);
 
->>>>>>> 85c1ddb (new_Changes)
   const pageContent =
     isConnected === false ? (
       <NoInternetState />
@@ -934,18 +843,13 @@ const PageLayout = <T,>({
         refreshControl={refreshControl}
         contentContainerStyle={[styles.page, contentStyle]}
         keyboardShouldPersistTaps="handled"
-<<<<<<< HEAD
-        keyboardDismissMode="interactive"
-        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
         bounces
         overScrollMode="never"
         style={{ backgroundColor: themePalette.canvas }}
         onEndReached={onEndReached}
         onEndReachedThreshold={onEndReachedThreshold ?? 0.45}
-=======
-        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-        automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
->>>>>>> 85c1ddb (new_Changes)
         showsVerticalScrollIndicator={false}
       />
     ) : (
@@ -953,15 +857,10 @@ const PageLayout = <T,>({
         refreshControl={refreshControl}
         contentContainerStyle={[styles.page, contentStyle]}
         keyboardShouldPersistTaps="handled"
-<<<<<<< HEAD
-        keyboardDismissMode="interactive"
-        automaticallyAdjustKeyboardInsets
-        contentInsetAdjustmentBehavior="automatic"
-        style={{ backgroundColor: themePalette.canvas }}
-=======
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
->>>>>>> 85c1ddb (new_Changes)
+        contentInsetAdjustmentBehavior="automatic"
+        style={{ backgroundColor: themePalette.canvas }}
         showsVerticalScrollIndicator={false}
       >
         {children}
@@ -969,152 +868,113 @@ const PageLayout = <T,>({
     );
 
   return (
-<<<<<<< HEAD
     <KeyboardAvoidingView
       style={styles.keyboardAvoiding}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       keyboardVerticalOffset={0}
     >
       <SafeAreaView
-        style={[styles.safe, { backgroundColor: themePalette.canvas }]}
+        style={[styles.safe, {backgroundColor: themePalette.canvas}]}
       >
-=======
-    <SafeAreaView style={[styles.safe, { backgroundColor: theme.canvas }]}>
->>>>>>> 85c1ddb (new_Changes)
-      {user ? (
-        <View
-          style={[
-            styles.appHeader,
-<<<<<<< HEAD
-            {
-              backgroundColor: themePalette.surface,
-              borderBottomColor: themePalette.border,
-            },
-=======
-            { backgroundColor: theme.surface, borderColor: theme.border },
->>>>>>> 85c1ddb (new_Changes)
-          ]}
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open navigation menu"
-            onPress={() => openDrawer(route.name)}
-            style={({ pressed }) => [
-              styles.menuButton,
-<<<<<<< HEAD
+        {user ? (
+          <View
+            style={[
+              styles.appHeader,
               {
-                borderColor: themePalette.border,
-                backgroundColor: themePalette.paleBlue,
+                backgroundColor: themePalette.surface,
+                borderBottomColor: themePalette.border,
               },
-              pressed && styles.headerButtonPressed,
             ]}
           >
-            <Feather
-              name="menu"
-              size={21}
-              color={themePalette.primaryDark}
-            />
-          </Pressable>
-          <View style={styles.brandBlock}>
-            <View style={styles.roleRow}>
-              <View
-                style={[
-                  styles.roleDot,
-                  { backgroundColor: themePalette.primary },
-                ]}
-              />
-              <Text
-                style={[
-                  styles.roleLabel,
-                  { color: themePalette.primary },
-                ]}
-              >
-                {translateText(
-                  language,
-                  isWorker ? 'WORKER' : 'CUSTOMER',
-                )}{' '}
-                PORTAL
-              </Text>
-            </View>
-            <Text
-              style={[styles.brand, { color: themePalette.ink }]}
-              numberOfLines={1}
-            >
-              {translateText(
-                language,
-                screenTitles[route.name] || 'CarWash',
-              )}
-            </Text>
-          </View>
-          {headerAction ?? (
-            <View
-              style={[
-                styles.avatar,
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open navigation menu"
+              onPress={() => openDrawer(route.name)}
+              style={({pressed}) => [
+                styles.menuButton,
                 {
                   borderColor: themePalette.border,
                   backgroundColor: themePalette.paleBlue,
                 },
+                pressed && styles.headerButtonPressed,
               ]}
             >
+              <Feather
+                name="menu"
+                size={21}
+                color={themePalette.primaryDark}
+              />
+            </Pressable>
+            <View style={styles.brandBlock}>
+              <View style={styles.roleRow}>
+                <View
+                  style={[
+                    styles.roleDot,
+                    {backgroundColor: themePalette.primary},
+                  ]}
+                />
+                <Text
+                  style={[styles.roleLabel, {color: themePalette.primary}]}
+                >
+                  {translateText(
+                    language,
+                    isWorker ? 'WORKER' : 'CUSTOMER',
+                  )}{' '}
+                  PORTAL
+                </Text>
+              </View>
               <Text
+                style={[styles.brand, {color: themePalette.ink}]}
+                numberOfLines={1}
+              >
+                {translateText(
+                  language,
+                  screenTitles[route.name] || 'CarWash',
+                )}
+              </Text>
+            </View>
+            {headerAction ?? (
+              <View
                 style={[
-                  styles.avatarText,
-                  { color: themePalette.primaryDark },
+                  styles.avatar,
+                  {
+                    borderColor: themePalette.border,
+                    backgroundColor: themePalette.paleBlue,
+                  },
                 ]}
               >
-                {initials || 'CW'}
-              </Text>
-=======
-              {backgroundColor: theme.paleBlue, borderColor: theme.border},
-              pressed && styles.headerButtonPressed,
-            ]}
-          >
-            <Feather name="menu" size={21} color={theme.primaryDark} />
-          </Pressable>
-          <View style={styles.brandBlock}>
-            <View style={styles.roleRow}>
-              <View style={[styles.roleDot, {backgroundColor: theme.primary}]} />
-              <Text style={[styles.roleLabel, {color: theme.primary}]}>
-                {isWorker ? 'WORKER' : 'CUSTOMER'} PORTAL
-              </Text>
-            </View>
-            <Text style={[styles.brand, { color: theme.ink }]} numberOfLines={1}>
-              {screenTitles[route.name] || 'CarWash'}
-            </Text>
+                <Text
+                  style={[
+                    styles.avatarText,
+                    {color: themePalette.primaryDark},
+                  ]}
+                >
+                  {initials || 'CW'}
+                </Text>
+              </View>
+            )}
           </View>
-          {headerAction ?? (
-            <View style={[styles.avatar, {backgroundColor: theme.paleBlue, borderColor: theme.border}]}>
-              <Text style={[styles.avatarText, {color: theme.primaryDark}]}>{initials || 'CW'}</Text>
->>>>>>> 85c1ddb (new_Changes)
-            </View>
-          )}
-        </View>
-      ) : null}
-<<<<<<< HEAD
-      {pageContent}
+        ) : null}
+        <Animated.View
+          style={[
+            styles.pageMotion,
+            {
+              opacity: entrance,
+              transform: [
+                {
+                  translateY: entrance.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [reduceMotion ? 0 : 7, 0],
+                  }),
+                },
+              ],
+            },
+          ]}
+        >
+          {pageContent}
+        </Animated.View>
       </SafeAreaView>
     </KeyboardAvoidingView>
-=======
-      <Animated.View
-        style={[
-          styles.pageMotion,
-          {
-            opacity: entrance,
-            transform: [
-              {
-                translateY: entrance.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [reduceMotion ? 0 : 7, 0],
-                }),
-              },
-            ],
-          },
-        ]}
-      >
-        {pageContent}
-      </Animated.View>
-    </SafeAreaView>
->>>>>>> 85c1ddb (new_Changes)
   );
 };
 
@@ -1125,7 +985,6 @@ export const PageTitle = ({
   title: string;
   subtitle?: string;
 }) => {
-<<<<<<< HEAD
   const { palette: themePalette, language } = useMobileSettings();
   return (
     <View style={styles.titleBlock}>
@@ -1136,20 +995,11 @@ export const PageTitle = ({
         <Text style={[styles.subtitle, { color: themePalette.muted }]}>
           {translateText(language, subtitle)}
         </Text>
-=======
-  const theme = useMobilePalette();
-  return (
-    <View style={styles.titleBlock}>
-      <Text style={[styles.title, {color: theme.ink}]}>{title}</Text>
-      {subtitle ? (
-        <Text style={[styles.subtitle, {color: theme.muted}]}>{subtitle}</Text>
->>>>>>> 85c1ddb (new_Changes)
       ) : null}
     </View>
   );
 };
 
-<<<<<<< HEAD
 type MobileTextFieldProps = TextInputProps & {
   invalid?: boolean;
   error?: string;
@@ -1157,12 +1007,22 @@ type MobileTextFieldProps = TextInputProps & {
 
 export const TextField = (props: MobileTextFieldProps) => {
   const { palette: themePalette, language } = useMobileSettings();
-  const { style, invalid, error, ...inputProps } = props;
+  const {focusProgress, animateFocus} = useInputFocusProgress();
+  const {style, invalid, error, onFocus, onBlur, ...inputProps} = props;
   return (
-    <View style={styles.fieldGroup}>
+    <View style={styles.inputContainer}>
       <TextInput
         placeholderTextColor={themePalette.muted}
+        selectionColor={themePalette.primary}
         {...inputProps}
+        onFocus={event => {
+          animateFocus(true);
+          onFocus?.(event);
+        }}
+        onBlur={event => {
+          animateFocus(false);
+          onBlur?.(event);
+        }}
         aria-invalid={invalid}
         placeholder={
           props.placeholder
@@ -1184,12 +1044,22 @@ export const TextField = (props: MobileTextFieldProps) => {
           style,
         ]}
       />
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.inputFocusRing,
+          {borderColor: themePalette.primary, opacity: focusProgress},
+        ]}
+      />
       {error ? (
         <Text style={[styles.fieldError, { color: themePalette.danger }]}>
           {translateText(language, error)}
         </Text>
       ) : null}
-=======
+    </View>
+  );
+};
+
 const useInputFocusProgress = () => {
   const reduceMotion = useReducedMotion();
   const focusProgress = React.useRef(new Animated.Value(0)).current;
@@ -1213,47 +1083,6 @@ const useInputFocusProgress = () => {
   return {focusProgress, animateFocus};
 };
 
-export const TextField = (props: TextInputProps) => {
-  const theme = useMobilePalette();
-  const {focusProgress, animateFocus} = useInputFocusProgress();
-  const {onFocus, onBlur, style, ...inputProps} = props;
-  return (
-    <View style={styles.inputContainer}>
-      <TextInput
-        {...inputProps}
-        onFocus={event => {
-          animateFocus(true);
-          onFocus?.(event);
-        }}
-        onBlur={event => {
-          animateFocus(false);
-          onBlur?.(event);
-        }}
-        placeholderTextColor={theme.muted}
-        selectionColor={theme.primary}
-        style={[
-          styles.input,
-          {
-            color: theme.ink,
-            backgroundColor: theme.surface,
-            borderColor: theme.border,
-          },
-          inputProps.multiline && styles.multiline,
-          style,
-        ]}
-      />
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          styles.inputFocusRing,
-          {borderColor: theme.primary, opacity: focusProgress},
-        ]}
-      />
->>>>>>> 85c1ddb (new_Changes)
-    </View>
-  );
-};
-
 export const SearchFilterBar = ({
   value,
   onChangeText,
@@ -1269,61 +1098,31 @@ export const SearchFilterBar = ({
   filterAccessibilityLabel: string;
   hasActiveFilters: boolean;
 }) => {
-<<<<<<< HEAD
   const { palette: themePalette, language } = useMobileSettings();
-  return (
-  <View style={styles.searchFilterBar}>
-    <View
-      style={[
-        styles.searchField,
-        {
-          borderColor: themePalette.border,
-          backgroundColor: themePalette.surface,
-        },
-      ]}
-    >
-      <Feather name="search" size={17} color={themePalette.muted} />
-      <TextInput
-        accessibilityLabel={translateText(language, placeholder)}
-        placeholder={translateText(language, placeholder)}
-        placeholderTextColor={themePalette.muted}
-        value={value}
-        onChangeText={onChangeText}
-        returnKeyType="search"
-        style={[
-          styles.searchFieldInput,
-          { color: themePalette.ink },
-        ]}
-      />
-      {value ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Clear search"
-          onPress={() => onChangeText('')}
-          hitSlop={8}
-          style={styles.searchClearButton}
-        >
-          <Feather name="x" size={15} color={themePalette.muted} />
-        </Pressable>
-      ) : null}
-=======
-  const theme = useMobilePalette();
   const {focusProgress, animateFocus} = useInputFocusProgress();
   return (
   <View style={styles.searchFilterBar}>
     <View style={styles.searchFieldContainer}>
-      <View style={styles.searchField}>
-        <Feather name="search" size={17} color={theme.muted} />
+      <View
+        style={[
+          styles.searchField,
+          {
+            borderColor: themePalette.border,
+            backgroundColor: themePalette.surface,
+          },
+        ]}
+      >
+        <Feather name="search" size={17} color={themePalette.muted} />
         <TextInput
-          accessibilityLabel={placeholder}
-          placeholder={placeholder}
-          placeholderTextColor={theme.muted}
+          accessibilityLabel={translateText(language, placeholder)}
+          placeholder={translateText(language, placeholder)}
+          placeholderTextColor={themePalette.muted}
           value={value}
           onChangeText={onChangeText}
           onFocus={() => animateFocus(true)}
           onBlur={() => animateFocus(false)}
           returnKeyType="search"
-          style={[styles.searchFieldInput, { color: theme.ink }]}
+          style={[styles.searchFieldInput, {color: themePalette.ink}]}
         />
         {value ? (
           <Pressable
@@ -1333,7 +1132,7 @@ export const SearchFilterBar = ({
             hitSlop={8}
             style={styles.searchClearButton}
           >
-            <Feather name="x" size={15} color={theme.muted} />
+            <Feather name="x" size={15} color={themePalette.muted} />
           </Pressable>
         ) : null}
       </View>
@@ -1341,23 +1140,18 @@ export const SearchFilterBar = ({
         pointerEvents="none"
         style={[
           styles.searchFocusRing,
-          {borderColor: theme.primary, opacity: focusProgress},
+          {borderColor: themePalette.primary, opacity: focusProgress},
         ]}
       />
->>>>>>> 85c1ddb (new_Changes)
     </View>
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={filterAccessibilityLabel}
       onPress={onFilterPress}
-<<<<<<< HEAD
       style={[
         styles.searchFilterButton,
         { backgroundColor: themePalette.primary },
       ]}
-=======
-      style={[styles.searchFilterButton, { backgroundColor: theme.primary }]}
->>>>>>> 85c1ddb (new_Changes)
     >
       <Feather name="sliders" size={17} color={themePalette.white} />
       <Text style={styles.searchFilterButtonText}>
@@ -1382,17 +1176,15 @@ export const ActionButton = ({
   variant?: 'primary' | 'secondary' | 'danger';
   style?: StyleProp<ViewStyle>;
 }) => {
-<<<<<<< HEAD
   const { palette: themePalette, language } = useMobileSettings();
-  return (
-  <Pressable
-=======
-  const theme = useMobilePalette();
   const reduceMotion = useReducedMotion();
   const scale = React.useRef(new Animated.Value(1)).current;
   React.useEffect(() => () => scale.stopAnimation(), [scale]);
   const animateScale = (toValue: number) => {
-    if (reduceMotion) return;
+    if (reduceMotion) {
+      scale.setValue(1);
+      return;
+    }
     scale.stopAnimation();
     Animated.spring(scale, {
       toValue,
@@ -1402,7 +1194,6 @@ export const ActionButton = ({
   };
   return (
   <AnimatedPressable
->>>>>>> 85c1ddb (new_Changes)
     accessibilityRole="button"
     onPress={onPress}
     disabled={disabled}
@@ -1424,40 +1215,23 @@ export const ActionButton = ({
       ],
       disabled && styles.buttonDisabled,
       pressed && !disabled && styles.buttonPressed,
-      {
-        backgroundColor:
-          variant === 'secondary'
-            ? theme.surface
-            : variant === 'danger'
-            ? theme.danger
-            : theme.primary,
-        transform: [{scale}],
-      },
+      {transform: [{scale}]},
       style,
     ]}
   >
     <Text
       style={[
         styles.buttonText,
-<<<<<<< HEAD
         variant === 'secondary' && [
           styles.buttonSecondaryText,
           { color: themePalette.ink },
         ],
         { color: themePalette.white },
-=======
-        variant === 'secondary' && styles.buttonSecondaryText,
-        { color: variant === 'secondary' ? theme.ink : theme.surface },
->>>>>>> 85c1ddb (new_Changes)
       ]}
     >
       {translateText(language, title)}
     </Text>
-<<<<<<< HEAD
-  </Pressable>
-=======
   </AnimatedPressable>
->>>>>>> 85c1ddb (new_Changes)
   );
 };
 
@@ -1485,7 +1259,6 @@ export const FilterBottomSheet = ({
   subtitle: string;
   groups: FilterSheetGroup[];
   onApply: () => void;
-<<<<<<< HEAD
   onReset?: () => void;
 }) => {
   const { language, palette: themePalette } = useMobileSettings();
@@ -1527,20 +1300,6 @@ export const FilterBottomSheet = ({
           >
             {translateText(language, subtitle)}
           </Text>
-=======
-}) => {
-  const theme = useMobilePalette();
-  return (
-  <BottomSheet visible={visible} setVisible={setVisible}>
-    <View style={[styles.filterSheet, {backgroundColor: theme.surface}]}>
-      <View style={styles.filterSheetHeader}>
-        <View style={styles.filterSheetIcon}>
-          <Feather name="sliders" size={18} color={theme.primary} />
-        </View>
-        <View style={styles.filterSheetTitleGroup}>
-          <Text style={[styles.filterSheetTitle, {color: theme.ink}]}>{title}</Text>
-          <Text style={[styles.filterSheetSubtitle, {color: theme.muted}]}>{subtitle}</Text>
->>>>>>> 85c1ddb (new_Changes)
         </View>
         <Pressable
           accessibilityRole="button"
@@ -1551,16 +1310,11 @@ export const FilterBottomSheet = ({
             { backgroundColor: themePalette.canvas },
           ]}
         >
-<<<<<<< HEAD
           <Feather name="x" size={18} color={themePalette.ink} />
-=======
-          <Feather name="x" size={18} color={theme.ink} />
->>>>>>> 85c1ddb (new_Changes)
         </Pressable>
       </View>
       {groups.map(group => (
         <View key={group.key} style={styles.filterGroup}>
-<<<<<<< HEAD
           <Text
             style={[
               styles.filterSectionLabel,
@@ -1568,10 +1322,6 @@ export const FilterBottomSheet = ({
             ]}
           >
             {translateText(language, group.title.toUpperCase())}
-=======
-          <Text style={[styles.filterSectionLabel, {color: theme.muted}]}>
-            {group.title.toUpperCase()}
->>>>>>> 85c1ddb (new_Changes)
           </Text>
           <View style={styles.filterOptions}>
             {group.options.map(option => {
@@ -1584,7 +1334,6 @@ export const FilterBottomSheet = ({
                   onPress={() => group.onChange(option.value)}
                   style={[
                     styles.filterOption,
-<<<<<<< HEAD
                     {
                       borderColor: themePalette.border,
                       backgroundColor: themePalette.surface,
@@ -1596,27 +1345,16 @@ export const FilterBottomSheet = ({
                         backgroundColor: themePalette.paleBlue,
                       },
                     ],
-=======
-                    {backgroundColor: theme.surface, borderColor: theme.border},
-                    selected && styles.filterOptionSelected,
-                    selected && {backgroundColor: theme.paleBlue, borderColor: theme.primary},
->>>>>>> 85c1ddb (new_Changes)
                   ]}
                 >
                   <Text
                     style={[
                       styles.filterOptionText,
-<<<<<<< HEAD
                       { color: themePalette.ink },
                       selected && [
                         styles.filterOptionTextSelected,
                         { color: themePalette.primaryDark },
                       ],
-=======
-                      {color: theme.ink},
-                      selected && styles.filterOptionTextSelected,
-                      selected && {color: theme.primaryDark},
->>>>>>> 85c1ddb (new_Changes)
                     ]}
                   >
                     {translateText(language, option.label)}
@@ -1624,13 +1362,9 @@ export const FilterBottomSheet = ({
                   <Feather
                     name={selected ? 'check-circle' : 'circle'}
                     size={19}
-<<<<<<< HEAD
                     color={
                       selected ? themePalette.primary : themePalette.muted
                     }
-=======
-                    color={selected ? theme.primary : theme.muted}
->>>>>>> 85c1ddb (new_Changes)
                   />
                 </Pressable>
               );
@@ -1670,24 +1404,7 @@ export const InfoMessage = ({
   text: string;
   variant?: 'info' | 'error' | 'success';
 }) => {
-<<<<<<< HEAD
   const { palette: themePalette, language } = useMobileSettings();
-  const background =
-    variant === 'error'
-      ? themePalette.dangerSoft
-      : variant === 'success'
-      ? themePalette.successSoft
-      : themePalette.primarySoft;
-  const textColor =
-    variant === 'error'
-      ? themePalette.danger
-      : variant === 'success'
-      ? themePalette.success
-      : themePalette.primaryDark;
-  return (
-  <View
-=======
-  const theme = useMobilePalette();
   const reduceMotion = useReducedMotion();
   const entrance = React.useRef(new Animated.Value(0)).current;
   React.useEffect(() => {
@@ -1706,22 +1423,24 @@ export const InfoMessage = ({
   }, [entrance, reduceMotion]);
   const messageBackground =
     variant === 'error'
-      ? '#FDECEA'
+      ? themePalette.dangerSoft
       : variant === 'success'
-      ? '#E8F5EE'
-      : theme.paleBlue;
+      ? themePalette.successSoft
+      : themePalette.primarySoft;
+  const textColor =
+    variant === 'error'
+      ? themePalette.danger
+      : variant === 'success'
+      ? themePalette.success
+      : themePalette.primaryDark;
   return (
   <Animated.View
->>>>>>> 85c1ddb (new_Changes)
     accessibilityRole={variant === 'error' ? 'alert' : 'text'}
     style={[
       styles.message,
       {backgroundColor: messageBackground},
       variant === 'error' && styles.messageError,
       variant === 'success' && styles.messageSuccess,
-<<<<<<< HEAD
-      { backgroundColor: background },
-=======
       {
         opacity: entrance,
         transform: [
@@ -1733,100 +1452,34 @@ export const InfoMessage = ({
           },
         ],
       },
->>>>>>> 85c1ddb (new_Changes)
     ]}
   >
     <Text
       style={[
         styles.messageText,
-        {
-          color:
-            variant === 'error'
-              ? theme.danger
-              : variant === 'success'
-              ? theme.success
-              : theme.primaryDark,
-        },
+        {color: textColor},
         variant === 'error' && styles.messageErrorText,
         variant === 'success' && styles.messageSuccessText,
-        { color: textColor },
       ]}
     >
       {translateText(language, text)}
     </Text>
-<<<<<<< HEAD
-  </View>
-=======
   </Animated.View>
->>>>>>> 85c1ddb (new_Changes)
   );
 };
 
 export const LoadingMessage = ({ text = 'Loading...' }: { text?: string }) => {
-<<<<<<< HEAD
   const { palette: themePalette, language } = useMobileSettings();
   return (
     <View style={styles.loading}>
-      <ActivityIndicator color={themePalette.primary} />
+      <MotionAwareActivityIndicator color={themePalette.primary} />
       <Text style={[styles.muted, { color: themePalette.muted }]}>
         {translateText(language, text)}
       </Text>
-=======
-  const theme = useMobilePalette();
-  return (
-    <View style={styles.loading}>
-      <MotionAwareActivityIndicator color={theme.primary} />
-      <Text style={[styles.muted, { color: theme.muted }]}>{text}</Text>
->>>>>>> 85c1ddb (new_Changes)
     </View>
   );
 };
 
-<<<<<<< HEAD
-export const LoadingSkeleton = ({ rows = 3 }: { rows?: number }) => {
-  const { palette: themePalette } = useMobileSettings();
-  return (
-    <View
-      accessibilityRole="progressbar"
-      accessibilityLabel="Loading content"
-      style={styles.skeletonList}
-    >
-      {Array.from({ length: rows }, (_, index) => (
-        <View
-          key={index}
-          style={[
-            styles.skeletonCard,
-            {
-              backgroundColor: themePalette.surface,
-              borderColor: themePalette.border,
-            },
-          ]}
-        >
-          <View
-            style={[
-              styles.skeletonHeading,
-              { backgroundColor: themePalette.border },
-            ]}
-          />
-          <View
-            style={[
-              styles.skeletonLine,
-              { backgroundColor: themePalette.surfaceMuted },
-            ]}
-          />
-          <View
-            style={[
-              styles.skeletonLine,
-              styles.skeletonShortLine,
-              { backgroundColor: themePalette.surfaceMuted },
-            ]}
-          />
-        </View>
-      ))}
-    </View>
-  );
-};
-=======
 export const AppShimmer = ({
   style,
 }: {
@@ -1929,7 +1582,7 @@ export const SkeletonList = ({ rows = 3 }: { rows?: number }) => (
     ))}
   </View>
 );
->>>>>>> 85c1ddb (new_Changes)
+
 
 export const SkeletonProfile = () => (
   <View style={styles.skeletonList}>
@@ -2024,25 +1677,17 @@ export const Card = ({
   children,
   style,
 }: PropsWithChildren<{ style?: StyleProp<ViewStyle> }>) => {
-<<<<<<< HEAD
-  const { palette: themePalette } = useMobileSettings();
-=======
   const theme = useMobilePalette();
->>>>>>> 85c1ddb (new_Changes)
   return (
     <View
       style={[
         styles.card,
         style,
         styles.cardSurface,
-<<<<<<< HEAD
         {
-          backgroundColor: themePalette.surface,
-          borderColor: themePalette.border,
+          backgroundColor: theme.surface,
+          borderColor: theme.border,
         },
-=======
-        theme.isDark && styles.cardSurfaceDark,
->>>>>>> 85c1ddb (new_Changes)
       ]}
     >
       {children}
@@ -2121,41 +1766,25 @@ export const DetailsSheet = ({
   setVisible: (visible: boolean) => void;
   title: string;
 }>) => {
-<<<<<<< HEAD
   const { palette: themePalette, language } = useMobileSettings();
-=======
-  const theme = useMobilePalette();
->>>>>>> 85c1ddb (new_Changes)
   if (!visible) return null;
   return (
     <BottomSheet visible setVisible={setVisible}>
       <View
         style={[
           styles.detailsSheet,
-<<<<<<< HEAD
-          { backgroundColor: themePalette.surface },
-=======
-          theme.isDark && styles.detailsSheetDark,
->>>>>>> 85c1ddb (new_Changes)
+          {backgroundColor: themePalette.surface},
         ]}
       >
         <View style={styles.detailsSheetHeader}>
           <Text
             style={[
               styles.detailsSheetTitle,
-<<<<<<< HEAD
-              { color: themePalette.ink },
+              {color: themePalette.ink},
             ]}
             numberOfLines={2}
           >
             {translateText(language, title)}
-=======
-              theme.isDark && styles.detailsSheetTitleDark,
-            ]}
-            numberOfLines={2}
-          >
-            {title}
->>>>>>> 85c1ddb (new_Changes)
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -2163,21 +1792,10 @@ export const DetailsSheet = ({
             onPress={() => setVisible(false)}
             style={[
               styles.detailsSheetClose,
-<<<<<<< HEAD
               { backgroundColor: themePalette.canvas },
             ]}
           >
             <Feather name="x" size={19} color={themePalette.ink} />
-=======
-              theme.isDark && styles.detailsSheetCloseDark,
-            ]}
-          >
-            <Feather
-              name="x"
-              size={19}
-              color={theme.isDark ? '#182331' : theme.ink}
-            />
->>>>>>> 85c1ddb (new_Changes)
           </Pressable>
         </View>
         <ScrollView
@@ -2197,13 +1815,9 @@ export const DetailsSheet = ({
 export const colors = palette;
 
 const styles = StyleSheet.create({
-<<<<<<< HEAD
   keyboardAvoiding: {flex: 1},
   safe: { flex: 1, backgroundColor: '#F2F6F3' },
-=======
-  safe: { flex: 1, backgroundColor: '#F3F6F9' },
   pageMotion: { flex: 1 },
->>>>>>> 85c1ddb (new_Changes)
   appHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2371,11 +1985,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#FAFCFB',
     fontSize: 15,
   },
-<<<<<<< HEAD
-  fieldGroup: { gap: 5 },
-  fieldError: { fontSize: 12, lineHeight: 17, fontWeight: '600' },
-=======
   inputContainer: {position: 'relative'},
+  fieldGroup: {gap: 5},
+  fieldError: { fontSize: 12, lineHeight: 17, fontWeight: '600' },
   inputFocusRing: {
     position: 'absolute',
     top: 0,
@@ -2385,7 +1997,6 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderRadius: 14,
   },
->>>>>>> 85c1ddb (new_Changes)
   multiline: { minHeight: 88, paddingTop: 12, textAlignVertical: 'top' },
   button: {
     minHeight: 52,
@@ -2488,7 +2099,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#DFE8E3',
   },
-<<<<<<< HEAD
   listItemPressable: {
     borderRadius: 12,
     overflow: 'hidden',
@@ -2535,11 +2145,6 @@ const styles = StyleSheet.create({
   },
   stateActionPressed: { opacity: 0.82 },
   stateActionText: { fontSize: 14, fontWeight: '800' },
-=======
-  cardSurfaceDark: { backgroundColor: '#FFFFFF' },
-  listItemPressable: { borderRadius: 18 },
-  listItemPressed: {opacity: 0.84},
->>>>>>> 85c1ddb (new_Changes)
   detailsSheet: {
     maxHeight: '92%',
     minHeight: 180,

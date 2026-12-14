@@ -1,10 +1,6 @@
 import React, { useState } from 'react';
 import {
   Alert,
-<<<<<<< HEAD
-  Image,
-=======
->>>>>>> 85c1ddb (new_Changes)
   PermissionsAndroid,
   Platform,
 
@@ -887,7 +883,6 @@ const AuthScreen = ({
 };
 
 const styles = StyleSheet.create({
-<<<<<<< HEAD
   page: {
     flexGrow: 1,
     justifyContent: 'flex-start',
@@ -921,9 +916,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-=======
-  page: { flexGrow: 1, justifyContent: 'center', paddingVertical: 40 },
->>>>>>> 85c1ddb (new_Changes)
   brand: {
     flexDirection: 'row',
     alignItems: 'center',

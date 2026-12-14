@@ -1,6 +1,10 @@
 package com.cwapp
 
 import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.os.Build
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
@@ -22,6 +26,17 @@ class MainApplication : Application(), ReactApplication {
 
   override fun onCreate() {
     super.onCreate()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      val channel = NotificationChannel(
+        "default",
+        "Deverp notifications",
+        NotificationManager.IMPORTANCE_DEFAULT,
+      ).apply {
+        description = "Booking and service updates"
+      }
+      getSystemService(Context.NOTIFICATION_SERVICE, NotificationManager::class.java)
+        ?.createNotificationChannel(channel)
+    }
     loadReactNative(this)
   }
 }

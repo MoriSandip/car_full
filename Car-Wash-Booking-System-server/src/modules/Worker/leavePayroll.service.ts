@@ -3,8 +3,10 @@ import AppError from "../../app/errors/AppError";
 import Booking from "../Booking/booking.model";
 import { Attendance } from "../Attendance/attendance.model";
 import { Worker } from "./worker.model";
+import { User } from "../Auth/auth.model";
 import { LeaveRequest } from "./leaveRequest.model";
 import { Payroll } from "./payroll.model";
+import { NotificationService } from "../Notification/notification.service";
 import { currentTenantContext } from "../../app/tenancy/tenantContext";
 import {
   buildPayrollListFilter,
@@ -69,6 +71,70 @@ const populatedName = (value: unknown) =>
     ? String(value.name)
     : "";
 
+const dispatchLeaveEvent = async (
+  leave: InstanceType<typeof LeaveRequest>,
+  action: "leave.requested" | "leave.reviewed" | "leave.cancelled",
+  actorId: string,
+  actorRole: "ADMIN" | "WORKER",
+) => {
+  const recipients: Array<{ id: string; role: "ADMIN" | "WORKER" }> = [];
+  if (actorRole === "ADMIN") {
+    recipients.push({ id: String(leave.workerId), role: "WORKER" });
+  } else {
+    const worker = await Worker.findById(leave.workerId).select("societyIds");
+    const scopes: Record<string, unknown>[] = [];
+    if (worker?.societyIds?.length) {
+      scopes.push({ societyIds: { $in: worker.societyIds } });
+    }
+    const companyId = currentTenantContext()?.companyId;
+    if (companyId) scopes.push({ companyId });
+    if (scopes.length) {
+      const admins = await User.find({
+        role: "admin",
+        isDeleted: { $ne: true },
+        $or: scopes,
+      }).select("_id");
+      recipients.push(
+        ...admins.map((admin) => ({ id: String(admin._id), role: "ADMIN" as const })),
+      );
+    }
+  }
+
+  const copy = {
+    "leave.requested": ["Worker leave request", "A worker submitted a leave request."],
+    "leave.reviewed": ["Leave request reviewed", `Your leave request was ${leave.status.toLowerCase()}.`],
+    "leave.cancelled": ["Leave request cancelled", "A worker cancelled a pending leave request."],
+  }[action];
+  await NotificationService.notifyUsers(
+    {
+      eventKey: `${leave._id}:${action}:${leave.updatedAt?.getTime() || Date.now()}`,
+      type: action,
+      title: copy[0],
+      body: copy[1],
+      actorId,
+      actorRole,
+      referenceId: String(leave._id),
+      referenceType: "leave",
+      action,
+      deepLink: `deverp://leave/${leave._id}`,
+      createdAt: leave.updatedAt || new Date(),
+    },
+    recipients,
+  );
+};
+
+const notifyLeaveEvent = async (
+  ...parameters: Parameters<typeof dispatchLeaveEvent>
+) => {
+  try {
+    await dispatchLeaveEvent(...parameters);
+  } catch (error) {
+    console.error("Leave workflow notification could not be recorded.", {
+      error: error instanceof Error ? error.message : "Unknown notification error",
+    });
+  }
+};
+
 const createLeaveRequest = async (
   workerId: string,
   payload: { startDate: string; endDate: string; leaveType: "Paid" | "Unpaid"; halfDay?: boolean; reason: string },
@@ -96,7 +162,13 @@ const createLeaveRequest = async (
     endDate: { $gte: payload.startDate },
   });
   if (overlap) throw new AppError(409, "A pending or approved leave already overlaps these dates.");
-  return LeaveRequest.create({ ...payload, workerId, status: "Pending" });
+  const leave = await LeaveRequest.create({
+    ...payload,
+    workerId,
+    status: "Pending",
+  });
+  await notifyLeaveEvent(leave, "leave.requested", workerId, "WORKER");
+  return leave;
 };
 
 const listLeaves = async (
@@ -196,6 +268,7 @@ const reviewLeave = async (
   if (!assignedWorker) throw new AppError(404, "Leave request not found.");
   if (leave.status !== "Pending") throw new AppError(409, "Only pending leave requests can be reviewed.");
 
+  const reassignedBookingIds: string[] = [];
   if (payload.decision === "Approved") {
     const start = parseDate(leave.startDate);
     const endExclusive = addDays(parseDate(leave.endDate), 1);
@@ -272,6 +345,7 @@ const reviewLeave = async (
       if (results.some((result) => result.matchedCount !== 1)) {
         throw new AppError(409, "One or more bookings changed while leave approval was being processed. Review and retry.");
       }
+      reassignedBookingIds.push(...assignments.map(({ bookingId }) => bookingId));
     }
   }
 
@@ -283,6 +357,15 @@ const reviewLeave = async (
   leave.reviewedAt = new Date();
   leave.reviewNote = payload.reviewNote;
   await leave.save();
+  await notifyLeaveEvent(leave, "leave.reviewed", adminId, "ADMIN");
+  await Promise.all(
+    reassignedBookingIds.map((bookingId) =>
+      NotificationService.notifyBookingAssigned(bookingId, {
+        id: adminId,
+        role: "ADMIN",
+      }),
+    ),
+  );
   return leave;
 };
 
@@ -291,6 +374,7 @@ const cancelLeave = async (workerId: string, leaveId: string) => {
   if (!leave) throw new AppError(404, "Pending leave request not found.");
   leave.status = "Cancelled";
   await leave.save();
+  await notifyLeaveEvent(leave, "leave.cancelled", workerId, "WORKER");
   return leave;
 };
 

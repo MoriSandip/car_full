@@ -2,6 +2,8 @@ import { model, Schema, Types } from "mongoose";
 import { applyTenantScope } from "../../app/tenancy/tenantContext";
 
 export type TLeaveRequest = {
+  createdAt?: Date;
+  updatedAt?: Date;
   workerId: Types.ObjectId;
   startDate: string;
   endDate: string;

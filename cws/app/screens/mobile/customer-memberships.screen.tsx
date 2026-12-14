@@ -316,7 +316,7 @@ const CustomerMembershipsScreen = () => {
           onPress={shareReferralCode}
           style={styles.referralShareButton}>
           <Feather name="share-2" size={15} color={colors.primary} />
-          <Text style={styles.referralShare}>Share referral code</Text>
+          <Text style={styles.referralShareText}>Share referral code</Text>
         </Pressable>
       </Card>
       {!purchaseVisible && error ? (
@@ -570,7 +570,7 @@ const CustomerMembershipsScreen = () => {
       <View style={styles.activeFilters}>
         <Text style={styles.activeFilterLabel}>Showing</Text>
         <View style={styles.activeFilterChip}>
-          <Text style={styles.activeFilter}>{activeStatusLabel}</Text>
+          <Text style={styles.activeFilterText}>{activeStatusLabel}</Text>
         </View>
       </View>
       <FilterBottomSheet
@@ -667,11 +667,11 @@ const MembershipHistoryCard = ({
       : 0;
   const statusStyle =
     membership.status === 'Active'
-      ? styles.statusActiveText
+      ? styles.statusActive
       : membership.status === 'Pending'
-      ? styles.statusPendingText
+      ? styles.statusPending
       : membership.status === 'Expired'
-      ? styles.statusExpiredText
+      ? styles.statusExpired
       : styles.statusCancelled;
   const statusTextStyle =
     membership.status === 'Active'
@@ -734,7 +734,7 @@ const MembershipHistoryCard = ({
               <Text style={styles.membershipAmount}>
                 ₹{membership.totalAmount}
               </Text>
-              <Text style={styles.paymentStatus}>
+              <Text style={styles.paymentStatusText}>
                 {membership.paymentStatus}
               </Text>
             </View>
@@ -789,13 +789,13 @@ const MembershipHistoryCard = ({
                 <Text style={styles.membershipAmount}>
                   ₹{membership.totalAmount}
                 </Text>
-                <Text style={styles.paymentStatus}>
+                <Text style={styles.paymentStatusText}>
                   {membership.paymentStatus}
                 </Text>
               </View>
               <View style={styles.detailDateRow}>
                 <Feather name="calendar" size={14} color={colors.primary} />
-                <Text style={styles.detailDate}>
+                <Text style={styles.detailDateText}>
                   {new Date(membership.startDate).toLocaleDateString()} –{' '}
                   {new Date(membership.endDate).toLocaleDateString()}
                 </Text>
@@ -902,7 +902,7 @@ const MembershipHistoryCard = ({
                         </Text>
                       </View>
                       <View style={styles.washStatusPill}>
-                        <Text style={styles.washStatus}>
+                        <Text style={styles.washStatusText}>
                           {wash.workStatus || wash.status}
                         </Text>
                       </View>
@@ -953,7 +953,7 @@ const MembershipHistoryCard = ({
                 {selectedWash.bookingTime}
               </Text>
               <View style={styles.washStatusPill}>
-                <Text style={styles.washStatus}>
+                <Text style={styles.washStatusText}>
                   {selectedWash.workStatus || selectedWash.status}
                 </Text>
               </View>

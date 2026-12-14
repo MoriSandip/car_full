@@ -143,6 +143,7 @@ export const api = createApi({
     'Wallet',
     'PaymentTransactions',
     'Complaints',
+    'Notifications',
   ],
   endpoints: () => ({}),
 });

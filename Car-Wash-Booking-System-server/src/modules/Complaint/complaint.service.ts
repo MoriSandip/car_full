@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import AppError from "../../app/errors/AppError";
 import Booking from "../Booking/booking.model";
 import { Customer } from "../Customer/customer.model";
+import { User } from "../Auth/auth.model";
 import { Car } from "../Car/car.model";
 import { currentTenantContext } from "../../app/tenancy/tenantContext";
 import {
@@ -11,6 +12,7 @@ import {
 } from "./complaint.model";
 import { isComplaintUnreadByAdmin } from "./complaint.utils";
 import { ImageUploadService } from "../Upload/imageUpload.service";
+import { NotificationService } from "../Notification/notification.service";
 
 type TCreateComplaint = {
   category: string;
@@ -87,6 +89,84 @@ const getAdminComplaintScope = async () => {
   };
 };
 
+const dispatchComplaintNotification = async (
+  ticket: {
+    _id: Types.ObjectId;
+    customerId: Types.ObjectId;
+    bookingId?: Types.ObjectId | null;
+    updatedAt?: Date;
+  },
+  action:
+    | "support.created"
+    | "support.customer_message"
+    | "support.admin_reply"
+    | "support.updated",
+  actorId: string | undefined,
+  actorRole: "CUSTOMER" | "ADMIN",
+) => {
+  const recipients: Array<{ id: string; role: "CUSTOMER" | "ADMIN" }> = [];
+  if (actorRole === "ADMIN") {
+    recipients.push({ id: String(ticket.customerId), role: "CUSTOMER" });
+  } else {
+    const [customer, booking] = await Promise.all([
+      Customer.findById(ticket.customerId).select("companyId"),
+      ticket.bookingId
+        ? Booking.findById(ticket.bookingId).select("societyId")
+        : Promise.resolve(null),
+    ]);
+    const companyId =
+      currentTenantContext()?.companyId || String(customer?.companyId || "");
+    const adminScopes: Record<string, unknown>[] = [];
+    if (booking?.societyId) adminScopes.push({ societyIds: booking.societyId });
+    if (companyId) adminScopes.push({ companyId });
+    if (adminScopes.length) {
+      const admins = await User.find({
+        role: "admin",
+        isDeleted: { $ne: true },
+        $or: adminScopes,
+      }).select("_id");
+      recipients.push(
+        ...admins.map((admin) => ({ id: String(admin._id), role: "ADMIN" as const })),
+      );
+    }
+  }
+
+  const copy = {
+    "support.created": ["New customer support request", "A customer opened a support request."],
+    "support.customer_message": ["New support message", "A customer replied to a support request."],
+    "support.admin_reply": ["Support team replied", "The support team replied to your request."],
+    "support.updated": ["Support request updated", "The support team updated your request."],
+  }[action];
+  await NotificationService.notifyUsers(
+    {
+      eventKey: `${ticket._id}:${action}:${ticket.updatedAt?.getTime() || Date.now()}`,
+      type: action,
+      title: copy[0],
+      body: copy[1],
+      ...(actorId ? { actorId } : {}),
+      actorRole,
+      referenceId: String(ticket._id),
+      referenceType: "complaint",
+      action,
+      deepLink: `deverp://support/${ticket._id}`,
+      createdAt: ticket.updatedAt || new Date(),
+    },
+    recipients,
+  );
+};
+
+const notifyComplaint = async (
+  ...parameters: Parameters<typeof dispatchComplaintNotification>
+) => {
+  try {
+    await dispatchComplaintNotification(...parameters);
+  } catch (error) {
+    console.error("Complaint notification could not be recorded.", {
+      error: error instanceof Error ? error.message : "Unknown notification error",
+    });
+  }
+};
+
 const assertAdminComplaintAccess = async (
   ticket: { bookingId?: Types.ObjectId | null; customerId: Types.ObjectId },
 ) => {
@@ -140,7 +220,7 @@ const createCustomerComplaint = async (
     }),
   );
   const id = new Types.ObjectId();
-  return Complaint.create({
+  const ticket = await Complaint.create({
     _id: id,
     ticketNo: ticketNumberFor(id),
     customerId,
@@ -161,6 +241,8 @@ const createCustomerComplaint = async (
     lastMessageAt: new Date(),
     lastCustomerMessageAt: new Date(),
   });
+  await notifyComplaint(ticket, "support.created", customerId, "CUSTOMER");
+  return ticket;
 };
 
 const getCustomerComplaints = async (
@@ -252,6 +334,7 @@ const replyAsCustomer = async (
     setTicketState(ticket, "Open");
   }
   await ticket.save();
+  await notifyComplaint(ticket, "support.customer_message", customerId, "CUSTOMER");
   return ticket;
 };
 
@@ -367,10 +450,12 @@ const replyAsAdmin = async (adminId: string, id: string, payload: TReply) => {
   ticket.adminLastViewedAt = new Date();
   ticket.lastAdminActivityAt = ticket.adminLastViewedAt;
   await ticket.save();
+  await notifyComplaint(ticket, "support.admin_reply", adminId, "ADMIN");
   return ticket;
 };
 
 const updateAdminComplaint = async (
+  adminId: string,
   id: string,
   payload: { status?: TComplaintStatus; priority?: TComplaintPriority },
 ) => {
@@ -381,6 +466,7 @@ const updateAdminComplaint = async (
   ticket.adminLastViewedAt = new Date();
   ticket.lastAdminActivityAt = ticket.adminLastViewedAt;
   await ticket.save();
+  await notifyComplaint(ticket, "support.updated", adminId, "ADMIN");
   return ticket;
 };
 

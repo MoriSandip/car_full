@@ -63,6 +63,8 @@ export type TCustomerAttendanceStatus =
   | 'NoShowConfirmed';
 
 export interface IBooking {
+  createdAt?: Date;
+  updatedAt?: Date;
   customerId?: Types.ObjectId | string;
   societyId: any;
   flatId: any;

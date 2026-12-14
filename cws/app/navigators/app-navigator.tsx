@@ -1,14 +1,9 @@
-<<<<<<< HEAD
-import React, {useEffect, useState} from 'react';
-=======
-import React, {useEffect, useRef} from 'react';
->>>>>>> 85c1ddb (new_Changes)
+import React, {useEffect, useRef, useState} from 'react';
 import {
   Animated,
   Pressable,
   StatusBar,
   StyleSheet,
-  StatusBar,
   Text,
   View,
 } from 'react-native';
@@ -25,16 +20,12 @@ import {createStackNavigator} from '@react-navigation/stack';
 import Feather from 'react-native-vector-icons/Feather';
 
 import {NavigatorParamList} from './navigation-route';
-<<<<<<< HEAD
 import { mobileTheme } from '../theme/mobile-theme';
 import {
   MobileSettingsProvider,
   useMobileSettings,
 } from '../settings/mobile-settings';
-=======
-import {useMobilePalette} from '../theme/mobile-theme';
 import {motion, stackTransition, useReducedMotion} from '../components/mobile/motion';
->>>>>>> 85c1ddb (new_Changes)
 import {store} from '../store/store';
 import {restoreCredentials} from '../store/auth.slice';
 import {useAppSelector} from '../store/hooks';
@@ -69,6 +60,9 @@ import MotionAwareActivityIndicator from '../components/mobile/motion-aware-acti
 import {activityApi} from '../store/activity.api';
 import {useGetMyCompanyFeaturesQuery} from '../store/company.api';
 import type {CompanyFeatures} from '../store/company.api';
+import NotificationScreen from '../screens/notification/notification.screen';
+import {subscribeToPushTaps} from '../notifications/push-notifications';
+import {getNotificationRoute} from '../notifications/navigation';
 
 const colors = mobileTheme.colors;
 
@@ -175,11 +169,7 @@ const trackMobileRoute = (
 };
 
 const CustomerTabs = ({features}: {features: CompanyFeatures}) => {
-<<<<<<< HEAD
   const {palette} = useMobileSettings();
-=======
-  const theme = useMobilePalette();
->>>>>>> 85c1ddb (new_Changes)
   return (
   <Tab.Navigator
     initialRouteName={
@@ -187,7 +177,6 @@ const CustomerTabs = ({features}: {features: CompanyFeatures}) => {
     }
     screenOptions={{
       headerShown: false,
-<<<<<<< HEAD
       tabBarActiveTintColor: palette.primary,
       tabBarInactiveTintColor: palette.muted,
       tabBarStyle: [
@@ -197,11 +186,6 @@ const CustomerTabs = ({features}: {features: CompanyFeatures}) => {
           borderColor: palette.border,
         },
       ],
-=======
-      tabBarActiveTintColor: theme.primary,
-      tabBarInactiveTintColor: theme.muted,
-      tabBarStyle: [styles.tabBar, {backgroundColor: theme.surface, borderColor: theme.border}],
->>>>>>> 85c1ddb (new_Changes)
       tabBarLabelStyle: styles.tabLabel,
       tabBarItemStyle: styles.tabItem,
       tabBarHideOnKeyboard: true,
@@ -242,11 +226,7 @@ const CustomerTabs = ({features}: {features: CompanyFeatures}) => {
 };
 
 const WorkerTabs = ({features}: {features: CompanyFeatures}) => {
-<<<<<<< HEAD
   const {palette} = useMobileSettings();
-=======
-  const theme = useMobilePalette();
->>>>>>> 85c1ddb (new_Changes)
   return (
   <Tab.Navigator
     initialRouteName={
@@ -258,7 +238,6 @@ const WorkerTabs = ({features}: {features: CompanyFeatures}) => {
     }
     screenOptions={{
       headerShown: false,
-<<<<<<< HEAD
       tabBarActiveTintColor: palette.primary,
       tabBarInactiveTintColor: palette.muted,
       tabBarStyle: [
@@ -268,11 +247,6 @@ const WorkerTabs = ({features}: {features: CompanyFeatures}) => {
           borderColor: palette.border,
         },
       ],
-=======
-      tabBarActiveTintColor: theme.primary,
-      tabBarInactiveTintColor: theme.muted,
-      tabBarStyle: [styles.tabBar, {backgroundColor: theme.surface, borderColor: theme.border}],
->>>>>>> 85c1ddb (new_Changes)
       tabBarLabelStyle: styles.tabLabel,
       tabBarItemStyle: styles.tabItem,
       tabBarHideOnKeyboard: true,
@@ -364,6 +338,7 @@ const CustomerFlow = ({features}: {features: CompanyFeatures}) => {
     {features.support && (
       <Stack.Screen name="CustomerSupport" component={CustomerSupportScreen} />
     )}
+    <Stack.Screen name="NotificationScreen" component={NotificationScreen} />
     {features.societies && (
       <Stack.Screen name="CustomerSociety" component={CustomerAssetsScreen} />
     )}
@@ -405,6 +380,7 @@ const WorkerFlow = ({features}: {features: CompanyFeatures}) => {
         component={WorkerLeavePayrollScreen}
       />
     )}
+    <Stack.Screen name="NotificationScreen" component={NotificationScreen} />
     {features.workers && features.payments && (
       <Stack.Screen
         name="WorkerCashTransactions"
@@ -419,7 +395,6 @@ const WorkerFlow = ({features}: {features: CompanyFeatures}) => {
 };
 
 const AppFlow = () => {
-  const theme = useMobilePalette();
   const {hydrated, token, user} = useAppSelector(state => state.auth);
   const {palette} = useMobileSettings();
   const [onboardingComplete, setOnboardingComplete] = useState<
@@ -431,6 +406,17 @@ const AppFlow = () => {
   const featuresQuery = useGetMyCompanyFeaturesQuery(undefined, {
     skip: !shouldLoadFeatures,
   });
+
+  useEffect(() => {
+    if (!token || !user) return;
+    return subscribeToPushTaps(message => {
+      const role = store.getState().auth.user?.role;
+      if (!role) return;
+      navigationContainerRef.navigate(
+        getNotificationRoute(role, message.data?.referenceType),
+      );
+    });
+  }, [token, user]);
 
   useEffect(() => {
     let mounted = true;
@@ -491,16 +477,9 @@ const AppFlow = () => {
 
   if (!hydrated || onboardingComplete === null) {
     return (
-<<<<<<< HEAD
-      <View
-        style={[styles.loading, { backgroundColor: palette.canvas }]}>
-        <ActivityIndicator color={palette.primary} />
-        <Text style={[styles.loadingText, { color: palette.muted }]}>
-=======
-      <View style={styles.loading}>
-        <MotionAwareActivityIndicator color={theme.primary} />
-        <Text style={[styles.loadingText, {color: theme.muted}]}>
->>>>>>> 85c1ddb (new_Changes)
+      <View style={[styles.loading, {backgroundColor: palette.canvas}]}>
+        <MotionAwareActivityIndicator color={palette.primary} />
+        <Text style={[styles.loadingText, {color: palette.muted}]}>
           Starting CarWash...
         </Text>
       </View>
@@ -525,42 +504,24 @@ const AppFlow = () => {
   if (shouldLoadFeatures && !featuresQuery.data?.data.features) {
     if (featuresQuery.isError) {
       return (
-<<<<<<< HEAD
-        <View
-          style={[styles.loading, { backgroundColor: palette.canvas }]}>
-          <Text style={[styles.loadingText, { color: palette.muted }]}>
+        <View style={[styles.loading, {backgroundColor: palette.canvas}]}>
+          <Text style={[styles.loadingText, {color: palette.muted}]}>
             Could not load company modules.
           </Text>
           <Pressable onPress={() => featuresQuery.refetch()}>
-            <Text
-              style={[styles.loadingText, { color: palette.primary }]}>
+            <Text style={[styles.loadingText, {color: palette.primary}]}>
               Tap to retry
             </Text>
-=======
-        <View style={styles.loading}>
-          <Text style={[styles.loadingText, {color: theme.ink}]}>
-            Could not load company modules.
-          </Text>
-          <Pressable onPress={() => featuresQuery.refetch()}>
-            <Text style={[styles.loadingText, {color: theme.primary}]}>Tap to retry</Text>
->>>>>>> 85c1ddb (new_Changes)
           </Pressable>
         </View>
       );
     }
     return (
-<<<<<<< HEAD
-      <View
-        style={[styles.loading, { backgroundColor: palette.canvas }]}>
-        <ActivityIndicator color={palette.primary} />
-        <Text style={[styles.loadingText, { color: palette.muted }]}>
+      <View style={[styles.loading, {backgroundColor: palette.canvas}]}>
+        <MotionAwareActivityIndicator color={palette.primary} />
+        <Text style={[styles.loadingText, {color: palette.muted}]}>
           Loading company modules…
         </Text>
-=======
-      <View style={styles.loading}>
-        <MotionAwareActivityIndicator color={theme.primary} />
-        <Text style={[styles.loadingText, {color: theme.muted}]}>Loading company modules…</Text>
->>>>>>> 85c1ddb (new_Changes)
       </View>
     );
   }
@@ -580,25 +541,14 @@ const AppFlow = () => {
   );
 };
 
-<<<<<<< HEAD
 const AppShell = () => {
-  const { themeMode } = useMobileSettings();
+  const {themeMode} = useMobileSettings();
   return (
     <Provider store={store}>
       <StatusBar
         barStyle={themeMode === 'dark' ? 'light-content' : 'dark-content'}
       />
       <GestureHandlerRootView style={styles.root}>
-=======
-export const AppNavigator = () => {
-  const theme = useMobilePalette();
-  return (
-    <Provider store={store}>
-      <GestureHandlerRootView style={styles.root}>
-        <StatusBar
-          barStyle={theme.isDark ? 'light-content' : 'dark-content'}
-        />
->>>>>>> 85c1ddb (new_Changes)
         <NavigationContainer
           onReady={() => {
             lastTrackedMobileRoute = '';
@@ -616,36 +566,23 @@ export const AppNavigator = () => {
     </Provider>
   );
 };
-<<<<<<< HEAD
-
 export const AppNavigator = () => (
   <MobileSettingsProvider>
     <AppShell />
   </MobileSettingsProvider>
 );
-=======
->>>>>>> 85c1ddb (new_Changes)
 
 const styles = StyleSheet.create({
   root: {flex: 1},
   loading: {flex: 1, alignItems: 'center', justifyContent: 'center'},
   loadingText: {marginTop: 10, color: '#647384'},
   tabBar: {
-<<<<<<< HEAD
     height: 68,
     marginHorizontal: 12,
     marginBottom: 10,
     paddingTop: 6,
     paddingBottom: 7,
     backgroundColor: colors.white,
-=======
-    height: 70,
-    marginHorizontal: 16,
-    marginBottom: 8,
-    paddingTop: 7,
-    paddingBottom: 8,
-    backgroundColor: '#FFFFFF',
->>>>>>> 85c1ddb (new_Changes)
     borderTopWidth: 0,
     borderRadius: 12,
     borderWidth: 1,

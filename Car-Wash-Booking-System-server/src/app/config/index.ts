@@ -27,4 +27,7 @@ export default {
   smtp_from: process.env.SMTP_FROM,
   cron_secret: process.env.CRON_SECRET,
   super_admin_setup_secret: process.env.SUPER_ADMIN_SETUP_SECRET,
+  fcm_project_id: process.env.FCM_PROJECT_ID,
+  fcm_client_email: process.env.FCM_CLIENT_EMAIL,
+  fcm_private_key: process.env.FCM_PRIVATE_KEY?.replace(/\\n/g, '\n'),
 };

@@ -185,7 +185,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
     if (!selectedCar || !startDate) return [];
     const membershipDates =
       chosenBookings.length > 0
-        ? chosenBookings.map(booking => booking.date)
+        ? chosenBookings
         : dateRange.length > 0
         ? dateRange
         : [startDate];
@@ -311,7 +311,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
     } catch (requestError) {
       const message = errorText(requestError);
       bookingFailures.push(
-        ...chosenBookings.map(({ date }) => `${date}: ${message}`),
+        ...chosenBookings.map(date => `${date}: ${message}`),
       );
     }
 
@@ -717,14 +717,6 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
                         )}
                       </Text>
                     </View>
-<<<<<<< HEAD
-                    <View style={styles.slotCountBadge}>
-                      <Text style={styles.slotCount}>
-                        {availableSlots.length}{' '}
-                        {availableSlots.length === 1 ? 'time' : 'times'}
-                      </Text>
-                    </View>
-=======
                     <Text
                       style={[
                         styles.availabilityStatus,
@@ -733,7 +725,6 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
                     >
                       {isAvailable ? 'Available' : 'Unavailable'}
                     </Text>
->>>>>>> 85c1ddb (new_Changes)
                   </View>
                   {!isAvailable ? (
                     <Text style={styles.noSlots}>
@@ -1377,7 +1368,6 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     fontWeight: '700',
   },
-<<<<<<< HEAD
   slotGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   slot: {
     width: '31%',
@@ -1400,8 +1390,6 @@ const styles = StyleSheet.create({
   slotEnd: { fontSize: 10, color: colors.muted },
   slotTextSelected: { color: colors.white },
   slotTextDisabled: { color: '#8797A5' },
-=======
->>>>>>> 85c1ddb (new_Changes)
   summaryCard: {
     paddingHorizontal: 16,
     paddingVertical: 14,

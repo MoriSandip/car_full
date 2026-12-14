@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { mobileTheme } from '../theme/mobile-theme';
+import { MobilePaletteContext } from '../theme/mobile-palette-context';
 import { translate, type TranslationKey } from './translations';
 
 export type MobileLanguage = 'en' | 'hi';
@@ -113,7 +114,9 @@ export const MobileSettingsProvider = ({ children }: PropsWithChildren) => {
 
   return (
     <MobileSettingsContext.Provider value={value}>
-      {children}
+      <MobilePaletteContext.Provider value={palette}>
+        {children}
+      </MobilePaletteContext.Provider>
     </MobileSettingsContext.Provider>
   );
 };

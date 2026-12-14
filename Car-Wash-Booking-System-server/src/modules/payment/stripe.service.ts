@@ -755,6 +755,14 @@ const applyPaidCheckoutSession = async (
     'CarWash payment confirmed',
     `Your INR ${transaction.amount} payment for your ${paymentTargetLabel} has been confirmed.`,
   );
+  if (booking) {
+    await NotificationService.notifyBookingEvent(
+      String(booking._id),
+      'payment.succeeded',
+      { role: 'SYSTEM' },
+      String(transaction._id),
+    );
+  }
 
   return booking ?? Membership.findById(transaction.membershipId);
 };
@@ -847,6 +855,12 @@ const recordOfflineBookingPayment = async (
       booking.customerId,
       'CarWash payment confirmed',
       `Your INR ${transaction.amount} payment for your booking has been recorded.`,
+    );
+    await NotificationService.notifyBookingEvent(
+      String(booking._id),
+      'payment.succeeded',
+      { id: adminId, role: 'ADMIN' },
+      String(transaction._id),
     );
   } catch (error) {
     if (transaction.status === 'Pending') {
@@ -2031,6 +2045,14 @@ const refundPayment = async (
     fullyRefunded ? 'CarWash payment refunded' : 'CarWash partial refund issued',
     `INR ${refundAmount} was refunded. Total refunded: INR ${newRefundedAmount} of INR ${transaction.amount}. Reference: ${providerRefundReference}.`,
   );
+  if (booking) {
+    await NotificationService.notifyBookingEvent(
+      String(booking._id),
+      'payment.refunded',
+      { id: adminId, role: 'ADMIN' },
+      `${transaction._id}:${newRefundedAmount}`,
+    );
+  }
   return updatedTransaction;
 };
 
@@ -2127,6 +2149,14 @@ const rejectPaymentRefundRequest = async (
     'Refund request reviewed',
     `Your refund request was not approved. Reason: ${reason.trim()}`,
   );
+  if (transaction.bookingId) {
+    await NotificationService.notifyBookingEvent(
+      String(transaction.bookingId),
+      'payment.refund_rejected',
+      { id: adminId, role: 'ADMIN' },
+      String(transaction._id),
+    );
+  }
   return transaction;
 };
 
@@ -2160,6 +2190,14 @@ const handleStripeWebhookEvent = async (event: Stripe.Event) => {
         { $set: { paymentStatus: 'Failed' } },
       );
     }
+    if (transaction?.bookingId) {
+      await NotificationService.notifyBookingEvent(
+        String(transaction.bookingId),
+        'payment.failed',
+        { role: 'SYSTEM' },
+        String(transaction._id),
+      );
+    }
   } else if (event.type === 'checkout.session.async_payment_failed') {
     const session = event.data.object as Stripe.Checkout.Session;
     const transaction = await PaymentTransaction.findOneAndUpdate(
@@ -2179,6 +2217,14 @@ const handleStripeWebhookEvent = async (event: Stripe.Event) => {
           isDeleted: false,
         },
         { $set: { paymentStatus: 'Failed' } },
+      );
+    }
+    if (transaction?.bookingId) {
+      await NotificationService.notifyBookingEvent(
+        String(transaction.bookingId),
+        'payment.failed',
+        { role: 'SYSTEM' },
+        String(transaction._id),
       );
     }
   } else if (event.type === 'charge.refunded') {
@@ -2309,6 +2355,14 @@ const handleStripeWebhookEvent = async (event: Stripe.Event) => {
             ? 'CarWash payment refunded'
             : 'CarWash partial refund issued',
           `INR ${refundAmount} was refunded. Total refunded: INR ${totalRefundedAmount} of INR ${transaction.amount}. Reference: ${charge.id}.`,
+        );
+      }
+      if (transaction.bookingId) {
+        await NotificationService.notifyBookingEvent(
+          String(transaction.bookingId),
+          'payment.refunded',
+          { role: 'SYSTEM' },
+          `${transaction._id}:${totalRefundedAmount}`,
         );
       }
     }

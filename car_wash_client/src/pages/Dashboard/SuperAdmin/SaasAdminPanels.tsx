@@ -873,9 +873,6 @@ export const CompanyEntitlements = ({
                     ? features.workerCarScan && features.customerCarQr
                     : features[key]
                 }
-<<<<<<< HEAD
-                disabled={featuresState.isLoading}
-=======
                 disabled={
                   key === "locationBasedAttendance" ||
                   featuresState.isLoading ||
@@ -887,7 +884,6 @@ export const CompanyEntitlements = ({
                         : !currentPlan.features[key]),
                   )
                 }
->>>>>>> 85c1ddb (new_Changes)
                 onChange={(event) => {
                   const enabled = event.target.checked;
                   setFeatures({

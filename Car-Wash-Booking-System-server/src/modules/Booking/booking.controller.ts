@@ -179,6 +179,7 @@ const update = catchAsync(async (req: Request, res: Response) => {
     req.params.id,
     req.body,
     customerId,
+    String(req.user?.userId ?? req.user?.sub ?? ''),
   );
 
   sendResponse(res, {
@@ -322,6 +323,7 @@ const changeStatus = catchAsync(async (req: Request, res: Response) => {
   const result = await BookingService.changeBookingStatus(
     req.params.id,
     req.body,
+    String(req.user?.userId ?? req.user?.sub ?? ''),
   );
 
   sendResponse(res, {
@@ -350,7 +352,10 @@ const reviewCustomerNoShow = catchAsync(async (req: Request, res: Response) => {
 });
 
 const remove = catchAsync(async (req: Request, res: Response) => {
-  const result = await BookingService.deleteBooking(req.params.id);
+  const result = await BookingService.deleteBooking(
+    req.params.id,
+    String(req.user?.userId ?? req.user?.sub ?? ''),
+  );
 
   sendResponse(res, {
     statusCode: httpStatus.OK,

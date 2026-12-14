@@ -21,6 +21,7 @@ import { Link, useLocation } from "react-router-dom";
 import { useLogoutSuperAdminSessionMutation } from "@/redux/features/auth/authApi";
 import { toast } from "sonner";
 import ImagePreview from "@/components/ImagePreview";
+import WebNotificationCenter from "@/components/notifications/WebNotificationCenter";
 
 const DashboardHeader = () => {
   const user = useAppSelector(selectCurrentUser);
@@ -105,6 +106,8 @@ const DashboardHeader = () => {
       className="h-10 rounded-xl border-slate-200 bg-slate-50/80 pl-10 pr-4 text-sm shadow-none transition-all placeholder:text-slate-400 hover:border-slate-300 hover:bg-white focus-visible:border-primary focus-visible:bg-white focus-visible:ring-4 focus-visible:ring-primary/10"
     />
   </div>
+
+  <WebNotificationCenter />
 
   {/* Profile Menu */}
   <DropdownMenu>

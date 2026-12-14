@@ -4,12 +4,7 @@ import {
   KeyboardAvoidingView,
   Linking,
   Modal,
-<<<<<<< HEAD
-
-=======
-  Pressable,
   Platform,
->>>>>>> 85c1ddb (new_Changes)
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -317,7 +312,7 @@ const PaymentRow = ({
             style={[styles.receiptButton, receiptDisabled && styles.disabled]}
           >
             <Feather name="download" size={15} color={colors.primary} />
-            <Text style={styles.receipt}>Download receipt</Text>
+            <Text style={styles.receiptText}>Download receipt</Text>
           </Pressable>
         ) : null}
       </Card>
@@ -669,7 +664,7 @@ const CustomerPaymentHistoryScreen = () => {
           </View>
           <View style={styles.summaryPaidBadge}>
             <Feather name="check-circle" size={12} color={colors.success} />
-            <Text style={styles.summaryPaid}>TOTAL PAID</Text>
+            <Text style={styles.summaryPaidText}>TOTAL PAID</Text>
           </View>
         </View>
         <View style={styles.summaryDivider} />
@@ -713,13 +708,13 @@ const CustomerPaymentHistoryScreen = () => {
       <View style={styles.activeFilters}>
         <Text style={styles.activeFilterLabel}>Showing</Text>
         <View style={styles.activeFilterChip}>
-          <Text style={styles.activeFilter}>
+          <Text style={styles.activeFilterText}>
             {providerFilters.find(item => item.value === provider)?.label ||
               'All methods'}
           </Text>
         </View>
         <View style={styles.activeFilterChip}>
-          <Text style={styles.activeFilter}>
+          <Text style={styles.activeFilterText}>
             {statusFilters.find(item => item.value === status)?.label ||
               'All statuses'}
           </Text>

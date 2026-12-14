@@ -307,6 +307,22 @@ const verifyWorkerIdentity = async (id: string, adminId: string) => {
     { new: true, runValidators: true },
   ).select('-password');
   if (!worker) throw new AppError(404, 'Worker not found');
+  await NotificationService.notifyUsers(
+    {
+      eventKey: `worker:${id}:verified:${worker.verifiedAt?.toISOString()}`,
+      type: 'worker.verified',
+      title: 'Worker account approved',
+      body: 'Your worker account is approved and ready to use.',
+      actorId: adminId,
+      actorRole: 'ADMIN',
+      referenceId: id,
+      referenceType: 'worker',
+      action: 'open.profile',
+      deepLink: 'deverp://profile',
+      createdAt: worker.verifiedAt ?? new Date(),
+    },
+    [{ id, role: 'WORKER' }],
+  );
   return worker;
 };
 
@@ -904,6 +920,11 @@ const updateAssignedBookingProgress = async (
     updates.vehicleInspectionCompletedByWorker = new Types.ObjectId(workerId);
   }
 
+  const notifyProgress =
+    progress.beforePhoto !== undefined ||
+    progress.afterPhoto !== undefined ||
+    progress.cleaningChecklist !== undefined ||
+    progress.workerNotes !== undefined;
   if (!isWorkStarted && Object.keys(updates).length) {
     const updatedBooking = await Booking.findOneAndUpdate(
       {
@@ -919,11 +940,25 @@ const updateAssignedBookingProgress = async (
     if (!updatedBooking) {
       throw new AppError(409, 'Booking work state changed; refresh before saving');
     }
+    if (notifyProgress) {
+      await NotificationService.notifyBookingEvent(
+        bookingId,
+        'booking.progress',
+        { id: workerId, role: 'WORKER' },
+      );
+    }
     return updatedBooking;
   }
 
   Object.assign(booking, updates);
   await booking.save();
+  if (notifyProgress) {
+    await NotificationService.notifyBookingEvent(
+      bookingId,
+      'booking.progress',
+      { id: workerId, role: 'WORKER' },
+    );
+  }
   return booking;
 };
 
@@ -1479,6 +1514,17 @@ const updateAssignedBookingWork = async (
     }
   }
 
+  const eventAction =
+    action === 'start'
+      ? 'booking.started'
+      : action === 'done'
+        ? 'booking.completed'
+        : 'booking.progress';
+  await NotificationService.notifyBookingEvent(
+    bookingId,
+    eventAction,
+    { id: workerId, role: 'WORKER' },
+  );
   return {
     bookingId: String(booking._id),
     status: booking.status,
@@ -1570,6 +1616,11 @@ const reportCustomerNoShow = async (workerId: string, bookingId: string) => {
       'Your worker reported that you were unavailable for the booking. Contact support if this is incorrect. No no-show fee has been applied.',
     );
   }
+  await NotificationService.notifyBookingEvent(
+    bookingId,
+    'booking.no_show_reported',
+    { id: workerId, role: 'WORKER' },
+  );
 
   return reported;
 };

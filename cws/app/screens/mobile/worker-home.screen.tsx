@@ -1,11 +1,7 @@
 import React, {useState} from 'react';
-<<<<<<< HEAD
-import {Image,  RefreshControl, StyleSheet,  } from 'react-native';
+import {RefreshControl, StyleSheet} from 'react-native';
 import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
-=======
-import {Pressable, RefreshControl, StyleSheet, Text, View} from 'react-native';
 import RemoteImage from '../../components/mobile/RemoteImage';
->>>>>>> 85c1ddb (new_Changes)
 import {
   Card,
   colors,

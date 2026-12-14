@@ -2,13 +2,7 @@ import React, {useState} from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
-<<<<<<< HEAD
-  Image,
-
-=======
-  Pressable,
   Platform,
->>>>>>> 85c1ddb (new_Changes)
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -286,10 +280,9 @@ const CustomerSupportScreen = () => {
                 <InfoMessage text={actionError} variant="error" />
               ) : null}
               <View style={styles.messageList}>
-<<<<<<< HEAD
-                {ticket.messages.map(message => (
-                  <Card
-                    key={message._id}
+                {ticket.messages.map((message, index) => (
+                  <ListItemEntrance key={message._id} index={index}>
+                    <Card
                     style={[
                       styles.messageCard,
                       message.senderRole === 'CUSTOMER'
@@ -306,33 +299,9 @@ const CustomerSupportScreen = () => {
                         {formatDate(message.createdAt)}
                       </Text>
                     </View>
-                    <Text style={styles.message}>{message.message}</Text>
-                  </Card>
-=======
-                {ticket.messages.map((message, index) => (
-                  <ListItemEntrance key={message._id} index={index}>
-                    <Card
-                      style={[
-                        styles.messageCard,
-                        message.senderRole === 'CUSTOMER'
-                          ? styles.customerMessage
-                          : styles.adminMessage,
-                      ]}
-                    >
-                      <View style={styles.messageMeta}>
-                        <Text style={styles.messageSender}>
-                          {message.senderRole === 'CUSTOMER'
-                            ? 'You'
-                            : 'Support team'}
-                        </Text>
-                        <Text style={styles.messageDate}>
-                          {formatDate(message.createdAt)}
-                        </Text>
-                      </View>
-                      <Text style={styles.messageText}>{message.message}</Text>
+                    <Text style={styles.messageText}>{message.message}</Text>
                     </Card>
                   </ListItemEntrance>
->>>>>>> 85c1ddb (new_Changes)
                 ))}
               </View>
               {ticket.status === 'Closed' ? (
@@ -407,18 +376,10 @@ const CustomerSupportScreen = () => {
               {tickets.map((item, index) => (
                 <ListItemPressable
                   key={item._id}
-<<<<<<< HEAD
-                  accessibilityRole="button"
-                  accessibilityLabel={`${item.subject}, ${statusLabel(item.status)}`}
-                  onPress={() => selectTicket(item._id)}>
-=======
                   entranceIndex={index}
-                  accessibilityLabel={`${item.subject}, ${statusLabel(
-                    item.status,
-                  )}`}
-                  onPress={() => setSelectedId(item._id)}
+                  accessibilityLabel={`${item.subject}, ${statusLabel(item.status)}`}
+                  onPress={() => selectTicket(item._id)}
                 >
->>>>>>> 85c1ddb (new_Changes)
                   <Card style={styles.ticketCard}>
                     <View style={styles.ticketHeading}>
                       <Text style={styles.ticketSubject}>{item.subject}</Text>
@@ -676,64 +637,6 @@ const CustomerSupportScreen = () => {
               <Text style={[styles.fieldLabel, { color: theme.ink }]}>
                 Message
               </Text>
-<<<<<<< HEAD
-            ) : null}
-            {category === 'Damage claim' ? (
-              <>
-                <Text style={styles.fieldLabel}>Damage photos (up to 2)</Text>
-                <ActionButton
-                  title="Add damage photo"
-                  variant="secondary"
-                  onPress={addDamagePhoto}
-                  disabled={evidence.length >= 2}
-                />
-                <View style={styles.evidenceList}>
-                  {evidence.map((image, index) => (
-                    <View key={`${index}-${image.length}`} style={styles.evidenceItem}>
-                      <Image
-                        source={{uri: image}}
-                        accessibilityLabel={`Selected damage photo ${index + 1}`}
-                        style={styles.evidenceImage}
-                      />
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={() =>
-                          setEvidence(current =>
-                            current.filter((_, itemIndex) => itemIndex !== index),
-                          )
-                        }>
-                        <Text style={styles.removeEvidence}>Remove</Text>
-                      </Pressable>
-                    </View>
-                  ))}
-                </View>
-                <Text style={styles.hint}>JPEG, PNG, or WebP; 5 MB per photo.</Text>
-              </>
-            ) : null}
-            <Text style={styles.fieldLabel}>Message</Text>
-            <TextField
-              accessibilityLabel="Describe your issue"
-              placeholder="Share the details..."
-              value={initialMessage}
-              onChangeText={setInitialMessage}
-              multiline
-              maxLength={4000}
-              textAlignVertical="top"
-              style={styles.textArea}
-            />
-            {actionError ? (
-              <InfoMessage text={actionError} variant="error" />
-            ) : null}
-            <ActionButton
-              title={createState.isLoading ? 'Submitting...' : 'Submit ticket'}
-              onPress={submitTicket}
-              disabled={
-                createState.isLoading ||
-                subject.trim().length < 4 ||
-                initialMessage.trim().length < 2
-              }
-            />
-=======
               <TextField
                 accessibilityLabel="Describe your issue"
                 placeholder="Share the details..."
@@ -759,7 +662,6 @@ const CustomerSupportScreen = () => {
                 }
               />
             </ScrollView>
->>>>>>> 85c1ddb (new_Changes)
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -834,14 +736,9 @@ const styles = StyleSheet.create({
   modalKeyboardAvoiding: {flex: 1},
   modalScroll: {flexGrow: 0, maxHeight: '90%'},
   modalCard: {
-<<<<<<< HEAD
     backgroundColor: colors.white,
     borderTopLeftRadius: 12,
     borderTopRightRadius: 12,
-=======
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
->>>>>>> 85c1ddb (new_Changes)
     gap: 12,
     padding: 20,
     paddingBottom: 32,

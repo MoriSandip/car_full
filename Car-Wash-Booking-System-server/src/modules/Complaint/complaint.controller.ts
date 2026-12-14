@@ -135,6 +135,7 @@ const replyAsAdmin = catchAsync(async (req, res) => {
 
 const updateAdminComplaint = catchAsync(async (req, res) => {
   const ticket = await ComplaintService.updateAdminComplaint(
+    String(req.user?.sub ?? ""),
     req.params.id,
     req.body,
   );

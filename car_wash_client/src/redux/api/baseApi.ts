@@ -191,6 +191,7 @@ export const baseApi = createApi({
     "SuperAdminSessions",
     "CompanyPlans",
     "CompanyReports",
+    "Notifications",
   ],
   endpoints: () => ({}),
 });

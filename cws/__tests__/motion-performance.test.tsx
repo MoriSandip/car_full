@@ -23,6 +23,11 @@ jest.mock('react-native-keychain', () => ({
 }));
 
 jest.mock('react-native-vector-icons/Feather', () => 'Feather');
+jest.mock('@react-native-community/netinfo', () => ({
+  __esModule: true,
+  default: {refresh: jest.fn()},
+  useNetInfo: () => ({isConnected: true}),
+}));
 
 describe('shared motion performance', () => {
   it('uses one shimmer loop for all mounted placeholders and stops it on cleanup', () => {

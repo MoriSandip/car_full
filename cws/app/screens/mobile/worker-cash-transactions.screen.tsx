@@ -231,7 +231,7 @@ const WorkerCashTransactionsScreen = () => {
       <View style={styles.activeFilters}>
         <Text style={styles.activeFilterLabel}>Showing</Text>
         <View style={styles.activeFilterChip}>
-          <Text style={styles.activeFilter}>
+          <Text style={styles.activeFilterText}>
             {statusFilters.find(filter => filter.value === status)?.label ||
               'All'}
           </Text>

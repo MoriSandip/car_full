@@ -11,7 +11,7 @@ import { ThemedText as Text, ThemedView as View } from '../../components/mobile/
 import Feather from 'react-native-vector-icons/Feather';
 import RemoteImage from '../../components/mobile/RemoteImage';
 import { launchCamera } from 'react-native-image-picker';
-// import Geolocation from '@react-native-community/geolocation';
+import Geolocation from '@react-native-community/geolocation';
 import {PERMISSIONS, RESULTS, request} from 'react-native-permissions';
 import {
   ActionButton,
@@ -70,25 +70,6 @@ const getCurrentLocation = async () => {
       );
     }
   }
-<<<<<<< HEAD
-  // return new Promise<{latitude: number; longitude: number}>(
-  //   (resolve, reject) => {
-  //     Geolocation.getCurrentPosition(
-  //       ({coords}) =>
-  //         resolve({latitude: coords.latitude, longitude: coords.longitude}),
-  //       error =>
-  //         reject(
-  //           new Error(
-  //             error.code === 3
-  //               ? 'GPS location timed out. Move outdoors and try again.'
-  //               : 'Could not read GPS location. Check device location settings.',
-  //           ),
-  //         ),
-  //       {enableHighAccuracy: true, maximumAge: 0, timeout: 15_000},
-  //     );
-  //   },
-  // );
-=======
   return new Promise<{latitude: number; longitude: number}>(
     (resolve, reject) => {
       Geolocation.getCurrentPosition(
@@ -121,7 +102,6 @@ const getCurrentLocation = async () => {
       );
     },
   );
->>>>>>> 85c1ddb (new_Changes)
 };
 
 const distanceBetweenCoordinatesMeters = (
