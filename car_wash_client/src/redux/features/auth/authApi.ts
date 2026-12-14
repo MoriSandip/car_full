@@ -64,32 +64,39 @@ const authApi = baseApi.injectEndpoints({
       {
         success: boolean;
         message: string;
-        data: { destination: string; developmentOtp?: string };
+        data: { destination?: string };
       },
       {
-        role: "admin" | "customer" | "worker";
-        channel: "email" | "phone";
-        identifier: string;
+        role: "admin" | "superadmin" | "customer" | "worker";
+        email: string;
       }
     >({
       query: (body) => ({
-        url: "/auth/otp/request",
+        url: "/auth/email/send-otp",
         method: "POST",
         body,
       }),
     }),
-
+    resendLoginOtp: builder.mutation<
+      { success: boolean; message: string; data: { destination?: string } },
+      { role: "admin" | "superadmin" | "customer" | "worker"; email: string }
+    >({
+      query: (body) => ({
+        url: "/auth/email/resend-otp",
+        method: "POST",
+        body,
+      }),
+    }),
     verifyLoginOtp: builder.mutation<
       { success: boolean; message: string; data: { accessToken: string } },
       {
-        role: "admin" | "customer" | "worker";
-        channel: "email" | "phone";
-        identifier: string;
-        code: string;
+        role: "admin" | "superadmin" | "customer" | "worker";
+        email: string;
+        otp: string;
       }
     >({
       query: (body) => ({
-        url: "/auth/otp/verify",
+        url: "/auth/email/verify-otp",
         method: "POST",
         body,
       }),
@@ -100,19 +107,45 @@ const authApi = baseApi.injectEndpoints({
       { email: string; role: "ADMIN" | "SUPER_ADMIN" | "CUSTOMER" | "WORKER" }
     >({
       query: (body) => ({
-        url: "/auth/password/forgot",
+        url: "/auth/password/forgot-otp",
         method: "POST",
         body,
       }),
     }),
-
-    resetPassword: builder.mutation<
+    resendPasswordOtp: builder.mutation<
       { success: boolean; message: string },
+      { email: string; role: "ADMIN" | "SUPER_ADMIN" | "CUSTOMER" | "WORKER" }
+    >({
+      query: (body) => ({
+        url: "/auth/password/resend-otp",
+        method: "POST",
+        body,
+      }),
+    }),
+    verifyPasswordOtp: builder.mutation<
+      {
+        success: boolean;
+        message: string;
+        data: { resetToken: string; expiresAt: string };
+      },
       {
         email: string;
         role: "ADMIN" | "SUPER_ADMIN" | "CUSTOMER" | "WORKER";
-        code: string;
+        otp: string;
+      }
+    >({
+      query: (body) => ({
+        url: "/auth/password/verify-otp",
+        method: "POST",
+        body,
+      }),
+    }),
+    resetPassword: builder.mutation<
+      { success: boolean; message: string },
+      {
+        resetToken: string;
         newPassword: string;
+        confirmPassword: string;
       }
     >({
       query: (body) => ({
@@ -131,7 +164,11 @@ const authApi = baseApi.injectEndpoints({
     }),
 
     superAdminLogin: builder.mutation<
-      { success: boolean; message: string; data: { accessToken: string; refreshToken: string } },
+      {
+        success: boolean;
+        message: string;
+        data: { accessToken: string; refreshToken: string };
+      },
       { email: string; password: string }
     >({
       query: (body) => ({
@@ -147,7 +184,8 @@ const authApi = baseApi.injectEndpoints({
         message: string;
         data: {
           registrationOpen: boolean;
-          reason: "setup-secret-not-configured" | "already-registered" | "ready";
+          reason:
+            "setup-secret-not-configured" | "already-registered" | "ready";
         };
       },
       void
@@ -156,7 +194,11 @@ const authApi = baseApi.injectEndpoints({
     }),
 
     registerSuperAdmin: builder.mutation<
-      { success: boolean; message: string; data: { accessToken: string; refreshToken: string } },
+      {
+        success: boolean;
+        message: string;
+        data: { accessToken: string; refreshToken: string };
+      },
       {
         name: string;
         email: string;
@@ -209,12 +251,15 @@ export const {
   useRevokeSuperAdminSessionMutation,
   useRevokeOtherSuperAdminSessionsMutation,
   useForgotPasswordMutation,
+  useResendPasswordOtpMutation,
+  useVerifyPasswordOtpMutation,
   useResetPasswordMutation,
   useLoginMutation,
   useSuperAdminLoginMutation,
   useSuperAdminBootstrapStatusQuery,
   useRegisterSuperAdminMutation,
   useRequestLoginOtpMutation,
+  useResendLoginOtpMutation,
   useVerifyLoginOtpMutation,
   useWorkerLoginMutation,
   useCreateUserMutation,

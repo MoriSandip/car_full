@@ -125,14 +125,14 @@ describe('mobile authentication API', () => {
     expect(request.method).toBe('POST');
   });
 
-  it('requests and verifies a phone OTP for a customer', async () => {
+  it('requests and verifies an email OTP for a customer', async () => {
     fetchMock
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
             success: true,
-            message: 'Development OTP prepared.',
-            data: {destination: '******7890', developmentOtp: '123456'},
+            message: 'If an active account matches that email, a verification code has been sent.',
+            data: {},
           }),
           {status: 200, headers: {'content-type': 'application/json'}},
         ),
@@ -159,8 +159,7 @@ describe('mobile authentication API', () => {
       .dispatch(
         authApi.endpoints.requestLoginOtp.initiate({
           role: 'CUSTOMER',
-          channel: 'phone',
-          identifier: '1234567890',
+          email: 'customer@example.com',
         }),
       )
       .unwrap();
@@ -168,9 +167,8 @@ describe('mobile authentication API', () => {
       .dispatch(
         authApi.endpoints.verifyLoginOtp.initiate({
           role: 'CUSTOMER',
-          channel: 'phone',
-          identifier: '1234567890',
-          code: '123456',
+          email: 'customer@example.com',
+          otp: '123456',
         }),
       )
       .unwrap();
@@ -181,18 +179,89 @@ describe('mobile authentication API', () => {
     const [requestOtp, verifyOtp] = fetchMock.mock.calls.map(
       ([request]) => request as Request,
     );
-    expect(requestOtp.url).toContain('/api/v1/auth/otp/request');
+    expect(requestOtp.url).toContain('/api/v1/auth/email/send-otp');
     expect(await requestOtp.clone().json()).toEqual({
-      channel: 'phone',
-      identifier: '1234567890',
+      email: 'customer@example.com',
       role: 'customer',
     });
-    expect(verifyOtp.url).toContain('/api/v1/auth/otp/verify');
+    expect(verifyOtp.url).toContain('/api/v1/auth/email/verify-otp');
     expect(await verifyOtp.clone().json()).toEqual({
-      channel: 'phone',
-      identifier: '1234567890',
-      code: '123456',
+      email: 'customer@example.com',
+      otp: '123456',
       role: 'customer',
+    });
+  });
+
+  it('verifies a recovery OTP before submitting a single-use reset token', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            message: 'If an active account matches those details, a reset code has been sent.',
+            data: null,
+          }),
+          {status: 200, headers: {'content-type': 'application/json'}},
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {resetToken: 'one-time-reset-token', expiresAt: '2026-12-14T20:00:00.000Z'},
+          }),
+          {status: 200, headers: {'content-type': 'application/json'}},
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({success: true, message: 'Password changed.'}),
+          {status: 200, headers: {'content-type': 'application/json'}},
+        ),
+      );
+
+    await store
+      .dispatch(
+        authApi.endpoints.requestPasswordReset.initiate({
+          email: 'customer@example.com',
+          role: 'CUSTOMER',
+        }),
+      )
+      .unwrap();
+    const verification = await store
+      .dispatch(
+        authApi.endpoints.verifyPasswordOtp.initiate({
+          email: 'customer@example.com',
+          role: 'CUSTOMER',
+          otp: '123456',
+        }),
+      )
+      .unwrap();
+    await store
+      .dispatch(
+        authApi.endpoints.resetPassword.initiate({
+          resetToken: verification.data.resetToken,
+          newPassword: 'SecurePassword123',
+          confirmPassword: 'SecurePassword123',
+        }),
+      )
+      .unwrap();
+
+    const [requestOtp, verifyOtp, reset] = fetchMock.mock.calls.map(
+      ([request]) => request as Request,
+    );
+    expect(requestOtp.url).toContain('/api/v1/auth/password/forgot-otp');
+    expect(verifyOtp.url).toContain('/api/v1/auth/password/verify-otp');
+    expect(await verifyOtp.clone().json()).toEqual({
+      email: 'customer@example.com',
+      role: 'CUSTOMER',
+      otp: '123456',
+    });
+    expect(reset.url).toContain('/api/v1/auth/password/reset');
+    expect(await reset.clone().json()).toEqual({
+      resetToken: 'one-time-reset-token',
+      newPassword: 'SecurePassword123',
+      confirmPassword: 'SecurePassword123',
     });
   });
 });

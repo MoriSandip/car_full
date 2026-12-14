@@ -39,6 +39,11 @@ const workerSchema = new Schema<TWorker, IWorkerModel>(
       enum: Object.values(WORKER_STATUS),
       default: WORKER_STATUS.ACTIVE,
     },
+    sessionVersion: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
     verificationStatus: {
       type: String,
       enum: ['Pending', 'Verified'],

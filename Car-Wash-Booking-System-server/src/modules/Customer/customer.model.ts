@@ -13,6 +13,7 @@ export interface ICustomer {
   imageUrl?: string;
   role: "CUSTOMER";
   status: "ACTIVE" | "INACTIVE";
+  sessionVersion?: number;
   referralCode?: string;
 }
 
@@ -61,6 +62,11 @@ const customerSchema = new Schema<ICustomer>(
       type: String,
       enum: ["ACTIVE", "INACTIVE"],
       default: "ACTIVE",
+    },
+    sessionVersion: {
+      type: Number,
+      min: 0,
+      default: 0,
     },
     referralCode: {
       type: String,

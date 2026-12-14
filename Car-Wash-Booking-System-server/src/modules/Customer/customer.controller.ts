@@ -46,6 +46,7 @@ const customerLogin = catchAsync(async (req, res) => {
       sub: String(customer._id),
       role: 'CUSTOMER',
       email: customer.email,
+      sessionVersion: Number(customer.sessionVersion ?? 0),
     },
     config.jwt_access_secret as string,
     { expiresIn: '1d' },

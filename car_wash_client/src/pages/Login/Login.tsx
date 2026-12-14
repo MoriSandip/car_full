@@ -8,6 +8,7 @@ import {
   useWorkerLoginMutation,
   useCustomerLoginMutation,
   useRequestLoginOtpMutation,
+  useResendLoginOtpMutation,
   useVerifyLoginOtpMutation,
 } from "@/redux/features/auth/authApi";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -21,10 +22,9 @@ import {
   BriefcaseBusiness,
   ArrowRight,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 type TLoginRole = "admin" | "customer" | "worker";
-type TOtpChannel = "email" | "phone";
 
 const getLoginErrorMessage = (error: unknown) => {
   if (typeof error === "object" && error !== null) {
@@ -47,15 +47,8 @@ const getLoginErrorMessage = (error: unknown) => {
   return "Login failed. Check your credentials and try again.";
 };
 
-const LoginForm = ({
-  onSubmit,
-}: {
-  onSubmit: SubmitHandler<FieldValues>;
-}) => (
-  <CarForm
-    onSubmit={onSubmit}
-    defaultValues={{ email: "", password: "" }}
-  >
+const LoginForm = ({ onSubmit }: { onSubmit: SubmitHandler<FieldValues> }) => (
+  <CarForm onSubmit={onSubmit} defaultValues={{ email: "", password: "" }}>
     <div className="space-y-4">
       <CarInput
         type="email"
@@ -91,13 +84,24 @@ const Login = () => {
   const [workerLogin] = useWorkerLoginMutation();
   const [customerLogin] = useCustomerLoginMutation();
   const [requestLoginOtp, requestOtpState] = useRequestLoginOtpMutation();
+  const [resendLoginOtp, resendOtpState] = useResendLoginOtpMutation();
   const [verifyLoginOtp, verifyOtpState] = useVerifyLoginOtpMutation();
-  const [loginMethod, setLoginMethod] = useState<"password" | "otp">("password");
-  const [otpChannel, setOtpChannel] = useState<TOtpChannel>("email");
+  const [loginMethod, setLoginMethod] = useState<"password" | "otp">(
+    "password",
+  );
   const [otpIdentifier, setOtpIdentifier] = useState("");
   const [otpCode, setOtpCode] = useState("");
-  const [otpDestination, setOtpDestination] = useState("");
-  const [developmentOtp, setDevelopmentOtp] = useState("");
+  const [otpRequested, setOtpRequested] = useState(false);
+  const [resendSeconds, setResendSeconds] = useState(0);
+
+  useEffect(() => {
+    if (resendSeconds <= 0) return;
+    const timer = window.setTimeout(
+      () => setResendSeconds((seconds) => seconds - 1),
+      1000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [resendSeconds]);
 
   const [activeRole, setActiveRole] = useState<TLoginRole>(
     location.pathname === "/customer/login" ? "customer" : "admin",
@@ -115,7 +119,9 @@ const Login = () => {
       throw new Error(`Invalid ${activeRole} token payload`);
     }
     dispatch(setUser({ user, token }));
-    toast.success(`${activeRole[0].toUpperCase()}${activeRole.slice(1)} logged in`);
+    toast.success(
+      `${activeRole[0].toUpperCase()}${activeRole.slice(1)} logged in`,
+    );
     const destination =
       location.state?.from ||
       (activeRole === "admin"
@@ -152,24 +158,38 @@ const Login = () => {
   };
 
   const sendOtp = async () => {
-    const identifier = otpIdentifier.trim();
-    if (!identifier) {
-      toast.error(`Enter your ${otpChannel === "email" ? "email address" : "phone number"}.`);
+    const email = otpIdentifier.trim().toLowerCase();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      toast.error("Enter a valid email address.");
       return;
     }
     try {
       const response = await requestLoginOtp({
         role: activeRole,
-        channel: otpChannel,
-        identifier,
+        email,
       }).unwrap();
-      setOtpDestination(response.data.destination);
-      setDevelopmentOtp(response.data.developmentOtp ?? "");
+      setOtpRequested(true);
       setOtpCode("");
+      setResendSeconds(60);
       toast.success(response.message);
     } catch (error) {
       const response = error as { data?: { message?: string } };
       toast.error(response.data?.message || "Could not request an OTP.");
+    }
+  };
+
+  const resendOtp = async () => {
+    try {
+      const response = await resendLoginOtp({
+        role: activeRole,
+        email: otpIdentifier.trim().toLowerCase(),
+      }).unwrap();
+      setResendSeconds(60);
+      setOtpCode("");
+      toast.success(response.message);
+    } catch (error) {
+      const response = error as { data?: { message?: string } };
+      toast.error(response.data?.message || "Could not resend the code.");
     }
   };
 
@@ -181,9 +201,8 @@ const Login = () => {
     try {
       const response = await verifyLoginOtp({
         role: activeRole,
-        channel: otpChannel,
-        identifier: otpIdentifier.trim(),
-        code: otpCode,
+        email: otpIdentifier.trim().toLowerCase(),
+        otp: otpCode,
       }).unwrap();
       finishLogin(response.data.accessToken);
     } catch (error) {
@@ -194,26 +213,23 @@ const Login = () => {
 
   const otpForm = (
     <OtpLoginForm
-      channel={otpChannel}
       identifier={otpIdentifier}
       code={otpCode}
-      destination={otpDestination}
-      developmentOtp={developmentOtp}
-      loading={requestOtpState.isLoading || verifyOtpState.isLoading}
-      onChannelChange={(channel) => {
-        setOtpChannel(channel);
-        setOtpDestination("");
-        setDevelopmentOtp("");
-        setOtpCode("");
-      }}
+      requested={otpRequested}
+      resendSeconds={resendSeconds}
+      loading={
+        requestOtpState.isLoading ||
+        resendOtpState.isLoading ||
+        verifyOtpState.isLoading
+      }
       onIdentifierChange={(identifier) => {
         setOtpIdentifier(identifier);
-        setOtpDestination("");
-        setDevelopmentOtp("");
+        setOtpRequested(false);
         setOtpCode("");
       }}
       onCodeChange={setOtpCode}
       onSend={sendOtp}
+      onResend={resendOtp}
       onVerify={verifyOtp}
     />
   );
@@ -221,7 +237,7 @@ const Login = () => {
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden">
       {/* Monochrome background decoration */}
-    
+
       <div className="relative z-10 grid w-full max-w-5xl overflow-hidden rounded-3xl border border-black/10 bg-white md:grid-cols-2">
         {/* Left panel */}
         <section className="relative hidden min-h-[620px] flex-col justify-between overflow-hidden bg-white p-10 text-black md:flex lg:p-12">
@@ -255,8 +271,6 @@ const Login = () => {
               convenient place.
             </p>
           </div>
-
-       
         </section>
 
         {/* Right panel */}
@@ -285,7 +299,8 @@ const Login = () => {
               Sign in
             </h2>
             <p className="mt-3 text-sm leading-6 text-black/55">
-              Choose your account type and sign in with a password or one-time code.
+              Choose your account type and sign in with a password or one-time
+              code.
             </p>
           </div>
 
@@ -293,10 +308,13 @@ const Login = () => {
             <Tabs
               value={activeRole}
               onValueChange={(value) => {
-                if (value === "admin" || value === "customer" || value === "worker") {
+                if (
+                  value === "admin" ||
+                  value === "customer" ||
+                  value === "worker"
+                ) {
                   setActiveRole(value);
-                  setOtpDestination("");
-                  setDevelopmentOtp("");
+                  setOtpRequested(false);
                   setOtpCode("");
                 }
               }}
@@ -341,13 +359,25 @@ const Login = () => {
                 </button>
               </div>
               <TabsContent value="admin" className="mt-0">
-                {loginMethod === "password" ? <LoginForm onSubmit={onSubmit} /> : otpForm}
+                {loginMethod === "password" ? (
+                  <LoginForm onSubmit={onSubmit} />
+                ) : (
+                  otpForm
+                )}
               </TabsContent>
               <TabsContent value="customer" className="mt-0">
-                {loginMethod === "password" ? <LoginForm onSubmit={onSubmit} /> : otpForm}
+                {loginMethod === "password" ? (
+                  <LoginForm onSubmit={onSubmit} />
+                ) : (
+                  otpForm
+                )}
               </TabsContent>
               <TabsContent value="worker" className="mt-0">
-                {loginMethod === "password" ? <LoginForm onSubmit={onSubmit} /> : otpForm}
+                {loginMethod === "password" ? (
+                  <LoginForm onSubmit={onSubmit} />
+                ) : (
+                  otpForm
+                )}
               </TabsContent>
             </Tabs>
             <div className="mt-4 text-right">
@@ -380,59 +410,45 @@ const Login = () => {
 export default Login;
 
 const OtpLoginForm = ({
-  channel,
   identifier,
   code,
-  destination,
-  developmentOtp,
+  requested,
+  resendSeconds,
   loading,
-  onChannelChange,
   onIdentifierChange,
   onCodeChange,
   onSend,
+  onResend,
   onVerify,
 }: {
-  channel: TOtpChannel;
   identifier: string;
   code: string;
-  destination: string;
-  developmentOtp: string;
+  requested: boolean;
+  resendSeconds: number;
   loading: boolean;
-  onChannelChange: (channel: TOtpChannel) => void;
   onIdentifierChange: (value: string) => void;
   onCodeChange: (value: string) => void;
   onSend: () => void;
+  onResend: () => void;
   onVerify: () => void;
 }) => (
   <div className="space-y-4">
-    <div className="grid grid-cols-2 gap-2">
-      {(["email", "phone"] as const).map((option) => (
-        <button
-          key={option}
-          type="button"
-          onClick={() => onChannelChange(option)}
-          className={`rounded-xl border px-3 py-2 text-sm font-semibold capitalize ${channel === option ? "border-primary bg-primary text-primary-foreground" : "border-black/15 bg-white"}`}
-        >
-          {option}
-        </button>
-      ))}
-    </div>
     <label className="block space-y-2 text-sm font-medium">
-      <span>{channel === "email" ? "Registered email address" : "Registered phone number"}</span>
+      <span>Registered email address</span>
       <input
-        type={channel === "email" ? "email" : "tel"}
-        autoComplete={channel === "email" ? "email" : "tel"}
+        type="email"
+        autoComplete="email"
         value={identifier}
         onChange={(event) => onIdentifierChange(event.target.value)}
-        placeholder={channel === "email" ? "Enter your registered email" : "Enter your registered phone"}
+        placeholder="Enter your registered email"
         className="h-11 w-full rounded-md border border-black/15 px-3 text-black"
       />
     </label>
-    {destination ? (
+    {requested ? (
       <>
         <p className="text-sm text-black/60">
-          OTP destination: {destination}
-          {developmentOtp ? ` - Development OTP: ${developmentOtp}` : ""}
+          If the email matches an active account, a 6-digit code has been sent.
+          The code expires in 5 minutes.
         </p>
         <label className="block space-y-2 text-sm font-medium">
           <span>6-digit OTP</span>
@@ -442,7 +458,9 @@ const OtpLoginForm = ({
             autoComplete="one-time-code"
             maxLength={6}
             value={code}
-            onChange={(event) => onCodeChange(event.target.value.replace(/\D/g, "").slice(0, 6))}
+            onChange={(event) =>
+              onCodeChange(event.target.value.replace(/\D/g, "").slice(0, 6))
+            }
             placeholder="Enter OTP"
             className="h-11 w-full rounded-md border border-black/15 px-3 text-black"
           />
@@ -457,11 +475,13 @@ const OtpLoginForm = ({
         </Button>
         <button
           type="button"
-          onClick={onSend}
-          disabled={loading}
+          onClick={onResend}
+          disabled={loading || resendSeconds > 0}
           className="w-full text-center text-sm font-semibold text-black underline underline-offset-4 disabled:opacity-50"
         >
-          Resend OTP
+          {resendSeconds > 0
+            ? `Resend code in ${resendSeconds}s`
+            : "Resend code"}
         </button>
       </>
     ) : (

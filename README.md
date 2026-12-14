@@ -180,7 +180,7 @@ Super Admins centrally manage company subscriptions, plans, company feature gran
 | Booking reminders | ⚠️ Implemented / deployment verification pending | Five-minute Vercel Cron is defined in `Car-Wash-Booking-System-server/vercel.json`; retry and monthly reminder logic have tests | Configure production `CRON_SECRET`/SMTP and verify delivery/retry against staging and an SMTP sandbox |
 | Wallet, payments and payroll | ⚠️ Core implemented / production verification pending | Wallet ledger/idempotency, Stripe webhook/refund logic and payroll calculations have regression tests; scoped reports exclude global wallet top-ups | Verify live/staging Stripe flows, MongoDB replica-set transactions, wallet history/refunds and payslips |
 | Society isolation and release checks | ⚠️ Regression tested / live verification pending | Backend regression tests cover Admin company boundaries, Worker society assignments, scoped reads/aggregations and rejected writes | Run against a dedicated MongoDB test deployment; separate existing build/type-check failures from feature regressions |
-| Super Admin security | ⚠️ Partial by scope | Active-session list, single/other-session revocation, server-side logout and existing mutation confirmation | 2FA is deferred as requested; current login flow remains unchanged |
+| Super Admin security | ⚠️ Partial by scope | Active-session list, single/other-session revocation, server-side logout and optional email OTP sign-in | 2FA is deferred; password sign-in remains available |
 
 ## Additional Requested Features
 
@@ -214,14 +214,32 @@ Configure these variables in the backend environment (`Car-Wash-Booking-System-s
 | Core server and database | `DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | MongoDB connection and signed access/refresh tokens |
 | Stripe payments | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `APP_BASE_URL` | Booking and wallet checkout, webhook verification, and payment return URLs |
 | AamarPay | `AMRPAYID`, `AMRPAYKey`, `AMRPAYVERIFYURL`, `API_PUBLIC_URL` | Payment initiation and callback/transaction verification |
-| Email and booking reminders | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Email notifications and booking reminder delivery |
+| Email OTP authentication | `BREVO_API_KEY`, `BREVO_SENDER_NAME`, `BREVO_SENDER_EMAIL`, optional `BREVO_REPLY_TO` | Backend-only transactional login/reset OTPs and password-change confirmations; sender must be verified in Brevo |
+| Booking reminders and notifications | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Existing SMTP-based booking reminders and notifications |
 | Scheduled booking reminders | `CRON_SECRET` | Protects the five-minute booking-reminder endpoint configured in `Car-Wash-Booking-System-server/vercel.json` |
 | Image uploads | Local server filesystem | Saves files in `Car-Wash-Booking-System-server/uploads/images` and serves them from the API |
 | Super Admin bootstrap | `SUPER_ADMIN_SETUP_SECRET` | Protects initial Super Admin setup |
 | Web/API connectivity | `APP_BASE_URL`, `API_PUBLIC_URL`, `CORS_ALLOWED_ORIGINS` | Payment redirects, public callbacks, and allowed browser origins |
 | General server settings | `PORT`, `NODE_ENV`, `BCRYPT_SALT_ROUNDS`, `JWT_ACCESS_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN` | Server port, runtime mode, password hashing cost, and token lifetimes |
 
-Payment-provider and email credentials are only needed when those integrations are enabled; reminder delivery requires both SMTP and `CRON_SECRET`. Image uploads use the backend's local `uploads/images` directory and need no third-party image-provider key. The server must run on a host with persistent disk storage; Vercel serverless storage is ephemeral and cannot retain these uploads. The current AamarPay initiation code uses its sandbox URL; `AMRPAYURL` is listed in the backend config but is not currently used by that code path. The frontend `.env.example` contains no provider secrets.
+Email OTP login and password recovery use the backend's Brevo integration; no Brevo credentials belong in web or mobile configuration. Set a verified sender email and never commit API keys. Existing reminder delivery still uses SMTP and `CRON_SECRET`. Image uploads use the backend's local `uploads/images` directory and need no third-party image-provider key. The server must run on a host with persistent disk storage; Vercel serverless storage is ephemeral and cannot retain these uploads. The current AamarPay initiation code uses its sandbox URL; `AMRPAYURL` is listed in the backend config but is not currently used by that code path. The frontend `.env.example` contains no provider secrets.
+
+### Email OTP login and password recovery
+
+The backend centralizes email delivery through Brevo; web and React Native clients
+use the same versioned API and do not call Brevo directly. OTPs expire in five
+minutes, are single-use, and have five verification attempts. Resend has a
+60-second cooldown and up to five requests per email per 15 minutes. Password
+recovery verifies the OTP first, then uses a short-lived single-use reset token;
+the OTP itself cannot create a normal login session.
+
+Set `BREVO_API_KEY`, `BREVO_SENDER_NAME=Deverp`, `BREVO_SENDER_EMAIL`, and
+optionally `BREVO_REPLY_TO` in the backend's local `.env` or deployment
+environment. Verify the sender address in the Brevo account first. See
+`Car-Wash-Booking-System-server/README.md` for the request/response shapes and
+testing details. For local testing, mock Brevo's `POST /v3/smtp/email` endpoint
+and use non-production OTP accounts. Deploy the backend configuration before
+enabling email OTP options in the web and mobile applications.
 
 
 // On booking - 

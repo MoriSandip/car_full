@@ -84,10 +84,21 @@ access token or refresh token. Tokens issued before session tracking was enabled
 must sign in once again. The existing login flow and mutation confirmation
 dialog remain unchanged; 2FA has not been enabled.
 
-Admin, customer, and worker sign-in uses email and password and returns an
-access token directly. Login is rate-limited. Password recovery continues to
-use a single-use email code, so configure SMTP for password reset and email
-notifications.
+Email/password sign-in remains available. Admin, Super Admin, customer, and
+worker accounts can also sign in with a six-digit email OTP sent by the backend
+through Brevo.
+OTP codes are HMAC-hashed, expire after five minutes, allow five attempts, and
+are single-use. Resending is limited to one request per minute, with up to five
+requests per email in 15 minutes; OTP requests are also rate-limited by IP.
+The browser and mobile app never send email or generate OTPs directly.
+
+Password recovery uses a separate six-digit OTP followed by a short-lived,
+single-use reset token. Verifying a recovery code never creates a login
+session. Password changes invalidate existing sessions and send a confirmation
+email. Configure a verified Brevo sender with `BREVO_API_KEY`,
+`BREVO_SENDER_NAME`, `BREVO_SENDER_EMAIL`, and optionally `BREVO_REPLY_TO` in
+the backend environment. SMTP remains separately configurable for booking
+reminders and other existing notifications.
 
 Image uploads are stored on the API server in
 `Car-Wash-Booking-System-server/uploads/images` and served from
@@ -401,18 +412,35 @@ Admin endpoints:
   `action: "pay"` and optional `paymentReference`
 
 
-Password recovery is available for admin, customer, and worker sign-ins. Configure
-the SMTP variables above to email a single-use six-digit code. Codes expire in
-10 minutes and allow up to five verification attempts.
+Email OTP endpoints accept an optional account `role`. The backend infers the
+role when the email matches exactly one eligible account:
+
+- `POST /api/v1/auth/email/send-otp` and
+  `POST /api/v1/auth/email/resend-otp`: `{ "email": "user@example.com", "role": "customer" }`
+- `POST /api/v1/auth/email/verify-otp`:
+  `{ "email": "user@example.com", "role": "customer", "otp": "123456" }`
+- `POST /api/v1/auth/password/forgot-otp` and
+  `POST /api/v1/auth/password/resend-otp`: `{ "email": "user@example.com", "role": "CUSTOMER" }`
+- `POST /api/v1/auth/password/verify-otp`:
+  `{ "email": "user@example.com", "role": "CUSTOMER", "otp": "123456" }`
+- `POST /api/v1/auth/password/reset`:
+  `{ "resetToken": "...", "newPassword": "...", "confirmPassword": "..." }`
+
+Password recovery always returns the same request message whether or not an
+eligible account exists. Passwords must be 8-72 characters and contain an
+uppercase letter, lowercase letter, and number. MongoDB creates the OTP,
+throttle and reset-token expiry indexes from their Mongoose schemas.
 
 All login endpoints (`/api/v1/auth/login`,
 `/api/v1/auth/super-admin/login`, `/api/v1/auth/super-admin/register`,
 `/api/v1/customers/login`,
 `/api/v1/workers/login`, `/api/v1/auth/otp/request`, and
-`/api/v1/auth/otp/verify`) allow up to five requests per IP address in a
-rolling 15-minute window. Further requests receive HTTP 429 until the window
-expires. The default limiter store is in-memory and is per server process; use
-a shared rate-limit store for deployments running multiple server instances.
+`/api/v1/auth/otp/verify`) allow up to 15 requests per client device or IP
+address in a 15-minute window. Email OTP routes additionally allow up to 20
+requests per IP and five OTP requests per email in 15 minutes, with a 60-second
+resend cooldown. Further requests receive HTTP 429.
+The default limiter store is in-memory and is per server process; use a shared
+rate-limit store for deployments running multiple server instances.
 
 ## Worker schedule
 

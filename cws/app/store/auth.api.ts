@@ -30,16 +30,16 @@ type CustomerRegisterPayload = {
 };
 type PasswordResetRole = 'CUSTOMER' | 'WORKER';
 type PasswordResetRequest = {email: string; role: PasswordResetRole};
-type PasswordResetPayload = PasswordResetRequest & {
-  code: string;
+type PasswordResetPayload = {
+  resetToken: string;
   newPassword: string;
+  confirmPassword: string;
 };
 type LoginOtpRequest = {
   role: 'CUSTOMER' | 'WORKER';
-  channel: 'email' | 'phone';
-  identifier: string;
+  email: string;
 };
-type LoginOtpVerification = LoginOtpRequest & {code: string};
+type LoginOtpVerification = LoginOtpRequest & {otp: string};
 
 export const authApi = api.injectEndpoints({
   endpoints: builder => ({
@@ -62,11 +62,21 @@ export const authApi = api.injectEndpoints({
       query: body => ({url: '/workers/login', method: 'POST', body}),
     }),
     requestLoginOtp: builder.mutation<
-      ApiResponse<{destination: string; developmentOtp?: string}>,
+      ApiResponse<{destination?: string}>,
       LoginOtpRequest
     >({
       query: ({role, ...body}) => ({
-        url: '/auth/otp/request',
+        url: '/auth/email/send-otp',
+        method: 'POST',
+        body: {...body, role: role.toLowerCase()},
+      }),
+    }),
+    resendLoginOtp: builder.mutation<
+      ApiResponse<{destination?: string}>,
+      LoginOtpRequest
+    >({
+      query: ({role, ...body}) => ({
+        url: '/auth/email/resend-otp',
         method: 'POST',
         body: {...body, role: role.toLowerCase()},
       }),
@@ -76,7 +86,7 @@ export const authApi = api.injectEndpoints({
       LoginOtpVerification
     >({
       query: ({role, ...body}) => ({
-        url: '/auth/otp/verify',
+        url: '/auth/email/verify-otp',
         method: 'POST',
         body: {...body, role: role.toLowerCase()},
       }),
@@ -85,7 +95,19 @@ export const authApi = api.injectEndpoints({
       ApiResponse<null>,
       PasswordResetRequest
     >({
-      query: body => ({url: '/auth/password/forgot', method: 'POST', body}),
+      query: body => ({url: '/auth/password/forgot-otp', method: 'POST', body}),
+    }),
+    resendPasswordOtp: builder.mutation<
+      ApiResponse<null>,
+      PasswordResetRequest
+    >({
+      query: body => ({url: '/auth/password/resend-otp', method: 'POST', body}),
+    }),
+    verifyPasswordOtp: builder.mutation<
+      ApiResponse<{resetToken: string; expiresAt: string}>,
+      PasswordResetRequest & {otp: string}
+    >({
+      query: body => ({url: '/auth/password/verify-otp', method: 'POST', body}),
     }),
     resetPassword: builder.mutation<ApiResponse<null>, PasswordResetPayload>({
       query: body => ({url: '/auth/password/reset', method: 'POST', body}),
@@ -101,8 +123,11 @@ export const {
   useCustomerRegisterMutation,
   useWorkerLoginMutation,
   useRequestLoginOtpMutation,
+  useResendLoginOtpMutation,
   useVerifyLoginOtpMutation,
   useRequestPasswordResetMutation,
+  useResendPasswordOtpMutation,
+  useVerifyPasswordOtpMutation,
   useResetPasswordMutation,
   useLogoutMutation,
 } = authApi;

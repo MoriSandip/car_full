@@ -39,7 +39,7 @@ export const subscribeToRequestUi = (listener: () => void) => {
 export const getRequestUiSnapshot = () => snapshot;
 
 export const beginApiRequest = () => {
-  snapshot = {...snapshot, activeRequests: snapshot.activeRequests + 1};
+  snapshot = { ...snapshot, activeRequests: snapshot.activeRequests + 1 };
   listeners.forEach((listener) => listener());
 
   let finished = false;
@@ -54,9 +54,7 @@ export const beginApiRequest = () => {
   };
 };
 
-export const requestApiConfirmation = (
-  endpoint: string,
-): Promise<boolean> =>
+export const requestApiConfirmation = (endpoint: string): Promise<boolean> =>
   new Promise((resolve) => {
     const actionLabel = endpoint
       .replace(/Mutation$/, "")
@@ -81,8 +79,11 @@ const endpointsWithoutConfirmation = new Set([
   "customerLogin",
   "workerLogin",
   "requestLoginOtp",
+  "resendLoginOtp",
   "verifyLoginOtp",
   "forgotPassword",
+  "resendPasswordOtp",
+  "verifyPasswordOtp",
   "resetPassword",
   // BookingPage provides its own form or confirmation dialog for these actions.
   "createBooking",

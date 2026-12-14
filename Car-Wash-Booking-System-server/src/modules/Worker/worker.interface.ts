@@ -11,6 +11,7 @@ export type TWorker = {
   phone: string;
   password: string;
   status: keyof typeof WORKER_STATUS;
+  sessionVersion?: number;
   verificationStatus?: 'Pending' | 'Verified';
   verifiedAt?: Date | null;
   verifiedBy?: mongoose.Types.ObjectId | null;

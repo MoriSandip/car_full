@@ -1,186 +1,295 @@
-import { createHash, timingSafeEqual } from 'crypto';
-import { Buffer } from 'buffer';
+import { randomUUID } from 'crypto';
 import httpStatus from 'http-status';
-import jwt from 'jsonwebtoken';
+import jwt, { SignOptions } from 'jsonwebtoken';
 import AppError from '../../app/errors/AppError';
 import config from '../../app/config';
 import { Customer } from '../Customer/customer.model';
 import { Worker } from '../Worker/worker.model';
 import { User } from './auth.model';
 import { LoginOtp } from './loginOtp.model';
+import { EmailService } from './email.service';
+import { Company } from '../Company/company.model';
+import {
+  createOtp,
+  enforceEmailOtpThrottle,
+  hashOtp,
+  safeHashEquals,
+} from './emailOtp.utils';
+import { SuperAdminSessionService } from './superAdminSession.service';
+import { verifyToken } from './auth.utils';
 
-const DEVELOPMENT_OTP = '123456';
 const OTP_LIFETIME_MS = 5 * 60 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
 
 type TLoginOtpRequest = {
-  role: 'admin' | 'customer' | 'worker';
+  role?: 'admin' | 'superadmin' | 'customer' | 'worker';
   channel: 'email' | 'phone';
   identifier: string;
 };
 
-const normalizeIdentifier = (channel: TLoginOtpRequest['channel'], identifier: string) =>
+const normalizeIdentifier = (
+  channel: TLoginOtpRequest['channel'],
+  identifier: string,
+) =>
   channel === 'email' ? identifier.trim().toLowerCase() : identifier.trim();
 
-const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escapeRegex = (value: string) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const findAccount = async ({ role, channel, identifier }: TLoginOtpRequest) => {
-  const normalizedIdentifier = normalizeIdentifier(channel, identifier);
+  if (!role) return null;
   const field = channel === 'email' ? 'email' : 'phone';
-  if (role === 'admin') {
+  if (role === 'admin' || role === 'superadmin') {
     const value =
       channel === 'email'
-        ? { $regex: `^${escapeRegex(normalizedIdentifier)}$`, $options: 'i' }
-        : normalizedIdentifier;
+        ? { $regex: `^${escapeRegex(identifier)}$`, $options: 'i' }
+        : identifier;
     return User.findOne({
       [field]: value,
-      role: 'admin',
+      role: role === 'superadmin' ? 'superadmin' : 'admin',
     });
   }
   if (role === 'customer') {
-    return Customer.findOne({ [field]: normalizedIdentifier });
+    return Customer.findOne({ [field]: identifier });
   }
-  return Worker.findOne({ [field]: normalizedIdentifier });
+  return Worker.findOne({ [field]: identifier });
 };
 
-const hashOtp = (code: string) => createHash('sha256').update(code).digest('hex');
-
-const isAccountUnavailable = (role: TLoginOtpRequest['role'], account: {
-  toObject: () => Record<string, unknown>;
-}) => {
+const isAccountUnavailable = async (
+  role: NonNullable<TLoginOtpRequest['role']>,
+  account: { toObject: () => Record<string, unknown> },
+) => {
   const accountStatus = account.toObject() as {
     status?: string;
     userStatus?: string;
     isDeleted?: boolean;
+    companyId?: unknown;
+    adminRoleId?: unknown;
+    verificationStatus?: string;
   };
-  return (
+  const unavailable =
     accountStatus.isDeleted ||
-    (role !== 'admin' && accountStatus.status !== 'ACTIVE') ||
-    (role === 'admin' &&
-      ['blocked', 'block'].includes(String(accountStatus.userStatus)))
-  );
-};
+    (!['admin', 'superadmin'].includes(role) &&
+      accountStatus.status !== 'ACTIVE') ||
+    (['admin', 'superadmin'].includes(role) &&
+      ['blocked', 'block'].includes(String(accountStatus.userStatus))) ||
+    (role === 'worker' && accountStatus.verificationStatus === 'Pending');
+  if (unavailable) return true;
 
-const maskDestination = (channel: TLoginOtpRequest['channel'], identifier: string) => {
-  if (channel === 'email') {
-    const [name, domain] = identifier.split('@');
-    return `${name.slice(0, 1)}${'*'.repeat(Math.max(name.length - 1, 2))}@${domain}`;
+  if (
+    (role === 'customer' || role === 'worker') ||
+    (role === 'admin' && accountStatus.adminRoleId)
+  ) {
+    return !(await Company.exists({
+      _id: accountStatus.companyId,
+      status: 'ACTIVE',
+    }));
   }
-  return `${'*'.repeat(Math.max(identifier.length - 4, 4))}${identifier.slice(-4)}`;
+  return false;
 };
 
 const requestLoginOtp = async (payload: TLoginOtpRequest) => {
-  if (config.NODE_ENV === 'production') {
+  if (payload.channel === 'phone') {
     throw new AppError(
       httpStatus.SERVICE_UNAVAILABLE,
-      'OTP login is not configured for production yet.',
+      'Phone OTP is unavailable. Use email verification.',
     );
   }
 
   const identifier = normalizeIdentifier(payload.channel, payload.identifier);
-  const account = await findAccount({ ...payload, identifier });
-  if (!account) {
-    throw new AppError(httpStatus.NOT_FOUND, 'No account found for that email or phone number.');
+  if (payload.channel === 'email') {
+    await enforceEmailOtpThrottle(identifier);
   }
-
-  if (isAccountUnavailable(payload.role, account)) {
-    throw new AppError(httpStatus.FORBIDDEN, 'This account is inactive or blocked.');
+  let role = payload.role;
+  let account = await findAccount({ ...payload, identifier });
+  if (!role && payload.channel === 'email') {
+    const candidates = await Promise.all(
+      (['admin', 'superadmin', 'customer', 'worker'] as const).map(
+        async (candidateRole) => {
+          const candidate = await findAccount({
+            role: candidateRole,
+            channel: 'email',
+            identifier,
+          });
+          return candidate &&
+            !(await isAccountUnavailable(candidateRole, candidate))
+            ? { role: candidateRole, account: candidate }
+            : null;
+        },
+      ),
+    );
+    const available = candidates.filter(
+      (candidate): candidate is NonNullable<typeof candidate> =>
+        candidate !== null,
+    );
+    if (available.length === 1) {
+      role = available[0].role;
+      account = available[0].account;
+    } else {
+      return {};
+    }
   }
-
-  await LoginOtp.deleteMany({
-    role: payload.role,
-    channel: payload.channel,
-    identifier,
-  });
-  await LoginOtp.create({
-    role: payload.role,
+  if (!account || !role || (await isAccountUnavailable(role, account))) {
+    if (payload.channel === 'email') return {};
+    throw new AppError(
+      httpStatus.NOT_FOUND,
+      'No account found for that email or phone number.',
+    );
+  }
+  const code = createOtp();
+  const challenge = await LoginOtp.create({
+    role,
     channel: payload.channel,
     identifier,
     userId: String(account._id),
-    otpHash: hashOtp(DEVELOPMENT_OTP),
+    otpHash: hashOtp('login', role, identifier, code),
     expiresAt: new Date(Date.now() + OTP_LIFETIME_MS),
   });
+  await LoginOtp.deleteMany({
+    role,
+    channel: payload.channel,
+    identifier,
+    _id: { $ne: challenge._id },
+  });
 
-  return {
-    destination: maskDestination(payload.channel, identifier),
-    developmentOtp: DEVELOPMENT_OTP,
-  };
+  try {
+    await EmailService.sendOtp(identifier, 'login', code);
+  } catch (error) {
+    await challenge.deleteOne();
+    throw error;
+  }
+
+  return {};
 };
 
 const verifyLoginOtp = async (
   payload: TLoginOtpRequest & { code: string },
+  context?: { ip?: string; userAgent?: string },
 ) => {
-  if (config.NODE_ENV === 'production') {
-    throw new AppError(
-      httpStatus.SERVICE_UNAVAILABLE,
-      'OTP login is not configured for production yet.',
-    );
-  }
-
   const identifier = normalizeIdentifier(payload.channel, payload.identifier);
   const challenge = await LoginOtp.findOne({
-    role: payload.role,
+    ...(payload.role ? { role: payload.role } : {}),
     channel: payload.channel,
     identifier,
     expiresAt: { $gt: new Date() },
-  });
+  }).sort({ createdAt: -1 });
   if (!challenge) {
-    throw new AppError(httpStatus.UNAUTHORIZED, 'OTP is invalid or expired. Request a new code.');
+    throw new AppError(
+      httpStatus.UNAUTHORIZED,
+      'OTP is invalid or expired. Request a new code.',
+    );
   }
 
-  const submittedHash = Buffer.from(hashOtp(payload.code), 'hex');
-  const expectedHash = Buffer.from(challenge.otpHash, 'hex');
-  const matches = submittedHash.length === expectedHash.length &&
-    timingSafeEqual(submittedHash, expectedHash);
-
+  const role = challenge.role;
+  const matches = safeHashEquals(
+    hashOtp('login', role, identifier, payload.code),
+    challenge.otpHash,
+  );
   if (!matches) {
-    challenge.attempts += 1;
-    if (challenge.attempts >= MAX_OTP_ATTEMPTS) {
-      await challenge.deleteOne();
-      throw new AppError(httpStatus.TOO_MANY_REQUESTS, 'Too many incorrect OTP attempts. Request a new code.');
+    const updated = await LoginOtp.findOneAndUpdate(
+      { _id: challenge._id, attempts: { $lt: MAX_OTP_ATTEMPTS - 1 } },
+      { $inc: { attempts: 1 } },
+      { new: true },
+    );
+    if (!updated) {
+      await LoginOtp.deleteOne({ _id: challenge._id });
+      throw new AppError(
+        httpStatus.TOO_MANY_REQUESTS,
+        'Too many incorrect OTP attempts. Request a new code.',
+      );
     }
-    await challenge.save();
     throw new AppError(httpStatus.UNAUTHORIZED, 'Incorrect OTP.');
   }
 
-  const account = await findAccount({ ...payload, identifier });
+  const account = await findAccount({ ...payload, role, identifier });
   if (
     !account ||
     String(account._id) !== challenge.userId ||
-    isAccountUnavailable(payload.role, account)
+    (await isAccountUnavailable(role, account))
   ) {
-    await challenge.deleteOne();
-    throw new AppError(httpStatus.UNAUTHORIZED, 'Account could not be verified. Request a new code.');
+    await LoginOtp.deleteOne({ _id: challenge._id });
+    throw new AppError(
+      httpStatus.UNAUTHORIZED,
+      'Account could not be verified. Request a new code.',
+    );
   }
 
-  await challenge.deleteOne();
+  const consumed = await LoginOtp.deleteOne({
+    _id: challenge._id,
+    otpHash: challenge.otpHash,
+    expiresAt: { $gt: new Date() },
+  });
+  if (consumed.deletedCount !== 1) {
+    throw new AppError(
+      httpStatus.UNAUTHORIZED,
+      'OTP is invalid or expired. Request a new code.',
+    );
+  }
+
   const userData = account.toObject() as Record<string, unknown>;
   delete userData.password;
 
-  if (payload.role === 'admin') {
+  if (role === 'admin' || role === 'superadmin') {
+    const sessionId = userData.role === 'superadmin' ? randomUUID() : undefined;
+    const jwtPayload = {
+      userId: account._id,
+      email: String(userData.email ?? ''),
+      imageUrl: String(userData.imageUrl ?? ''),
+      role: String(userData.role ?? 'admin'),
+      sessionVersion: Number(userData.sessionVersion ?? 0),
+      ...(sessionId ? { sessionId } : {}),
+    };
     const accessToken = jwt.sign(
-      {
-        userId: account._id,
-        email: String(userData.email ?? ''),
-        imageUrl: String(userData.imageUrl ?? ''),
-        role: 'admin',
-        sessionVersion: Number(userData.sessionVersion ?? 0),
-      },
+      jwtPayload,
       config.jwt_access_secret as string,
-      { expiresIn: '1d' },
+      {
+        expiresIn: config.jwt_access_expires_in as SignOptions['expiresIn'],
+      },
     );
-    return { accessToken, user: userData, role: 'admin' };
+    const refreshToken = jwt.sign(
+      jwtPayload,
+      config.jwt_refresh_secret as string,
+      {
+        expiresIn: config.jwt_refresh_expires_in as SignOptions['expiresIn'],
+      },
+    );
+    if (sessionId) {
+      const refreshPayload = verifyToken(
+        refreshToken,
+        config.jwt_refresh_secret as string,
+      );
+      if (!refreshPayload.exp) {
+        throw new AppError(
+          httpStatus.INTERNAL_SERVER_ERROR,
+          'Admin session expiry could not be determined.',
+        );
+      }
+      await SuperAdminSessionService.createSession({
+        sessionId,
+        userId: account._id,
+        sessionVersion: Number(userData.sessionVersion ?? 0),
+        ip: context?.ip,
+        userAgent: context?.userAgent,
+        expiresAt: new Date(refreshPayload.exp * 1000),
+      });
+    }
+    return { accessToken, refreshToken, user: userData, role: userData.role };
   }
 
-  const role = payload.role === 'customer' ? 'CUSTOMER' : 'WORKER';
+  const userRole = role === 'customer' ? 'CUSTOMER' : 'WORKER';
   const accessToken = jwt.sign(
-    { sub: String(account._id), role, email: account.email },
+    {
+      sub: String(account._id),
+      role: userRole,
+      email: account.email,
+      sessionVersion: Number(userData.sessionVersion ?? 0),
+    },
     config.jwt_access_secret as string,
     { expiresIn: '1d' },
   );
-  return payload.role === 'customer'
-    ? { accessToken, customer: userData, role }
-    : { accessToken, worker: userData, role };
+  return role === 'customer'
+    ? { accessToken, customer: userData, role: userRole }
+    : { accessToken, worker: userData, role: userRole };
 };
 
 export const LoginOtpService = { requestLoginOtp, verifyLoginOtp };

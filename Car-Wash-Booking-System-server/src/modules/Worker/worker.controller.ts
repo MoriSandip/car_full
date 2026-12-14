@@ -114,6 +114,7 @@ const workerLogin = catchAsync(async (req, res) => {
       sub: String(worker._id),
       role: 'WORKER',
       email: worker.email,
+      sessionVersion: Number(worker.sessionVersion ?? 0),
     },
     config.jwt_access_secret as string,
     { expiresIn: '1d' },

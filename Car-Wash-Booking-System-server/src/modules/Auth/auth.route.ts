@@ -7,6 +7,7 @@ import { USER_ROLE } from './auth.constant';
 import { PasswordResetControllers } from './passwordReset.controller';
 import { PasswordResetValidation } from './passwordReset.validation';
 import loginRateLimiter from '../../app/middlewares/loginRateLimiter';
+import otpRateLimiter from '../../app/middlewares/otpRateLimiter';
 import { LoginOtpControllers } from './loginOtp.controller';
 import { LoginOtpValidation } from './loginOtp.validation';
 // import { UserService } from './auth.service';
@@ -69,24 +70,72 @@ route.delete(
 route.post(
   '/otp/request',
   loginRateLimiter,
+  otpRateLimiter,
   validateRequest(LoginOtpValidation.loginOtpRequestValidationSchema),
   LoginOtpControllers.requestLoginOtp,
 );
 route.post(
   '/otp/verify',
   loginRateLimiter,
+  otpRateLimiter,
   validateRequest(LoginOtpValidation.loginOtpVerifyValidationSchema),
   LoginOtpControllers.verifyLoginOtp,
 );
 route.post(
+  '/email/send-otp',
+  loginRateLimiter,
+  otpRateLimiter,
+  validateRequest(LoginOtpValidation.emailLoginOtpRequestValidationSchema),
+  LoginOtpControllers.sendEmailOtp,
+);
+route.post(
+  '/email/resend-otp',
+  loginRateLimiter,
+  otpRateLimiter,
+  validateRequest(LoginOtpValidation.emailLoginOtpRequestValidationSchema),
+  LoginOtpControllers.sendEmailOtp,
+);
+route.post(
+  '/email/verify-otp',
+  loginRateLimiter,
+  otpRateLimiter,
+  validateRequest(LoginOtpValidation.emailLoginOtpVerifyValidationSchema),
+  LoginOtpControllers.verifyEmailOtp,
+);
+route.post(
   '/password/forgot',
   loginRateLimiter,
+  otpRateLimiter,
   validateRequest(PasswordResetValidation.requestPasswordResetValidationSchema),
   PasswordResetControllers.requestPasswordReset,
 );
 route.post(
+  '/password/forgot-otp',
+  loginRateLimiter,
+  otpRateLimiter,
+  validateRequest(PasswordResetValidation.requestPasswordResetValidationSchema),
+  PasswordResetControllers.requestPasswordReset,
+);
+route.post(
+  '/password/resend-otp',
+  loginRateLimiter,
+  otpRateLimiter,
+  validateRequest(PasswordResetValidation.requestPasswordResetValidationSchema),
+  PasswordResetControllers.requestPasswordReset,
+);
+route.post(
+  '/password/verify-otp',
+  loginRateLimiter,
+  otpRateLimiter,
+  validateRequest(
+    PasswordResetValidation.verifyPasswordResetOtpValidationSchema,
+  ),
+  PasswordResetControllers.verifyPasswordResetOtp,
+);
+route.post(
   '/password/reset',
   loginRateLimiter,
+  otpRateLimiter,
   validateRequest(PasswordResetValidation.resetPasswordValidationSchema),
   PasswordResetControllers.resetPassword,
 );

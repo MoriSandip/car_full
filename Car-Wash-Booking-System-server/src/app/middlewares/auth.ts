@@ -161,6 +161,15 @@ const auth = (...requiredRoles: string[]) => {
             'Worker account is inactive!',
           );
         }
+        if (
+          Number(decoded.sessionVersion ?? 0) !==
+          Number(worker.sessionVersion ?? 0)
+        ) {
+          throw new AppError(
+            httpStatus.UNAUTHORIZED,
+            'Your session has been revoked. Please sign in again.',
+          );
+        }
         const societyIds = worker.societyIds ?? [];
         if (societyIds.length === 0) {
           throw new AppError(
@@ -243,6 +252,15 @@ const auth = (...requiredRoles: string[]) => {
           throw new AppError(
             httpStatus.FORBIDDEN,
             'Customer account is inactive!',
+          );
+        }
+        if (
+          Number(decoded.sessionVersion ?? 0) !==
+          Number(customer.sessionVersion ?? 0)
+        ) {
+          throw new AppError(
+            httpStatus.UNAUTHORIZED,
+            'Your session has been revoked. Please sign in again.',
           );
         }
         const company = await Company.findOne({

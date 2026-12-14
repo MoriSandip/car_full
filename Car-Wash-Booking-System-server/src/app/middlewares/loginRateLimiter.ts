@@ -13,7 +13,7 @@ const loginRateLimiter = rateLimit({
       return `device:${deviceId.toLowerCase()}`;
     }
 
-    return `ip:${ipKeyGenerator(req.ip)}`;
+    return `ip:${ipKeyGenerator(req.ip ?? '127.0.0.1')}`;
   },
   standardHeaders: true,
   legacyHeaders: false,

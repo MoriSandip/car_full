@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Alert,
   PermissionsAndroid,
@@ -37,7 +37,10 @@ import {
   useCustomerRegisterMutation,
   useRequestLoginOtpMutation,
   useRequestPasswordResetMutation,
+  useResendLoginOtpMutation,
+  useResendPasswordOtpMutation,
   useResetPasswordMutation,
+  useVerifyPasswordOtpMutation,
   useVerifyLoginOtpMutation,
   useWorkerLoginMutation,
   userFromLogin,
@@ -76,15 +79,17 @@ const AuthScreen = ({
   const [loginMethod, setLoginMethod] = useState<'password' | 'otp'>(
     'password',
   );
-  const [otpChannel, setOtpChannel] = useState<'email' | 'phone'>('email');
   const [otpIdentifier, setOtpIdentifier] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [otpRequested, setOtpRequested] = useState(false);
-  const [otpDestination, setOtpDestination] = useState('');
-  const [developmentOtp, setDevelopmentOtp] = useState('');
+  const [loginResendSeconds, setLoginResendSeconds] = useState(0);
   const [password, setPassword] = useState('');
   const [resetCode, setResetCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [resetToken, setResetToken] = useState('');
+  const [passwordResetComplete, setPasswordResetComplete] = useState(false);
+  const [resetResendSeconds, setResetResendSeconds] = useState(0);
   const [recovering, setRecovering] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
   const [error, setError] = useState('');
@@ -97,14 +102,20 @@ const AuthScreen = ({
   const [otpCodeError, setOtpCodeError] = useState('');
   const [resetCodeError, setResetCodeError] = useState('');
   const [newPasswordError, setNewPasswordError] = useState('');
+  const [confirmPasswordError, setConfirmPasswordError] = useState('');
 
   const [customerLogin, customerState] = useCustomerLoginMutation();
   const [workerLogin, workerState] = useWorkerLoginMutation();
   const [requestLoginOtp, requestOtpState] = useRequestLoginOtpMutation();
+  const [resendLoginOtp, resendLoginOtpState] = useResendLoginOtpMutation();
   const [verifyLoginOtp, verifyOtpState] = useVerifyLoginOtpMutation();
   const [registerCustomer, registerState] = useCustomerRegisterMutation();
   const [requestPasswordReset, requestResetState] =
     useRequestPasswordResetMutation();
+  const [resendPasswordOtp, resendPasswordOtpState] =
+    useResendPasswordOtpMutation();
+  const [verifyPasswordOtp, verifyPasswordOtpState] =
+    useVerifyPasswordOtpMutation();
   const [resetPassword, resetPasswordState] = useResetPasswordMutation();
   const isLoading =
     customerState.isLoading ||
@@ -112,7 +123,30 @@ const AuthScreen = ({
     registerState.isLoading ||
     requestResetState.isLoading ||
     resetPasswordState.isLoading;
-  const isOtpLoading = requestOtpState.isLoading || verifyOtpState.isLoading;
+  const isOtpLoading =
+    requestOtpState.isLoading ||
+    resendLoginOtpState.isLoading ||
+    verifyOtpState.isLoading ||
+    resendPasswordOtpState.isLoading ||
+    verifyPasswordOtpState.isLoading;
+
+  useEffect(() => {
+    if (loginResendSeconds <= 0) return;
+    const timer = setTimeout(
+      () => setLoginResendSeconds(seconds => seconds - 1),
+      1000,
+    );
+    return () => clearTimeout(timer);
+  }, [loginResendSeconds]);
+
+  useEffect(() => {
+    if (resetResendSeconds <= 0) return;
+    const timer = setTimeout(
+      () => setResetResendSeconds(seconds => seconds - 1),
+      1000,
+    );
+    return () => clearTimeout(timer);
+  }, [resetResendSeconds]);
 
   const selectProfileImage = async (source: 'camera' | 'library') => {
     setError('');
@@ -207,9 +241,12 @@ const AuthScreen = ({
     setCodeSent(false);
     setOtpRequested(false);
     setOtpCode('');
-    setOtpDestination('');
-    setDevelopmentOtp('');
+    setLoginResendSeconds(0);
     setResetCode('');
+    setResetToken('');
+    setResetResendSeconds(0);
+    setConfirmPassword('');
+    setConfirmPasswordError('');
     setError('');
     setNotice('');
     setEmailError('');
@@ -225,13 +262,10 @@ const AuthScreen = ({
   const handleRequestLoginOtp = async () => {
     setError('');
     setNotice('');
-    if (!otpIdentifier.trim()) {
-      setOtpIdentifierError('Enter your registered identifier.');
-      setError(
-        `Enter your registered ${
-          otpChannel === 'email' ? 'email address' : 'phone number'
-        }.`,
-      );
+    const normalizedEmail = otpIdentifier.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setOtpIdentifierError('Enter a valid email address.');
+      setError('Enter a valid email address.');
       return;
     }
     setOtpIdentifierError('');
@@ -239,12 +273,25 @@ const AuthScreen = ({
     try {
       const response = await requestLoginOtp({
         role,
-        channel: otpChannel,
-        identifier: otpIdentifier.trim(),
+        email: normalizedEmail,
       }).unwrap();
       setOtpRequested(true);
-      setOtpDestination(response.data.destination);
-      setDevelopmentOtp(response.data.developmentOtp ?? '');
+      setLoginResendSeconds(60);
+      setOtpCode('');
+      setNotice(response.message);
+    } catch (requestError) {
+      setError(readError(requestError));
+    }
+  };
+
+  const handleResendLoginOtp = async () => {
+    setError('');
+    try {
+      const response = await resendLoginOtp({
+        role,
+        email: otpIdentifier.trim().toLowerCase(),
+      }).unwrap();
+      setLoginResendSeconds(60);
       setOtpCode('');
       setNotice(response.message);
     } catch (requestError) {
@@ -264,9 +311,8 @@ const AuthScreen = ({
     try {
       const response = await verifyLoginOtp({
         role,
-        channel: otpChannel,
-        identifier: otpIdentifier.trim(),
-        code: otpCode,
+        email: otpIdentifier.trim().toLowerCase(),
+        otp: otpCode,
       }).unwrap();
       dispatch(setCredentials(userFromLogin(response, role)));
     } catch (requestError) {
@@ -290,7 +336,44 @@ const AuthScreen = ({
         role,
       }).unwrap();
       setCodeSent(true);
+      setResetResendSeconds(60);
       setNotice(response.message);
+    } catch (requestError) {
+      setError(readError(requestError));
+    }
+  };
+
+  const handleResendPasswordOtp = async () => {
+    setError('');
+    try {
+      const response = await resendPasswordOtp({
+        email: email.trim().toLowerCase(),
+        role,
+      }).unwrap();
+      setResetResendSeconds(60);
+      setResetCode('');
+      setNotice(response.message);
+    } catch (requestError) {
+      setError(readError(requestError));
+    }
+  };
+
+  const handleVerifyPasswordOtp = async () => {
+    setError('');
+    if (resetCode.length !== 6) {
+      setResetCodeError('Enter the 6-digit code from your email.');
+      setError('Enter the 6-digit code from your email.');
+      return;
+    }
+    setResetCodeError('');
+    try {
+      const result = await verifyPasswordOtp({
+        email: email.trim().toLowerCase(),
+        role,
+        otp: resetCode,
+      }).unwrap();
+      setResetToken(result.data.resetToken);
+      setNotice(result.message);
     } catch (requestError) {
       setError(readError(requestError));
     }
@@ -299,32 +382,39 @@ const AuthScreen = ({
   const handleResetPassword = async () => {
     setError('');
     setNotice('');
-    if (resetCode.length !== 6) {
-      setResetCodeError('Enter the 6-digit code from your email.');
-      setError('Enter the 6-digit code from your email.');
+    if (
+      newPassword.length < 8 ||
+      newPassword.length > 72 ||
+      !/[a-z]/.test(newPassword) ||
+      !/[A-Z]/.test(newPassword) ||
+      !/\d/.test(newPassword)
+    ) {
+      setNewPasswordError('Use 8-72 characters with uppercase, lowercase, and a number.');
+      setError('Choose a stronger password.');
       return;
     }
-    if (newPassword.length < 8 || newPassword.length > 72) {
-      setNewPasswordError('Choose a password between 8 and 72 characters.');
-      setError('Choose a password between 8 and 72 characters.');
+    if (newPassword !== confirmPassword) {
+      setConfirmPasswordError('Passwords do not match.');
+      setError('Passwords do not match.');
       return;
     }
-    setResetCodeError('');
     setNewPasswordError('');
+    setConfirmPasswordError('');
 
     try {
-      const response = await resetPassword({
-        email: email.trim().toLowerCase(),
-        role,
-        code: resetCode,
+      await resetPassword({
+        resetToken,
         newPassword,
+        confirmPassword,
       }).unwrap();
       setRecovering(false);
       setCodeSent(false);
+      setResetToken('');
       setResetCode('');
       setNewPassword('');
+      setConfirmPassword('');
       setPassword('');
-      setNotice(response.message);
+      setPasswordResetComplete(true);
     } catch (requestError) {
       setError(readError(requestError));
     }
@@ -390,6 +480,22 @@ const AuthScreen = ({
     }
   };
 
+  if (passwordResetComplete) {
+    return (
+      <Page contentStyle={styles.page}>
+        <Card style={styles.authCard}>
+          <Text style={styles.cardLabel}>PASSWORD RESET COMPLETE</Text>
+          <Text>Your password has been changed successfully.</Text>
+          <Text>Sign in with your new password to continue.</Text>
+          <ActionButton
+            title="Return to sign in"
+            onPress={() => setPasswordResetComplete(false)}
+          />
+        </Card>
+      </Page>
+    );
+  }
+
   return (
       <Page contentStyle={styles.page}>
         <LinearGradient
@@ -408,8 +514,10 @@ const AuthScreen = ({
           <View style={styles.heroCopy}>
             <Text style={styles.heroTitle}>
               {recovering
-                ? codeSent
+                ? resetToken
                   ? 'Set a new password'
+                  : codeSent
+                  ? 'Verify your email'
                   : 'Reset password'
                 : registering
                 ? 'Create account'
@@ -417,8 +525,10 @@ const AuthScreen = ({
             </Text>
             <Text style={styles.heroSubtitle}>
               {recovering
-                ? codeSent
-                  ? `Enter the code sent to ${email}`
+                ? resetToken
+                  ? 'Choose a new password for your account.'
+                  : codeSent
+                  ? `Enter the 6-digit code sent to ${email}`
                   : 'We will send a one-time reset code.'
                 : role === 'CUSTOMER'
                 ? 'Book a wash and keep every detail in one place.'
@@ -464,6 +574,7 @@ const AuthScreen = ({
                   setLoginMethod(method);
                   setOtpRequested(false);
                   setOtpCode('');
+                  setLoginResendSeconds(0);
                   setError('');
                   setNotice('');
                 }}
@@ -598,74 +709,29 @@ const AuthScreen = ({
           )}
           {!recovering && !registering && loginMethod === 'otp' && (
             <>
-              <View style={styles.otpChannelSwitch}>
-                {(['email', 'phone'] as const).map(channel => (
-                  <Pressable
-                    key={channel}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: otpChannel === channel }}
-                    onPress={() => {
-                      setOtpChannel(channel);
-                      setOtpRequested(false);
-                      setOtpCode('');
-                      setError('');
-                      setNotice('');
-                    }}
-                    style={[
-                      styles.otpChannelOption,
-                      otpChannel === channel && styles.otpChannelSelected,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.roleText,
-                        otpChannel === channel && styles.roleTextSelected,
-                      ]}
-                    >
-                      {channel === 'email' ? 'Email' : 'Phone'}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
               <TextField
-                accessibilityLabel={
-                  otpChannel === 'email'
-                    ? 'Registered email address'
-                    : 'Registered phone number'
-                }
-                placeholder={
-                  otpChannel === 'email'
-                    ? 'Registered email address'
-                    : 'Registered phone number'
-                }
+                accessibilityLabel="Registered email address"
+                placeholder="Registered email address"
                 value={otpIdentifier}
                 onChangeText={value => {
                   setOtpIdentifier(value);
                   setOtpIdentifierError('');
                   setOtpRequested(false);
                   setOtpCode('');
-                  setOtpDestination('');
-                  setDevelopmentOtp('');
+                  setLoginResendSeconds(0);
                 }}
                 autoCapitalize="none"
-                autoComplete={otpChannel === 'email' ? 'email' : 'tel'}
-                keyboardType={
-                  otpChannel === 'email' ? 'email-address' : 'phone-pad'
-                }
+                autoComplete="email"
+                keyboardType="email-address"
                 invalid={Boolean(otpIdentifierError)}
                 error={otpIdentifierError}
-                textContentType={
-                  otpChannel === 'email' ? 'emailAddress' : 'telephoneNumber'
-                }
+                textContentType="emailAddress"
                 returnKeyType="next"
               />
               {otpRequested && (
                 <>
                   <Text style={styles.otpHint}>
-                    OTP destination: {otpDestination}
-                    {developmentOtp
-                      ? ` - Development OTP: ${developmentOtp}`
-                      : ''}
+                    If the email matches an active account, a code has been sent. It expires in 5 minutes.
                   </Text>
                   <TextField
                     accessibilityLabel="6-digit login OTP"
@@ -685,10 +751,14 @@ const AuthScreen = ({
                   />
                   <Pressable
                     accessibilityRole="button"
-                    disabled={isOtpLoading}
-                    onPress={handleRequestLoginOtp}
+                    disabled={isOtpLoading || loginResendSeconds > 0}
+                    onPress={handleResendLoginOtp}
                   >
-                    <Text style={styles.footerLink}>Resend OTP</Text>
+                    <Text style={styles.footerLink}>
+                      {loginResendSeconds > 0
+                        ? `Resend code in ${loginResendSeconds}s`
+                        : 'Resend code'}
+                    </Text>
                   </Pressable>
                 </>
               )}
@@ -720,26 +790,28 @@ const AuthScreen = ({
               returnKeyType="next"
             />
           )}
-          {recovering && codeSent ? (
+          {recovering && codeSent && !resetToken ? (
+            <TextField
+              accessibilityLabel="6-digit reset code"
+              placeholder="6-digit reset code"
+              value={resetCode}
+              onChangeText={value => {
+                setResetCode(value.replace(/\D/g, '').slice(0, 6));
+                setResetCodeError('');
+              }}
+              invalid={Boolean(resetCodeError)}
+              error={resetCodeError}
+              keyboardType="number-pad"
+              autoComplete="one-time-code"
+              maxLength={6}
+              returnKeyType="done"
+              onSubmitEditing={handleVerifyPasswordOtp}
+            />
+          ) : recovering && resetToken ? (
             <>
               <TextField
-                accessibilityLabel="6-digit reset code"
-                placeholder="6-digit reset code"
-                value={resetCode}
-                onChangeText={value => {
-                  setResetCode(value.replace(/\D/g, '').slice(0, 6));
-                  setResetCodeError('');
-                }}
-                invalid={Boolean(resetCodeError)}
-                error={resetCodeError}
-                keyboardType="number-pad"
-                autoComplete="one-time-code"
-                maxLength={6}
-                returnKeyType="next"
-              />
-              <TextField
                 accessibilityLabel="New password"
-                placeholder="New password (8+ characters)"
+                placeholder="New password (upper/lowercase and number)"
                 value={newPassword}
                 onChangeText={value => {
                   setNewPassword(value);
@@ -747,6 +819,23 @@ const AuthScreen = ({
                 }}
                 invalid={Boolean(newPasswordError)}
                 error={newPasswordError}
+                secureTextEntry
+                autoCapitalize="none"
+                textContentType="newPassword"
+                maxLength={72}
+                returnKeyType="done"
+                onSubmitEditing={handleResetPassword}
+              />
+              <TextField
+                accessibilityLabel="Confirm new password"
+                placeholder="Confirm new password"
+                value={confirmPassword}
+                onChangeText={value => {
+                  setConfirmPassword(value);
+                  setConfirmPasswordError('');
+                }}
+                invalid={Boolean(confirmPasswordError)}
+                error={confirmPasswordError}
                 secureTextEntry
                 autoCapitalize="none"
                 textContentType="newPassword"
@@ -782,8 +871,10 @@ const AuthScreen = ({
               isLoading || isOtpLoading
                 ? 'Please wait...'
                 : recovering
-                ? codeSent
-                  ? 'Reset password'
+                  ? resetToken
+                    ? 'Reset password'
+                    : codeSent
+                    ? 'Verify reset code'
                   : 'Send reset code'
                 : registering
                 ? 'Create account'
@@ -795,8 +886,10 @@ const AuthScreen = ({
             }
             onPress={
               recovering
-                ? codeSent
+                ? resetToken
                   ? handleResetPassword
+                  : codeSent
+                  ? handleVerifyPasswordOtp
                   : handleRequestReset
                 : loginMethod === 'otp' && !registering
                 ? otpRequested
@@ -815,19 +908,27 @@ const AuthScreen = ({
               onPress={() => {
                 setRecovering(false);
                 setCodeSent(false);
+                setResetToken('');
+                setResetCode('');
+                setResetResendSeconds(0);
+                setConfirmPassword('');
                 setError('');
                 setNotice('');
               }}
             >
               <Text style={styles.footerLink}>Return to sign in</Text>
             </Pressable>
-            {codeSent ? (
+            {codeSent && !resetToken ? (
               <Pressable
                 accessibilityRole="button"
-                disabled={isLoading}
-                onPress={handleRequestReset}
+                disabled={isLoading || resetResendSeconds > 0}
+                onPress={handleResendPasswordOtp}
               >
-                <Text style={styles.footerLink}>Resend code</Text>
+                <Text style={styles.footerLink}>
+                  {resetResendSeconds > 0
+                    ? `Resend code in ${resetResendSeconds}s`
+                    : 'Resend code'}
+                </Text>
               </Pressable>
             ) : null}
           </View>
@@ -853,6 +954,9 @@ const AuthScreen = ({
                 accessibilityRole="button"
                 onPress={() => {
                   setRecovering(true);
+                  setCodeSent(false);
+                  setResetToken('');
+                  setResetCode('');
                   setError('');
                   setNotice('');
                 }}
@@ -869,6 +973,9 @@ const AuthScreen = ({
                 accessibilityRole="button"
                 onPress={() => {
                   setRecovering(true);
+                  setCodeSent(false);
+                  setResetToken('');
+                  setResetCode('');
                   setError('');
                   setNotice('');
                 }}
@@ -1028,7 +1135,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: '#E8EEF1',
   },
-  otpChannelSwitch: { flexDirection: 'row', gap: 8 },
   otpChannelOption: { flex: 1, alignItems: 'center', paddingVertical: 10 },
   otpChannelSelected: {
     backgroundColor: colors.surface,

@@ -49,8 +49,11 @@ const supportAuthExemptEndpoints = new Set([
   "registerSuperAdmin",
   "logoutSuperAdminSession",
   "requestLoginOtp",
+  "resendLoginOtp",
   "verifyLoginOtp",
   "forgotPassword",
+  "resendPasswordOtp",
+  "verifyPasswordOtp",
   "resetPassword",
   "workerLogin",
   "customerLogin",
@@ -101,7 +104,7 @@ const baseQueryWithSessionExpiry: BaseQueryFn<
         error: {
           status: "CUSTOM_ERROR",
           error: "ACTION_CANCELLED",
-          data: {code: "ACTION_CANCELLED", message: "Action cancelled."},
+          data: { code: "ACTION_CANCELLED", message: "Action cancelled." },
         },
       };
     }
@@ -161,7 +164,13 @@ const baseQueryWithSessionExpiry: BaseQueryFn<
 export const baseApi = createApi({
   reducerPath: "baseApi",
   baseQuery: baseQueryWithSessionExpiry,
-  tagTypes: ["booking", "service", "services", "user", "Slot", "car",
+  tagTypes: [
+    "booking",
+    "service",
+    "services",
+    "user",
+    "Slot",
+    "car",
     "society",
     "flat",
     "membership",
@@ -169,7 +178,7 @@ export const baseApi = createApi({
     "Booking",
     "BookingNew",
     "Worker",
-    'Customer',
+    "Customer",
     "plan",
     "Offer",
     "Attendance",
