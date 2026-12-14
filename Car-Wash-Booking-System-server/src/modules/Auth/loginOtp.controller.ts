@@ -24,7 +24,7 @@ const requestLoginOtp = catchAsync(async (req, res) => {
     success: true,
     message:
       req.body.channel === 'email'
-        ? 'If an active account matches that email, a verification code has been sent.'
+        ? 'Verification code sent.'
         : 'OTP request completed.',
     data: result,
   });
@@ -132,8 +132,7 @@ const sendEmailOtp = catchAsync(async (req, res) => {
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
-    message:
-      'If an active account matches that email, a verification code has been sent.',
+    message: 'Verification code sent.',
     data: {},
   });
 });

@@ -134,7 +134,7 @@ export const createComplimentaryBookingValidationSchema = z.object({
   body: z
     .object({
       membershipId: objectId,
-      serviceId: objectId,
+      complimentaryServiceId: objectId,
       bookingDate: z.coerce.date(),
       bookingTime: z
         .string()

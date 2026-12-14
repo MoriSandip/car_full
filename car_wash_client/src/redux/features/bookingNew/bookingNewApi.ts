@@ -36,7 +36,8 @@ export type BookingNew = {
   carId: BookingReference;
   customerId?: BookingReference;
   workerId?: BookingReference;
-  serviceId: BookingReference;
+  serviceId?: BookingReference;
+  complimentaryServiceId?: BookingReference;
   membershipId?: BookingReference;
   bookingDate: string;
   bookingTime: string;
@@ -271,7 +272,7 @@ export const bookingNewApi = baseApi.injectEndpoints({
       { data: BookingNew },
       {
         membershipId: string;
-        serviceId: string;
+        complimentaryServiceId: string;
         bookingDate: string;
         bookingTime: string;
         remarks?: string;

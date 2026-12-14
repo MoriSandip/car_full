@@ -33,7 +33,7 @@ const getAccount = (role: PasswordResetRole, email: string) => {
   return Worker.findOne({ email, status: 'ACTIVE' });
 };
 
-const resolveAccount = async (
+const resolveAccounts = async (
   email: string,
   requestedRole?: PasswordResetRole,
 ) => {
@@ -46,12 +46,8 @@ const resolveAccount = async (
       account: await getAccount(role, email),
     })),
   );
-  const active = candidates.filter((candidate) => candidate.account !== null);
-  return active.length === 1 ? active[0] : null;
+  return candidates.filter((candidate) => candidate.account !== null);
 };
-
-const genericRequestMessage =
-  'If an active account matches those details, a reset code has been sent.';
 
 const requestPasswordReset = async (
   emailInput: string,
@@ -59,9 +55,20 @@ const requestPasswordReset = async (
 ) => {
   const email = emailInput.trim().toLowerCase();
   await enforceEmailOtpThrottle(email);
-  const resolved = await resolveAccount(email, requestedRole);
-  if (!resolved?.account) return genericRequestMessage;
-  const role = resolved.role;
+  const accounts = await resolveAccounts(email, requestedRole);
+  if (accounts.length === 0) {
+    throw new AppError(
+      httpStatus.NOT_FOUND,
+      'User does not exist for that email and role.',
+    );
+  }
+  if (accounts.length > 1) {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      'Select the role for this email address.',
+    );
+  }
+  const { role } = accounts[0];
 
   const code = createOtp();
   const expiresAt = new Date(Date.now() + OTP_TTL_MS);
@@ -86,7 +93,7 @@ const requestPasswordReset = async (
     await PasswordReset.deleteOne({ _id: challenge._id });
     throw error;
   }
-  return genericRequestMessage;
+  return 'A password reset code has been sent to your account email.';
 };
 
 const verifyPasswordResetOtp = async (

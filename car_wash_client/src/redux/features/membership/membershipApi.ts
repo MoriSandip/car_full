@@ -19,6 +19,7 @@ type MembershipRelation =
       flatName?: string;
       planName?: string;
       title?: string;
+      dailyWashServiceId?: string | { _id?: string; name?: string };
     };
 
 export interface TMembership {
@@ -27,6 +28,7 @@ export interface TMembership {
   flatId: MembershipRelation;
   carId: MembershipRelation;
   planId: MembershipRelation;
+  dailyWashServiceIdSnapshot?: string | { _id?: string } | null;
   offerId?: MembershipRelation;
   startDate: string;
   endDate: string;

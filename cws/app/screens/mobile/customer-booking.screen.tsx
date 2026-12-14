@@ -56,6 +56,15 @@ const monthBounds = (date: Date) => ({
 const idOf = (value: string | { _id?: string } | undefined) =>
   typeof value === 'string' ? value : value?._id ?? '';
 
+const getMembershipWashServiceId = (membership?: Membership) => {
+  if (!membership) return '';
+  const snapshotId = idOf(membership.dailyWashServiceIdSnapshot ?? undefined);
+  if (snapshotId) return snapshotId;
+  return typeof membership.planId === 'object'
+    ? idOf(membership.planId.dailyWashServiceId)
+    : '';
+};
+
 const errorText = (error: unknown) => {
   const value = error as { data?: { message?: string }; message?: string };
   return value.data?.message || value.message || 'Could not create booking.';
@@ -125,7 +134,9 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
   const selectedSocietyId = idOf(selectedCar?.societyId);
   const servicesQuery = useGetWashServicesQuery(
     selectedSocietyId || undefined,
-    { skip: !bookingMode || !selectedSocietyId },
+    {
+      skip: !bookingMode || !selectedSocietyId,
+    },
   );
   const publicSettingsQuery = useGetPublicAppSettingsQuery(
     selectedSocietyId || undefined,
@@ -137,58 +148,12 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
   const { from, to } = monthBounds(month);
   const availabilityFrom = startDate || from;
   const availabilityTo = endDate || startDate || to;
-  const slotsQuery = useGetAvailableSlotsQuery(
-    {
-      serviceId,
-      societyId: selectedSocietyId,
-      from: availabilityFrom,
-      to: availabilityTo,
-    },
-    { skip: !serviceId || !selectedSocietyId },
-  );
-  const slots = useMemo(
-    () => slotsQuery.currentData?.data ?? [],
-    [slotsQuery.currentData],
-  );
-  const datesWithSlots = useMemo(
-    () =>
-      new Set(
-        slots
-          .filter(slot => slot.isBooked === 'available')
-          .map(slot => slot.date.slice(0, 10)),
-      ),
-    [slots],
-  );
   const dateRange = useMemo(
     () => inclusiveBookingDates(startDate, endDate),
     [startDate, endDate],
   );
-  const chosenBookings = useMemo(
-    () => dateRange.filter(date => datesWithSlots.has(date)),
-    [dateRange, datesWithSlots],
-  );
-  const selectedService = services.find(service => service._id === serviceId);
-  const operations = publicSettingsQuery.data?.data.operations;
-  const operationsNotice = operations?.bookingSuspended
-    ? operations.suspensionReason ||
-      'Bookings are temporarily suspended at this location.'
-    : operations?.weatherPause
-    ? operations.weatherMessage ||
-      'Bookings are paused due to weather at this location.'
-    : operations?.equipmentAvailable === false
-    ? 'Bookings are temporarily unavailable because essential equipment is being serviced.'
-    : operations?.waterAvailable === false &&
-      selectedService?.requiresWater !== false
-    ? 'Water is temporarily unavailable. Choose a waterless service if available.'
-    : '';
   const membershipsForDates = useMemo(() => {
-    if (!selectedCar || !startDate) return [];
-    const membershipDates =
-      chosenBookings.length > 0
-        ? chosenBookings
-        : dateRange.length > 0
-        ? dateRange
-        : [startDate];
+    if (!selectedCar || dateRange.length === 0) return [];
 
     return (membershipsQuery.data?.data ?? []).filter(
       (membership: Membership) => {
@@ -203,7 +168,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
           idOf(membership.carId) === selectedCar._id &&
           idOf(membership.societyId) === idOf(selectedCar.societyId) &&
           idOf(membership.flatId) === idOf(selectedCar.flatId) &&
-          membershipDates.every(
+          dateRange.every(
             date =>
               date >= membership.startDate.slice(0, 10) &&
               date <= membership.endDate.slice(0, 10),
@@ -212,16 +177,56 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
         );
       },
     );
-  }, [
-    membershipsQuery.data?.data,
-    selectedCar,
-    startDate,
-    dateRange,
-    chosenBookings,
-  ]);
+  }, [membershipsQuery.data?.data, selectedCar, dateRange]);
   const selectedMembership = membershipsForDates.find(
     membership => membership._id === membershipId,
   );
+  const membershipServiceId =
+    getMembershipWashServiceId(selectedMembership);
+  const bookingServiceId =
+    paymentType === 'Membership' ? membershipServiceId : serviceId;
+  const slotsQuery = useGetAvailableSlotsQuery(
+    {
+      serviceId: bookingServiceId,
+      societyId: selectedSocietyId,
+      from: availabilityFrom,
+      to: availabilityTo,
+    },
+    { skip: !bookingServiceId || !selectedSocietyId },
+  );
+  const slots = useMemo(
+    () => slotsQuery.currentData?.data ?? [],
+    [slotsQuery.currentData],
+  );
+  const datesWithSlots = useMemo(
+    () =>
+      new Set(
+        slots
+          .filter(slot => slot.isBooked === 'available')
+          .map(slot => slot.date.slice(0, 10)),
+      ),
+    [slots],
+  );
+  const chosenBookings = useMemo(
+    () => dateRange.filter(date => datesWithSlots.has(date)),
+    [dateRange, datesWithSlots],
+  );
+  const selectedService = services.find(
+    service => service._id === bookingServiceId,
+  );
+  const operations = publicSettingsQuery.data?.data.operations;
+  const operationsNotice = operations?.bookingSuspended
+    ? operations.suspensionReason ||
+      'Bookings are temporarily suspended at this location.'
+    : operations?.weatherPause
+    ? operations.weatherMessage ||
+      'Bookings are paused due to weather at this location.'
+    : operations?.equipmentAvailable === false
+    ? 'Bookings are temporarily unavailable because essential equipment is being serviced.'
+    : operations?.waterAvailable === false &&
+      selectedService?.requiresWater !== false
+    ? 'Water is temporarily unavailable. Choose a waterless service if available.'
+    : '';
   const [createBookingsBatch, bookingState] =
     useCreateCustomerBookingsBatchMutation();
 
@@ -247,8 +252,24 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
   const handleBook = async () => {
     setError('');
     setSuccess('');
-    if (!selectedCar || !serviceId || !startDate || !endDate) {
-      setError('Choose an active car, service, and a start and end date.');
+    if (!selectedCar || !startDate || !endDate) {
+      setError('Choose an active car and a start and end date.');
+      return;
+    }
+    if (paymentType === 'Individual' && !serviceId) {
+      setError('Choose a wash service.');
+      return;
+    }
+    if (paymentType === 'Membership' && !selectedMembership) {
+      setError(
+        'Choose an eligible purchased membership for all selected dates.',
+      );
+      return;
+    }
+    if (paymentType === 'Membership' && !membershipServiceId) {
+      setError(
+        'This membership has no daily wash service configured. Contact support.',
+      );
       return;
     }
     if (dateRange.length > 31) {
@@ -261,12 +282,6 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
     }
     if (chosenBookings.length === 0) {
       setError('Choose at least one date with service hours available.');
-      return;
-    }
-    if (paymentType === 'Membership' && !selectedMembership) {
-      setError(
-        'Choose an eligible purchased membership for all selected dates.',
-      );
       return;
     }
     const societyId =
@@ -292,7 +307,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
           societyId,
           flatId,
           carId: selectedCar._id,
-          serviceId,
+          serviceId: bookingServiceId,
           bookingDate: date,
           paymentType,
           ...(paymentType === 'Individual' ? { paymentMethod } : {}),
@@ -498,6 +513,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
             }))}
             onChange={value => {
               setCarId(value);
+              setServiceId('');
               setPaymentType(bookingMode ?? 'Individual');
               setMembershipId('');
             }}
@@ -516,7 +532,15 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
 
       <View style={styles.section}>
         <StepHeading step="02" title="Choose wash service" />
-        {services.length === 0 && !servicesQuery.isLoading ? (
+        {paymentType === 'Membership' ? (
+          <InfoMessage
+            text={
+              selectedMembership
+                ? 'The daily wash service is included with this membership plan.'
+                : 'The membership plan will select its included daily wash service automatically.'
+            }
+          />
+        ) : services.length === 0 && !servicesQuery.isLoading ? (
           <InfoMessage text="No active wash services are available right now." />
         ) : (
           <SelectField
@@ -538,6 +562,14 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
             }}
           />
         )}
+        {paymentType === 'Membership' &&
+        selectedMembership &&
+        !membershipServiceId ? (
+          <InfoMessage
+            text="This membership has no daily wash service configured. Contact Support."
+            variant="error"
+          />
+        ) : null}
       </View>
 
       <View style={styles.section}>
@@ -845,7 +877,9 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
         ) : null}
       </View>
 
-      {selectedCar && selectedService ? (
+      {selectedCar &&
+      (selectedService ||
+        (paymentType === 'Membership' && selectedMembership)) ? (
         <View style={styles.summaryCard}>
           <View style={styles.summaryHeader}>
             <View style={styles.summaryIcon}>
@@ -857,7 +891,10 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
             label="Vehicle"
             value={`${selectedCar.registrationNumber} · ${selectedCar.make} ${selectedCar.model}`}
           />
-          <SummaryRow label="Wash" value={selectedService.name} />
+          <SummaryRow
+            label="Wash"
+            value={selectedService?.name ?? 'Included daily wash service'}
+          />
           <SummaryRow
             label="Selected dates"
             value={`${chosenBookings.length} wash${

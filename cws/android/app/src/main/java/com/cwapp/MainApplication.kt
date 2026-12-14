@@ -3,7 +3,6 @@ package com.cwapp
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.content.Context
 import android.os.Build
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
@@ -34,7 +33,7 @@ class MainApplication : Application(), ReactApplication {
       ).apply {
         description = "Booking and service updates"
       }
-      getSystemService(Context.NOTIFICATION_SERVICE, NotificationManager::class.java)
+      getSystemService(NotificationManager::class.java)
         ?.createNotificationChannel(channel)
     }
     loadReactNative(this)

@@ -88,17 +88,19 @@ Email/password sign-in remains available. Admin, Super Admin, customer, and
 worker accounts can also sign in with a six-digit email OTP sent by the backend
 through Brevo.
 OTP codes are HMAC-hashed, expire after five minutes, allow five attempts, and
-are single-use. Resending is limited to one request per minute, with up to five
-requests per email in 15 minutes; OTP requests are also rate-limited by IP.
+are single-use. Email OTP requests validate the account against the selected
+role and return an error when no eligible account matches. Resending is limited
+to one request per minute, with up to five requests per email in 15 minutes;
+OTP requests are also rate-limited by IP.
 The browser and mobile app never send email or generate OTPs directly.
 
 Password recovery uses a separate six-digit OTP followed by a short-lived,
 single-use reset token. Verifying a recovery code never creates a login
 session. Password changes invalidate existing sessions and send a confirmation
 email. Configure a verified Brevo sender with `BREVO_API_KEY`,
-`BREVO_SENDER_NAME`, `BREVO_SENDER_EMAIL`, and optionally `BREVO_REPLY_TO` in
-the backend environment. SMTP remains separately configurable for booking
-reminders and other existing notifications.
+`BREVO_SENDER_NAME`, and `BREVO_SENDER_EMAIL` in the backend environment. SMTP
+remains separately configurable for booking reminders and other existing
+notifications.
 
 Image uploads are stored on the API server in
 `Car-Wash-Booking-System-server/uploads/images` and served from

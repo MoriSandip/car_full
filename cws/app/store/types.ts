@@ -99,7 +99,8 @@ export type Booking = {
   carId: RelatedEntity;
   customerId?: RelatedEntity;
   workerId?: RelatedEntity;
-  serviceId: RelatedEntity;
+  serviceId?: RelatedEntity;
+  complimentaryServiceId?: RelatedEntity;
   slotId?: RelatedEntity;
   bookingDate: string;
   bookingTime: string;
@@ -181,8 +182,13 @@ export type Membership = {
   _id: string;
   carId: RelatedEntity;
   flatId: RelatedEntity;
-  planId: RelatedEntity;
+  planId:
+    | string
+    | (Exclude<RelatedEntity, string> & {
+        dailyWashServiceId?: RelatedEntity;
+      });
   societyId: RelatedEntity;
+  dailyWashServiceIdSnapshot?: RelatedEntity | null;
   startDate: string;
   endDate: string;
   totalAmount: number;

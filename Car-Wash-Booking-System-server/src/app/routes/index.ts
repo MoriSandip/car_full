@@ -13,6 +13,7 @@ import { membershipRoute } from '../../modules/Membership/membership.route';
 import { bookingNewRoute } from '../../modules/Booking/booking.route';
 import { BookingController } from '../../modules/Booking/booking.controller';
 import { washServiceRoute } from '../../modules/WashService/washService.route';
+import { complimentaryWashServiceRoute } from '../../modules/ComplimentaryWashService/complimentaryWashService.route';
 import { workerRoutes } from '../../modules/Worker/worker.route';
 import { customerRoutes } from '../../modules/Customer/customer.route';
 import { offerRoute } from '../../modules/Offer/offer.route';
@@ -94,6 +95,10 @@ const moduleRoutes = [
   {
     path: '/wash-services',
     route: washServiceRoute,
+  },
+  {
+    path: '/complimentary-wash-services',
+    route: complimentaryWashServiceRoute,
   },
   {
     path: '/bookings',

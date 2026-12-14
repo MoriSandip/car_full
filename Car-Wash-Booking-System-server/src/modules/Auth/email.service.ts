@@ -16,6 +16,14 @@ const escapeHtml = (value: string) =>
     return entities[character];
   });
 
+const sanitizeProviderMessage = (message: string) =>
+  message
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted-email]')
+    .replace(/\bxkeysib-[A-Z0-9_-]+\b/gi, '[redacted-credential]')
+    .replace(/\b\d{6}\b/g, '[redacted-code]')
+    .replace(/[\r\n\t]+/g, ' ')
+    .slice(0, 300);
+
 const getOtpEmail = (purpose: TOtpPurpose, code: string) => {
   const login = purpose === 'login';
   const title = login
@@ -49,9 +57,6 @@ const send = async (
     subject,
     textContent: text,
     htmlContent: html,
-    ...(config.brevo_reply_to
-      ? { replyTo: { email: config.brevo_reply_to.trim() } }
-      : {}),
   };
   let response: Response;
   try {
@@ -71,6 +76,31 @@ const send = async (
     );
   }
   if (!response.ok) {
+    let providerCode: string | undefined;
+    let providerMessage: string | undefined;
+    try {
+      const providerError: unknown = await response.json();
+      if (typeof providerError === 'object' && providerError !== null) {
+        const details = providerError as Record<string, unknown>;
+        if (typeof details.code === 'string') {
+          providerCode = details.code
+            .replace(/[^A-Za-z0-9_.-]/g, '')
+            .slice(0, 100);
+        }
+        if (typeof details.message === 'string') {
+          providerMessage = sanitizeProviderMessage(details.message);
+        }
+      }
+    } catch {
+      console.error('Could not parse Brevo email rejection details.', {
+        status: response.status,
+      });
+    }
+    console.error('Brevo rejected verification email delivery.', {
+      status: response.status,
+      ...(providerCode ? { code: providerCode } : {}),
+      ...(providerMessage ? { message: providerMessage } : {}),
+    });
     throw new AppError(
       httpStatus.BAD_GATEWAY,
       'The verification email could not be sent. Please try again later.',

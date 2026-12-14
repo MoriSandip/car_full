@@ -13,6 +13,7 @@ import Car from "@/pages/Dashboard/Car/Car";
 import Plan from "@/pages/Dashboard/Plan/Plan";
 import Membership from "@/pages/Dashboard/Membership/Membership";
 import WashServicePage from "@/pages/Dashboard/wash-services/WashServicePage";
+import ComplimentaryWashServicePage from "@/pages/Dashboard/wash-services/ComplimentaryWashServicePage";
 import BookingPage from "@/pages/Dashboard/bookingNew/BookingPage";
 import Worker from "@/pages/Dashboard/Worker/Worker";
 import ShiftScheduling from "@/pages/Dashboard/Worker/ShiftScheduling";
@@ -197,6 +198,10 @@ const routes = createBrowserRouter([
       {
         path: "dashboard/wash-services",
         element: <WashServicePage />,
+      },
+      {
+        path: "dashboard/free-wash-services",
+        element: <ComplimentaryWashServicePage />,
       },
       {
         path: "dashboard/bookingsNew",

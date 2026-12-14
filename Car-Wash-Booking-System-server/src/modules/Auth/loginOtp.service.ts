@@ -122,18 +122,27 @@ const requestLoginOtp = async (payload: TLoginOtpRequest) => {
       (candidate): candidate is NonNullable<typeof candidate> =>
         candidate !== null,
     );
+    if (available.length === 0) {
+      throw new AppError(
+        httpStatus.NOT_FOUND,
+        'User does not exist for that email.',
+      );
+    }
+    if (available.length > 1) {
+      throw new AppError(
+        httpStatus.BAD_REQUEST,
+        'Select the role for this email address.',
+      );
+    }
     if (available.length === 1) {
       role = available[0].role;
       account = available[0].account;
-    } else {
-      return {};
     }
   }
   if (!account || !role || (await isAccountUnavailable(role, account))) {
-    if (payload.channel === 'email') return {};
     throw new AppError(
       httpStatus.NOT_FOUND,
-      'No account found for that email or phone number.',
+      'User does not exist for the selected role.',
     );
   }
   const code = createOtp();

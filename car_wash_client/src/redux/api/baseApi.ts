@@ -175,6 +175,7 @@ export const baseApi = createApi({
     "flat",
     "membership",
     "WashService",
+    "ComplimentaryWashService",
     "Booking",
     "BookingNew",
     "Worker",

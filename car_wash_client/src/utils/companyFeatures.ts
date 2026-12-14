@@ -14,6 +14,7 @@ const routeFeatures: Array<[string, CompanyFeatureKey[]]> = [
   ["/dashboard/booking", ["bookings"]],
   ["/dashboard/booking-assignment", ["bookings"]],
   ["/dashboard/wash-services", ["bookings"]],
+  ["/dashboard/free-wash-services", ["bookings", "memberships"]],
   ["/dashboard/addservice", ["bookings"]],
   ["/dashboard/allservice", ["bookings"]],
   ["/dashboard/editservice", ["bookings"]],

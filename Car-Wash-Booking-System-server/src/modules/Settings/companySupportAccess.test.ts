@@ -30,6 +30,10 @@ test("company feature mapping covers shared customer, worker, and admin module r
   assert.deepEqual(companyFeaturesForPath("/api/v1/memberships/mine"), [
     "memberships",
   ]);
+  assert.deepEqual(
+    companyFeaturesForPath("/api/v1/complimentary-wash-services"),
+    ["bookings", "memberships"],
+  );
   assert.deepEqual(companyFeaturesForPath("/api/v1/workers/dashboard"), [
     "bookings",
     "workers",
@@ -195,6 +199,7 @@ test("core company CRUD and support routes map to Admin role permissions", () =>
     ["/api/v1/workers", "workers"],
     ["/api/v1/bookings", "bookings"],
     ["/api/v1/plans", "memberships"],
+    ["/api/v1/complimentary-wash-services", "services"],
   ] as const;
   for (const [path, module] of adminModules) {
     assert.equal(adminPermissionForPath(path), module);

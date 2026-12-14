@@ -367,7 +367,8 @@ body {
   }
 }
 
-.form-dialog-panel {
+.form-dialog-panel,
+[role="dialog"]:has(form) {
   position: fixed !important;
   top: 0 !important;
   right: 0 !important;
@@ -380,6 +381,18 @@ body {
   overflow-y: auto !important;
   overscroll-behavior: contain;
   border-radius: 0.75rem 0 0 0.75rem;
+}
+
+[role="dialog"]:has(form) > div:has(h2) {
+  padding-bottom: 0.875rem;
+  border-bottom: 1px solid #d7e2e7;
+}
+
+[role="dialog"]:has(form) h2 {
+  color: #26343b;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.5;
 }
 
 .form-fields-grid {
@@ -521,7 +534,8 @@ textarea[aria-invalid="true"],
 }
 
 @media (min-width: 640px) and (max-width: 1399px) {
-  .form-dialog-panel {
+  .form-dialog-panel,
+  [role="dialog"]:has(form) {
     width: min(86vw, 48rem) !important;
   }
 
@@ -531,7 +545,8 @@ textarea[aria-invalid="true"],
 }
 
 @media (max-width: 639px) {
-  .form-dialog-panel {
+  .form-dialog-panel,
+  [role="dialog"]:has(form) {
     right: 0 !important;
     left: 0 !important;
     width: 100vw !important;

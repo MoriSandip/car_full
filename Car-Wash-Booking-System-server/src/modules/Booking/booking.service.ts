@@ -4,6 +4,7 @@ import Booking from './booking.model';
 import Membership from '../Membership/membership.model';
 import Plan from '../PlanCharges/plan.model';
 import WashService from '../WashService/washService.model';
+import ComplimentaryWashService from '../ComplimentaryWashService/complimentaryWashService.model';
 import { Car } from '../Car/car.model';
 import { Society } from '../Society/society.model';
 import Flat from '../Flat/flat.model';
@@ -1736,6 +1737,20 @@ const createBooking = async (data: any) => {
     if (!membership) {
       throw new Error('No active membership matches this car and booking date');
     }
+    const membershipServiceId =
+      membership.dailyWashServiceIdSnapshot ??
+      (await Plan.findById(membership.planId).select('dailyWashServiceId'))
+        ?.dailyWashServiceId;
+    if (!membershipServiceId) {
+      throw new Error(
+        'This membership has no configured daily wash service.',
+      );
+    }
+    if (String(membershipServiceId) !== String(service._id)) {
+      throw new Error(
+        'Membership bookings must use the daily wash service included in the plan.',
+      );
+    }
     const allowance = Math.max(0, Number(membership.includedWashes ?? 0));
     const bookingDateKey = bookingDate.toISOString().slice(0, 10);
     const startOfBookingDate = new Date(bookingDate);
@@ -1912,7 +1927,7 @@ const createBookingsBatch = async (
 
 const createComplimentaryBooking = async (data: {
   membershipId: string;
-  serviceId: string;
+  complimentaryServiceId: string;
   bookingDate: Date | string;
   bookingTime: string;
   remarks?: string;
@@ -1968,8 +1983,8 @@ const createComplimentaryBooking = async (data: {
       status: 'Active',
       verificationStatus: 'VERIFIED',
     }),
-    WashService.findOne({
-      _id: data.serviceId,
+    ComplimentaryWashService.findOne({
+      _id: data.complimentaryServiceId,
       isDeleted: false,
       status: 'Active',
     }),
@@ -1978,7 +1993,7 @@ const createComplimentaryBooking = async (data: {
     throw new AppError(404, 'The membership customer car is no longer active.');
   }
   if (!service) {
-    throw new AppError(404, 'Wash service not found or inactive.');
+    throw new AppError(404, 'Free wash service not found or inactive.');
   }
 
   validateFutureSchedule(bookingDate, data.bookingTime);
@@ -2028,18 +2043,14 @@ const createComplimentaryBooking = async (data: {
     societyId: membership.societyId,
     flatId: membership.flatId,
     carId: car._id,
-    serviceId: service._id,
+    complimentaryServiceId: service._id,
     membershipId: membership._id,
     bookingDate,
     bookingTime: data.bookingTime,
     paymentType: 'Membership',
     bookingKind: 'Complimentary',
     serviceNameSnapshot: service.name,
-    servicePriceSnapshot: getLocationServicePrice(
-      Number(service.price),
-      String(service._id),
-      bookingSettings.operations,
-    ),
+    servicePriceSnapshot: 0,
     serviceDurationSnapshot: Number(service.durationMinutes),
     amountPayable: 0,
     paymentStatus: 'Paid',
@@ -2234,6 +2245,7 @@ const getBookings = async (params: ListParams) => {
       .populate('societyId')
       .populate('flatId')
       .populate('serviceId')
+      .populate('complimentaryServiceId')
       .populate('slotId')
       .populate('membershipId')
       .populate('workerId', 'name email phone status imageUrl')
@@ -2336,6 +2348,7 @@ const getBookingById = async (id: string, customerId?: string) => {
     .populate('societyId')
     .populate('flatId')
     .populate('serviceId')
+    .populate('complimentaryServiceId')
     .populate('slotId')
     .populate('membershipId')
     .populate('workerId', 'name email phone status imageUrl');
@@ -2423,6 +2436,9 @@ const grantMembershipWashRecovery = async (
         booking.societyId,
         nextDate,
       );
+      if (!booking.serviceId) {
+        throw new AppError(409, 'The wash service is no longer available.');
+      }
       const service = await WashService.findOne({
         _id: booking.serviceId,
         status: 'Active',
@@ -2663,11 +2679,21 @@ const updateBooking = async (
     nextDate,
     !isCustomerReschedule,
   );
-  const service = await WashService.findOne({
-    _id: booking.serviceId,
-    status: 'Active',
-    isDeleted: false,
-  }).select('durationMinutes requiresWater');
+  const service =
+    booking.bookingKind === 'Complimentary' &&
+    booking.complimentaryServiceId
+      ? await ComplimentaryWashService.findOne({
+          _id: booking.complimentaryServiceId,
+          status: 'Active',
+          isDeleted: false,
+        }).select('durationMinutes requiresWater')
+      : booking.serviceId
+        ? await WashService.findOne({
+            _id: booking.serviceId,
+            status: 'Active',
+            isDeleted: false,
+          }).select('durationMinutes requiresWater')
+        : null;
   if (!service) {
     throw new AppError(409, 'The wash service is no longer available.');
   }
@@ -2820,7 +2846,20 @@ const updateBooking = async (
   };
 
   let nextSlot: HydratedDocument<TSlots> | null = null;
+  if (
+    payload.slotId &&
+    booking.bookingKind === 'Complimentary' &&
+    !booking.serviceId
+  ) {
+    throw new AppError(
+      400,
+      'Complimentary services cannot use regular wash-service slots.',
+    );
+  }
   if (payload.slotId) {
+    if (!booking.serviceId) {
+      throw new AppError(409, 'The wash service is no longer available.');
+    }
     const startOfDay = new Date(nextDate);
     startOfDay.setUTCHours(0, 0, 0, 0);
     const endOfDay = new Date(startOfDay);
@@ -3594,7 +3633,8 @@ const assignWorkerToBooking = async (
     .populate('carId')
     .populate('societyId')
     .populate('flatId')
-    .populate('serviceId');
+    .populate('serviceId')
+    .populate('complimentaryServiceId');
 
   if (!updatedBooking) {
     throw new Error('Booking could not be assigned');
@@ -3943,7 +3983,8 @@ const unassignWorkerFromBooking = async (bookingId: string) => {
     .populate('carId')
     .populate('societyId')
     .populate('flatId')
-    .populate('serviceId');
+    .populate('serviceId')
+    .populate('complimentaryServiceId');
 
   return updatedBooking;
 };

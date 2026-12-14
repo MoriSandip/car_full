@@ -60,6 +60,7 @@ import {
 import { useGetCarsQuery } from "@/redux/features/car/carApi";
 import { useGetFlatsQuery } from "@/redux/features/flat/flatApi";
 import { useGetWashServicesQuery } from "@/redux/features/washService/washServiceApi";
+import { useGetComplimentaryWashServicesQuery } from "@/redux/features/complimentaryWashService/complimentaryWashServiceApi";
 import { useGetSocietiesQuery } from "@/redux/features/society/societyApi";
 import { useGetMembershipsQuery } from "@/redux/features/membership/membershipApi";
 import { useGetMyCompanyFeaturesQuery } from "@/redux/features/settings/settingsApi";
@@ -169,6 +170,10 @@ const relationId = (item: AnyRecord, keys: string[]): string => {
 
   return "";
 };
+
+const membershipWashServiceId = (membership?: AnyRecord): string =>
+  idOf(membership?.dailyWashServiceIdSnapshot) ||
+  idOf(membership?.planId?.dailyWashServiceId);
 
 const labelOf = (item: AnyRecord, keys: string[]): string => {
   for (const key of keys) {
@@ -299,7 +304,7 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
   const [complimentaryError, setComplimentaryError] = useState("");
   const [complimentaryForm, setComplimentaryForm] = useState({
     membershipId: "",
-    serviceId: "",
+    complimentaryServiceId: "",
     bookingDate: "",
     bookingTime: "09:00",
   });
@@ -338,6 +343,12 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
   } = useGetBookingsQuery({
     searchTerm,
     status: statusFilter === "All" ? undefined : statusFilter,
+    paymentType:
+      flow === "individual"
+        ? "Individual"
+        : flow === "membership"
+          ? "Membership"
+          : undefined,
     page,
     limit: pageSize,
     sortBy,
@@ -388,6 +399,15 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
       page: 1,
       limit: 100,
     });
+  const {
+    data: complimentaryServiceResponse,
+    isLoading: complimentaryServicesLoading,
+    isError: complimentaryServicesError,
+    refetch: refetchComplimentaryServices,
+  } = useGetComplimentaryWashServicesQuery(
+    { status: "Active", page: 1, limit: 100 },
+    { skip: flow !== "complimentary" },
+  );
   const bookingDates = useMemo(
     () => getDateRange(form.startDate, form.endDate),
     [form.startDate, form.endDate],
@@ -511,11 +531,18 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
     event.preventDefault();
     setActionError("");
 
+    const selectedMembership = filteredMemberships.find(
+      (membership) => idOf(membership) === form.membershipId,
+    );
+    const bookingServiceId =
+      form.paymentType === "Membership"
+        ? membershipWashServiceId(selectedMembership)
+        : form.serviceId;
+
     if (
       !form.societyId ||
       !form.flatId ||
       !form.carId ||
-      !form.serviceId ||
       !form.startDate ||
       !form.endDate ||
       !form.bookingTime
@@ -529,11 +556,23 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
       return;
     }
 
+    if (form.paymentType === "Individual" && !form.serviceId) {
+      setActionError("Please select a wash service.");
+      return;
+    }
+
     if (
       form.paymentType === "Membership" &&
       !form.membershipId
     ) {
       setActionError("Please select a membership.");
+      return;
+    }
+
+    if (form.paymentType === "Membership" && !bookingServiceId) {
+      setActionError(
+        "The selected membership has no daily wash service configured. Contact support.",
+      );
       return;
     }
 
@@ -551,9 +590,6 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
     }
 
     if (form.paymentType === "Membership") {
-      const selectedMembership = filteredMemberships.find(
-        (membership) => idOf(membership) === form.membershipId,
-      );
       const remainingWashes = selectedMembership
         ? Math.max(
             0,
@@ -581,7 +617,7 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
           societyId: form.societyId,
           flatId: form.flatId,
           carId: form.carId,
-          serviceId: form.serviceId,
+          serviceId: bookingServiceId,
           membershipId:
             form.paymentType === "Membership"
               ? form.membershipId
@@ -791,6 +827,12 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
       const filters = {
         searchTerm,
         status: statusFilter === "All" ? undefined : statusFilter,
+        paymentType:
+          flow === "individual"
+            ? "Individual"
+            : flow === "membership"
+              ? "Membership"
+              : undefined,
         limit: 100,
         sortBy,
         sortOrder,
@@ -914,6 +956,14 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
       (!carId || carId === form.carId)
     );
   });
+  const selectedMembership = filteredMemberships.find(
+    (membership) => idOf(membership) === form.membershipId,
+  );
+  const selectedMembershipWashServiceId =
+    membershipWashServiceId(selectedMembership);
+  const selectedMembershipWashService = services.find(
+    (service) => idOf(service) === selectedMembershipWashServiceId,
+  );
 
   const loadingOptions =
     societiesLoading ||
@@ -953,7 +1003,7 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
     setComplimentaryError("");
     if (
       !complimentaryForm.membershipId ||
-      !complimentaryForm.serviceId ||
+      !complimentaryForm.complimentaryServiceId ||
       !complimentaryForm.bookingDate ||
       !complimentaryForm.bookingTime
     ) {
@@ -981,7 +1031,7 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
       setComplimentaryOpen(false);
       setComplimentaryForm({
         membershipId: "",
-        serviceId: "",
+        complimentaryServiceId: "",
         bookingDate: "",
         bookingTime: "09:00",
       });
@@ -1645,42 +1695,55 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
                   </Select>
                 </div>
 
-                <div className="space-y-2">
-                  <Label>Wash Service *</Label>
-                  <Select
-                    value={form.serviceId}
-                    onValueChange={(value) => {
-                      updateForm("serviceId", value);
-                      setCreateSummary(null);
-                      setActionError("");
-                    }}
-                    disabled={servicesLoading}
-                  >
-                    <SelectTrigger>
-                      <SelectValue
-                        placeholder={
-                          servicesLoading
-                            ? "Loading services..."
-                            : "Select wash service"
-                        }
-                      />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {services.map((service, index) => {
-                        const id = idOf(service);
-                        if (!id) return null;
+                {form.paymentType === "Membership" ? (
+                  <div className="space-y-2">
+                    <Label>Included Wash Service</Label>
+                    <p className="rounded-md border bg-muted/30 p-3 text-sm text-muted-foreground">
+                      {selectedMembershipWashService
+                        ? `${labelOf(selectedMembershipWashService, ["name", "title"])} is included with the selected membership.`
+                        : form.membershipId && !selectedMembershipWashServiceId
+                          ? "The selected membership has no daily wash service configured. Contact support."
+                          : "The wash service is selected automatically from the membership plan."}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <Label>Wash Service *</Label>
+                    <Select
+                      value={form.serviceId}
+                      onValueChange={(value) => {
+                        updateForm("serviceId", value);
+                        setCreateSummary(null);
+                        setActionError("");
+                      }}
+                      disabled={servicesLoading}
+                    >
+                      <SelectTrigger>
+                        <SelectValue
+                          placeholder={
+                            servicesLoading
+                              ? "Loading services..."
+                              : "Select wash service"
+                          }
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {services.map((service, index) => {
+                          const id = idOf(service);
+                          if (!id) return null;
 
-                        return (
-                          <SelectItem key={id || index} value={id}>
-                            {labelOf(service, ["name", "title"])} — ₹
-                            {Number(service.price ?? 0).toFixed(2)} (
-                            {service.durationMinutes ?? "—"} min)
-                          </SelectItem>
-                        );
-                      })}
-                    </SelectContent>
-                  </Select>
-                </div>
+                          return (
+                            <SelectItem key={id || index} value={id}>
+                              {labelOf(service, ["name", "title"])} — ₹
+                              {Number(service.price ?? 0).toFixed(2)} (
+                              {service.durationMinutes ?? "—"} min)
+                            </SelectItem>
+                          );
+                        })}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
 
                 <div className="space-y-2">
                   <Label htmlFor="booking-start-date">Start date *</Label>
@@ -2386,25 +2449,56 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
             <div className="space-y-2">
               <Label>Free wash service *</Label>
               <Select
-                value={complimentaryForm.serviceId}
-                onValueChange={(serviceId) =>
+                value={complimentaryForm.complimentaryServiceId}
+                onValueChange={(complimentaryServiceId) =>
                   setComplimentaryForm((current) => ({
                     ...current,
-                    serviceId,
+                    complimentaryServiceId,
                   }))
+                }
+                disabled={
+                  complimentaryServicesLoading || complimentaryServicesError
                 }
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Choose a service to provide free" />
+                  <SelectValue
+                    placeholder={
+                      complimentaryServicesLoading
+                        ? "Loading free services..."
+                        : complimentaryServicesError
+                          ? "Unable to load free services"
+                        : "Choose a free wash service"
+                    }
+                  />
                 </SelectTrigger>
                 <SelectContent>
-                  {services.map((service) => (
+                  {(complimentaryServiceResponse?.data ?? []).map((service) => (
                     <SelectItem key={idOf(service)} value={idOf(service)}>
-                      {service.name} · Free
+                      {service.name} · {service.durationMinutes} min
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {complimentaryServicesError ? (
+                <div className="flex items-center gap-2 text-xs text-red-600">
+                  <span>Unable to load free wash services.</span>
+                  <Button
+                    type="button"
+                    variant="link"
+                    className="h-auto p-0 text-xs"
+                    onClick={() => refetchComplimentaryServices()}
+                  >
+                    Retry
+                  </Button>
+                </div>
+              ) : null}
+              {!complimentaryServicesLoading &&
+                !complimentaryServicesError &&
+                (complimentaryServiceResponse?.data ?? []).length === 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    Add an active service from the Free Wash Services page first.
+                  </p>
+                )}
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
@@ -2458,7 +2552,8 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
               disabled={
                 complimentaryState.isLoading ||
                 bonusMembershipsLoading ||
-                servicesLoading
+                complimentaryServicesLoading ||
+                complimentaryServicesError
               }
             >
               {complimentaryState.isLoading

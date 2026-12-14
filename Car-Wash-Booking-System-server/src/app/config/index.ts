@@ -28,7 +28,6 @@ export default {
   brevo_api_key: process.env.BREVO_API_KEY,
   brevo_sender_name: process.env.BREVO_SENDER_NAME || 'Deverp',
   brevo_sender_email: process.env.BREVO_SENDER_EMAIL,
-  brevo_reply_to: process.env.BREVO_REPLY_TO,
   cron_secret: process.env.CRON_SECRET,
   super_admin_setup_secret: process.env.SUPER_ADMIN_SETUP_SECRET,
   fcm_project_id: process.env.FCM_PROJECT_ID,

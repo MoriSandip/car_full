@@ -27,7 +27,11 @@ const bookingSchema = new Schema<IBooking>(
     serviceId: {
       type: Schema.Types.ObjectId,
       ref: 'WashService',
-      required: true,
+    },
+    complimentaryServiceId: {
+      type: Schema.Types.ObjectId,
+      ref: 'ComplimentaryWashService',
+      default: null,
     },
     slotId: {
       type: Schema.Types.ObjectId,
@@ -396,6 +400,22 @@ const bookingSchema = new Schema<IBooking>(
   },
   { timestamps: true },
 );
+
+bookingSchema.pre('validate', function () {
+  if (this.bookingKind === 'Complimentary') {
+    if (!this.complimentaryServiceId && !this.serviceId) {
+      this.invalidate(
+        'complimentaryServiceId',
+        'A complimentary booking must have a free wash service.',
+      );
+    }
+    return;
+  }
+
+  if (!this.serviceId) {
+    this.invalidate('serviceId', 'A booking must have a wash service.');
+  }
+});
 
 bookingSchema.index({ bookingDate: 1, bookingTime: 1, status: 1 });
 bookingSchema.index({ carId: 1, bookingDate: 1 });

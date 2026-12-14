@@ -60,14 +60,14 @@ const navGroups = [
         icon: CalendarCheck,
       },
       {
-        title: "My Attendance Report",
-        href: "/worker/attendance/report",
-        icon: BarChart3,
-      },
-      {
         title: "Cash Transactions",
         href: "/worker/cash-transactions",
         icon: Banknote,
+      },
+      {
+        title: "My Attendance Report",
+        href: "/worker/attendance/report",
+        icon: BarChart3,
       },
     ],
   },

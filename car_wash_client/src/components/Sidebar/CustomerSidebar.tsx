@@ -49,15 +49,24 @@ const navGroups = [
     title: "Dashboard",
     items: [{ title: "Dashboard", href: "/customer", icon: Home }],
   },
-   {
+  {
     title: "Society Management",
     items: [
       { title: "Society", href: "/customer/society", icon: Building2 },
       { title: "Flat", href: "/customer/flat", icon: Building },
-      { title: "Car", href: "/customer/car", icon: CarFront }
+      { title: "Car", href: "/customer/car", icon: CarFront },
     ],
   },
-  
+  {
+    title: "Memberships",
+    items: [
+      {
+        title: "Membership Plans",
+        href: "/customer/memberships",
+        icon: Sparkles,
+      },
+    ],
+  },
   {
     title: "Bookings",
     items: [
@@ -76,11 +85,21 @@ const navGroups = [
         href: "/customer/bookings",
         icon: ClipboardList,
       },
+    ],
+  },
+  {
+    title: "Service Tracking",
+    items: [
       {
         title: "Cleaning Status",
         href: "/customer/status",
         icon: Activity,
       },
+    ],
+  },
+  {
+    title: "Payments",
+    items: [
       {
         title: "Payment History",
         href: "/customer/transactions",
@@ -94,11 +113,6 @@ const navGroups = [
     ],
   },
   {
-    title: "Memberships",
-    items: [{ title: "Membership Plans", href: "/customer/memberships", icon: Sparkles }],
-  },
- 
-  {
     title: "Support",
     items: [
       {
@@ -108,7 +122,6 @@ const navGroups = [
       },
     ],
   },
- 
   {
     title: "Account",
     items: [

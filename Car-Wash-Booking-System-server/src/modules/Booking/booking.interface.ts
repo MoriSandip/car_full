@@ -69,7 +69,8 @@ export interface IBooking {
   societyId: any;
   flatId: any;
   carId: any;
-  serviceId: any;
+  serviceId?: any;
+  complimentaryServiceId?: Types.ObjectId | string;
   slotId?: Types.ObjectId | string;
   membershipId?: Types.ObjectId | string;
   complimentaryAllocatedBy?: Types.ObjectId | string;

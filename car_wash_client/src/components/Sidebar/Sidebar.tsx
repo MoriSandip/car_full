@@ -87,7 +87,7 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
     title: "Company",
     items: [{ title: "Company", href: "/dashboard/company", icon: Building2 }],
   },
-   {
+  {
     title: "Society Management",
     items: [
       { title: "Society", href: "/dashboard/society", icon: Building2 },
@@ -95,49 +95,41 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
       { title: "Car", href: "/dashboard/car", icon: CarFront },
     ],
   },
-   {
+  {
+    title: "User Management",
+    items: [
+      { title: "Worker Management", href: "/dashboard/workers", icon: Users2 },
+      {
+        title: "Customer Management",
+        href: "/dashboard/customers",
+        icon: UserRound,
+      },
+      { title: "All Users", href: "/dashboard/allUser", icon: Users2 },
+    ],
+  },
+  {
     title: "Services & Pricing",
     items: [
+      {
+        title: "Wash Services",
+        href: "/dashboard/wash-services",
+        icon: Droplets,
+      },
       { title: "Membership Plans", href: "/dashboard/plan", icon: CreditCard },
+      { title: "Offers", href: "/dashboard/offers", icon: BadgePercent },
+      {
+        title: "Free Wash Services",
+        href: "/dashboard/free-wash-services",
+        icon: CalendarCheck,
+      },
       {
         title: "Customer Memberships",
         href: "/dashboard/memberships",
         icon: CalendarDays,
       },
-      { title: "Offers", href: "/dashboard/offers", icon: BadgePercent },
-       {
-        title: "Wash Services",
-        href: "/dashboard/wash-services",
-        icon: Droplets,
-      },
     ],
   },
   {
-    title: "Booking Management",
-    items: [
-      {
-        title: "All Bookings",
-        href: "/dashboard/bookingsNew",
-        icon: CalendarDays,
-      },
-      {
-        title: "Single Wash Bookings",
-        href: "/dashboard/bookings/single-wash",
-        icon: Droplets,
-      },
-      {
-        title: "Membership Wash Bookings",
-        href: "/dashboard/bookings/membership-wash",
-        icon: CreditCard,
-      },
-      {
-        title: "Complimentary Services",
-        href: "/dashboard/bookings/complimentary",
-        icon: CalendarCheck,
-      },
-    ],
-  },
-   {
     title: "Worker Shift Scheduling",
     items: [
       {
@@ -153,9 +145,33 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
     ],
   },
   {
-    title: "Worker Attendance & Booking Assignment",
+    title: "Booking Management",
     items: [
-      
+      {
+        title: "Single Wash Bookings",
+        href: "/dashboard/bookings/single-wash",
+        icon: Droplets,
+      },
+      {
+        title: "Membership Wash Bookings",
+        href: "/dashboard/bookings/membership-wash",
+        icon: CreditCard,
+      },
+      {
+        title: "Complimentary Services",
+        href: "/dashboard/bookings/complimentary",
+        icon: CalendarCheck,
+      },
+      {
+        title: "All Bookings",
+        href: "/dashboard/bookingsNew",
+        icon: CalendarDays,
+      },
+    ],
+  },
+  {
+    title: "Booking Assignment & Attendance",
+    items: [
       {
         title: "Booking Assignment",
         href: "/dashboard/booking-assignment",
@@ -166,6 +182,17 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
         href: "/dashboard/attendance",
         icon: CalendarCheck,
       },
+    ],
+  },
+  {
+    title: "Payments",
+    items: [
+      {
+        title: "Payment Reconciliation",
+        href: "/dashboard/payments",
+        icon: ReceiptText,
+      },
+      { title: "Cash Collections", href: "/dashboard/cash-collections", icon: Banknote },
     ],
   },
   {
@@ -183,22 +210,18 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
       },
     ],
   },
- 
- 
   {
-    title: "Payments",
-    items: [
-      { title: "Payment Reconciliation", href: "/dashboard/payments", icon: ReceiptText },
-      { title: "Cash Collections", href: "/dashboard/cash-collections", icon: Banknote },
-    ],
-  },
-  {
-    title: "Reports & Analytics",
+    title: "Customer Support",
     items: [
       {
-        title: "Reports & Analytics",
-        href: "/dashboard/reports",
-        icon: BarChart3,
+        title: "Complaints & Support",
+        href: "/dashboard/support",
+        icon: LifeBuoy,
+      },
+      {
+        title: "Request Super Admin Support",
+        href: "/dashboard/platform-support",
+        icon: ShieldCheck,
       },
     ],
   },
@@ -213,17 +236,12 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
     ],
   },
   {
-    title: "Customer Support",
+    title: "Reports & Analytics",
     items: [
       {
-        title: "Complaints & Support",
-        href: "/dashboard/support",
-        icon: LifeBuoy,
-      },
-      {
-        title: "Request Super Admin Support",
-        href: "/dashboard/platform-support",
-        icon: ShieldCheck,
+        title: "Reports & Analytics",
+        href: "/dashboard/reports",
+        icon: BarChart3,
       },
     ],
   },
@@ -326,18 +344,6 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
       },
     ],
   },
-  {
-    title: "User Management",
-    items: [
-      { title: "Worker Management", href: "/dashboard/workers", icon: Users2 },
-      {
-        title: "Customer Management",
-        href: "/dashboard/customers",
-        icon: UserRound,
-      },
-      { title: "All Users", href: "/dashboard/allUser", icon: Users2 },
-    ],
-  },
 ];
 
 const permissionForPath = (path: string): PermissionModule => {
@@ -350,6 +356,7 @@ const permissionForPath = (path: string): PermissionModule => {
   if (path.includes("/attendance") || path.includes("/leave-payroll")) {
     return "attendancePayroll";
   }
+  if (path.includes("/free-wash-services")) return "services";
   if (path.includes("/booking")) return "bookings";
   if (path.includes("/wash-services")) {
     return "services";

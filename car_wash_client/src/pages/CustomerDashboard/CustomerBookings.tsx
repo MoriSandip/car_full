@@ -61,7 +61,10 @@ import {
   useGetWashServicesQuery,
   type WashService,
 } from "@/redux/features/washService/washServiceApi";
-import { useGetCustomerMembershipsQuery } from "@/redux/features/membership/membershipApi";
+import {
+  useGetCustomerMembershipsQuery,
+  type TMembership,
+} from "@/redux/features/membership/membershipApi";
 import {
   useGetMyCompanyFeaturesQuery,
   useGetPublicAppSettingsQuery,
@@ -159,6 +162,15 @@ const idOf = (value: unknown): string => {
   if (!value || typeof value !== "object") return "";
   const record = value as { _id?: string; id?: string };
   return record._id || record.id || "";
+};
+
+const getMembershipWashServiceId = (membership?: TMembership) => {
+  if (!membership) return "";
+  const snapshotId = idOf(membership.dailyWashServiceIdSnapshot);
+  if (snapshotId) return snapshotId;
+  return typeof membership.planId === "object"
+    ? idOf(membership.planId.dailyWashServiceId)
+    : "";
 };
 
 const labelOf = (value: unknown): string => {
@@ -467,6 +479,8 @@ const CustomerBookings = ({
     ...emptyForm,
     paymentType: bookingMode ?? "Individual",
   });
+  const isMembershipFlow =
+    bookingMode === "Membership" || form.paymentType === "Membership";
   const [formError, setFormError] = useState("");
   const [rescheduleBooking, setRescheduleBooking] =
     useState<CustomerBooking | null>(null);
@@ -719,15 +733,57 @@ const CustomerBookings = ({
     page: 1,
     limit: 100,
     societyId: idOf(selectedCar?.societyId),
+  }, {
+    skip: !selectedCar,
   });
   const rangeDates = useMemo(
     () => getDateRange(form.startDate, form.endDate),
     [form.startDate, form.endDate],
   );
+  const eligibleMemberships = useMemo(() => {
+    if (!selectedCar || rangeDates.length === 0) return [];
+
+    return memberships.filter((membership) => {
+      const startDate = new Date(membership.startDate).getTime();
+      const endDate = new Date(membership.endDate).getTime();
+      const remainingWashes =
+        Number(membership.includedWashes ?? 0) -
+        Number(membership.usedWashes ?? 0) -
+        Number(membership.reservedWashes ?? 0);
+
+      return (
+        !membership.isDeleted &&
+        membership.status === "Active" &&
+        membership.paymentStatus === "Paid" &&
+        idOf(membership.carId) === selectedCar._id &&
+        idOf(membership.societyId) === idOf(selectedCar.societyId) &&
+        idOf(membership.flatId) === idOf(selectedCar.flatId) &&
+        Number.isFinite(startDate) &&
+        Number.isFinite(endDate) &&
+        rangeDates.every((date) => {
+          const bookingDate = new Date(date).getTime();
+          return (
+            Number.isFinite(bookingDate) &&
+            startDate <= bookingDate &&
+            endDate >= bookingDate
+          );
+        }) &&
+        remainingWashes > 0
+      );
+    });
+  }, [memberships, rangeDates, selectedCar]);
+  const selectedMembership = eligibleMemberships.find(
+    (membership) => membership._id === form.membershipId,
+  );
+  const membershipServiceId =
+    getMembershipWashServiceId(selectedMembership);
+  const bookingServiceId = isMembershipFlow
+    ? membershipServiceId
+    : form.serviceId;
   const availableSlotsQuery = useGetCustomerAvailableSlotsQuery(
     {
       societyId: idOf(selectedCar?.societyId),
-      serviceId: form.serviceId,
+      serviceId: bookingServiceId,
       from: form.startDate,
       to: form.endDate,
     },
@@ -735,7 +791,7 @@ const CustomerBookings = ({
       skip:
         !dialogOpen ||
         !selectedCar ||
-        !form.serviceId ||
+        !bookingServiceId ||
         !form.startDate ||
         !form.endDate ||
         form.startDate > form.endDate,
@@ -789,48 +845,10 @@ const CustomerBookings = ({
         Date.now() + CUSTOMER_RESCHEDULE_NOTICE_MS,
   );
   const hasRescheduleAvailability = eligibleRescheduleSlots.length > 0;
-  const eligibleMemberships = useMemo(() => {
-    if (!selectedCar || bookableDates.length === 0) return [];
-
-    return memberships.filter((membership) => {
-      const startDate = new Date(membership.startDate).getTime();
-      const endDate = new Date(membership.endDate).getTime();
-      const includedWashes = Math.max(
-        0,
-        Number(membership.includedWashes ?? 0),
-      );
-      const usedWashes = Math.max(0, Number(membership.usedWashes ?? 0));
-      const reservedWashes = Math.max(
-        0,
-        Number(membership.reservedWashes ?? 0),
-      );
-
-      return (
-        !membership.isDeleted &&
-        membership.status === "Active" &&
-        membership.paymentStatus === "Paid" &&
-        idOf(membership.carId) === selectedCar._id &&
-        idOf(membership.societyId) === idOf(selectedCar.societyId) &&
-        idOf(membership.flatId) === idOf(selectedCar.flatId) &&
-        Number.isFinite(startDate) &&
-        Number.isFinite(endDate) &&
-        bookableDates.every((date) => {
-          const bookingDate = new Date(date).getTime();
-          return (
-            Number.isFinite(bookingDate) &&
-            startDate <= bookingDate &&
-            endDate >= bookingDate
-          );
-        }) &&
-        includedWashes - usedWashes - reservedWashes > 0
-      );
-    });
-  }, [memberships, bookableDates, selectedCar]);
-  const selectedMembership = eligibleMemberships.find(
-    (membership) => membership._id === form.membershipId,
-  );
   const isMembershipPayment =
-    form.paymentType === "Membership" && Boolean(selectedMembership);
+    isMembershipFlow &&
+    Boolean(selectedMembership) &&
+    Boolean(membershipServiceId);
   const services = useMemo(
     () =>
       getArray<WashService>(servicesResponse).filter(
@@ -839,7 +857,7 @@ const CustomerBookings = ({
     [servicesResponse],
   );
   const selectedService = services.find(
-    (service) => service._id === form.serviceId,
+    (service) => service._id === bookingServiceId,
   );
   const operations = publicSettingsQuery.data?.data.operations;
   const operationsNotice = operations?.bookingSuspended
@@ -882,11 +900,15 @@ const CustomerBookings = ({
       return;
     }
     if (
-      !form.serviceId ||
+      (!isMembershipFlow && !bookingServiceId) ||
       !form.startDate ||
       !form.endDate
     ) {
-      setFormError("Select a service and date range.");
+      setFormError(
+        isMembershipFlow
+          ? "Select a date range."
+          : "Select a service and date range.",
+      );
       return;
     }
     if (availableSlotsQuery.isFetching) {
@@ -907,15 +929,21 @@ const CustomerBookings = ({
       setFormError("Choose a valid date range.");
       return;
     }
-    if (bookableDates.length === 0) {
+    if (isMembershipFlow && !selectedMembership) {
       setFormError(
-        "No service hours are available for this date range. Choose other dates.",
+        "Choose an eligible purchased membership for this car and date range.",
       );
       return;
     }
-    if (form.paymentType === "Membership" && !selectedMembership) {
+    if (isMembershipFlow && !membershipServiceId) {
       setFormError(
-        "Choose an eligible purchased membership for this car and date range.",
+        "This membership has no daily wash service configured. Contact support.",
+      );
+      return;
+    }
+    if (bookableDates.length === 0) {
+      setFormError(
+        "No service hours are available for this date range. Choose other dates.",
       );
       return;
     }
@@ -932,7 +960,7 @@ const CustomerBookings = ({
         societyId: idOf(selectedCar.societyId),
         flatId: idOf(selectedCar.flatId),
         carId: selectedCar._id,
-        serviceId: form.serviceId,
+        serviceId: bookingServiceId,
         bookingDate: date,
         paymentType: form.paymentType,
         ...(form.paymentType === "Individual"
@@ -2050,6 +2078,7 @@ const CustomerBookings = ({
                       setForm((current) => ({
                         ...current,
                         carId,
+                        serviceId: "",
                         paymentType: bookingMode ?? "Individual",
                         membershipId: "",
                       }))
@@ -2092,42 +2121,49 @@ const CustomerBookings = ({
                   ) : null}
                 </div>
 
-                <div className="space-y-2">
-                  <Label htmlFor="booking-service">
-                    Wash service (per selected day) *
-                  </Label>
-                  <Select
-                    value={form.serviceId}
-                    onValueChange={(serviceId) =>
-                      setForm((current) => ({
-                        ...current,
-                        serviceId,
-                        paymentType: bookingMode ?? "Individual",
-                        membershipId: "",
-                      }))
-                    }
-                  >
-                    <SelectTrigger id="booking-service">
-                      <SelectValue placeholder="Choose a wash service" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {services.map((service) => (
-                        <SelectItem key={service._id} value={service._id}>
-                          {service.name} · ₹{service.price}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {form.serviceId && (
-                    <p className="text-xs text-slate-500">
-                      {
-                        services.find(
-                          (service) => service._id === form.serviceId,
-                        )?.description
+                {isMembershipFlow ? (
+                  <p className="text-sm text-slate-600">
+                    The daily wash service is included with your selected
+                    membership plan.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    <Label htmlFor="booking-service">
+                      Wash service (per selected day) *
+                    </Label>
+                    <Select
+                      value={form.serviceId}
+                      onValueChange={(serviceId) =>
+                        setForm((current) => ({
+                          ...current,
+                          serviceId,
+                          paymentType: bookingMode ?? "Individual",
+                          membershipId: "",
+                        }))
                       }
-                    </p>
-                  )}
-                </div>
+                    >
+                      <SelectTrigger id="booking-service">
+                        <SelectValue placeholder="Choose a wash service" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {services.map((service) => (
+                          <SelectItem key={service._id} value={service._id}>
+                            {service.name} · ₹{service.price}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {form.serviceId && (
+                      <p className="text-xs text-slate-500">
+                        {
+                          services.find(
+                            (service) => service._id === form.serviceId,
+                          )?.description
+                        }
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 <div className="space-y-2">
                   {!bookingMode && (
@@ -2366,18 +2402,21 @@ const CustomerBookings = ({
               />
             </div>
 
-            {services.find((service) => service._id === form.serviceId) && (
+            {isMembershipPayment ? (
               <div className="rounded-lg bg-slate-50 p-3 text-sm">
-                <span className="text-slate-500">
-                  {isMembershipPayment ? "Covered by membership" : "Amount due"}
-                </span>
+                <span className="text-slate-500">Covered by membership</span>
                 <span className="float-right font-semibold text-slate-900">
-                  {isMembershipPayment
-                    ? "₹0"
-                    : `₹${services.find((service) => service._id === form.serviceId)?.price}`}
+                  ₹0
                 </span>
               </div>
-            )}
+            ) : selectedService ? (
+              <div className="rounded-lg bg-slate-50 p-3 text-sm">
+                <span className="text-slate-500">Amount due</span>
+                <span className="float-right font-semibold text-slate-900">
+                  ₹{selectedService.price}
+                </span>
+              </div>
+            ) : null}
 
             <DialogFooter>
               <Button
@@ -2393,7 +2432,9 @@ const CustomerBookings = ({
                 disabled={
                   createBatchState.isLoading ||
                   verifiedCars.length === 0 ||
-                  services.length === 0
+                  (!isMembershipFlow && services.length === 0) ||
+                  (isMembershipFlow &&
+                    (!selectedMembership || !membershipServiceId))
                 }
               >
                 {createBatchState.isLoading ? "Booking…" : "Confirm booking"}
