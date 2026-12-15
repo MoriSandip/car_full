@@ -8,7 +8,7 @@ import {
 
 
 } from 'react-native';
-import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
+import { ThemedText as Text, ThemedView as View, ThemedTouchableOpacity as TouchableOpacity } from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
 import {
   ActionButton,
@@ -589,23 +589,23 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
             <Text style={styles.fieldHint}>Required</Text>
           </View>
           <View style={styles.monthHeader}>
-            <Pressable
+            <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel="Previous month"
               onPress={() => changeMonth(-1)}
               style={styles.monthArrow}
             >
               <Feather name="chevron-left" size={20} color={colors.ink} />
-            </Pressable>
+            </TouchableOpacity>
             <Text style={styles.monthTitle}>{monthLabel(month)}</Text>
-            <Pressable
+            <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel="Next month"
               onPress={() => changeMonth(1)}
               style={styles.monthArrow}
             >
               <Feather name="chevron-right" size={20} color={colors.ink} />
-            </Pressable>
+            </TouchableOpacity>
           </View>
           <View style={styles.calendarGrid}>
             {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day, index) => (
@@ -629,7 +629,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
               const hasSlots = datesWithSlots.has(date);
               const enabled = Boolean(serviceId) && !isPast;
               return (
-                <Pressable
+                <TouchableOpacity
                   key={date}
                   disabled={!enabled}
                   accessibilityRole="button"
@@ -672,7 +672,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
                   {hasSlots && !isRangeEndpoint && !isInRange ? (
                     <View style={styles.availableDot} />
                   ) : null}
-                </Pressable>
+                </TouchableOpacity>
               );
             })}
           </View>
@@ -691,7 +691,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
             </View>
           ) : null}
           {startDate || endDate ? (
-            <Pressable
+            <TouchableOpacity
               accessibilityRole="button"
               onPress={() => {
                 setStartDate('');
@@ -700,7 +700,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
               }}
             >
               <Text style={styles.clearRange}>Clear date range</Text>
-            </Pressable>
+            </TouchableOpacity>
           ) : null}
         </View>
         {!serviceId ? (
@@ -967,7 +967,7 @@ const SelectField = ({
     <>
       <View style={styles.selectField}>
         <Text style={styles.selectLabel}>{label}</Text>
-        <Pressable
+        <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel={`${label}: ${
             selectedOption?.label ?? placeholder
@@ -978,10 +978,10 @@ const SelectField = ({
           }}
           disabled={options.length === 0}
           onPress={() => setVisible(true)}
-          style={({ pressed }) => [
+          activeOpacity={0.8}
+          style={[
             styles.selectControl,
             visible && styles.selectControlOpen,
-            pressed && styles.selectControlPressed,
             options.length === 0 && styles.selectControlDisabled,
           ]}
         >
@@ -1011,7 +1011,7 @@ const SelectField = ({
               color={colors.muted}
             />
           </View>
-        </Pressable>
+        </TouchableOpacity>
       </View>
 
       <Modal
@@ -1021,7 +1021,7 @@ const SelectField = ({
         onRequestClose={() => setVisible(false)}
       >
         <View style={styles.selectOverlay}>
-          <Pressable
+          <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Close options"
             onPress={() => setVisible(false)}
@@ -1035,14 +1035,14 @@ const SelectField = ({
                   Choose one option
                 </Text>
               </View>
-              <Pressable
+              <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Close options"
                 onPress={() => setVisible(false)}
                 style={styles.selectClose}
               >
                 <Feather name="x" size={19} color={colors.ink} />
-              </Pressable>
+              </TouchableOpacity>
             </View>
             <ScrollView
               style={styles.selectOptions}
@@ -1052,7 +1052,7 @@ const SelectField = ({
               {options.map(option => {
                 const selected = option.value === value;
                 return (
-                  <Pressable
+                  <TouchableOpacity
                     key={option.value}
                     accessibilityRole="button"
                     accessibilityState={{ selected }}
@@ -1080,7 +1080,7 @@ const SelectField = ({
                       size={20}
                       color={selected ? colors.primary : '#AAB8C2'}
                     />
-                  </Pressable>
+                  </TouchableOpacity>
                 );
               })}
             </ScrollView>

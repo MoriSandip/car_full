@@ -1,5 +1,5 @@
 import React from 'react';
-import {Pressable, View} from 'react-native';
+import {TouchableOpacity, View} from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import {colors} from '../../theme/colors';
@@ -19,7 +19,7 @@ const SearchComponent = ({onFilterPress}: ISearchProps) => {
         containerStyle={styles.inputContainer}
         placeholder="Search your dream car....."
       />
-      <Pressable
+      <TouchableOpacity
         onPress={onFilterPress}
         style={[styles.borderRound, styles.wh]}>
         <MaterialCommunityIcons
@@ -27,7 +27,7 @@ const SearchComponent = ({onFilterPress}: ISearchProps) => {
           size={scale(26)}
           color={colors.gray}
         />
-      </Pressable>
+      </TouchableOpacity>
     </View>
   );
 };

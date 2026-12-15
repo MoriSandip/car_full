@@ -1,4 +1,4 @@
-import {View, Text, Pressable, Image} from 'react-native';
+import {View, Text, TouchableOpacity, Image} from 'react-native';
 import React from 'react';
 import {createStyles} from './carbrand.styles';
 import assets from '../../assets';
@@ -14,13 +14,13 @@ const CarBrandComponent = ({
   const {tesla} = assets;
   const styles = createStyles(isHorizontal, isSelected === item);
   return (
-    <Pressable style={[styles.brandContainer]}>
+    <TouchableOpacity style={[styles.brandContainer]}>
       <View style={styles.brand}>
         <Image resizeMode="contain" source={tesla} style={styles.brandImage} />
       </View>
       {renderMarginTop(4)}
       <Text style={styles.brandText}>{text}</Text>
-    </Pressable>
+    </TouchableOpacity>
   );
 };
 

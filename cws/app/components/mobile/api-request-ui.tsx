@@ -1,7 +1,7 @@
 import React, { useEffect, useSyncExternalStore } from 'react';
 import {
   Modal,
-  Pressable,
+  TouchableOpacity,
   StyleSheet,
   Text,
   View,
@@ -125,7 +125,7 @@ const ApiRequestUi = () => {
               {translateText(language, outcome?.message ?? '')}
             </Text>
           </View>
-          <Pressable
+          <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Dismiss action result"
             onPress={dismissApiOutcome}
@@ -142,7 +142,7 @@ const ApiRequestUi = () => {
             >
               {translateText(language, 'Dismiss')}
             </Text>
-          </Pressable>
+          </TouchableOpacity>
         </View>
       </View>
     );
@@ -174,7 +174,7 @@ const ApiRequestUi = () => {
             <Text style={[styles.title, {color: palette.ink}]}>
               {translateText(language, confirmation?.title ?? '')}
             </Text>
-            <Pressable
+            <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel="Close confirmation"
               onPress={() => {
@@ -188,13 +188,13 @@ const ApiRequestUi = () => {
               ]}
             >
               <Feather name="x" size={20} color={palette.muted} />
-            </Pressable>
+            </TouchableOpacity>
           </View>
           <Text style={[styles.message, {color: palette.muted}]}>
             {translateText(language, confirmation?.message ?? '')}
           </Text>
           <View style={styles.actions}>
-            <Pressable
+            <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel="Cancel confirmation"
               onPress={() => {
@@ -202,19 +202,14 @@ const ApiRequestUi = () => {
                   resolveApiConfirmation(confirmation.id, false);
                 }
               }}
-              style={[
-                styles.button,
-                styles.cancelButton,
-                {backgroundColor: palette.surfaceMuted},
-              ]}
+              activeOpacity={0.82}
+              style={[styles.button, styles.actionButtonBlack]}
             >
-              <Text
-                style={[styles.cancelText, {color: palette.ink}]}
-              >
+              <Text style={styles.cancelText}>
                 {translateText(language, 'Cancel')}
               </Text>
-            </Pressable>
-            <Pressable
+            </TouchableOpacity>
+            <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel="Confirm action"
               onPress={() => {
@@ -222,11 +217,8 @@ const ApiRequestUi = () => {
                   resolveApiConfirmation(confirmation.id, true);
                 }
               }}
-              style={[
-                styles.button,
-                styles.confirmButton,
-                {backgroundColor: palette.primary},
-              ]}
+              activeOpacity={0.82}
+              style={[styles.button, styles.actionButtonBlack]}
             >
               <Text style={styles.confirmText}>
                 {translateText(
@@ -234,7 +226,7 @@ const ApiRequestUi = () => {
                   confirmation?.actionLabel ?? 'Confirm',
                 )}
               </Text>
-            </Pressable>
+            </TouchableOpacity>
           </View>
         </View>
       </View>
@@ -320,9 +312,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     borderRadius: 8,
   },
-  cancelButton: { backgroundColor: '#F1F4F6' },
-  confirmButton: {},
-  cancelText: { fontSize: 14, fontWeight: '700', color: '#34495A' },
+  actionButtonBlack: {backgroundColor: '#000000'},
+  cancelText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
   confirmText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
   loaderCard: {
     minWidth: 210,

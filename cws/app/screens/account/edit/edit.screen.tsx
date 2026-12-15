@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, TouchableOpacity, ScrollView, Text, View } from 'react-native';
 import assets from '../../../assets';
 import HeaderComponent from '../../../components/header/component';
 import RemoteImage from '../../../components/mobile/RemoteImage';
@@ -21,7 +21,7 @@ const EditScreen = () => {
     <View style={styles.container}>
       <HeaderComponent title="Edit Profile" hasBack />
       <ScrollView style={styles.main}>
-        <Pressable onPress={selectImage} style={styles.profileContainer}>
+        <TouchableOpacity onPress={selectImage} style={styles.profileContainer}>
           <RemoteImage
             source={source}
             style={styles.profileImage}
@@ -40,16 +40,16 @@ const EditScreen = () => {
           </View>
           {renderMarginBottom(6)}
           <Text style={styles.title}>John Doe</Text>
-        </Pressable>
+        </TouchableOpacity>
         {photo?.uri ? (
-          <Pressable
+          <TouchableOpacity
             accessibilityRole="button"
             onPress={clearImage}
             style={styles.removePhotoButton}
           >
             <Feather name="x-circle" size={scale(16)} color={colors.red} />
             <Text style={styles.removePhotoText}>Remove selected photo</Text>
-          </Pressable>
+          </TouchableOpacity>
         ) : null}
         <InputComponent placeholder="John" />
         <InputComponent placeholder="Doe" />

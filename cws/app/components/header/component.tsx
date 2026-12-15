@@ -1,5 +1,5 @@
 import React from 'react';
-import {Image, Pressable, Text, View} from 'react-native';
+import {Image, TouchableOpacity, Text, View} from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import Octicons from 'react-native-vector-icons/Octicons';
@@ -22,13 +22,13 @@ const HeaderComponent = ({
     <View style={styles.header}>
       <View style={styles.flexRow}>
         {hasBack ? (
-          <Pressable onPress={goBack} style={styles.borderRound}>
+          <TouchableOpacity onPress={goBack} style={styles.borderRound}>
             <MaterialIcons
               name="chevron-left"
               size={scale(28)}
               color={colors.black}
             />
-          </Pressable>
+          </TouchableOpacity>
         ) : (
           <React.Fragment>
             <Image source={logo_black} style={styles.carLogo} />
@@ -40,21 +40,21 @@ const HeaderComponent = ({
       {title && <Text style={[styles.titleStyle, styles.t20]}>{title}</Text>}
       <View style={styles.flexRow}>
         {hasBack ? (
-          <Pressable style={styles.borderRound}>
+          <TouchableOpacity style={styles.borderRound}>
             <MaterialCommunityIcons
               name="dots-horizontal"
               size={scale(26)}
               color={colors.black}
             />
-          </Pressable>
+          </TouchableOpacity>
         ) : (
           <React.Fragment>
-            <Pressable style={styles.borderRound}>
+            <TouchableOpacity style={styles.borderRound}>
               <Octicons name="bell" size={scale(20)} color={colors.gray} />
-            </Pressable>
-            <Pressable>
+            </TouchableOpacity>
+            <TouchableOpacity>
               <Image source={person} style={styles.person} />
-            </Pressable>
+            </TouchableOpacity>
           </React.Fragment>
         )}
       </View>

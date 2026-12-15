@@ -1,4 +1,4 @@
-import {View, Text, Pressable} from 'react-native';
+import {View, Text, TouchableOpacity} from 'react-native';
 import React from 'react';
 import {createStyles} from '../search.styles';
 import Fontisto from 'react-native-vector-icons/Fontisto';
@@ -11,9 +11,9 @@ const CarActionView = () => {
   return (
     <View style={[styles.flex, styles.priceContainer]}>
       <View style={[styles.flex]}>
-        <Pressable style={styles.dollarContainer}>
+        <TouchableOpacity style={styles.dollarContainer}>
           <Fontisto name="dollar" size={scale(8)} color={colors.gray} />
-        </Pressable>
+        </TouchableOpacity>
         <Text style={[styles.text, styles.textBold, styles.price]}>
           $200/Day
         </Text>

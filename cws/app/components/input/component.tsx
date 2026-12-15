@@ -1,5 +1,5 @@
 import React from 'react';
-import {Image, Pressable, TextInput, View, useColorScheme} from 'react-native';
+import {Image, TouchableOpacity, TextInput, View, useColorScheme} from 'react-native';
 import {createStyles} from './input.styles';
 import {colors} from '../../theme/colors';
 import assets from '../../assets';
@@ -39,9 +39,9 @@ const InputComponent = ({
         keyboardType={keyboardType}
       />
       {isSecure && (
-        <Pressable onPress={onSecurePress}>
+        <TouchableOpacity onPress={onSecurePress}>
           <Image source={eye} style={styles.eye} resizeMode="contain" />
-        </Pressable>
+        </TouchableOpacity>
       )}
     </View>
   );

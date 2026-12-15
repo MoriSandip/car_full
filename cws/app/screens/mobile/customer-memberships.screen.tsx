@@ -9,7 +9,7 @@ import {
 
 
 } from 'react-native';
-import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
+import { ThemedText as Text, ThemedView as View, ThemedTouchableOpacity as TouchableOpacity } from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
 import DateTimePicker, {
   DateType,
@@ -22,7 +22,7 @@ import {
   DetailsSheet,
   FilterBottomSheet,
   InfoMessage,
-  ListItemPressable,
+  ListItemTouchableOpacity,
   Page,
   SearchFilterBar,
   TextField,
@@ -282,7 +282,7 @@ const CustomerMembershipsScreen = () => {
         />
       }
       headerAction={
-        <Pressable
+        <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel="Purchase membership"
           onPress={() => {
@@ -292,7 +292,7 @@ const CustomerMembershipsScreen = () => {
           style={styles.addButton}
         >
           <Feather name="plus" size={21} color={colors.white} />
-        </Pressable>
+        </TouchableOpacity>
       }
     >
       <Card style={styles.purchaseCard}>
@@ -310,14 +310,14 @@ const CustomerMembershipsScreen = () => {
             variant="error"
           />
         ) : null}
-        <Pressable
+        <TouchableOpacity
           accessibilityRole="button"
           disabled={!referralQuery.data?.data?.code}
           onPress={shareReferralCode}
           style={styles.referralShareButton}>
-          <Feather name="share-2" size={15} color={colors.primary} />
+          <Feather name="share-2" size={15} color={colors.white} />
           <Text style={styles.referralShareText}>Share referral code</Text>
-        </Pressable>
+        </TouchableOpacity>
       </Card>
       {!purchaseVisible && error ? (
         <InfoMessage text={error} variant="error" />
@@ -326,14 +326,14 @@ const CustomerMembershipsScreen = () => {
         <View style={styles.formSheet}>
           <View style={styles.formSheetHeader}>
             <Text style={styles.formSheetTitle}>Purchase a membership</Text>
-            <Pressable
+            <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel="Close form"
               onPress={() => setPurchaseVisible(false)}
               style={styles.closeButton}
             >
               <Feather name="x" size={19} color={colors.ink} />
-            </Pressable>
+            </TouchableOpacity>
           </View>
           <ScrollView
             style={styles.formSheetScroll}
@@ -357,7 +357,7 @@ const CustomerMembershipsScreen = () => {
               <Text style={styles.label}>Verified car</Text>
               <View style={styles.choices}>
                 {cars.map(car => (
-                  <Pressable
+                  <TouchableOpacity
                     key={car._id}
                     accessibilityRole="button"
                     accessibilityState={{ selected: carId === car._id }}
@@ -393,7 +393,7 @@ const CustomerMembershipsScreen = () => {
                       size={19}
                       color={carId === car._id ? colors.primary : '#AAB8C2'}
                     />
-                  </Pressable>
+                  </TouchableOpacity>
                 ))}
                 {!cars.length ? (
                   <Text style={styles.body}>
@@ -416,11 +416,11 @@ const CustomerMembershipsScreen = () => {
                   />
                 ))}
                 {carId && plansQuery.isError ? (
-                  <Pressable onPress={() => plansQuery.refetch()}>
+                  <TouchableOpacity onPress={() => plansQuery.refetch()}>
                     <Text style={styles.body}>
                       Could not load plans for this society. Tap to retry.
                     </Text>
-                  </Pressable>
+                  </TouchableOpacity>
                 ) : carId && plansQuery.isFetching ? (
                   <Text style={styles.body}>
                     Loading plans for this society...
@@ -436,7 +436,7 @@ const CustomerMembershipsScreen = () => {
                   <Text style={styles.label}>Eligible offer (optional)</Text>
                   <View style={styles.choices}>
                     {offers.map(offer => (
-                      <Pressable
+                      <TouchableOpacity
                         key={offer._id}
                         accessibilityRole="button"
                         accessibilityState={{ selected: offerId === offer._id }}
@@ -467,7 +467,7 @@ const CustomerMembershipsScreen = () => {
                           {offer.title} · {offer.discountValue}
                           {offer.discountType === 'Percentage' ? '%' : ' off'}
                         </Text>
-                      </Pressable>
+                      </TouchableOpacity>
                     ))}
                   </View>
                 </>
@@ -493,7 +493,7 @@ const CustomerMembershipsScreen = () => {
                 maxLength={30}
               />
               <Text style={styles.label}>Membership start date</Text>
-              <Pressable
+              <TouchableOpacity
                 onPress={() => setDatePickerVisible(true)}
                 accessibilityRole="button"
               >
@@ -503,7 +503,7 @@ const CustomerMembershipsScreen = () => {
                   pointerEvents="none"
                   placeholder="Choose a start date"
                 />
-              </Pressable>
+              </TouchableOpacity>
               <Text style={styles.body}>
                 This is the first day of your service schedule. After payment,
                 bookings are created for each validity day. Worker assignment
@@ -605,7 +605,7 @@ const PlanOption = ({
   selected: boolean;
   onPress: () => void;
 }) => (
-  <Pressable
+  <TouchableOpacity
     accessibilityRole="button"
     accessibilityState={{ selected }}
     onPress={onPress}
@@ -629,7 +629,7 @@ const PlanOption = ({
       size={19}
       color={selected ? colors.primary : '#AAB8C2'}
     />
-  </Pressable>
+  </TouchableOpacity>
 );
 
 const MembershipHistoryCard = ({
@@ -688,7 +688,7 @@ const MembershipHistoryCard = ({
 
   return (
     <>
-      <ListItemPressable
+      <ListItemTouchableOpacity
         accessibilityLabel={`View ${
           membership.planNameSnapshot || 'membership'
         } details`}
@@ -747,19 +747,19 @@ const MembershipHistoryCard = ({
             </View>
           </View>
         </Card>
-      </ListItemPressable>
+      </ListItemTouchableOpacity>
       <BottomSheet visible={detailsVisible} setVisible={setDetailsVisible}>
         <View style={styles.formSheet}>
           <View style={styles.formSheetHeader}>
             <Text style={styles.formSheetTitle}>Membership details</Text>
-            <Pressable
+            <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel="Close membership details"
               onPress={() => setDetailsVisible(false)}
               style={styles.closeButton}
             >
               <Feather name="x" size={19} color={colors.ink} />
-            </Pressable>
+            </TouchableOpacity>
           </View>
           <ScrollView
             style={styles.detailsScroll}
@@ -877,7 +877,7 @@ const MembershipHistoryCard = ({
             </View>
             {membership.washHistory?.length ? (
               membership.washHistory.map((wash, index) => (
-                <ListItemPressable
+                <ListItemTouchableOpacity
                   key={wash._id}
                   entranceIndex={index}
                   accessibilityLabel={`View ${wash.serviceNameSnapshot} wash details`}
@@ -918,7 +918,7 @@ const MembershipHistoryCard = ({
                       />
                     </View>
                   </Card>
-                </ListItemPressable>
+                </ListItemTouchableOpacity>
               ))
             ) : (
               <Card style={styles.noWashHistory}>
@@ -1015,7 +1015,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 12,
-    backgroundColor: colors.primary,
+    backgroundColor: '#000000',
   },
   formSheet: {
     maxHeight: '90%',
@@ -1053,10 +1053,11 @@ const styles = StyleSheet.create({
     gap: 7,
     marginTop: 12,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#000000',
     borderRadius: 11,
+    backgroundColor: '#000000',
   },
-  referralShareText: { fontSize: 12, fontWeight: '700', color: colors.primary },
+  referralShareText: { fontSize: 12, fontWeight: '700', color: colors.white },
   purchaseHeading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   purchaseIcon: {
     width: 34,

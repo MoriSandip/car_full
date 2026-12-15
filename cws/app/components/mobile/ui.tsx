@@ -7,8 +7,8 @@ import {
   Modal,
   Keyboard,
   Platform,
-  Pressable,
-  PressableProps,
+  TouchableOpacity,
+  TouchableOpacityProps,
   ScrollView,
   StyleProp,
   StyleSheet,
@@ -47,7 +47,7 @@ import {motion, useReducedMotion} from './motion';
 import MotionAwareActivityIndicator from './motion-aware-activity-indicator';
 
 const palette = mobileTheme.colors;
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+const AnimatedTouchableOpacity = Animated.createAnimatedComponent(TouchableOpacity);
 const sharedShimmerProgress = new Animated.Value(-1);
 let activeShimmerCount = 0;
 let sharedShimmerAnimation: Animated.CompositeAnimation | null = null;
@@ -176,21 +176,19 @@ export const NoInternetState = () => {
       <Text style={[styles.stateMessage, { color: themePalette.muted }]}>
         {t('noInternetMessage')}
       </Text>
-      <Pressable
+      <TouchableOpacity
         accessibilityRole="button"
         onPress={() => NetInfo.refresh()}
-        style={({ pressed }) => [
+        activeOpacity={0.82}
+        style={[
           styles.stateAction,
-          { backgroundColor: themePalette.primary },
-          pressed && styles.stateActionPressed,
+          styles.actionButtonBlack,
         ]}
       >
-        <Text
-          style={[styles.stateActionText, { color: themePalette.white }]}
-        >
+        <Text style={[styles.stateActionText, styles.actionButtonTextWhite]}>
           {t('retry')}
         </Text>
-      </Pressable>
+      </TouchableOpacity>
     </View>
   );
 };
@@ -562,7 +560,7 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
         <Animated.View
           style={[styles.drawerOverlay, {opacity: drawerProgress}]}
         >
-          <Pressable
+          <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Close navigation menu"
             onPress={closeDrawer}
@@ -596,14 +594,14 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
                   {user?.email || ''}
                 </Text>
               </View>
-              <Pressable
+              <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Close navigation menu"
                 onPress={closeDrawer}
                 style={[styles.closeButton, {backgroundColor: themePalette.canvas}]}
               >
                 <Feather name="x" size={20} color={themePalette.ink} />
-              </Pressable>
+              </TouchableOpacity>
             </View>
             <Text style={[styles.drawerSection, {color: themePalette.muted}]}>
               {translateText(language, 'YOUR ACCOUNT')}
@@ -616,19 +614,19 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
             >
               {societyDrawerItems.length ? (
                 <>
-                  <Pressable
+                  <TouchableOpacity
                     accessibilityRole="button"
                     accessibilityLabel="Society Management"
                     accessibilityState={{expanded: societyManagementExpanded}}
                     onPress={() =>
                       setSocietyManagementExpanded(value => !value)
                     }
-                    style={({pressed}) => [
+                    activeOpacity={0.82}
+                    style={[
                       styles.drawerItem,
                       societyDrawerItems.some(item =>
                         isActiveDrawerItem(item.route),
                       ) && {backgroundColor: themePalette.paleBlue},
-                      pressed && styles.drawerItemPressed,
                     ]}
                   >
                     <Feather name="layers" size={18} color={themePalette.primary} />
@@ -640,7 +638,7 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
                       size={17}
                       color={themePalette.muted}
                     />
-                  </Pressable>
+                  </TouchableOpacity>
                   {societyDrawerItems.length ? (
                     <Animated.View
                       pointerEvents={
@@ -656,17 +654,17 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
                       }}
                     >
                       {societyDrawerItems.map(item => (
-                        <Pressable
+                        <TouchableOpacity
                           accessibilityRole="button"
                           key={item.route}
                           onPress={() => navigateFromDrawer(item.route)}
-                          style={({pressed}) => [
+                          activeOpacity={0.82}
+                          style={[
                             styles.drawerItem,
                             styles.drawerSubItem,
                             isActiveDrawerItem(item.route) && {
                               backgroundColor: themePalette.paleBlue,
                             },
-                            pressed && styles.drawerItemPressed,
                           ]}
                         >
                           <Feather
@@ -689,24 +687,24 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
                             size={17}
                             color={themePalette.muted}
                           />
-                        </Pressable>
+                        </TouchableOpacity>
                       ))}
                     </Animated.View>
                   ) : null}
                 </>
               ) : null}
               {drawerItems.map(item => (
-                <Pressable
+                <TouchableOpacity
                   accessibilityRole="button"
                   key={item.route}
                   onPress={() => navigateFromDrawer(item.route)}
-                  style={({ pressed }) => [
+                  activeOpacity={0.82}
+                  style={[
                     styles.drawerItem,
                     isActiveDrawerItem(item.route) && {
                       ...styles.drawerItemActive,
                       backgroundColor: themePalette.paleBlue,
                     },
-                    pressed && {backgroundColor: themePalette.canvas},
                   ]}
                 >
                   <Feather
@@ -732,10 +730,10 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
                     size={17}
                     color={themePalette.muted}
                   />
-                </Pressable>
+                </TouchableOpacity>
               ))}
             </ScrollView>
-            <Pressable
+            <TouchableOpacity
               accessibilityRole="button"
               onPress={() => {
                 closeDrawer();
@@ -755,7 +753,7 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
               >
                 {translateText(language, 'Sign out')}
               </Text>
-            </Pressable>
+            </TouchableOpacity>
           </Animated.View>
         </Animated.View>
       </Modal>
@@ -902,17 +900,17 @@ const PageLayout = <T,>({
               },
             ]}
           >
-            <Pressable
+            <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel="Open navigation menu"
               onPress={() => openDrawer(route.name)}
-              style={({pressed}) => [
+              activeOpacity={0.82}
+              style={[
                 styles.menuButton,
                 {
                   borderColor: themePalette.border,
                   backgroundColor: themePalette.paleBlue,
                 },
-                pressed && styles.headerButtonPressed,
               ]}
             >
               <Feather
@@ -920,7 +918,7 @@ const PageLayout = <T,>({
                 size={21}
                 color={themePalette.primaryDark}
               />
-            </Pressable>
+            </TouchableOpacity>
             <View style={styles.brandBlock}>
               <View style={styles.roleRow}>
                 <View
@@ -1144,7 +1142,7 @@ export const SearchFilterBar = ({
           style={[styles.searchFieldInput, {color: themePalette.ink}]}
         />
         {value ? (
-          <Pressable
+          <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Clear search"
             onPress={() => onChangeText('')}
@@ -1152,7 +1150,7 @@ export const SearchFilterBar = ({
             style={styles.searchClearButton}
           >
             <Feather name="x" size={15} color={themePalette.muted} />
-          </Pressable>
+          </TouchableOpacity>
         ) : null}
       </View>
       <Animated.View
@@ -1163,21 +1161,19 @@ export const SearchFilterBar = ({
         ]}
       />
     </View>
-    <Pressable
+    <TouchableOpacity
       accessibilityRole="button"
       accessibilityLabel={filterAccessibilityLabel}
       onPress={onFilterPress}
-      style={[
-        styles.searchFilterButton,
-        { backgroundColor: themePalette.primary },
-      ]}
+      activeOpacity={0.82}
+      style={styles.searchFilterButton}
     >
       <Feather name="sliders" size={17} color={themePalette.white} />
       <Text style={styles.searchFilterButtonText}>
         {translateText(language, 'Filter')}
       </Text>
       {hasActiveFilters ? <View style={styles.searchFilterDot} /> : null}
-    </Pressable>
+    </TouchableOpacity>
   </View>
   );
 };
@@ -1190,7 +1186,7 @@ export const ActionButton = ({
   style,
 }: {
   title: string;
-  onPress: PressableProps['onPress'];
+  onPress: TouchableOpacityProps['onPress'];
   disabled?: boolean;
   variant?: 'primary' | 'secondary' | 'danger';
   style?: StyleProp<ViewStyle>;
@@ -1212,13 +1208,14 @@ export const ActionButton = ({
     }).start();
   };
   return (
-  <AnimatedPressable
+  <AnimatedTouchableOpacity
     accessibilityRole="button"
     onPress={onPress}
     disabled={disabled}
+    activeOpacity={0.82}
     onPressIn={() => animateScale(0.98)}
     onPressOut={() => animateScale(1)}
-    style={({ pressed }) => [
+    style={[
       styles.button,
       { backgroundColor: themePalette.primary },
       variant === 'secondary' && [
@@ -1233,23 +1230,20 @@ export const ActionButton = ({
         { backgroundColor: themePalette.danger },
       ],
       disabled && styles.buttonDisabled,
-      pressed && !disabled && styles.buttonPressed,
       {transform: [{scale}]},
       style,
+      styles.actionButtonBlack,
     ]}
   >
     <Text
       style={[
         styles.buttonText,
-        {
-          color:
-            variant === 'secondary' ? themePalette.ink : themePalette.white,
-        },
+        styles.actionButtonTextWhite,
       ]}
     >
       {translateText(language, title)}
     </Text>
-  </AnimatedPressable>
+  </AnimatedTouchableOpacity>
   );
 };
 
@@ -1319,7 +1313,7 @@ export const FilterBottomSheet = ({
             {translateText(language, subtitle)}
           </Text>
         </View>
-        <Pressable
+        <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel="Close filters"
           onPress={() => setVisible(false)}
@@ -1329,7 +1323,7 @@ export const FilterBottomSheet = ({
           ]}
         >
           <Feather name="x" size={18} color={themePalette.ink} />
-        </Pressable>
+        </TouchableOpacity>
       </View>
       {groups.map(group => (
         <View key={group.key} style={styles.filterGroup}>
@@ -1345,7 +1339,7 @@ export const FilterBottomSheet = ({
             {group.options.map(option => {
               const selected = group.value === option.value;
               return (
-                <Pressable
+                <TouchableOpacity
                   key={option.value || 'all'}
                   accessibilityRole="radio"
                   accessibilityState={{ selected }}
@@ -1384,7 +1378,7 @@ export const FilterBottomSheet = ({
                       selected ? themePalette.primary : themePalette.muted
                     }
                   />
-                </Pressable>
+                </TouchableOpacity>
               );
             })}
           </View>
@@ -1713,7 +1707,7 @@ export const Card = ({
   );
 };
 
-export const ListItemPressable = ({
+export const ListItemTouchableOpacity = ({
   accessibilityLabel,
   onPress,
   children,
@@ -1725,7 +1719,6 @@ export const ListItemPressable = ({
   style?: StyleProp<ViewStyle>;
   entranceIndex?: number;
 }>) => {
-  const theme = useMobilePalette();
   const {entrance, reduceMotion} = useListItemEntrance(entranceIndex);
   const scale = React.useRef(new Animated.Value(1)).current;
   React.useEffect(() => () => scale.stopAnimation(), [scale]);
@@ -1755,21 +1748,17 @@ export const ListItemPressable = ({
         },
       ]}
     >
-      <Pressable
+      <TouchableOpacity
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
         onPress={onPress}
+        activeOpacity={0.9}
         onPressIn={() => animateScale(0.99)}
         onPressOut={() => animateScale(1)}
-        style={({pressed}) => [
-          styles.listItemPressable,
-          pressed && styles.listItemPressed,
-          pressed && {backgroundColor: theme.paleBlue},
-          style,
-        ]}
+        style={[styles.listItemTouchableOpacity, style]}
       >
         {children}
-      </Pressable>
+      </TouchableOpacity>
     </Animated.View>
   );
 };
@@ -1804,7 +1793,7 @@ export const DetailsSheet = ({
           >
             {translateText(language, title)}
           </Text>
-          <Pressable
+          <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Close details"
             onPress={() => setVisible(false)}
@@ -1814,7 +1803,7 @@ export const DetailsSheet = ({
             ]}
           >
             <Feather name="x" size={19} color={themePalette.ink} />
-          </Pressable>
+          </TouchableOpacity>
         </View>
         <ScrollView
           style={styles.detailsSheetScroll}
@@ -1860,7 +1849,6 @@ const styles = StyleSheet.create({
     borderColor: '#D8E7E1',
     backgroundColor: '#EDF6F1',
   },
-  headerButtonPressed: { opacity: 0.75 },
   brandBlock: { flex: 1, marginLeft: 12, gap: 2 },
   roleRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   roleDot: {
@@ -1976,7 +1964,6 @@ const styles = StyleSheet.create({
   },
   drawerSubItem: {marginLeft: 12, paddingLeft: 14},
   drawerSubmenuAnimated: {overflow: 'hidden'},
-  drawerItemPressed: { backgroundColor: palette.canvas },
   drawerItemActive: { backgroundColor: palette.paleBlue },
   drawerItemText: {
     flex: 1,
@@ -1993,9 +1980,9 @@ const styles = StyleSheet.create({
     marginTop: 'auto',
     paddingHorizontal: 12,
     borderRadius: 12,
-    backgroundColor: '#FFF5F4',
+    backgroundColor: '#000000',
   },
-  signOutText: { fontSize: 14, fontWeight: '700', color: palette.danger },
+  signOutText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
   input: {
     minHeight: 52,
     borderWidth: 1,
@@ -2023,11 +2010,13 @@ const styles = StyleSheet.create({
   button: {
     minHeight: 52,
     borderRadius: 14,
-    backgroundColor: palette.primary,
+    backgroundColor: '#000000',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
   },
+  actionButtonBlack: {backgroundColor: '#000000'},
+  actionButtonTextWhite: {color: '#FFFFFF'},
   buttonSecondary: {
     backgroundColor: palette.surface,
     borderWidth: 1,
@@ -2035,7 +2024,6 @@ const styles = StyleSheet.create({
   },
   buttonDanger: { backgroundColor: palette.danger },
   buttonDisabled: { opacity: 0.5 },
-  buttonPressed: { opacity: 0.82 },
   buttonText: { color: palette.surface, fontSize: 15, fontWeight: '800' },
   message: {
     padding: 10,
@@ -2125,13 +2113,9 @@ const styles = StyleSheet.create({
     shadowRadius: 14,
     elevation: 2,
   },
-  listItemPressable: {
+  listItemTouchableOpacity: {
     borderRadius: 12,
     overflow: 'hidden',
-  },
-  listItemPressed: {
-    opacity: 0.82,
-    transform: [{ scale: 0.985 }],
   },
   stateContainer: {
     flex: 1,
@@ -2169,7 +2153,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     borderRadius: 12,
   },
-  stateActionPressed: { opacity: 0.82 },
   stateActionText: { fontSize: 14, fontWeight: '800' },
   detailsSheet: {
     maxHeight: '92%',
@@ -2308,7 +2291,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 10,
     borderRadius: 12,
-    backgroundColor: palette.primary,
+    backgroundColor: '#000000',
   },
   searchFilterButtonText: {
     fontSize: 12,

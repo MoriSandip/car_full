@@ -9,7 +9,7 @@ import {
 
 
 } from 'react-native';
-import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
+import { ThemedText as Text, ThemedView as View, ThemedTouchableOpacity as TouchableOpacity } from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
 import RemoteImage from '../../components/mobile/RemoteImage';
 import DateTimePicker, {
@@ -23,7 +23,7 @@ import {
   DetailsSheet,
   InfoMessage,
   LoadingMessage,
-  ListItemPressable,
+  ListItemTouchableOpacity,
   Page,
   TextField,
 } from '../../components/mobile/ui';
@@ -124,28 +124,24 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
         <Text style={styles.heroSubtitle}>
           Your next wash is just a few taps away.
         </Text>
-        <Pressable
+        <TouchableOpacity
           accessibilityRole="button"
           onPress={() => navigation.navigate('CustomerBooking')}
-          style={({ pressed }) => [
-            styles.bookButton,
-            pressed && styles.heroButtonPressed,
-          ]}
+          activeOpacity={0.8}
+          style={styles.bookButton}
         >
-          <Feather name="calendar" size={17} color={colors.primaryDark} />
-          <Text style={styles.bookButton}>Book a wash</Text>
-          <Feather name="arrow-up-right" size={17} color={colors.primaryDark} />
-        </Pressable>
+          <Feather name="calendar" size={17} color={colors.white} />
+          <Text style={styles.bookButtonText}>Book a wash</Text>
+          <Feather name="arrow-up-right" size={17} color={colors.white} />
+        </TouchableOpacity>
       </View>
 
       {canLoadSocietyData && (
-        <Pressable
+        <TouchableOpacity
           accessibilityRole="button"
           onPress={() => navigation.navigate('CustomerSociety')}
-          style={({ pressed }) => [
-            styles.assetsButton,
-            pressed && styles.assetsButtonPressed,
-          ]}
+          activeOpacity={0.8}
+          style={styles.assetsButton}
         >
           <View style={styles.assetsIcon}>
             <Feather name="truck" size={18} color={colors.primary} />
@@ -159,17 +155,15 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
             </Text>
           </View>
           <Feather name="chevron-right" size={19} color={colors.muted} />
-        </Pressable>
+        </TouchableOpacity>
       )}
 
       {canLoadSupportData && (
-        <Pressable
+        <TouchableOpacity
           accessibilityRole="button"
           onPress={() => navigation.navigate('CustomerSupport')}
-          style={({pressed}) => [
-            styles.assetsButton,
-            pressed && styles.assetsButtonPressed,
-          ]}>
+          activeOpacity={0.8}
+          style={styles.assetsButton}>
           <View style={styles.assetsIcon}>
             <Feather name="life-buoy" size={18} color={colors.primary} />
           </View>
@@ -184,7 +178,7 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
             </Text>
           </View>
           <Feather name="chevron-right" size={19} color={colors.muted} />
-        </Pressable>
+        </TouchableOpacity>
       )}
 
       <View style={styles.sectionHeading}>
@@ -249,14 +243,14 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
           <Text style={styles.sectionTitle}>Upcoming washes</Text>
           <Text style={styles.sectionCaption}>YOUR NEXT BOOKINGS</Text>
         </View>
-        <Pressable
+        <TouchableOpacity
           accessibilityRole="button"
           onPress={() => navigation.navigate('CustomerBookings')}
           style={styles.viewAllButton}
         >
           <Text style={styles.link}>View all</Text>
           <Feather name="arrow-right" size={15} color={colors.primary} />
-        </Pressable>
+        </TouchableOpacity>
       </View>
 
       {null}
@@ -533,7 +527,7 @@ export const BookingPreview = ({
 
   return (
     <Card style={styles.bookingPreview}>
-      <ListItemPressable
+      <ListItemTouchableOpacity
         accessibilityLabel={`View ${
           booking.serviceNameSnapshot || 'booking'
         } details`}
@@ -601,15 +595,15 @@ export const BookingPreview = ({
             {workStatusLabel}
           </Text>
         </View>
-      </ListItemPressable>
-      <ListItemPressable
+      </ListItemTouchableOpacity>
+      <ListItemTouchableOpacity
         accessibilityLabel="Manage booking"
         onPress={() => setDetailsVisible(true)}
         style={styles.manageLink}
       >
         <Text style={styles.manageLink}>View booking details</Text>
         <Feather name="chevron-right" size={16} color={colors.primary} />
-      </ListItemPressable>
+      </ListItemTouchableOpacity>
       <DetailsSheet
         visible={detailsVisible}
         setVisible={setDetailsVisible}
@@ -1048,7 +1042,7 @@ export const BookingPreview = ({
               </View>
               <View style={styles.ratingRow}>
                 {[1, 2, 3, 4, 5].map(value => (
-                  <Pressable
+                  <TouchableOpacity
                     key={value}
                     accessibilityRole="button"
                     accessibilityLabel={`${value} stars`}
@@ -1058,7 +1052,7 @@ export const BookingPreview = ({
                     <Text style={styles.ratingStar}>
                       {value <= rating ? '★' : '☆'}
                     </Text>
-                  </Pressable>
+                  </TouchableOpacity>
                 ))}
               </View>
               <TextField
@@ -1109,14 +1103,14 @@ export const BookingPreview = ({
                       Choose a new date and available time.
                     </Text>
                   </View>
-                  <Pressable
+                  <TouchableOpacity
                     accessibilityRole="button"
                     accessibilityLabel="Close reschedule form"
                     onPress={() => setRescheduling(false)}
                     style={styles.closeButton}
                   >
                     <Feather name="x" size={19} color={colors.ink} />
-                  </Pressable>
+                  </TouchableOpacity>
                 </View>
                 <ScrollView
                   style={styles.rescheduleScroll}
@@ -1126,7 +1120,7 @@ export const BookingPreview = ({
                   automaticallyAdjustKeyboardInsets
                   showsVerticalScrollIndicator={false}
                 >
-                  <Pressable
+                  <TouchableOpacity
                     accessibilityRole="button"
                     accessibilityLabel={
                       rescheduleDate
@@ -1134,10 +1128,8 @@ export const BookingPreview = ({
                         : 'Choose booking date'
                     }
                     onPress={() => setDatePickerVisible(true)}
-                    style={({ pressed }) => [
-                      styles.rescheduleDateCard,
-                      pressed && styles.rescheduleDateCardPressed,
-                    ]}
+                    activeOpacity={0.8}
+                    style={styles.rescheduleDateCard}
                   >
                     <View style={styles.rescheduleDateIcon}>
                       <Feather
@@ -1166,7 +1158,7 @@ export const BookingPreview = ({
                       size={19}
                       color={colors.muted}
                     />
-                  </Pressable>
+                  </TouchableOpacity>
 
                   <View style={styles.rescheduleSlotsSection}>
                     <View style={styles.rescheduleSlotsHeading}>
@@ -1316,13 +1308,13 @@ const styles = StyleSheet.create({
     marginTop: 6,
     paddingHorizontal: 15,
     borderRadius: 12,
-    backgroundColor: colors.white,
+    backgroundColor: '#000000',
   },
   bookButtonText: {
     flex: 1,
     fontSize: 14,
     fontWeight: '800',
-    color: colors.primaryDark,
+    color: colors.white,
   },
   heroButtonPressed: { opacity: 0.8 },
   assetsButton: {

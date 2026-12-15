@@ -1,5 +1,5 @@
 import React from 'react';
-import {Pressable, Text, View} from 'react-native';
+import {TouchableOpacity, Text, View} from 'react-native';
 import {createStyles} from '../notifcation.styles';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import {scale} from '../../../theme/scale';
@@ -19,7 +19,7 @@ const SingleItem = ({
 }: ISingleItemProps) => {
   const styles = createStyles(unRead);
   return (
-    <Pressable
+    <TouchableOpacity
       accessibilityRole="button"
       accessibilityLabel={`${notification.title}. ${notification.body}`}
       onPress={onPress}
@@ -49,7 +49,7 @@ const SingleItem = ({
           {notification.body}
         </Text>
       </View>
-    </Pressable>
+    </TouchableOpacity>
   );
 };
 

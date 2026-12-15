@@ -1,12 +1,12 @@
 import React, {useState} from 'react';
 import {RefreshControl, StyleSheet} from 'react-native';
-import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
+import { ThemedText as Text, ThemedView as View, ThemedTouchableOpacity as TouchableOpacity } from '../../components/mobile/themed';
 import RemoteImage from '../../components/mobile/RemoteImage';
 import {
   Card,
   colors,
   DetailsSheet,
-  ListItemPressable,
+  ListItemTouchableOpacity,
   Page,
 } from '../../components/mobile/ui';
 import {useGetWorkerDashboardQuery} from '../../store/worker.api';
@@ -54,7 +54,7 @@ const WorkerHomeScreen = ({navigation}: Props) => {
               month: 'short',
             });
         return (
-          <ListItemPressable
+          <ListItemTouchableOpacity
             accessibilityLabel={`View ${job.serviceNameSnapshot || 'job'} details`}
             entranceIndex={index}
             onPress={() => setSelectedJob(job)}>
@@ -107,7 +107,7 @@ const WorkerHomeScreen = ({navigation}: Props) => {
                 <Feather name="chevron-right" size={16} color={colors.primary} />
               </View>
             </Card>
-          </ListItemPressable>
+          </ListItemTouchableOpacity>
         );
       }}
       refreshControl={
@@ -132,21 +132,19 @@ const WorkerHomeScreen = ({navigation}: Props) => {
         <Text style={styles.heroSubtitle}>
           Stay on top of today’s washes and your assigned jobs.
         </Text>
-        <Pressable
+        <TouchableOpacity
           accessibilityRole="button"
           onPress={() => navigation.navigate('WorkerJobs')}
-          style={({pressed}) => [
-            styles.jobsButton,
-            pressed && styles.jobsButtonPressed,
-          ]}>
+          activeOpacity={0.8}
+          style={styles.jobsButton}>
           <Feather name="briefcase" size={16} color={colors.primaryDark} />
-          <Text style={styles.jobsButton}>Open my schedule</Text>
+          <Text style={styles.jobsButtonText}>Open my schedule</Text>
           <Feather
             name="arrow-up-right"
             size={17}
-            color={colors.primaryDark}
+            color={colors.white}
           />
-        </Pressable>
+        </TouchableOpacity>
       </View>
       {dashboard ? (
         <>
@@ -187,13 +185,13 @@ const WorkerHomeScreen = ({navigation}: Props) => {
           <Text style={styles.sectionTitle}>Recent assignments</Text>
           <Text style={styles.sectionCaption}>LATEST JOBS</Text>
         </View>
-        <Pressable
+        <TouchableOpacity
           accessibilityRole="button"
           onPress={() => navigation.navigate('WorkerJobs')}
           style={styles.allJobsButton}>
           <Text style={styles.link}>View schedule</Text>
           <Feather name="arrow-right" size={15} color={colors.primary} />
-        </Pressable>
+        </TouchableOpacity>
       </View>
       {null}
       <DetailsSheet
@@ -484,9 +482,9 @@ const styles = StyleSheet.create({
     marginTop: 2,
     paddingHorizontal: 14,
     borderRadius: 12,
-    backgroundColor: colors.white,
+    backgroundColor: '#000000',
   },
-  jobsButtonText: {flex: 1, fontSize: 13, fontWeight: '800', color: colors.primaryDark},
+  jobsButtonText: {flex: 1, fontSize: 13, fontWeight: '800', color: colors.white},
   jobsButtonPressed: {opacity: 0.8},
   sectionHeading: {
     flexDirection: 'row',

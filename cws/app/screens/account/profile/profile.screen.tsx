@@ -1,4 +1,4 @@
-import {View, Text, ScrollView, Image, Pressable} from 'react-native';
+import {View, Text, ScrollView, Image, TouchableOpacity} from 'react-native';
 import React from 'react';
 import HeaderComponent from '../../../components/header/component';
 import {createStyles} from './profile.styles';
@@ -30,7 +30,7 @@ const ProfileScreen = () => {
               <Text style={styles.email}>john@gmail.com</Text>
             </View>
           </View>
-          <Pressable
+          <TouchableOpacity
             onPress={() =>
               navigate('rootStack', {
                 screen: 'EditScreen',
@@ -39,7 +39,7 @@ const ProfileScreen = () => {
             style={styles.aic}>
             <Feather name="edit-3" size={scale(18)} color={colors.gray} />
             <Text style={styles.editProfile}>Edit Profile</Text>
-          </Pressable>
+          </TouchableOpacity>
         </View>
         {renderMarginBottom(12)}
         <Text style={styles.title}>General</Text>

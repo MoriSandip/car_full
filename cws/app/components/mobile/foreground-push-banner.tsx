@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {TouchableOpacity, StyleSheet, Text, View} from 'react-native';
 import type {FirebaseMessagingTypes} from '@react-native-firebase/messaging';
 import {subscribeToForegroundPush} from '../../notifications/push-notifications';
 import {mobileTheme} from '../../theme/mobile-theme';
@@ -31,7 +31,7 @@ const ForegroundPushBanner = () => {
       pointerEvents="box-none"
       style={[styles.wrapper, {top: Math.max(insets.top + 8, 8)}]}
     >
-      <Pressable
+      <TouchableOpacity
         accessibilityRole="button"
         accessibilityLabel={`${message.notification.title || 'Notification'}. ${
           message.notification.body || ''
@@ -44,7 +44,7 @@ const ForegroundPushBanner = () => {
         <Text style={styles.body} numberOfLines={2}>
           {message.notification.body || ''}
         </Text>
-      </Pressable>
+      </TouchableOpacity>
     </View>
   );
 };

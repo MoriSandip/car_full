@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {ActivityIndicator, Alert, FlatList, Pressable, Text, View} from 'react-native';
+import {ActivityIndicator, Alert, FlatList, TouchableOpacity, Text, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NavigationProp} from '@react-navigation/native';
 import HeaderComponent from '../../components/header/component';
@@ -48,7 +48,7 @@ const NotificationScreen = () => {
     <View style={styles.container}>
       <HeaderComponent title="Notification" hasBack />
       {Boolean(data?.data.unreadCount) && (
-        <Pressable
+        <TouchableOpacity
           accessibilityRole="button"
           disabled={isMarkingAll}
           onPress={() => {
@@ -65,7 +65,7 @@ const NotificationScreen = () => {
           <Text style={{color: mobileTheme.colors.primary}}>
             {isMarkingAll ? 'Marking...' : 'Mark all as read'}
           </Text>
-        </Pressable>
+        </TouchableOpacity>
       )}
       <View style={styles.main}>
         <FlatList

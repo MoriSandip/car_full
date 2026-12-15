@@ -9,7 +9,7 @@ import {
 
 
 } from 'react-native';
-import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
+import { ThemedText as Text, ThemedView as View, ThemedTouchableOpacity as TouchableOpacity } from '../../components/mobile/themed';
 import {launchImageLibrary} from 'react-native-image-picker';
 import Feather from 'react-native-vector-icons/Feather';
 import RemoteImage from '../../components/mobile/RemoteImage';
@@ -19,7 +19,7 @@ import {
   colors,
   InfoMessage,
   ListItemEntrance,
-  ListItemPressable,
+  ListItemTouchableOpacity,
   LoadingSkeleton,
   Page,
   PageTitle,
@@ -205,7 +205,7 @@ const CustomerSupportScreen = () => {
       }
       headerAction={
         selectedId ? (
-          <Pressable
+          <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Back to support tickets"
             onPress={() => {
@@ -215,16 +215,16 @@ const CustomerSupportScreen = () => {
             style={styles.headerAction}
           >
             <Feather name="arrow-left" size={19} color={colors.primary} />
-          </Pressable>
+          </TouchableOpacity>
         ) : (
-          <Pressable
+          <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Create a support ticket"
             onPress={() => setCreateVisible(true)}
             style={styles.headerAction}
           >
             <Feather name="plus" size={20} color={colors.primary} />
-          </Pressable>
+          </TouchableOpacity>
         )
       }
     >
@@ -374,7 +374,7 @@ const CustomerSupportScreen = () => {
           ) : (
             <View style={styles.ticketList}>
               {tickets.map((item, index) => (
-                <ListItemPressable
+                <ListItemTouchableOpacity
                   key={item._id}
                   entranceIndex={index}
                   accessibilityLabel={`${item.subject}, ${statusLabel(item.status)}`}
@@ -402,7 +402,7 @@ const CustomerSupportScreen = () => {
                       <Text style={styles.newUpdate}>New support update</Text>
                     ) : null}
                   </Card>
-                </ListItemPressable>
+                </ListItemTouchableOpacity>
               ))}
             </View>
           )}
@@ -458,20 +458,20 @@ const CustomerSupportScreen = () => {
                 <Text style={[styles.modalTitle, { color: theme.ink }]}>
                   New support ticket
                 </Text>
-                <Pressable
+                <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityLabel="Close new ticket form"
                   onPress={() => setCreateVisible(false)}
                 >
                   <Feather name="x" size={21} color={theme.ink} />
-                </Pressable>
+                </TouchableOpacity>
               </View>
               <Text style={[styles.fieldLabel, { color: theme.ink }]}>
                 Category
               </Text>
               <View style={styles.categoryList}>
                 {categories.map(item => (
-                  <Pressable
+                  <TouchableOpacity
                     key={item}
                     accessibilityRole="button"
                     accessibilityState={{ selected: category === item }}
@@ -489,7 +489,7 @@ const CustomerSupportScreen = () => {
                     >
                       {item}
                     </Text>
-                  </Pressable>
+                  </TouchableOpacity>
                 ))}
               </View>
               {category === 'Add-on billing' ? (
@@ -539,7 +539,7 @@ const CustomerSupportScreen = () => {
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.bookingChipList}
               >
-                <Pressable
+                <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityState={{ selected: !relatedBookingId }}
                   onPress={() => setRelatedBookingId('')}
@@ -556,9 +556,9 @@ const CustomerSupportScreen = () => {
                   >
                     None
                   </Text>
-                </Pressable>
+                </TouchableOpacity>
                 {supportBookings.slice(0, 20).map(booking => (
-                  <Pressable
+                  <TouchableOpacity
                     key={booking._id}
                     accessibilityRole="button"
                     accessibilityState={{
@@ -582,7 +582,7 @@ const CustomerSupportScreen = () => {
                       {booking.serviceNameSnapshot} ·{' '}
                       {new Date(booking.bookingDate).toLocaleDateString()}
                     </Text>
-                  </Pressable>
+                  </TouchableOpacity>
                 ))}
               </ScrollView>
               {bookingsQuery.isError ? (
@@ -614,7 +614,7 @@ const CustomerSupportScreen = () => {
                           }`}
                           style={styles.evidenceImage}
                         />
-                        <Pressable
+                        <TouchableOpacity
                           accessibilityRole="button"
                           onPress={() =>
                             setEvidence(current =>
@@ -625,7 +625,7 @@ const CustomerSupportScreen = () => {
                           }
                         >
                           <Text style={styles.removeEvidence}>Remove</Text>
-                        </Pressable>
+                        </TouchableOpacity>
                       </View>
                     ))}
                   </View>

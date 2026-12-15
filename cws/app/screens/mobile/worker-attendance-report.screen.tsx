@@ -7,7 +7,7 @@ import {
   Card,
   colors,
   DetailsSheet,
-  ListItemPressable,
+  ListItemTouchableOpacity,
   Page,
 } from '../../components/mobile/ui';
 import {useGetMyAttendanceHistoryQuery} from '../../store/worker.api';
@@ -45,7 +45,7 @@ const WorkerAttendanceReportScreen = () => {
       emptyMessage="Your completed punch-in and punch-out days will appear here."
       listKeyExtractor={record => record._id}
       renderListItem={({item: record, index}) => (
-        <ListItemPressable
+        <ListItemTouchableOpacity
           accessibilityLabel={`View attendance for ${formatDate(record.dateKey)}`}
           entranceIndex={index}
           onPress={() => setSelectedRecord(record)}>
@@ -80,7 +80,7 @@ const WorkerAttendanceReportScreen = () => {
               <Feather name="chevron-right" size={16} color={colors.primary} />
             </View>
           </Card>
-        </ListItemPressable>
+        </ListItemTouchableOpacity>
       )}
       onEndReached={() => {
         if (

@@ -11,7 +11,7 @@ import {
 
 
 } from 'react-native';
-import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
+import { ThemedText as Text, ThemedView as View, ThemedTouchableOpacity as TouchableOpacity } from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
 import {
   ActionButton,
@@ -19,7 +19,7 @@ import {
   colors,
   DetailsSheet,
   FilterBottomSheet,
-  ListItemPressable,
+  ListItemTouchableOpacity,
   Page,
   SearchFilterBar,
   TextField,
@@ -234,7 +234,7 @@ const PaymentRow = ({
   return (
     <>
       <Card style={styles.transactionCard}>
-        <ListItemPressable
+        <ListItemTouchableOpacity
           accessibilityLabel={`View ${title} payment details`}
           entranceIndex={entranceIndex}
           onPress={() => setDetailsVisible(true)}
@@ -300,20 +300,20 @@ const PaymentRow = ({
             <Text style={styles.viewDetails}>View full details</Text>
             <Feather name="chevron-right" size={16} color={colors.primary} />
           </View>
-        </ListItemPressable>
+        </ListItemTouchableOpacity>
         {transaction.provider === 'Cash' &&
         transaction.status === 'Paid' &&
         booking?._id ? (
-          <Pressable
+          <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Download cash receipt PDF"
             disabled={receiptDisabled}
             onPress={() => onReceipt(booking._id)}
             style={[styles.receiptButton, receiptDisabled && styles.disabled]}
           >
-            <Feather name="download" size={15} color={colors.primary} />
+            <Feather name="download" size={15} color={colors.white} />
             <Text style={styles.receiptText}>Download receipt</Text>
-          </Pressable>
+          </TouchableOpacity>
         ) : null}
       </Card>
       <DetailsSheet
@@ -986,11 +986,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    paddingTop: 7,
+    paddingHorizontal: 12,
+    marginTop: 8,
+    borderRadius: 10,
+    backgroundColor: '#000000',
   },
-  receiptText: { fontSize: 12, fontWeight: '700', color: colors.primary },
+  receiptText: { fontSize: 12, fontWeight: '700', color: colors.white },
   disabled: { opacity: 0.5 },
   pagination: {
     flexDirection: 'row',

@@ -6,16 +6,18 @@ import {FontSize} from '../../theme/font-size';
 export const createStyles = () =>
   StyleSheet.create({
     container: {
-      backgroundColor: colors.button,
+      backgroundColor: colors.black,
       borderRadius: scale(14),
       alignItems: 'center',
       justifyContent: 'center',
       paddingVertical: scale(14),
       minHeight: scale(48),
     },
+    containerBlack: {backgroundColor: colors.black},
     text: {
       color: colors.white,
       fontSize: FontSize.FONT_16Px,
       fontWeight: '700',
     },
+    textWhite: {color: colors.white},
   });

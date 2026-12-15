@@ -1,5 +1,5 @@
 import React, {useCallback, useRef, useState} from 'react';
-import {Linking, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Linking, TouchableOpacity, StyleSheet, Text, View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import Feather from 'react-native-vector-icons/Feather';
 import {
@@ -155,14 +155,14 @@ const CustomerWalletScreen = () => {
       <Card style={styles.card}>
         <View style={styles.activityHeading}>
           <Text style={styles.cardTitle}>Wallet activity</Text>
-          <Pressable
+          <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Refresh wallet activity"
             onPress={() => refetchWallet()}
             disabled={walletQuery.isFetching}
             style={styles.refreshButton}>
             <Feather name="refresh-cw" size={17} color={colors.primary} />
-          </Pressable>
+          </TouchableOpacity>
         </View>
         {walletQuery.isLoading ? (
           <Text style={styles.copy}>Loading wallet activity…</Text>

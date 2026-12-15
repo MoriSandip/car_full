@@ -1,7 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {
   Animated,
-  Pressable,
+  TouchableOpacity,
   StatusBar,
   StyleSheet,
   Text,
@@ -520,11 +520,11 @@ const AppFlow = () => {
           <Text style={[styles.loadingText, {color: palette.muted}]}>
             Could not load company modules.
           </Text>
-          <Pressable onPress={() => featuresQuery.refetch()}>
+          <TouchableOpacity onPress={() => featuresQuery.refetch()}>
             <Text style={[styles.loadingText, {color: palette.primary}]}>
               Tap to retry
             </Text>
-          </Pressable>
+          </TouchableOpacity>
         </View>
       );
     }

@@ -13,7 +13,7 @@ import {
 
 
 } from 'react-native';
-import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
+import { ThemedText as Text, ThemedView as View, ThemedTouchableOpacity as TouchableOpacity } from '../../components/mobile/themed';
 import dayjs, { type Dayjs } from 'dayjs';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { Camera, CameraType } from 'react-native-camera-kit';
@@ -31,7 +31,7 @@ import {
   DetailsSheet,
   FilterBottomSheet,
   InfoMessage,
-  ListItemPressable,
+  ListItemTouchableOpacity,
   Page,
   SearchFilterBar,
   TextField,
@@ -558,7 +558,7 @@ const WorkerJobsScreen = () => {
       }
     >
       <View style={styles.monthNavigation}>
-        <Pressable
+        <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel="Previous month"
           onPress={() => {
@@ -569,16 +569,16 @@ const WorkerJobsScreen = () => {
           style={styles.monthArrow}
         >
           <Feather name="chevron-left" size={19} color={colors.ink} />
-        </Pressable>
+        </TouchableOpacity>
         <Text style={styles.monthLabel}>{month.format('MMMM YYYY')}</Text>
-        <Pressable
+        <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel="Go to today"
           onPress={goToToday}
           style={styles.todayButton}>
           <Text style={styles.todayButton}>Today</Text>
-        </Pressable>
-        <Pressable
+        </TouchableOpacity>
+        <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel="Next month"
           onPress={() => {
@@ -589,7 +589,7 @@ const WorkerJobsScreen = () => {
           style={styles.monthArrow}
         >
           <Feather name="chevron-right" size={19} color={colors.ink} />
-        </Pressable>
+        </TouchableOpacity>
       </View>
       <View style={styles.stats}>
         <ScheduleStat title="Assigned" value={isLoading ? '—' : jobs.length} />
@@ -627,7 +627,7 @@ const WorkerJobsScreen = () => {
             const isToday = day.isSame(dayjs(), 'day');
 
             return (
-              <Pressable
+              <TouchableOpacity
                 key={dayKey}
                 accessibilityRole="button"
                 accessibilityLabel={`${isToday ? 'Today, ' : ''}${day.format(
@@ -656,7 +656,7 @@ const WorkerJobsScreen = () => {
                     {count > 99 ? '99+' : count}
                   </Text>
                 ) : null}
-              </Pressable>
+              </TouchableOpacity>
             );
           })}
         </View>
@@ -1042,7 +1042,7 @@ const JobCard = ({
 
   return (
     <Card style={styles.jobCard}>
-      <ListItemPressable
+      <ListItemTouchableOpacity
         accessibilityLabel={`View ${job.serviceNameSnapshot || 'job'} details`}
         entranceIndex={entranceIndex}
         onPress={() => setTimelineExpanded(true)}
@@ -1096,7 +1096,7 @@ const JobCard = ({
             </Text>
           </View>
         </View>
-      </ListItemPressable>
+      </ListItemTouchableOpacity>
       <View style={styles.jobCardFooter}>
         <View style={styles.jobAmountGroup}>
           <Text style={styles.jobAmountLabel}>BOOKING TOTAL</Text>
@@ -1113,15 +1113,15 @@ const JobCard = ({
             })}
           </Text>
         </View>
-        <Pressable
+        <TouchableOpacity
           accessibilityRole="button"
           accessibilityState={{ expanded: timelineExpanded }}
           onPress={() => setTimelineExpanded(value => !value)}
           style={styles.manageButton}
         >
           <Text style={styles.timelineToggleText}>Manage job</Text>
-          <Feather name="arrow-up-right" size={16} color={colors.primary} />
-        </Pressable>
+          <Feather name="arrow-up-right" size={16} color={colors.white} />
+        </TouchableOpacity>
       </View>
       <DetailsSheet
         visible={timelineExpanded}
@@ -1600,7 +1600,7 @@ const JobCard = ({
                     {(['Yes', 'No'] as const).map(answer => {
                       const selected = inspectionDraft[key] === answer;
                       return (
-                        <Pressable
+                        <TouchableOpacity
                           key={answer}
                           accessibilityRole="radio"
                           accessibilityState={{
@@ -1627,7 +1627,7 @@ const JobCard = ({
                           >
                             {answer}
                           </Text>
-                        </Pressable>
+                        </TouchableOpacity>
                       );
                     })}
                   </View>
@@ -1735,7 +1735,7 @@ const JobCard = ({
               <Text style={styles.sectionTitle}>Update job progress</Text>
             </View>
             {checklistItems.map(([key, title]) => (
-              <Pressable
+              <TouchableOpacity
                 key={key}
                 accessibilityRole="checkbox"
                 accessibilityState={{
@@ -1759,7 +1759,7 @@ const JobCard = ({
                   color={checklist[key] ? colors.success : colors.muted}
                 />
                 <Text style={styles.checklistLabel}>{title}</Text>
-              </Pressable>
+              </TouchableOpacity>
             ))}
             {photoPreviews.afterPhoto || job.afterPhoto ? (
               <RemoteImage
@@ -2097,14 +2097,14 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 11,
     borderWidth: 1,
-    borderColor: '#CDE5E6',
+    borderColor: '#000000',
     borderRadius: 12,
-    backgroundColor: colors.white,
+    backgroundColor: '#000000',
   },
   timelineToggleText: {
     fontSize: 11,
     fontWeight: '800',
-    color: colors.primary,
+    color: colors.white,
   },
   timeline: {
     gap: 10,

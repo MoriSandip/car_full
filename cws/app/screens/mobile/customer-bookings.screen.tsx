@@ -8,7 +8,7 @@ import {
   Platform,
   StyleSheet,
 } from 'react-native';
-import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
+import { ThemedText as Text, ThemedView as View, ThemedTouchableOpacity as TouchableOpacity } from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
 import {
   ActionButton,
@@ -282,13 +282,13 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
                       {formatDate(reminder.endDate)}
                     </Text>
                   </View>
-                  <Pressable
+                  <TouchableOpacity
                     accessibilityRole="button"
                     onPress={() => stopMonthlyReminder(reminder._id)}
                     style={styles.stopReminderButton}
                   >
                     <Text style={styles.stopReminderText}>Stop</Text>
-                  </Pressable>
+                  </TouchableOpacity>
                 </View>
               </ListItemEntrance>
             ))
@@ -410,7 +410,7 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
             Book a wash for this vehicle to see its schedule and cleaning
             history here.
           </Text>
-          <Pressable
+          <TouchableOpacity
             accessibilityRole="button"
             onPress={() =>
               navigation.navigate('CustomerMain', { screen: 'CustomerBooking' })
@@ -419,7 +419,7 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
           >
             <Text style={styles.emptyAction}>Book a wash</Text>
             <Feather name="arrow-right" size={16} color={colors.white} />
-          </Pressable>
+          </TouchableOpacity>
         </Card>
       ) : null}
     </Page>
@@ -444,9 +444,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
-    backgroundColor: colors.paleBlue,
+    backgroundColor: '#000000',
   },
-  stopReminderText: {fontSize: 12, fontWeight: '800', color: colors.primaryDark},
+  stopReminderText: {fontSize: 12, fontWeight: '800', color: colors.white},
   modalBackdrop: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -504,7 +504,7 @@ const styles = StyleSheet.create({
     gap: 9,
     paddingHorizontal: 15,
     borderRadius: 12,
-    backgroundColor: colors.primary,
+    backgroundColor: '#000000',
   },
   emptyActionText: { fontSize: 13, fontWeight: '800', color: colors.white },
 });

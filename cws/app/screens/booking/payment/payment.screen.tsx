@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Pressable, ScrollView, Text, View} from 'react-native';
+import {TouchableOpacity, ScrollView, Text, View} from 'react-native';
 import HeaderComponent from '../../../components/header/component';
 import {createStyles} from './payment.styles';
 import StepperComponent from '../../../components/stepper/component';
@@ -31,7 +31,7 @@ const BookingPaymentScreen = () => {
         {renderMarginBottom(6)}
         <View style={styles.inputContainer}>
           <Text style={styles.lableText}>select payment method</Text>
-          <Pressable style={styles.selectPayment}>
+          <TouchableOpacity style={styles.selectPayment}>
             <View style={styles.rg}>
               <FontAwesome name="money" size={scale(18)} color={colors.gray} />
               <Text style={styles.selectPaymentText}>Credit Card</Text>
@@ -42,7 +42,7 @@ const BookingPaymentScreen = () => {
               textStyles={styles.buttonText}
               onPress={() => setShowPayment(true)}
             />
-          </Pressable>
+          </TouchableOpacity>
           {renderMarginBottom(22)}
           <Text style={styles.lableText}>Card information</Text>
           <InputComponent

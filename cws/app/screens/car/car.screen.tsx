@@ -1,5 +1,5 @@
 import React from 'react';
-import {FlatList, Image, Pressable, ScrollView, Text, View} from 'react-native';
+import {FlatList, Image, TouchableOpacity, ScrollView, Text, View} from 'react-native';
 import AntDesign from 'react-native-vector-icons/AntDesign';
 import Feather from 'react-native-vector-icons/Feather';
 import FontAwesome from 'react-native-vector-icons/FontAwesome';
@@ -63,16 +63,16 @@ const CarScreen = () => {
                 <Text style={styles.ownerName}>John Doe</Text>
               </View>
               <View style={styles.cg14}>
-                <Pressable style={styles.iconBorder}>
+                <TouchableOpacity style={styles.iconBorder}>
                   <Feather name="phone" size={scale(22)} color={colors.gray} />
-                </Pressable>
-                <Pressable style={styles.iconBorder}>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.iconBorder}>
                   <AntDesign
                     name="message1"
                     size={scale(20)}
                     color={colors.gray}
                   />
-                </Pressable>
+                </TouchableOpacity>
               </View>
             </View>
             {renderMarginTop(18)}

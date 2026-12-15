@@ -8,7 +8,7 @@ import {
   colors,
   DetailsSheet,
   FilterBottomSheet,
-  ListItemPressable,
+  ListItemTouchableOpacity,
   Page,
   SearchFilterBar,
 } from '../../components/mobile/ui';
@@ -423,7 +423,7 @@ const CashTransactionRow = ({
   const title = transaction.bookingId?.serviceNameSnapshot || 'Cash payment';
   return (
     <Card style={styles.transactionCard}>
-      <ListItemPressable
+      <ListItemTouchableOpacity
         accessibilityLabel={`View ${formatMoney(
           transaction.amount,
         )} cash transaction details`}
@@ -474,7 +474,7 @@ const CashTransactionRow = ({
           <Text style={styles.viewDetails}>View full details</Text>
           <Feather name="chevron-right" size={16} color={colors.primary} />
         </View>
-      </ListItemPressable>
+      </ListItemTouchableOpacity>
     </Card>
   );
 };

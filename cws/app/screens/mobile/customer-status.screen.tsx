@@ -9,7 +9,7 @@ import {
   colors,
   DetailsSheet,
   FilterBottomSheet,
-  ListItemPressable,
+  ListItemTouchableOpacity,
   Page,
   SearchFilterBar,
 } from '../../components/mobile/ui';
@@ -215,7 +215,7 @@ const CustomerStatusScreen = () => {
       }
       listKeyExtractor={booking => booking._id}
       renderListItem={({ item: booking, index }) => (
-        <ListItemPressable
+        <ListItemTouchableOpacity
           accessibilityLabel={`View ${
             booking.serviceNameSnapshot || 'cleaning task'
           } details`}
@@ -277,7 +277,7 @@ const CustomerStatusScreen = () => {
               <Feather name="chevron-right" size={17} color={colors.primary} />
             </View>
           </Card>
-        </ListItemPressable>
+        </ListItemTouchableOpacity>
       )}
       refreshControl={
         <RefreshControl

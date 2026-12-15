@@ -9,7 +9,7 @@ import {
 
 
 } from 'react-native';
-import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
+import { ThemedText as Text, ThemedView as View, ThemedTouchableOpacity as TouchableOpacity } from '../../components/mobile/themed';
 import {
   launchCamera,
   launchImageLibrary,
@@ -31,7 +31,7 @@ import {
   FilterBottomSheet,
   InfoMessage,
   LoadingSkeleton,
-  ListItemPressable,
+  ListItemTouchableOpacity,
   Page,
   SearchFilterBar,
   TextField,
@@ -690,14 +690,14 @@ const CustomerAssetsScreen = ({ route }: Props) => {
         );
       }}
       headerAction={
-        <Pressable
+        <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel={`Add ${section}`}
           onPress={openCreateForm}
           style={styles.addButton}
         >
           <Feather name="plus" size={21} color={colors.white} />
-        </Pressable>
+        </TouchableOpacity>
       }
     >
       {isLoading ? <LoadingSkeleton rows={3} /> : null}
@@ -1469,7 +1469,7 @@ const ChoiceList = ({
     {items.length ? (
       <View style={styles.choices}>
         {items.map(item => (
-          <Pressable
+          <TouchableOpacity
             key={item.id}
             onPress={() => onSelect(item.id)}
             accessibilityRole="button"
@@ -1487,7 +1487,7 @@ const ChoiceList = ({
             >
               {item.label}
             </Text>
-          </Pressable>
+          </TouchableOpacity>
         ))}
       </View>
     ) : (
@@ -1531,14 +1531,14 @@ const FormSheet = ({
             {subtitle}
           </Text>
         </View>
-        <Pressable
+        <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel="Close form"
           onPress={onClose}
           style={styles.closeButton}
         >
           <Feather name="x" size={19} color={colors.ink} />
-        </Pressable>
+        </TouchableOpacity>
       </View>
       <ScrollView
         style={styles.formSheetScroll}
@@ -1619,7 +1619,7 @@ const SocietyCard = ({
   entranceIndex: number;
 }) => (
   <Card style={styles.assetCard}>
-    <ListItemPressable
+    <ListItemTouchableOpacity
       accessibilityLabel={`View ${society.name} details`}
       entranceIndex={entranceIndex}
       onPress={onPress}
@@ -1650,7 +1650,7 @@ const SocietyCard = ({
         </Text>
       ) : null}
       <AssetCardFooter />
-    </ListItemPressable>
+    </ListItemTouchableOpacity>
   </Card>
 );
 
@@ -1670,7 +1670,7 @@ const FlatCard = ({
   entranceIndex: number;
 }) => (
   <Card style={styles.assetCard}>
-    <ListItemPressable
+    <ListItemTouchableOpacity
       accessibilityLabel={`View flat ${flat.flatNumber} details`}
       entranceIndex={entranceIndex}
       onPress={onPress}
@@ -1714,7 +1714,7 @@ const FlatCard = ({
         </Text>
       ) : null}
       <AssetCardFooter />
-    </ListItemPressable>
+    </ListItemTouchableOpacity>
     <View style={styles.assetActions}>
       <IconAction icon="edit-2" label="Edit flat" onPress={onEdit} />
       <IconAction
@@ -1744,7 +1744,7 @@ const CarCard = ({
   entranceIndex: number;
 }) => (
   <Card style={styles.assetCard}>
-    <ListItemPressable
+    <ListItemTouchableOpacity
       accessibilityLabel={`View ${car.registrationNumber} details`}
       entranceIndex={entranceIndex}
       onPress={onPress}
@@ -1790,7 +1790,7 @@ const CarCard = ({
         </Text>
       ) : null}
       <AssetCardFooter />
-    </ListItemPressable>
+    </ListItemTouchableOpacity>
     <View style={styles.assetActions}>
       <IconAction icon="edit-2" label="Edit car" onPress={onEdit} />
       <IconAction
@@ -1847,7 +1847,7 @@ const IconAction = ({
   disabled?: boolean;
   danger?: boolean;
 }) => (
-  <Pressable
+  <TouchableOpacity
     accessibilityRole="button"
     accessibilityLabel={label}
     disabled={disabled}
@@ -1863,7 +1863,7 @@ const IconAction = ({
       size={17}
       color={danger ? colors.danger : colors.primary}
     />
-  </Pressable>
+  </TouchableOpacity>
 );
 
 const label = (value: RelatedEntity) => {
@@ -1881,7 +1881,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 12,
-    backgroundColor: colors.primary,
+    backgroundColor: '#000000',
   },
   list: { gap: 9 },
   listHeading: {

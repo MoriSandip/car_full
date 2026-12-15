@@ -1,7 +1,7 @@
 import React from 'react';
 import {
-  Pressable,
-  PressableProps,
+  TouchableOpacity,
+  TouchableOpacityProps,
   StyleProp,
   StyleSheet,
   Text,
@@ -164,24 +164,20 @@ export const ThemedView = React.forwardRef<
   );
 });
 
-export const ThemedPressable = React.forwardRef<
-  React.ElementRef<typeof Pressable>,
-  PressableProps
+export const ThemedTouchableOpacity = React.forwardRef<
+  React.ElementRef<typeof TouchableOpacity>,
+  TouchableOpacityProps
 >((props, ref) => {
   const { palette } = useMobileSettings();
-  const styleProp = props.style;
-  const style =
-    typeof styleProp === 'function'
-      ? (state: {pressed: boolean}) =>
-          themeStyle(
-            (styleProp as (state: {pressed: boolean}) => StyleProp<ViewStyle>)(
-              state,
-            ),
-            palette,
-          )
-      : themeStyle(styleProp, palette);
   return (
-    <Pressable {...props} ref={ref} style={style as PressableProps['style']} />
+    <TouchableOpacity
+      {...props}
+      ref={ref}
+      style={themeStyle<ViewStyle>(
+        props.style as StyleProp<ViewStyle>,
+        palette,
+      )}
+    />
   );
 });
 

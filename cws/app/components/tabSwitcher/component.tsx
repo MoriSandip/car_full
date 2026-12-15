@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {FlatList, Pressable, Text, View} from 'react-native';
+import {FlatList, TouchableOpacity, Text, View} from 'react-native';
 import {renderMarginBottom} from '../../utils/ui-utils';
 import {ITabProps} from './ITab.props';
 import {createStyles} from './tab.styles';
@@ -26,7 +26,7 @@ const TabSwitcher = ({
           contentContainerStyle={styles.contentContainerStyle}
           data={data}
           renderItem={({item}) => (
-            <Pressable
+            <TouchableOpacity
               onPress={() => {
                 onPress(item);
                 setActive(item);
@@ -49,7 +49,7 @@ const TabSwitcher = ({
                 ]}>
                 {item.label}
               </Text>
-            </Pressable>
+            </TouchableOpacity>
           )}
         />
       </View>

@@ -4,7 +4,7 @@ import {
   Keyboard,
   Modal,
   Platform,
-  Pressable,
+  TouchableOpacity,
   View,
 } from 'react-native';
 import { IBottomSheetProps } from './BottomSheet.props';
@@ -36,7 +36,7 @@ export const BottomSheet = ({
         keyboardVerticalOffset={0}
         style={styles.keyboardAvoiding}
       >
-        <Pressable
+        <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel="Close bottom sheet"
           onPress={() => {

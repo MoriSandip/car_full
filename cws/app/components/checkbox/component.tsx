@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Pressable} from 'react-native';
+import {TouchableOpacity} from 'react-native';
 import {createStyles} from './checkbox.styles';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import {scale} from '../../theme/scale';
@@ -13,7 +13,7 @@ const CheckBoxComponent = ({
   const styles = createStyles();
   const [checked, setChecked] = useState(isChecked);
   return (
-    <Pressable
+    <TouchableOpacity
       onPress={() => {
         setChecked(!checked);
         onPress(!checked);
@@ -22,7 +22,7 @@ const CheckBoxComponent = ({
       {checked && (
         <MaterialIcons name="check" size={scale(20)} color={colors.white} />
       )}
-    </Pressable>
+    </TouchableOpacity>
   );
 };
 

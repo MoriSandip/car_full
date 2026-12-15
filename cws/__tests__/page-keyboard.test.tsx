@@ -63,14 +63,16 @@ describe('Page keyboard handling', () => {
       );
     });
 
-    const label = renderer?.root.findByType(Text);
-    expect(StyleSheet.flatten(label?.props.style).color).toBe(
-      mobileTheme.colors.ink,
-    );
-
     const button = renderer?.root.findByProps({
       accessibilityRole: 'button',
     });
+    const label = renderer?.root.findByType(Text);
+    expect(StyleSheet.flatten(button?.props.style).backgroundColor).toBe(
+      '#000000',
+    );
+    expect(StyleSheet.flatten(label?.props.style).color).toBe(
+      mobileTheme.colors.white,
+    );
     ReactTestRenderer.act(() => {
       button?.props.onPress({});
       button?.props.onPress({});

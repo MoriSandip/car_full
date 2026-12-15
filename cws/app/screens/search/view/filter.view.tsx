@@ -1,6 +1,6 @@
 // import Slider from '@react-native-community/slider';
 import React, {useState} from 'react';
-import {Pressable, ScrollView, Text, View} from 'react-native';
+import {TouchableOpacity, ScrollView, Text, View} from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import {BottomSheet} from '../../../components/bottomSheet/BottomSheet';
 import TabSwitcher from '../../../components/tabSwitcher/component';
@@ -28,14 +28,14 @@ const FilterView = ({visible, setVisible}: IFilterProps) => {
     <BottomSheet visible={visible} setVisible={setVisible}>
       <View style={styles.filterView}>
         <View style={styles.header}>
-          <Pressable>
+          <TouchableOpacity>
             <MaterialIcons
               name="close"
               size={scale(22)}
               color={colors.crossBg}
               onPress={() => setVisible(false)}
             />
-          </Pressable>
+          </TouchableOpacity>
           <Text style={styles.text}>Filters</Text>
           <View style={styles._f08} />
         </View>

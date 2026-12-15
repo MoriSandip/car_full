@@ -1,5 +1,5 @@
 import React from 'react';
-import {Image, Pressable, Text, View} from 'react-native';
+import {Image, TouchableOpacity, Text, View} from 'react-native';
 import Fontisto from 'react-native-vector-icons/Fontisto';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
@@ -17,7 +17,7 @@ const CarComponent = ({bottomActions, onPress}: ICarComponentProps) => {
   const {ferrari} = assets;
 
   return (
-    <Pressable onPress={onPress} style={styles.container}>
+    <TouchableOpacity onPress={onPress} style={styles.container}>
       <FavouriteComponent />
       <View style={styles.carBackground}>
         <Image source={ferrari} resizeMode="contain" style={styles.carImage} />
@@ -53,9 +53,9 @@ const CarComponent = ({bottomActions, onPress}: ICarComponentProps) => {
               <Text style={[styles.text, styles.textBold]}>4 Seats</Text>
             </View>
             <View style={[styles.flex]}>
-              <Pressable style={styles.dollarContainer}>
+              <TouchableOpacity style={styles.dollarContainer}>
                 <Fontisto name="dollar" size={scale(8)} color={colors.gray} />
-              </Pressable>
+              </TouchableOpacity>
               <Text style={[styles.text, styles.textBold, styles.price]}>
                 $200/Day
               </Text>
@@ -63,7 +63,7 @@ const CarComponent = ({bottomActions, onPress}: ICarComponentProps) => {
           </View>
         )}
       </View>
-    </Pressable>
+    </TouchableOpacity>
   );
 };
 

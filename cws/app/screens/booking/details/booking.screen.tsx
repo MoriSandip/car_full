@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Pressable, ScrollView, Switch, Text, View} from 'react-native';
+import {TouchableOpacity, ScrollView, Switch, Text, View} from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import DateComponent from '../../../components/date/component';
@@ -95,7 +95,7 @@ const BookingDetailsScreen = () => {
           tabTextStyle={styles.tabTextStyle}
         />
         {renderMarginBottom(12)}
-        <Pressable
+        <TouchableOpacity
           onPress={() => setShowDatePicker(true)}
           style={styles.dateContainer}>
           <View>
@@ -106,7 +106,7 @@ const BookingDetailsScreen = () => {
             <Text style={styles.dateText}>Return Date</Text>
             <Text style={styles.date}>19/Jan/2024</Text>
           </View>
-        </Pressable>
+        </TouchableOpacity>
         {renderMarginBottom(12)}
         <Text style={styles.locationText}>Car Location</Text>
         <InputComponent

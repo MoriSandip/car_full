@@ -1,4 +1,4 @@
-import {View, Text, Image, Pressable} from 'react-native';
+import {View, Text, Image, TouchableOpacity} from 'react-native';
 import React from 'react';
 import {createStyles} from '../message.styles';
 import assets from '../../../assets';
@@ -21,7 +21,7 @@ const SingleItem = ({
 }: ISingleItemProps) => {
   const styles = createStyles(isHighlighted);
   return (
-    <Pressable onPress={onPress} style={styles.singleItem}>
+    <TouchableOpacity onPress={onPress} style={styles.singleItem}>
       <Image source={assets.person} style={styles.person} />
       <View style={styles.messageContainer}>
         <Text style={styles.name}>John Doe</Text>
@@ -37,7 +37,7 @@ const SingleItem = ({
         )}
         <Text style={styles.time}>12:00 PM</Text>
       </View>
-    </Pressable>
+    </TouchableOpacity>
   );
 };
 

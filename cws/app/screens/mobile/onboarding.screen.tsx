@@ -7,7 +7,7 @@ import {
 
 
 } from 'react-native';
-import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
+import { ThemedText as Text, ThemedView as View, ThemedTouchableOpacity as TouchableOpacity } from '../../components/mobile/themed';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
 import Feather from 'react-native-vector-icons/Feather';
@@ -73,13 +73,13 @@ const OnboardingScreen = ({ onComplete }: { onComplete: () => void }) => {
             <Text style={styles.brandMark}>CW</Text>
             <Text style={styles.brandName}>CarWash</Text>
           </View>
-          <Pressable
+          <TouchableOpacity
             accessibilityRole="button"
             onPress={onComplete}
             style={styles.skip}
           >
             <Text style={styles.skip}>Skip</Text>
-          </Pressable>
+          </TouchableOpacity>
         </View>
 
         <Animated.View
@@ -112,23 +112,21 @@ const OnboardingScreen = ({ onComplete }: { onComplete: () => void }) => {
               />
             ))}
           </View>
-          <Pressable
+          <TouchableOpacity
             accessibilityRole="button"
             onPress={() =>
               index === slides.length - 1 ? onComplete() : setIndex(index + 1)
             }
-            style={({ pressed }) => [
-              styles.action,
-              pressed && styles.actionPressed,
-            ]}
+            activeOpacity={0.82}
+            style={styles.action}
           >
-            <Text style={[styles.actionText, { color: palette.primary }]}>
+            <Text style={styles.actionText}>
               {index === slides.length - 1
                 ? t('getStarted')
                 : t('continue')}
             </Text>
-            <Feather name="arrow-right" size={19} color={palette.primary} />
-          </Pressable>
+            <Feather name="arrow-right" size={19} color={palette.white} />
+          </TouchableOpacity>
         </View>
       </SafeAreaView>
     </LinearGradient>
@@ -228,10 +226,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 9,
     borderRadius: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#000000',
   },
-  actionPressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
-  actionText: { fontSize: 15, fontWeight: '800' },
+  actionText: { fontSize: 15, fontWeight: '800', color: '#FFFFFF' },
 });
 
 export default OnboardingScreen;

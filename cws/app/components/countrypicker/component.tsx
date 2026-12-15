@@ -1,6 +1,6 @@
 import React from 'react';
 import {BottomSheet} from '../bottomSheet/BottomSheet';
-import {FlatList, Pressable, Text, View} from 'react-native';
+import {FlatList, TouchableOpacity, Text, View} from 'react-native';
 import {createStyles} from './countrypicker.styles';
 import {ICountryProps} from './ICountrypicker.props';
 
@@ -18,7 +18,7 @@ const CountryComponent = ({onPress}: ICountryProps) => {
 
   return (
     <View>
-      <Pressable
+      <TouchableOpacity
         onPress={() => setIsVisible(!isVisible)}
         style={styles.container}>
         <Text style={styles.text}>
@@ -26,14 +26,14 @@ const CountryComponent = ({onPress}: ICountryProps) => {
           {'\t\t'}
           {selectedCountry?.name}
         </Text>
-      </Pressable>
+      </TouchableOpacity>
       <BottomSheet visible={isVisible} setVisible={setIsVisible}>
         <View style={styles.bottomSheet}>
           <FlatList
             data={countries}
             showsVerticalScrollIndicator={false}
             renderItem={({item}) => (
-              <Pressable
+              <TouchableOpacity
                 onPress={() => {
                   setSelectedCountry(item);
                   setIsVisible(false);
@@ -44,7 +44,7 @@ const CountryComponent = ({onPress}: ICountryProps) => {
                   {item?.flag} {'\t\t'}
                   {item?.name}
                 </Text>
-              </Pressable>
+              </TouchableOpacity>
             )}
           />
         </View>

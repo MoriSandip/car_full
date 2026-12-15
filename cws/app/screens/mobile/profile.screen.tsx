@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {StyleSheet} from 'react-native';
-import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
+import { ThemedText as Text, ThemedView as View, ThemedTouchableOpacity as TouchableOpacity } from '../../components/mobile/themed';
 import RemoteImage from '../../components/mobile/RemoteImage';
 import Feather from 'react-native-vector-icons/Feather';
 import {
@@ -246,82 +246,76 @@ const ProfileScreen = () => {
             <InfoMessage text={editError} variant="error" />
           ) : null}
           <View style={styles.editActions}>
-            <Pressable
+            <TouchableOpacity
               accessibilityRole="button"
               onPress={() => setEditing(false)}
               disabled={isSaving}
               style={styles.cancelButton}>
-              <Text style={styles.cancelButton}>Cancel</Text>
-            </Pressable>
-            <Pressable
+              <Text style={styles.cancelButtonText}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
               accessibilityRole="button"
               onPress={saveProfile}
               disabled={isSaving}
               style={[styles.saveButton, isSaving && styles.buttonDisabled]}>
-              <Text style={styles.saveButton}>
+              <Text style={styles.saveButtonText}>
                 {isSaving ? 'Saving…' : 'Save profile'}
               </Text>
-            </Pressable>
+            </TouchableOpacity>
           </View>
         </Card>
       ) : (
-        <Pressable
+        <TouchableOpacity
           accessibilityRole="button"
           onPress={() => {
             setEditError('');
             setEditing(true);
           }}
-          style={({pressed}) => [
-            styles.editButton,
-            pressed && styles.buttonPressed,
-          ]}>
+          activeOpacity={0.7}
+          style={styles.editButton}>
           <Feather name="edit-2" size={16} color={colors.white} />
-          <Text style={styles.editButton}>Edit profile</Text>
-        </Pressable>
+          <Text style={styles.editButtonText}>Edit profile</Text>
+        </TouchableOpacity>
       )}
 
-      <Pressable
+      <TouchableOpacity
         accessibilityRole="button"
         onPress={() => refetch()}
         disabled={isFetching}
-        style={({pressed}) => [
+        activeOpacity={0.7}
+        style={[
           styles.refreshButton,
-          pressed && !isFetching && styles.buttonPressed,
           isFetching && styles.buttonDisabled,
         ]}>
         <Feather
           name="refresh-cw"
           size={17}
-          color={colors.primary}
+          color={colors.white}
           style={isFetching ? styles.refreshingIcon : undefined}
         />
         <Text style={styles.refreshText}>
           {isFetching ? 'Refreshing profile...' : 'Refresh profile'}
         </Text>
-      </Pressable>
+      </TouchableOpacity>
 
-      <Pressable
+      <TouchableOpacity
         accessibilityRole="button"
         onPress={() => navigation.navigate('Settings')}
-        style={({pressed}) => [
-          styles.settingsButton,
-          pressed && styles.buttonPressed,
-        ]}>
-        <Feather name="settings" size={17} color={colors.primary} />
+        activeOpacity={0.7}
+        style={styles.settingsButton}>
+        <Feather name="settings" size={17} color={colors.white} />
         <Text style={styles.settingsText}>App settings</Text>
-        <Feather name="chevron-right" size={17} color={colors.primary} />
-      </Pressable>
+        <Feather name="chevron-right" size={17} color={colors.white} />
+      </TouchableOpacity>
 
-      <Pressable
+      <TouchableOpacity
         accessibilityRole="button"
         onPress={handleLogout}
-        style={({pressed}) => [
-          styles.signOutButton,
-          pressed && styles.signOutPressed,
-        ]}>
-        <Feather name="log-out" size={17} color={colors.danger} />
+        activeOpacity={0.7}
+        style={styles.signOutButton}>
+        <Feather name="log-out" size={17} color={colors.white} />
         <Text style={styles.signOutText}>Sign out</Text>
-      </Pressable>
+      </TouchableOpacity>
     </Page>
   );
 };
@@ -365,16 +359,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 15,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#000000',
     borderRadius: 12,
+    backgroundColor: '#000000',
   },
-  cancelButtonText: {fontSize: 13, fontWeight: '700', color: colors.ink},
+  cancelButtonText: {fontSize: 13, fontWeight: '700', color: colors.white},
   saveButton: {
     minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: 16,
     borderRadius: 12,
-    backgroundColor: colors.primary,
+    backgroundColor: '#000000',
   },
   saveButtonText: {fontSize: 13, fontWeight: '800', color: colors.white},
   editButton: {
@@ -384,7 +379,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     borderRadius: 12,
-    backgroundColor: colors.primary,
+    backgroundColor: '#000000',
   },
   editButtonText: {fontSize: 14, fontWeight: '800', color: colors.white},
   profileHero: {
@@ -494,11 +489,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 9,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#000000',
     borderRadius: 12,
-    backgroundColor: colors.white,
+    backgroundColor: '#000000',
   },
-  refreshText: {fontSize: 14, fontWeight: '700', color: colors.primary},
+  refreshText: {fontSize: 14, fontWeight: '700', color: colors.white},
   refreshingIcon: {opacity: 0.55},
   signOutButton: {
     minHeight: 50,
@@ -508,9 +503,9 @@ const styles = StyleSheet.create({
     gap: 9,
     marginTop: -7,
     borderWidth: 1,
-    borderColor: '#F2D8D5',
+    borderColor: '#000000',
     borderRadius: 12,
-    backgroundColor: '#FFF8F7',
+    backgroundColor: '#000000',
   },
   settingsButton: {
     minHeight: 50,
@@ -520,16 +515,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
+    borderColor: '#000000',
+    backgroundColor: '#000000',
   },
   settingsText: {
     flex: 1,
     fontSize: 14,
     fontWeight: '700',
-    color: colors.ink,
+    color: colors.white,
   },
-  signOutText: {fontSize: 14, fontWeight: '700', color: colors.danger},
+  signOutText: {fontSize: 14, fontWeight: '700', color: colors.white},
   buttonPressed: {opacity: 0.7},
   buttonDisabled: {opacity: 0.55},
   signOutPressed: {opacity: 0.7},

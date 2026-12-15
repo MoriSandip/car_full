@@ -1,10 +1,11 @@
 import React, {useEffect, useRef} from 'react';
-import {Animated, Pressable, Text} from 'react-native';
+import {Animated, TouchableOpacity, Text} from 'react-native';
 import {createStyles} from './button.styles';
 import {IButtonProps} from './IButton.props';
 import {motion, useReducedMotion} from '../mobile/motion';
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+const AnimatedTouchableOpacity =
+  Animated.createAnimatedComponent(TouchableOpacity);
 
 const Button = ({
   text,
@@ -27,20 +28,22 @@ const Button = ({
     }).start();
   };
   return (
-    <AnimatedPressable
+    <AnimatedTouchableOpacity
       accessibilityRole="button"
       onPress={onPress}
+      activeOpacity={1}
       onPressIn={() => animateScale(0.98)}
       onPressOut={() => animateScale(1)}
       style={[
         styles.container,
         {transform: [{scale}]},
         buttonStyles,
+        styles.containerBlack,
       ]}
     >
       {component}
-      <Text style={[styles.text, textStyles]}>{text}</Text>
-    </AnimatedPressable>
+      <Text style={[styles.text, textStyles, styles.textWhite]}>{text}</Text>
+    </AnimatedTouchableOpacity>
   );
 };
 

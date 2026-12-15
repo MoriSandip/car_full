@@ -1,6 +1,6 @@
 import React, {useState} from 'react';
 import { Share, StyleSheet,  } from 'react-native';
-import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
+import { ThemedText as Text, ThemedView as View, ThemedTouchableOpacity as TouchableOpacity } from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
 import {
   Card,
@@ -104,7 +104,7 @@ const WorkerLeavePayrollScreen = () => {
         <Text style={styles.label}>Leave type</Text>
         <View style={styles.row}>
           {(['Paid', 'Unpaid'] as const).map(type => (
-            <Pressable
+            <TouchableOpacity
               key={type}
               accessibilityRole="button"
               accessibilityState={{selected: leaveType === type}}
@@ -117,9 +117,9 @@ const WorkerLeavePayrollScreen = () => {
                 ]}>
                 {type}
               </Text>
-            </Pressable>
+            </TouchableOpacity>
           ))}
-          <Pressable
+          <TouchableOpacity
             accessibilityRole="checkbox"
             accessibilityState={{checked: halfDay}}
             onPress={() => setHalfDay(value => !value)}
@@ -131,7 +131,7 @@ const WorkerLeavePayrollScreen = () => {
               ]}>
               {halfDay ? 'Half day ✓' : 'Full day'}
             </Text>
-          </Pressable>
+          </TouchableOpacity>
         </View>
         <Text style={styles.label}>Reason</Text>
         <TextField
@@ -143,19 +143,19 @@ const WorkerLeavePayrollScreen = () => {
           style={styles.reason}
           textAlignVertical="top"
         />
-        <Pressable
+        <TouchableOpacity
           accessibilityRole="button"
           disabled={requestState.isLoading}
           onPress={submit}
-          style={({pressed}) => [
+          activeOpacity={0.8}
+          style={[
             styles.primaryButton,
-            pressed && styles.pressed,
             requestState.isLoading && styles.disabled,
           ]}>
-          <Text style={styles.primaryButton}>
+          <Text style={styles.primaryButtonText}>
             {requestState.isLoading ? 'Submitting…' : 'Submit request'}
           </Text>
-        </Pressable>
+        </TouchableOpacity>
       </Card>
 
       <View style={styles.sectionHeading}>
@@ -181,13 +181,13 @@ const WorkerLeavePayrollScreen = () => {
               <Text style={styles.helper}>Admin: {leave.reviewNote}</Text>
             ) : null}
             {leave.status === 'Pending' ? (
-              <Pressable
+              <TouchableOpacity
                 accessibilityRole="button"
                 disabled={cancelState.isLoading}
                 onPress={() => cancel(leave._id)}
                 style={styles.secondaryButton}>
                 <Text style={styles.secondaryButtonText}>Cancel request</Text>
-              </Pressable>
+              </TouchableOpacity>
             ) : null}
           </Card>
         </ListItemEntrance>
@@ -238,7 +238,7 @@ const WorkerLeavePayrollScreen = () => {
               <Text style={styles.netAmount}>{money(record.netPay)}</Text>
             </View>
             {record.status === 'Paid' ? (
-              <Pressable
+              <TouchableOpacity
                 accessibilityRole="button"
                 onPress={() =>
                   Share.share({
@@ -267,7 +267,7 @@ const WorkerLeavePayrollScreen = () => {
                 style={styles.secondaryButton}>
                 <Feather name="share-2" size={15} color={colors.primary} />
                 <Text style={styles.secondaryButtonText}>Share payslip</Text>
-              </Pressable>
+              </TouchableOpacity>
             ) : null}
           </Card>
         </ListItemEntrance>
@@ -297,7 +297,7 @@ const styles = StyleSheet.create({
   choiceText: {color: colors.ink, fontWeight: '700', fontSize: 12},
   choiceTextActive: {color: colors.primaryDark},
   reason: {minHeight: 84, paddingTop: 12},
-  primaryButton: {marginTop: 16, backgroundColor: colors.primary, borderRadius: 12, padding: 14, alignItems: 'center'},
+  primaryButton: {marginTop: 16, backgroundColor: '#000000', borderRadius: 12, padding: 14, alignItems: 'center'},
   primaryButtonText: {color: colors.white, fontWeight: '800'},
   pressed: {opacity: 0.8},
   disabled: {opacity: 0.55},
@@ -307,8 +307,8 @@ const styles = StyleSheet.create({
   itemTitle: {fontSize: 14, fontWeight: '800', color: colors.ink},
   status: {fontSize: 11, fontWeight: '800', color: colors.primary},
   body: {fontSize: 13, color: colors.ink, marginTop: 7},
-  secondaryButton: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, marginTop: 12, padding: 11, borderWidth: 1, borderColor: colors.border, borderRadius: 10},
-  secondaryButtonText: {color: colors.primary, fontWeight: '700', fontSize: 12},
+  secondaryButton: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, marginTop: 12, padding: 11, borderWidth: 1, borderColor: '#000000', borderRadius: 10, backgroundColor: '#000000'},
+  secondaryButtonText: {color: '#FFFFFF', fontWeight: '700', fontSize: 12},
   empty: {color: colors.muted, fontSize: 13, marginVertical: 8},
   details: {flexDirection: 'row', flexWrap: 'wrap', marginTop: 12},
   detail: {width: '50%', marginBottom: 10},

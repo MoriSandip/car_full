@@ -1,6 +1,6 @@
 import React from 'react';
 import {  StyleSheet,  } from 'react-native';
-import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
+import { ThemedText as Text, ThemedView as View, ThemedTouchableOpacity as TouchableOpacity } from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
 import {
   Card,
@@ -53,7 +53,7 @@ const SettingsScreen = () => {
         </View>
         <View style={styles.optionRow}>
           {(['light', 'dark'] as const).map(option => (
-            <Pressable
+            <TouchableOpacity
               key={option}
               accessibilityRole="button"
               accessibilityState={{ selected: themeMode === option }}
@@ -86,7 +86,7 @@ const SettingsScreen = () => {
               >
                 {option === 'light' ? t('lightTheme') : t('darkTheme')}
               </Text>
-            </Pressable>
+            </TouchableOpacity>
           ))}
         </View>
       </Card>
@@ -107,7 +107,7 @@ const SettingsScreen = () => {
         </View>
         <View style={styles.optionRow}>
           {(['en', 'hi'] as const).map(option => (
-            <Pressable
+            <TouchableOpacity
               key={option}
               accessibilityRole="button"
               accessibilityState={{ selected: language === option }}
@@ -133,7 +133,7 @@ const SettingsScreen = () => {
               >
                 {option === 'en' ? t('english') : t('hindi')}
               </Text>
-            </Pressable>
+            </TouchableOpacity>
           ))}
         </View>
       </Card>
@@ -157,20 +157,17 @@ const SettingsScreen = () => {
             </Text>
           </View>
         </View>
-        <Pressable
+        <TouchableOpacity
           accessibilityRole="button"
           onPress={handleLogout}
-          style={({ pressed }) => [
-            styles.signOut,
-            { backgroundColor: palette.dangerSoft },
-            pressed && styles.signOutPressed,
-          ]}
+          activeOpacity={0.8}
+          style={styles.signOut}
         >
-          <Text style={[styles.signOutText, { color: palette.danger }]}>
+          <Text style={styles.signOutText}>
             {t('signOut')}
           </Text>
-          <Feather name="chevron-right" size={18} color={palette.danger} />
-        </Pressable>
+          <Feather name="chevron-right" size={18} color="#FFFFFF" />
+        </TouchableOpacity>
       </Card>
     </Page>
   );
@@ -211,7 +208,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   signOutPressed: { opacity: 0.72 },
-  signOutText: { fontSize: 14, fontWeight: '800' },
+  signOutText: { fontSize: 14, fontWeight: '800', color: '#FFFFFF' },
 });
 
 export default SettingsScreen;

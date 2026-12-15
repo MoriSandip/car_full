@@ -1,5 +1,5 @@
 import React from 'react';
-import {Image, Pressable, Text, View, ViewStyle} from 'react-native';
+import {Image, TouchableOpacity, Text, View, ViewStyle} from 'react-native';
 import FontAwesome from 'react-native-vector-icons/FontAwesome';
 import assets from '../../assets';
 import {colors} from '../../theme/colors';
@@ -20,7 +20,7 @@ const ReviewComponent = ({
   const styles = createStyles();
   const {person} = assets;
   return (
-    <Pressable style={[styles.card, containerStyle]}>
+    <TouchableOpacity style={[styles.card, containerStyle]}>
       <View style={styles.frsb}>
         <View style={styles.frcg}>
           <Image source={person} style={styles.person} resizeMode="contain" />
@@ -49,7 +49,7 @@ const ReviewComponent = ({
         Lorem ipsum dolor, sit amet consectetur adipisicing elit. Earum alias
         accusantium qui rerum iste perferendis consectetur non voluptatibus,
       </Text>
-    </Pressable>
+    </TouchableOpacity>
   );
 };
 

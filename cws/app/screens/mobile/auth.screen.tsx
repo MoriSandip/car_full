@@ -8,7 +8,7 @@ import {
 
 
 } from 'react-native';
-import { ThemedText as Text, ThemedView as View, ThemedPressable as Pressable } from '../../components/mobile/themed';
+import { ThemedText as Text, ThemedView as View, ThemedTouchableOpacity as TouchableOpacity } from '../../components/mobile/themed';
 import LinearGradient from 'react-native-linear-gradient';
 import {
   launchCamera,
@@ -541,7 +541,7 @@ const AuthScreen = ({
 
         <View style={styles.roleSwitch}>
           {(['CUSTOMER', 'WORKER'] as const).map(option => (
-            <Pressable
+            <TouchableOpacity
               key={option}
               accessibilityRole="button"
               accessibilityState={{ selected: role === option }}
@@ -559,14 +559,14 @@ const AuthScreen = ({
               >
                 {option === 'CUSTOMER' ? 'Customer' : 'Worker'}
               </Text>
-            </Pressable>
+            </TouchableOpacity>
           ))}
         </View>
 
         {!recovering && !registering && (
           <View style={styles.loginMethodSwitch}>
             {(['password', 'otp'] as const).map(method => (
-              <Pressable
+              <TouchableOpacity
                 key={method}
                 accessibilityRole="button"
                 accessibilityState={{ selected: loginMethod === method }}
@@ -593,7 +593,7 @@ const AuthScreen = ({
                     ? 'Email & password'
                     : 'Login with OTP'}
                 </Text>
-              </Pressable>
+              </TouchableOpacity>
             ))}
           </View>
         )}
@@ -663,7 +663,7 @@ const AuthScreen = ({
                 <Text style={styles.profilePhotoHint}>
                   Optional · JPEG, PNG or WebP
                 </Text>
-                <Pressable
+                <TouchableOpacity
                   accessibilityRole="button"
                   onPress={showProfileImageOptions}
                 >
@@ -672,9 +672,9 @@ const AuthScreen = ({
                       ? 'Change photo'
                       : 'Take or choose photo'}
                   </Text>
-                </Pressable>
+                </TouchableOpacity>
                 {profileImagePreview ? (
-                  <Pressable
+                  <TouchableOpacity
                     accessibilityRole="button"
                     onPress={() => {
                       setProfileImage(null);
@@ -683,7 +683,7 @@ const AuthScreen = ({
                     }}
                   >
                     <Text style={styles.profilePhotoRemove}>Remove photo</Text>
-                  </Pressable>
+                  </TouchableOpacity>
                 ) : null}
               </View>
             </View>
@@ -749,7 +749,7 @@ const AuthScreen = ({
                     returnKeyType="done"
                     onSubmitEditing={handleVerifyLoginOtp}
                   />
-                  <Pressable
+                  <TouchableOpacity
                     accessibilityRole="button"
                     disabled={isOtpLoading || loginResendSeconds > 0}
                     onPress={handleResendLoginOtp}
@@ -759,7 +759,7 @@ const AuthScreen = ({
                         ? `Resend code in ${loginResendSeconds}s`
                         : 'Resend code'}
                     </Text>
-                  </Pressable>
+                  </TouchableOpacity>
                 </>
               )}
             </>
@@ -903,7 +903,7 @@ const AuthScreen = ({
 
         {recovering ? (
           <View style={styles.footer}>
-            <Pressable
+            <TouchableOpacity
               accessibilityRole="button"
               onPress={() => {
                 setRecovering(false);
@@ -917,9 +917,9 @@ const AuthScreen = ({
               }}
             >
               <Text style={styles.footerLink}>Return to sign in</Text>
-            </Pressable>
+            </TouchableOpacity>
             {codeSent && !resetToken ? (
-              <Pressable
+              <TouchableOpacity
                 accessibilityRole="button"
                 disabled={isLoading || resetResendSeconds > 0}
                 onPress={handleResendPasswordOtp}
@@ -929,7 +929,7 @@ const AuthScreen = ({
                     ? `Resend code in ${resetResendSeconds}s`
                     : 'Resend code'}
                 </Text>
-              </Pressable>
+              </TouchableOpacity>
             ) : null}
           </View>
         ) : role === 'CUSTOMER' ? (
@@ -937,7 +937,7 @@ const AuthScreen = ({
             <Text style={styles.footer}>
               {registering ? 'Already have an account?' : 'New to CarWash?'}
             </Text>
-            <Pressable
+            <TouchableOpacity
               accessibilityRole="button"
               onPress={() => {
                 setRegistering(!registering);
@@ -948,9 +948,9 @@ const AuthScreen = ({
               <Text style={styles.footerLink}>
                 {registering ? 'Sign in' : 'Create account'}
               </Text>
-            </Pressable>
+            </TouchableOpacity>
             {!registering && (
-              <Pressable
+              <TouchableOpacity
                 accessibilityRole="button"
                 onPress={() => {
                   setRecovering(true);
@@ -962,14 +962,14 @@ const AuthScreen = ({
                 }}
               >
                 <Text style={styles.footerLink}>Forgot password?</Text>
-              </Pressable>
+              </TouchableOpacity>
             )}
           </View>
         ) : (
           <View style={styles.footer}>
             <InfoMessage text="Worker accounts are created by your administrator." />
             {!registering && (
-              <Pressable
+              <TouchableOpacity
                 accessibilityRole="button"
                 onPress={() => {
                   setRecovering(true);
@@ -981,7 +981,7 @@ const AuthScreen = ({
                 }}
               >
                 <Text style={styles.footerLink}>Forgot password?</Text>
-              </Pressable>
+              </TouchableOpacity>
             )}
           </View>
         )}
