@@ -22,18 +22,28 @@ export const getPendingStripePayments = async () => {
   const saved = await AsyncStorage.getItem(STORAGE_KEY);
   if (!saved) return [];
 
-  const parsed: unknown = JSON.parse(saved);
-  if (!Array.isArray(parsed)) {
-    throw new Error('Saved payment sessions have an invalid format');
-  }
+  try {
+    const parsed: unknown = JSON.parse(saved);
+    if (!Array.isArray(parsed)) {
+      await AsyncStorage.removeItem(STORAGE_KEY);
+      return [];
+    }
 
-  return parsed.filter(
-    (payment): payment is PendingStripePayment =>
-      typeof payment?.sessionId === 'string' &&
-      (payment.kind === 'booking' ||
-        payment.kind === 'membership' ||
-        payment.kind === 'wallet'),
-  );
+    const valid = parsed.filter(
+      (payment): payment is PendingStripePayment =>
+        typeof payment?.sessionId === 'string' &&
+        (payment.kind === 'booking' ||
+          payment.kind === 'membership' ||
+          payment.kind === 'wallet'),
+    );
+    if (valid.length !== parsed.length) {
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(valid));
+    }
+    return valid;
+  } catch {
+    await AsyncStorage.removeItem(STORAGE_KEY);
+    return [];
+  }
 };
 
 export const removePendingStripePayment = async (sessionId: string) => {

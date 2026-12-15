@@ -37,7 +37,7 @@ const TabSwitcher = ({
                 item.id === active.id && styles.activeTab,
               ]}>
               {item?.component && React.isValidElement(item?.component)
-                ? React.cloneElement(item?.component, {
+                ? React.cloneElement(item.component as React.ReactElement<any>, {
                     color: item?.id === active.id ? colors.white : colors.gray,
                   })
                 : item?.component}

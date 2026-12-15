@@ -1,5 +1,5 @@
 import React from 'react';
-import {View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
 import {scale} from '../theme/scale';
 import {colors} from '../theme/colors';
 
@@ -8,6 +8,12 @@ export const UI_Constants = {
   borderRadius: scale(8),
   HeaderIconSize: scale(26),
 };
+const styles = StyleSheet.create({
+  flex: {flex: 1},
+  borderBottom: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+});
 const renderMarginVertical = (value: number) => {
   return <View style={{marginVertical: scale(value || 0)}} />;
 };
@@ -36,17 +42,19 @@ const renderMarginHorizontal = (value: number) => {
   return <View style={{marginHorizontal: scale(value || 0)}} />;
 };
 const renderFlexView = () => {
-  return <View style={{flex: 1}} />;
+  return <View style={styles.flex} />;
 };
 
 const renderBoderBottom = (value: number) => {
   return (
     <View
-      style={{
-        marginTop: scale(value),
-        borderBottomWidth: 1,
-        borderBottomColor: colors.btnBorder,
-      }}
+      style={[
+        styles.borderBottom,
+        {
+          marginTop: scale(value),
+          borderBottomColor: colors.btnBorder,
+        },
+      ]}
     />
   );
 };

@@ -87,7 +87,7 @@ app.post(
   StripePaymentController.stripeWebhook,
 );
 
-app.use(express.json({ limit: '45mb' }));
+app.use(express.json({ limit: '8mb' }));
 
 const imageStaticOptions = {
   dotfiles: 'deny' as const,

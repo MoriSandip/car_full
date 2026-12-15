@@ -12,10 +12,10 @@ interface ISingleItemProps {
   onPress: () => void;
 }
 const SingleItem = ({
-  name,
-  message,
-  time,
-  badge,
+  name: _name,
+  message: _message,
+  time: _time,
+  badge: _badge,
   isHighlighted,
   onPress = () => {},
 }: ISingleItemProps) => {

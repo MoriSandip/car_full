@@ -167,8 +167,13 @@ export const ThemedPressable = React.forwardRef<
   const styleProp = props.style;
   const style =
     typeof styleProp === 'function'
-      ? (state: Parameters<NonNullable<PressableProps['style']>>[0]) =>
-          themeStyle(styleProp(state), palette)
+      ? (state: {pressed: boolean}) =>
+          themeStyle(
+            (styleProp as (state: {pressed: boolean}) => StyleProp<ViewStyle>)(
+              state,
+            ),
+            palette,
+          )
       : themeStyle(styleProp, palette);
   return (
     <Pressable {...props} ref={ref} style={style as PressableProps['style']} />

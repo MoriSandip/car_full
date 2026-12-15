@@ -9,7 +9,8 @@ interface IOtpComponentProps {
 const OtpComponent = ({onOTPChange}: IOtpComponentProps) => {
   const length = 4;
   const styles = createStyles();
-  const inputRef = useRef<Array<TextInput | null>>([]);
+  const inputRef =
+    useRef<Array<React.ElementRef<typeof TextInput> | null>>([]);
   const [otp, setOtp] = useState<string[]>(new Array(length).fill(''));
 
   const handleChange = (text: string, index: number) => {
@@ -43,7 +44,9 @@ const OtpComponent = ({onOTPChange}: IOtpComponentProps) => {
       {otp.map((_, index) => (
         <TextInput
           key={index}
-          ref={ref => (inputRef.current[index] = ref)}
+          ref={ref => {
+            inputRef.current[index] = ref;
+          }}
           style={styles.input}
           keyboardType="numeric"
           maxLength={1}

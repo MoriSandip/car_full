@@ -8,7 +8,7 @@ export const IMAGE_UPLOAD_DIRECTORY = path.resolve(
   process.cwd(),
   'uploads/images',
 );
-export const MAX_IMAGE_SIZE_BYTES = 15 * 1024 * 1024;
+export const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
 export const MAX_IMAGE_BASE64_LENGTH =
   Math.ceil((MAX_IMAGE_SIZE_BYTES * 4) / 3) + 4;
 export const MAX_IMAGE_DATA_URL_LENGTH = MAX_IMAGE_BASE64_LENGTH + 32;

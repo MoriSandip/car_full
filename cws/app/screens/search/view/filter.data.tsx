@@ -1,5 +1,4 @@
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import {colors} from '../../../theme/colors';
 import {scale} from '../../../theme/scale';
 
 export const data = [

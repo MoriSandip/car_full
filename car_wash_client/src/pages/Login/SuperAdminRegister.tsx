@@ -63,7 +63,7 @@ const SuperAdminRegister = () => {
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (profileImage && !isValidProfileImage(profileImage)) {
-      toast.error("Choose a JPEG, PNG, or WebP profile photo up to 15 MB.");
+      toast.error("Choose a JPEG, PNG, or WebP profile photo up to 5 MB.");
       return;
     }
     try {
@@ -163,7 +163,7 @@ const SuperAdminRegister = () => {
                     onChange={(event) => {
                       const file = event.target.files?.[0] ?? null;
                       if (file && !isValidProfileImage(file)) {
-                        toast.error("Choose a JPEG, PNG, or WebP profile photo up to 15 MB.");
+                        toast.error("Choose a JPEG, PNG, or WebP profile photo up to 5 MB.");
                         event.target.value = "";
                         setProfileImage(null);
                         return;
@@ -173,7 +173,7 @@ const SuperAdminRegister = () => {
                   />
                   <ImagePlus className="h-5 w-5 shrink-0 text-slate-500" />
                 </div>
-                <p className="text-xs text-slate-500">JPEG, PNG or WebP, up to 15 MB.</p>
+                <p className="text-xs text-slate-500">JPEG, PNG or WebP, up to 5 MB.</p>
                 {profilePreview ? (
                   <div className="flex items-center gap-3">
                     <ImagePreview

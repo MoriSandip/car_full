@@ -3,8 +3,10 @@ import {Pressable, StyleSheet, Text, View} from 'react-native';
 import type {FirebaseMessagingTypes} from '@react-native-firebase/messaging';
 import {subscribeToForegroundPush} from '../../notifications/push-notifications';
 import {mobileTheme} from '../../theme/mobile-theme';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 const ForegroundPushBanner = () => {
+  const insets = useSafeAreaInsets();
   const [message, setMessage] =
     useState<FirebaseMessagingTypes.RemoteMessage | null>(null);
 
@@ -25,7 +27,10 @@ const ForegroundPushBanner = () => {
   if (!message?.notification) return null;
 
   return (
-    <View pointerEvents="box-none" style={styles.wrapper}>
+    <View
+      pointerEvents="box-none"
+      style={[styles.wrapper, {top: Math.max(insets.top + 8, 8)}]}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${message.notification.title || 'Notification'}. ${
@@ -47,7 +52,6 @@ const ForegroundPushBanner = () => {
 const styles = StyleSheet.create({
   wrapper: {
     position: 'absolute',
-    top: 8,
     left: 12,
     right: 12,
     zIndex: 1000,

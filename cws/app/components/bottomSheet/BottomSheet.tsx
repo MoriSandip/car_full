@@ -27,6 +27,7 @@ export const BottomSheet = ({
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={0}
         style={styles.keyboardAvoiding}
       >
         <Pressable onPress={() => setVisible(false)} style={styles.dim} />

@@ -2,7 +2,7 @@ import type { Asset, PhotoQuality } from 'react-native-image-picker';
 import { API_BASE_URL } from '../config/api';
 
 export type SupportedImageMimeType = 'image/jpeg' | 'image/png' | 'image/webp';
-export const MAX_IMAGE_UPLOAD_SIZE_BYTES = 15 * 1024 * 1024;
+export const MAX_IMAGE_UPLOAD_SIZE_BYTES = 5 * 1024 * 1024;
 export const MAX_IMAGE_UPLOAD_BASE64_LENGTH =
   Math.ceil((MAX_IMAGE_UPLOAD_SIZE_BYTES * 4) / 3) + 4;
 export const MAX_IMAGE_UPLOAD_DATA_URL_LENGTH =
@@ -115,7 +115,7 @@ export const getImageUploadDescriptor = (asset: Asset) => {
     asset.fileSize !== undefined &&
     asset.fileSize > MAX_IMAGE_UPLOAD_SIZE_BYTES
   ) {
-    throw new Error('Image must be 15 MB or smaller.');
+    throw new Error('Image must be 5 MB or smaller.');
   }
   if (asset.fileSize === 0) {
     throw new Error('The selected image file is empty.');

@@ -5,7 +5,7 @@ import {scale} from '../../theme/scale';
 import {createStyles} from './favourite.styles';
 
 interface IFav {
-  favStyles: ViewStyle;
+  favStyles?: ViewStyle;
 }
 
 const FavouriteComponent = ({favStyles}: IFav) => {

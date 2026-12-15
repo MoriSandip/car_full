@@ -27,7 +27,7 @@ const ReviewScreen = () => {
           <FlatList
             data={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
             showsVerticalScrollIndicator={false}
-            renderItem={({item, index}) => (
+            renderItem={({index}) => (
               <ReviewComponent
                 key={index}
                 containerStyle={styles.reviewCard}

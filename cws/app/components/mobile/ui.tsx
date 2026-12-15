@@ -789,6 +789,8 @@ const PageLayout = <T,>({
   const user = useAppSelector(state => state.auth.user);
   const { palette: themePalette, language } = useMobileSettings();
   const { isConnected } = useNetInfo();
+  const { width } = useWindowDimensions();
+  const compact = width < 360;
   const isWorker = user?.role === 'WORKER';
   const initials = user?.name
     ?.split(/\s+/)
@@ -822,6 +824,11 @@ const PageLayout = <T,>({
         data={listData}
         renderItem={renderListItem}
         keyExtractor={listKeyExtractor}
+        initialNumToRender={8}
+        maxToRenderPerBatch={8}
+        windowSize={7}
+        removeClippedSubviews={Platform.OS === 'android'}
+        nestedScrollEnabled
         ListHeaderComponent={<View style={styles.pageHeader}>{children}</View>}
         ListFooterComponent={listFooter ?? undefined}
         ListEmptyComponent={
@@ -841,10 +848,15 @@ const PageLayout = <T,>({
           )
         }
         refreshControl={refreshControl}
-        contentContainerStyle={[styles.page, contentStyle]}
+        contentContainerStyle={[
+          styles.page,
+          compact && styles.pageCompact,
+          contentStyle,
+        ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+        onTouchStart={() => Keyboard.dismiss()}
         bounces
         overScrollMode="never"
         style={{ backgroundColor: themePalette.canvas }}
@@ -855,11 +867,17 @@ const PageLayout = <T,>({
     ) : (
       <ScrollView
         refreshControl={refreshControl}
-        contentContainerStyle={[styles.page, contentStyle]}
+        contentContainerStyle={[
+          styles.page,
+          compact && styles.pageCompact,
+          contentStyle,
+        ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
         contentInsetAdjustmentBehavior="automatic"
+        nestedScrollEnabled
+        onTouchStart={() => Keyboard.dismiss()}
         style={{ backgroundColor: themePalette.canvas }}
         showsVerticalScrollIndicator={false}
       >
@@ -1015,6 +1033,8 @@ export const TextField = (props: MobileTextFieldProps) => {
         placeholderTextColor={themePalette.muted}
         selectionColor={themePalette.primary}
         {...inputProps}
+        underlineColorAndroid="transparent"
+        blurOnSubmit={props.multiline ? false : props.blurOnSubmit}
         onFocus={event => {
           animateFocus(true);
           onFocus?.(event);
@@ -1048,6 +1068,7 @@ export const TextField = (props: MobileTextFieldProps) => {
         pointerEvents="none"
         style={[
           styles.inputFocusRing,
+          props.multiline && styles.multilineFocusRing,
           {borderColor: themePalette.primary, opacity: focusProgress},
         ]}
       />
@@ -1830,7 +1851,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderBottomColor: '#E4ECE8',
-    borderRadius: 12,
+    borderRadius: 16,
   },
   menuButton: {
     width: 40,
@@ -1879,6 +1900,9 @@ const styles = StyleSheet.create({
     padding: 14,
     paddingBottom: 120,
     gap: 10,
+  },
+  pageCompact: {
+    paddingHorizontal: 12,
   },
   pageHeader: { width: '100%', gap: 12 },
   titleBlock: { gap: 4, marginBottom: 4 },
@@ -1979,7 +2003,7 @@ const styles = StyleSheet.create({
     minHeight: 52,
     borderWidth: 1,
     borderColor: palette.border,
-    borderRadius: 8,
+    borderRadius: 12,
     paddingHorizontal: 15,
     color: palette.ink,
     backgroundColor: '#FAFCFB',
@@ -1992,15 +2016,16 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     right: 0,
-    bottom: 0,
     left: 0,
+    height: 52,
     borderWidth: 2,
     borderRadius: 14,
   },
+  multilineFocusRing: { height: 88 },
   multiline: { minHeight: 88, paddingTop: 12, textAlignVertical: 'top' },
   button: {
     minHeight: 52,
-    borderRadius: 12,
+    borderRadius: 14,
     backgroundColor: palette.primary,
     alignItems: 'center',
     justifyContent: 'center',
@@ -2091,13 +2116,18 @@ const styles = StyleSheet.create({
   muted: { color: palette.muted, fontSize: 14 },
   card: {
     backgroundColor: palette.surface,
-    padding: 15,
-    gap: 9,
+    padding: 16,
+    gap: 10,
   },
   cardSurface: {
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: '#DFE8E3',
+    shadowColor: '#18312E',
+    shadowOffset: {width: 0, height: 5},
+    shadowOpacity: 0.055,
+    shadowRadius: 14,
+    elevation: 2,
   },
   listItemPressable: {
     borderRadius: 12,

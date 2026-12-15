@@ -5,6 +5,9 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   setItem: jest.fn(async (_key: string, value: string) => {
     mockStoredValue = value;
   }),
+  removeItem: jest.fn(async () => {
+    mockStoredValue = null;
+  }),
 }));
 
 import {
@@ -36,9 +39,10 @@ describe('pending Stripe payment recovery', () => {
     await expect(getPendingStripePayments()).resolves.toEqual([]);
   });
 
-  it('rejects malformed saved data instead of hiding a storage error', async () => {
+  it('discards malformed saved data and continues recovery', async () => {
     mockStoredValue = '{invalid';
 
-    await expect(getPendingStripePayments()).rejects.toThrow();
+    await expect(getPendingStripePayments()).resolves.toEqual([]);
+    expect(mockStoredValue).toBeNull();
   });
 });

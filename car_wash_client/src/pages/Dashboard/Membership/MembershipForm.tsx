@@ -327,7 +327,7 @@ const MembershipForm: React.FC<TMembershipFormProps> = ({
               societyId,
               flatId,
               registrationNumber: originalCarId,
-            });
+            };
       const savedSocietyId = getId(
         savedCar.societyId ?? savedCar.society ?? savedCar.society_id
       );
@@ -381,7 +381,7 @@ const MembershipForm: React.FC<TMembershipFormProps> = ({
               _id: originalPlanId,
               name: initialData?.planNameSnapshot || originalPlanId,
               societyId,
-            });
+            };
       const savedSocietyId = getId(
         savedPlan.societyId ?? savedPlan.society ?? savedPlan.society_id
       );

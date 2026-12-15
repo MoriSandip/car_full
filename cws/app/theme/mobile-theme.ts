@@ -70,12 +70,13 @@ export const mobileSpacing = {
   lg: 16,
   xl: 20,
   xxl: 28,
+  xxxl: 36,
 };
 export const mobileRadius = {
-  sm: 8,
-  md: 10,
-  lg: 12,
-  xl: 12,
+  sm: 10,
+  md: 12,
+  lg: 14,
+  xl: 16,
   pill: 999,
 };
 export const mobileTheme = {

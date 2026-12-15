@@ -10,7 +10,7 @@ const registrationBody = {
   password: 'NotARealPassword123',
 };
 
-test('customer registration accepts profile images up to 15 MB', () => {
+test('customer registration accepts profile images up to 5 MB', () => {
   const image = 'A'.repeat(MAX_IMAGE_BASE64_LENGTH);
   assert.doesNotThrow(() =>
     CustomerValidation.registerCustomerValidationSchema.parse({
@@ -22,7 +22,7 @@ test('customer registration accepts profile images up to 15 MB', () => {
   );
 });
 
-test('customer registration rejects profile images larger than 15 MB', () => {
+test('customer registration rejects profile images larger than 5 MB', () => {
   const image = 'A'.repeat(MAX_IMAGE_BASE64_LENGTH + 1);
   assert.throws(() =>
     CustomerValidation.registerCustomerValidationSchema.parse({

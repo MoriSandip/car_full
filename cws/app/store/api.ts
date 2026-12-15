@@ -79,20 +79,34 @@ export const api = createApi({
       ? 60_000
       : 15_000;
     try {
-      const request = rawBaseQuery(args, apiContext, extraOptions);
-      const timeout = new Promise<Awaited<typeof request>>(resolve => {
-        timeoutId = setTimeout(() => {
-          apiContext.abort('Request timed out');
-          resolve({
-            error: {
-              status: 'CUSTOM_ERROR',
-              error: 'Request timed out',
-              data: { message: 'The request timed out. Please try again.' },
-            },
-          });
-        }, requestTimeoutMs);
-      });
-      const response = await Promise.race([request, timeout]);
+      const executeRequest = async () => {
+        if (timeoutId) {
+          clearTimeout(timeoutId);
+          timeoutId = undefined;
+        }
+        const request = rawBaseQuery(args, apiContext, extraOptions);
+        const timeout = new Promise<Awaited<typeof request>>(resolve => {
+          timeoutId = setTimeout(() => {
+            apiContext.abort('Request timed out');
+            resolve({
+              error: {
+                status: 'CUSTOM_ERROR',
+                error: 'Request timed out',
+                data: { message: 'The request timed out. Please try again.' },
+              },
+            });
+          }, requestTimeoutMs);
+        });
+        return Promise.race([request, timeout]);
+      };
+
+      let response = await executeRequest();
+      if (
+        apiContext.type === 'query' &&
+        response.error?.status === 'FETCH_ERROR'
+      ) {
+        response = await executeRequest();
+      }
       if (response.error?.status === 401) {
         const state = apiContext.getState() as RootState;
         if (state.auth.token) {

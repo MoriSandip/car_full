@@ -841,7 +841,7 @@ const AssignedBookings: React.FC = () => {
       return;
     }
     if (file.size > MAX_IMAGE_UPLOAD_SIZE_BYTES) {
-      setActionError("Photo must be 15 MB or smaller.");
+      setActionError("Photo must be 5 MB or smaller.");
       return;
     }
 

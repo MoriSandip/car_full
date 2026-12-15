@@ -21,7 +21,7 @@ const serviceSchema = new Schema<TService, ServiceModel>(
       required: true,
     },
     price: {
-      type: String,
+      type: Number,
       required: true,
     },
     duration: {

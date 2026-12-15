@@ -75,7 +75,7 @@ const CustomerRegister: React.FC = () => {
         file.size === 0 ||
         file.size > MAX_IMAGE_UPLOAD_SIZE_BYTES)
     ) {
-      toast.error("Choose a JPEG, PNG, or WebP profile photo up to 15 MB.");
+      toast.error("Choose a JPEG, PNG, or WebP profile photo up to 5 MB.");
       event.currentTarget.value = "";
       setProfileImage(null);
       return;
@@ -109,7 +109,7 @@ const CustomerRegister: React.FC = () => {
         profileImage.size === 0 ||
         profileImage.size > MAX_IMAGE_UPLOAD_SIZE_BYTES)
     ) {
-      toast.error("Choose a JPEG, PNG, or WebP profile photo up to 15 MB.");
+      toast.error("Choose a JPEG, PNG, or WebP profile photo up to 5 MB.");
       return;
     }
 
@@ -342,7 +342,7 @@ const CustomerRegister: React.FC = () => {
                 </div>
               ) : null}
               <p className="text-xs text-slate-500">
-                JPEG, PNG, or WebP. Maximum file size: 15 MB.
+                JPEG, PNG, or WebP. Maximum file size: 5 MB.
               </p>
             </div>
 

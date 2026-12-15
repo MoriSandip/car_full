@@ -28,7 +28,7 @@ const imageUpload = async (image: File): Promise<TImageUploadResult> => {
 
   const mimeType = getSupportedImageMimeType(image);
   if (!mimeType || image.size === 0 || image.size > MAX_IMAGE_UPLOAD_SIZE_BYTES) {
-    throw new Error("Choose a JPEG, PNG, or WebP image up to 15 MB.");
+    throw new Error("Choose a JPEG, PNG, or WebP image up to 5 MB.");
   }
   const token = store.getState().auth.token;
   if (!token) {

@@ -7,7 +7,7 @@ import {
 const selfie = z
   .string()
   .min(1, 'A selfie is required')
-  .max(MAX_IMAGE_DATA_URL_LENGTH, 'Selfie must be 15 MB or smaller')
+  .max(MAX_IMAGE_DATA_URL_LENGTH, 'Selfie must be 5 MB or smaller')
   .regex(
     /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/,
     'Selfie must be a JPEG, PNG, or WebP image',
@@ -17,7 +17,7 @@ const selfie = z
       Math.floor(((value.length - value.indexOf(',') - 1) * 3) / 4) <=
       MAX_IMAGE_SIZE_BYTES,
     {
-      message: 'Selfie must be 15 MB or smaller',
+      message: 'Selfie must be 5 MB or smaller',
     },
   );
 

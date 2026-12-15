@@ -874,7 +874,7 @@ const CarForm: React.FC<CarFormProps> = ({
                   onChange={(event) => {
                     const file = event.target.files?.[0] ?? null;
                     if (file && (!getSupportedImageMimeType(file) || file.size > MAX_IMAGE_UPLOAD_SIZE_BYTES)) {
-                      setError("Choose a JPEG, PNG, or WebP image up to 15 MB.");
+                      setError("Choose a JPEG, PNG, or WebP image up to 5 MB.");
                       event.target.value = "";
                       return;
                     }

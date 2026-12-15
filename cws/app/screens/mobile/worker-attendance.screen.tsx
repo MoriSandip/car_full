@@ -237,7 +237,7 @@ const WorkerAttendanceScreen = () => {
         return;
       }
       if (imageData.length > MAX_IMAGE_UPLOAD_DATA_URL_LENGTH) {
-        setError('Selfie must be 15 MB or smaller.');
+        setError('Selfie must be 5 MB or smaller.');
         return;
       }
       setSelfie(imageData);

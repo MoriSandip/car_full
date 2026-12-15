@@ -26,9 +26,9 @@ export const navigationRef = createNavigationContainerRef();
  * Gets the current screen from any navigation state.
  */
 export function getActiveRouteName(
-  state: NavigationState | PartialState<NavigationState>,
+  state: NavigationState | PartialState<NavigationState> | undefined,
 ): any {
-  if (state?.index) {
+  if (state?.index !== undefined) {
     const route = state.routes[state.index];
 
     // Found the active route -- return the name
@@ -79,11 +79,13 @@ export function useBackButtonHandler(canExit: (routeName: string) => boolean) {
     };
 
     // Subscribe when we come to life
-    BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      onBackPress,
+    );
 
     // Unsubscribe when we're done
-    return () =>
-      BackHandler.removeEventListener('hardwareBackPress', onBackPress);
+    return () => subscription.remove();
   }, []);
 }
 
@@ -94,12 +96,18 @@ export function useBackButtonHandler(canExit: (routeName: string) => boolean) {
  */
 export function navigate(name: ScreenName, params?: any) {
   if (navigationRef.isReady()) {
-    navigationRef.navigate(name as any, params as any);
+    navigationRef.dispatch({
+      type: 'NAVIGATE',
+      payload: {name, params},
+    } as NavigationAction);
   }
 }
 
 export function replace(name: ScreenName, params?: any) {
-  navigationRef.dispatch(StackActions.replace(name, params));
+  navigationRef.dispatch({
+    type: 'REPLACE',
+    payload: {name, params},
+  } as NavigationAction);
 }
 
 export function goBack() {

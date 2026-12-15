@@ -1195,7 +1195,7 @@ const CCarForm: React.FC<CCarFormProps> = ({
               onChange={(event) => {
                 const file = event.target.files?.[0] ?? null;
                 if (file && (!getSupportedImageMimeType(file) || file.size > MAX_IMAGE_UPLOAD_SIZE_BYTES)) {
-                  setSubmitError("Choose a JPEG, PNG, or WebP image up to 15 MB.");
+                  setSubmitError("Choose a JPEG, PNG, or WebP image up to 5 MB.");
                   event.target.value = "";
                   return;
                 }

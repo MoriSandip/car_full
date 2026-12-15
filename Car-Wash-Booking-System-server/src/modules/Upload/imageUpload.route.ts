@@ -57,7 +57,7 @@ export const parseImageUpload: RequestHandler = (request, response, next) => {
         new AppError(
           error.code === 'LIMIT_FILE_SIZE' ? 413 : httpStatus.BAD_REQUEST,
           error.code === 'LIMIT_FILE_SIZE'
-            ? 'Image must be 15 MB or smaller.'
+            ? 'Image must be 5 MB or smaller.'
             : 'Upload one image using the image field.',
         ),
       );

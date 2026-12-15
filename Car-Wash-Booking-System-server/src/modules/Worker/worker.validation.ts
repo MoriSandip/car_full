@@ -24,7 +24,7 @@ const societyIds = z
 const cleaningPhoto = (label: string) =>
   z
     .string()
-    .max(MAX_IMAGE_DATA_URL_LENGTH, `${label} must be 15 MB or smaller`)
+    .max(MAX_IMAGE_DATA_URL_LENGTH, `${label} must be 5 MB or smaller`)
     .regex(
       /^data:image\/(jpeg|png|webp);base64,/,
       `${label} must be a supported image`,
@@ -33,7 +33,7 @@ const cleaningPhoto = (label: string) =>
       (value) =>
         Math.floor(((value.length - value.indexOf(',') - 1) * 3) / 4) <=
         MAX_IMAGE_SIZE_BYTES,
-      `${label} must be 15 MB or smaller`,
+      `${label} must be 5 MB or smaller`,
     );
 
 const vehicleInspectionSchema = z

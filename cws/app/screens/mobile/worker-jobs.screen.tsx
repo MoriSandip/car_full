@@ -998,7 +998,7 @@ const JobCard = ({
           asset.fileSize > MAX_IMAGE_UPLOAD_SIZE_BYTES) ||
         photo.length > MAX_IMAGE_UPLOAD_DATA_URL_LENGTH
       ) {
-        setPhotoError('Photo must be 15 MB or smaller.');
+        setPhotoError('Photo must be 5 MB or smaller.');
         return;
       }
       if (asset.uri) {

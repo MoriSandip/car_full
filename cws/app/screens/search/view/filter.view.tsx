@@ -19,9 +19,8 @@ import Button from '../../../components/button/component';
 import DateComponent from '../../../components/date/component';
 
 const FilterView = ({visible, setVisible}: IFilterProps) => {
-  const [value, setValue] = useState(0);
-  const [min, setMin] = useState(0);
-  const [max, setMax] = useState(100);
+  const [_min, setMin] = useState(0);
+  const [_max, setMax] = useState(100);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const styles = createStyles();
 
@@ -56,7 +55,7 @@ const FilterView = ({visible, setVisible}: IFilterProps) => {
             {renderMarginBottom(16)}
             <View style={styles.frsb}>
               <Text style={styles.filterTypeText}>Price Range</Text>
-              <Text style={styles.filterTypeText}>{value}$</Text>
+              <Text style={styles.filterTypeText}>$0</Text>
             </View>
             {/* <Slider
               style={styles.slider}

@@ -1006,7 +1006,7 @@ export const CompanyBrandingForm = ({ company }: { company: Company }) => {
             event.currentTarget.value = "";
           }}
         />
-        <p className="text-xs text-slate-500">JPEG, PNG, or WebP up to 15 MB.</p>
+        <p className="text-xs text-slate-500">JPEG, PNG, or WebP up to 5 MB.</p>
         {logoPreview || branding.logoUrl ? (
           <div className="flex items-center gap-3">
             <ImagePreview

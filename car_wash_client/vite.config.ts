@@ -17,6 +17,20 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       sourcemap: false,
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            "react-vendor": ["react", "react-dom", "react-router-dom"],
+            "redux-vendor": ["@reduxjs/toolkit", "react-redux"],
+            "chart-vendor": ["recharts"],
+            "ui-vendor": [
+              "@radix-ui/react-dialog",
+              "@radix-ui/react-dropdown-menu",
+              "@radix-ui/react-select",
+            ],
+          },
+        },
+      },
     },
     server: {
       strictPort: true,

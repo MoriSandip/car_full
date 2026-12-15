@@ -195,7 +195,7 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
           !getSupportedImageMimeType(profileImage) ||
           profileImage.size > MAX_IMAGE_UPLOAD_SIZE_BYTES
         ) {
-          setError("Choose a JPEG, PNG, or WebP profile photo up to 15 MB.");
+          setError("Choose a JPEG, PNG, or WebP profile photo up to 5 MB.");
           return;
         }
         setIsUploadingImage(true);
@@ -388,7 +388,7 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
                   file.size > MAX_IMAGE_UPLOAD_SIZE_BYTES)
               ) {
                 setError(
-                  "Choose a JPEG, PNG, or WebP profile photo up to 15 MB.",
+                  "Choose a JPEG, PNG, or WebP profile photo up to 5 MB.",
                 );
                 event.target.value = "";
                 return;

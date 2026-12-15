@@ -41,7 +41,7 @@ const DashboardHeader = () => {
   const pathnames = location.pathname.split("/").filter((x) => x);
 
   return (
-<header className="sticky top-0 z-30 ml-10 mt-2 flex h-14 items-center gap-3 bg-white/95 px-4 shadow-[0_4px_20px_rgba(15,23,42,0.05)] backdrop-blur-md transition-all sm:px-5 md:ml-0 md:mt-0">
+<header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border/70 bg-card/95 px-4 shadow-[0_4px_20px_rgba(15,23,42,0.04)] backdrop-blur-md transition-all sm:px-5">
 
   {/* Breadcrumb */}
 <div className="hidden min-w-0 flex-1 md:block">

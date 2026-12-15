@@ -1095,7 +1095,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
               <FormSectionHeader
                 icon="image"
                 title="Car photo"
-                subtitle="Optional · JPEG, PNG, or WebP up to 15 MB"
+                subtitle="Optional · JPEG, PNG, or WebP up to 5 MB"
               />
               {carImagePreview ? (
                 <RemoteImage

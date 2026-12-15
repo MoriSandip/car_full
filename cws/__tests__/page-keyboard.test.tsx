@@ -1,6 +1,6 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import { KeyboardAvoidingView, Platform, Text } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, Text } from 'react-native';
 import { Page } from '../app/components/mobile/ui';
 
 jest.mock('@react-navigation/native', () => ({
@@ -70,6 +70,10 @@ describe('Page keyboard handling', () => {
           os === 'ios' ? 'padding' : 'height',
         );
         expect(keyboardAvoidingView.props.style).toEqual({ flex: 1 });
+
+        const scrollView = renderer?.root.findByType(ScrollView);
+        expect(typeof scrollView?.props.onTouchStart).toBe('function');
+        expect(scrollView?.props.keyboardShouldPersistTaps).toBe('handled');
 
         ReactTestRenderer.act(() => {
           renderer?.unmount();

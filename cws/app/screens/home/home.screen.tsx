@@ -1,6 +1,5 @@
 import React from 'react';
 import {FlatList, SafeAreaView, Text, View} from 'react-native';
-import assets from '../../assets';
 import CarComponent from '../../components/car/component';
 import CarBrandComponent from '../../components/carBrand/component';
 import HeaderComponent from '../../components/header/component';
@@ -9,7 +8,6 @@ import {createStyles} from './home.styles';
 
 const HomeScreen = () => {
   const styles = createStyles();
-  const {tesla} = assets;
   return (
    <SafeAreaView>
      <View style={styles.container}>
@@ -22,7 +20,7 @@ const HomeScreen = () => {
             showsHorizontalScrollIndicator={false}
             horizontal
             data={[1, 2, 3, 4, 5]}
-            renderItem={({item}) => <CarBrandComponent text="Tesla" />}
+            renderItem={() => <CarBrandComponent text="Tesla" />}
           />
         </View>
         <View style={[styles.showCaseCars, styles.p18]}>
