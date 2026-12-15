@@ -13,10 +13,6 @@ export const createStyles = () =>
       borderRadius: scale(20),
       padding: scale(20),
       justifyContent: 'space-between',
-      shadowColor: colors.black,
-      shadowOpacity: 0.3,
-      shadowRadius: 10,
-      elevation: 8,
     },
     rowG20: {
       rowGap: scale(20),

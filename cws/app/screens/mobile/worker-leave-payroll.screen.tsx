@@ -1,26 +1,43 @@
-import React, {useState} from 'react';
-import { Share, StyleSheet,  } from 'react-native';
-import { ThemedText as Text, ThemedView as View, ThemedTouchableOpacity as TouchableOpacity } from '../../components/mobile/themed';
-import Feather from 'react-native-vector-icons/Feather';
+import React, {useMemo, useState} from 'react';
+import {RefreshControl, ScrollView, StyleSheet} from 'react-native';
 import {
+  ThemedText as Text,
+  ThemedTouchableOpacity as TouchableOpacity,
+  ThemedView as View,
+} from '../../components/mobile/themed';
+import Feather from 'react-native-vector-icons/Feather';
+import {BottomSheet} from '../../components/bottomSheet/BottomSheet';
+import {
+  ActionButton,
   Card,
   colors,
+  FilterBottomSheet,
   InfoMessage,
   ListItemEntrance,
   Page,
+  PageTitle,
+  SearchFilterBar,
   TextField,
 } from '../../components/mobile/ui';
 import {
   useCancelLeaveMutation,
   useGetMyLeavesQuery,
-  useGetMyPayrollQuery,
   useRequestLeaveMutation,
 } from '../../store/worker.api';
+import type {WorkerLeaveRequest} from '../../store/worker.api';
 
-const money = (value: number) =>
-  `₹${Number(value || 0).toLocaleString('en-IN', {
-    maximumFractionDigits: 2,
-  })}`;
+type LeaveStatusFilter = 'All' | WorkerLeaveRequest['status'];
+
+const leaveStatusOptions: {label: string; value: LeaveStatusFilter}[] = [
+  {label: 'All statuses', value: 'All'},
+  {label: 'Pending', value: 'Pending'},
+  {label: 'Approved', value: 'Approved'},
+  {label: 'Rejected', value: 'Rejected'},
+  {label: 'Cancelled', value: 'Cancelled'},
+];
+
+const EMPTY_LEAVES: WorkerLeaveRequest[] = [];
+
 const errorText = (error: unknown) => {
   const value = error as {data?: {message?: string}; message?: string};
   return value.data?.message || value.message || 'Request could not be completed.';
@@ -38,21 +55,61 @@ const WorkerLeavePayrollScreen = () => {
   const [halfDay, setHalfDay] = useState(false);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({
+    startDate: '',
+    endDate: '',
+    reason: '',
+  });
+  const [requestFormVisible, setRequestFormVisible] = useState(false);
+  const [status, setStatus] = useState<LeaveStatusFilter>('All');
+  const [draftStatus, setDraftStatus] =
+    useState<LeaveStatusFilter>(status);
+  const [search, setSearch] = useState('');
+  const [filterVisible, setFilterVisible] = useState(false);
   const leavesQuery = useGetMyLeavesQuery();
-  const payrollQuery = useGetMyPayrollQuery();
   const [requestLeave, requestState] = useRequestLeaveMutation();
   const [cancelLeave, cancelState] = useCancelLeaveMutation();
-  const leaves = leavesQuery.data?.data ?? [];
-  const payroll = payrollQuery.data?.data ?? [];
+  const leaves = leavesQuery.data?.data ?? EMPTY_LEAVES;
+  const visibleLeaves = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return leaves.filter(leave => {
+      if (status !== 'All' && leave.status !== status) return false;
+      if (!term) return true;
+      return [
+        leave.startDate,
+        leave.endDate,
+        leave.leaveType,
+        leave.status,
+        leave.reason,
+        leave.reviewNote,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(term);
+    });
+  }, [leaves, search, status]);
+  const pendingCount = leaves.filter(leave => leave.status === 'Pending').length;
+  const approvedCount = leaves.filter(
+    leave => leave.status === 'Approved',
+  ).length;
 
   const submit = async () => {
     setError('');
-    if (!startDate || !endDate || startDate > endDate || !reason.trim()) {
-      setError('Enter valid leave dates and a reason.');
-      return;
-    }
+    const nextFieldErrors = {
+      startDate: startDate ? '' : 'Choose a start date.',
+      endDate: !endDate
+        ? 'Choose an end date.'
+        : startDate && endDate < startDate
+        ? 'End date must be on or after the start date.'
+        : '',
+      reason: reason.trim() ? '' : 'Enter a reason for your leave.',
+    };
     if (halfDay && startDate !== endDate) {
-      setError('Half-day leave can only be requested for one day.');
+      nextFieldErrors.endDate = 'Half-day leave must be a single day.';
+    }
+    setFieldErrors(nextFieldErrors);
+    if (Object.values(nextFieldErrors).some(Boolean)) {
       return;
     }
     try {
@@ -65,6 +122,7 @@ const WorkerLeavePayrollScreen = () => {
       }).unwrap();
       setReason('');
       setHalfDay(false);
+      setRequestFormVisible(false);
     } catch (requestError) {
       setError(errorText(requestError));
     }
@@ -79,242 +137,471 @@ const WorkerLeavePayrollScreen = () => {
     }
   };
 
+  const clearFilters = () => {
+    setStatus('All');
+    setDraftStatus('All');
+    setSearch('');
+  };
+
   return (
-    <Page>
-      {error ? <InfoMessage text={error} variant="error" /> : null}
-      <Card style={styles.section}>
-        <Text style={styles.title}>Apply for leave</Text>
-        <Text style={styles.helper}>
-          Select a date range for multiple days. Admin approval is required.
-        </Text>
-        <Text style={styles.label}>From (YYYY-MM-DD)</Text>
-        <TextField
-          value={startDate}
-          onChangeText={setStartDate}
-          placeholder="YYYY-MM-DD"
-          autoCapitalize="none"
+    <>
+      <Page
+        listData={
+          leavesQuery.isLoading || leavesQuery.isError ? [] : visibleLeaves
+        }
+        isLoading={leavesQuery.isLoading}
+        isError={leavesQuery.isError}
+        errorMessage="Leave requests could not be loaded."
+        emptyTitle={
+          leaves.length
+            ? 'No matching leave requests'
+            : 'No leave requests yet'
+        }
+        emptyMessage={
+          leaves.length
+            ? 'Try another search or leave status.'
+            : 'Your leave requests and approval updates will appear here.'
+        }
+        emptyAction={
+          leaves.length && (status !== 'All' || search.trim()) ? (
+            <ActionButton title="Clear filters" onPress={clearFilters} />
+          ) : undefined
+        }
+        listKeyExtractor={leave => leave._id}
+        renderListItem={({item: leave, index}) => (
+          <ListItemEntrance index={index}>
+            <Card style={styles.leaveCard}>
+              <View style={styles.leaveCardHeader}>
+                <View style={styles.dateIcon}>
+                  <Feather
+                    name="calendar"
+                    size={17}
+                    color={colors.primary}
+                  />
+                </View>
+                <View style={styles.leavePeriod}>
+                  <Text style={styles.leaveDate}>
+                    {leave.startDate === leave.endDate
+                      ? leave.startDate
+                      : `${leave.startDate} – ${leave.endDate}`}
+                  </Text>
+                  <Text style={styles.leaveMeta}>
+                    {leave.leaveType} · {leave.halfDay ? 'Half day' : 'Full day'}
+                  </Text>
+                </View>
+                <Text
+                  style={[
+                    styles.statusBadge,
+                    leave.status === 'Approved'
+                      ? styles.statusApproved
+                      : leave.status === 'Rejected'
+                      ? styles.statusRejected
+                      : leave.status === 'Cancelled'
+                      ? styles.statusCancelled
+                      : styles.statusPending,
+                  ]}>
+                  {leave.status}
+                </Text>
+              </View>
+              <Text style={styles.reason}>{leave.reason}</Text>
+              {leave.reviewNote ? (
+                <View style={styles.reviewNote}>
+                  <Feather
+                    name="message-circle"
+                    size={14}
+                    color={colors.muted}
+                  />
+                  <Text style={styles.reviewNoteText}>
+                    Admin note: {leave.reviewNote}
+                  </Text>
+                </View>
+              ) : null}
+              {leave.status === 'Pending' ? (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={`Cancel leave request for ${leave.startDate}`}
+                  disabled={cancelState.isLoading}
+                  onPress={() => cancel(leave._id)}
+                  style={[
+                    styles.cancelButton,
+                    cancelState.isLoading && styles.disabled,
+                  ]}>
+                  <Feather name="x-circle" size={16} color={colors.danger} />
+                  <Text style={styles.cancelButtonText}>Cancel request</Text>
+                </TouchableOpacity>
+              ) : null}
+            </Card>
+          </ListItemEntrance>
+        )}
+        refreshControl={
+          <RefreshControl
+            refreshing={leavesQuery.isFetching}
+            onRefresh={() => {
+              leavesQuery.refetch();
+            }}
+            tintColor={colors.primary}
+          />
+        }>
+        <PageTitle
+          title="Leave"
+          subtitle="Request time off and track your approval status."
         />
-        <Text style={styles.label}>To (YYYY-MM-DD)</Text>
-        <TextField
-          value={endDate}
-          onChangeText={setEndDate}
-          placeholder="YYYY-MM-DD"
-          autoCapitalize="none"
-        />
-        <Text style={styles.label}>Leave type</Text>
-        <View style={styles.row}>
-          {(['Paid', 'Unpaid'] as const).map(type => (
-            <TouchableOpacity
-              key={type}
-              accessibilityRole="button"
-              accessibilityState={{selected: leaveType === type}}
-              onPress={() => setLeaveType(type)}
-              style={[styles.choice, leaveType === type && styles.choiceActive]}>
-              <Text
-                style={[
-                  styles.choiceText,
-                  leaveType === type && styles.choiceTextActive,
-                ]}>
-                {type}
-              </Text>
-            </TouchableOpacity>
-          ))}
-          <TouchableOpacity
-            accessibilityRole="checkbox"
-            accessibilityState={{checked: halfDay}}
-            onPress={() => setHalfDay(value => !value)}
-            style={[styles.choice, halfDay && styles.choiceActive]}>
-            <Text
-              style={[
-                styles.choiceText,
-                halfDay && styles.choiceTextActive,
-              ]}>
-              {halfDay ? 'Half day ✓' : 'Full day'}
-            </Text>
-          </TouchableOpacity>
-        </View>
-        <Text style={styles.label}>Reason</Text>
-        <TextField
-          value={reason}
-          onChangeText={setReason}
-          placeholder="Tell admin why you need leave"
-          multiline
-          maxLength={1000}
-          style={styles.reason}
-          textAlignVertical="top"
-        />
-        <TouchableOpacity
-          accessibilityRole="button"
+        {error && !requestFormVisible ? (
+          <InfoMessage text={error} variant="error" />
+        ) : null}
+        <Card style={styles.summaryCard}>
+          <View style={styles.summaryIcon}>
+            <Feather name="calendar" size={18} color={colors.primary} />
+          </View>
+          <View style={styles.summaryCopy}>
+            <Text style={styles.summaryLabel}>Leave requests</Text>
+            <Text style={styles.summaryCount}>{leaves.length}</Text>
+          </View>
+          <View style={styles.summaryDivider} />
+          <View style={styles.summaryStat}>
+            <Text style={styles.summaryStatValue}>{pendingCount}</Text>
+            <Text style={styles.summaryStatLabel}>Pending</Text>
+          </View>
+          <View style={styles.summaryStat}>
+            <Text style={styles.summaryStatValue}>{approvedCount}</Text>
+            <Text style={styles.summaryStatLabel}>Approved</Text>
+          </View>
+        </Card>
+        <ActionButton
+          title="Apply for leave"
+          onPress={() => {
+            setError('');
+            setRequestFormVisible(true);
+          }}
           disabled={requestState.isLoading}
-          onPress={submit}
-          activeOpacity={0.8}
-          style={[
-            styles.primaryButton,
-            requestState.isLoading && styles.disabled,
-          ]}>
-          <Text style={styles.primaryButtonText}>
-            {requestState.isLoading ? 'Submitting…' : 'Submit request'}
-          </Text>
-        </TouchableOpacity>
-      </Card>
-
-      <View style={styles.sectionHeading}>
-        <Text style={styles.title}>My leave requests</Text>
-      </View>
-      {leavesQuery.isError ? (
-        <InfoMessage text="Leave requests could not be loaded." variant="error" />
-      ) : null}
-      {leaves.map((leave, index) => (
-        <ListItemEntrance key={leave._id} index={index}>
-          <Card style={styles.itemCard}>
-            <View style={styles.itemTop}>
-              <Text style={styles.itemTitle}>
-                {leave.startDate} – {leave.endDate}
-              </Text>
-              <Text style={styles.status}>{leave.status}</Text>
-            </View>
-            <Text style={styles.helper}>
-              {leave.leaveType} · {leave.halfDay ? 'Half day' : 'Full day'}
+        />
+        <View style={styles.listHeading}>
+          <Text style={styles.listTitle}>My leave requests</Text>
+          <Text style={styles.listCount}>{visibleLeaves.length}</Text>
+        </View>
+        <SearchFilterBar
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Search leave requests"
+          filterAccessibilityLabel={`Filter leave requests, currently ${
+            leaveStatusOptions.find(option => option.value === status)?.label
+          }`}
+          hasActiveFilters={status !== 'All'}
+          onFilterPress={() => {
+            setDraftStatus(status);
+            setFilterVisible(true);
+          }}
+        />
+        <View style={styles.activeFilters}>
+          <Text style={styles.activeFilterLabel}>Showing</Text>
+          <View style={styles.activeFilterChip}>
+            <Text style={styles.activeFilterText}>
+              {leaveStatusOptions.find(option => option.value === status)?.label}
             </Text>
-            <Text style={styles.body}>{leave.reason}</Text>
-            {leave.reviewNote ? (
-              <Text style={styles.helper}>Admin: {leave.reviewNote}</Text>
-            ) : null}
-            {leave.status === 'Pending' ? (
-              <TouchableOpacity
-                accessibilityRole="button"
-                disabled={cancelState.isLoading}
-                onPress={() => cancel(leave._id)}
-                style={styles.secondaryButton}>
-                <Text style={styles.secondaryButtonText}>Cancel request</Text>
-              </TouchableOpacity>
-            ) : null}
-          </Card>
-        </ListItemEntrance>
-      ))}
-      {!leaves.length && !leavesQuery.isLoading ? (
-        <Text style={styles.empty}>No leave requests yet.</Text>
-      ) : null}
+          </View>
+        </View>
+        <FilterBottomSheet
+          visible={filterVisible}
+          setVisible={setFilterVisible}
+          title="Filter leave requests"
+          subtitle="Choose which approval statuses to show"
+          groups={[
+            {
+              key: 'status',
+              title: 'Leave status',
+              value: draftStatus,
+              defaultValue: 'All',
+              options: leaveStatusOptions,
+              onChange: value =>
+                setDraftStatus(
+                  leaveStatusOptions.find(option => option.value === value)
+                    ?.value ?? 'All',
+                ),
+            },
+          ]}
+          onApply={() => setStatus(draftStatus)}
+          onReset={() => setStatus('All')}
+        />
+      </Page>
 
-      <View style={styles.sectionHeading}>
-        <Text style={styles.title}>My payslips</Text>
-      </View>
-      {payrollQuery.isError ? (
-        <InfoMessage text="Payroll records could not be loaded." variant="error" />
-      ) : null}
-      {payroll.map((record, index) => (
-        <ListItemEntrance key={record._id} index={index}>
-          <Card style={styles.itemCard}>
-            <View style={styles.itemTop}>
-              <Text style={styles.itemTitle}>
-                {record.periodStart} – {record.periodEnd}
-              </Text>
-              <Text style={styles.status}>{record.status}</Text>
-            </View>
-            <View style={styles.details}>
-              <Detail label="Monthly salary" value={money(record.monthlySalary)} />
-              <Detail label="Base pay" value={money(record.basePay)} />
-              <Detail label="Absent days" value={String(record.absentDays)} />
-              <Detail
-                label="Paid / unpaid leave"
-                value={`${record.paidLeaveDays} / ${record.unpaidLeaveDays} days`}
+      <BottomSheet
+        visible={requestFormVisible}
+        setVisible={setRequestFormVisible}
+        onClose={() => {
+          setStartDate('');
+          setEndDate('');
+          setLeaveType('Paid');
+          setHalfDay(false);
+          setReason('');
+          setError('');
+          setFieldErrors({startDate: '', endDate: '', reason: ''});
+        }}>
+        <View style={styles.formSheet}>
+          <View style={styles.sheetHandleContainer}>
+            <View style={styles.sheetHandle} />
+          </View>
+          <ScrollView
+            style={styles.formSheetScroll}
+            contentContainerStyle={styles.formSheetContent}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="none"
+            showsVerticalScrollIndicator={false}>
+            <Card style={styles.formCard}>
+              <View style={styles.formHeader}>
+                <View style={styles.formIcon}>
+                  <Feather name="calendar" size={18} color={colors.primary} />
+                </View>
+                <View style={styles.formHeaderCopy}>
+                  <Text style={styles.formTitle}>Apply for leave</Text>
+                  <Text style={styles.helper}>
+                    Select a date range for multiple days. Admin approval is
+                    required.
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Close leave request form"
+                  onPress={() => setRequestFormVisible(false)}
+                  style={styles.formCloseButton}>
+                  <Feather name="x" size={19} color={colors.muted} />
+                </TouchableOpacity>
+              </View>
+              {error ? <InfoMessage text={error} variant="error" /> : null}
+              <Text style={styles.label}>From (YYYY-MM-DD)</Text>
+              <TextField
+                label={null}
+                value={startDate}
+                onChangeText={value => {
+                  setStartDate(value);
+                  setFieldErrors(old => ({...old, startDate: ''}));
+                }}
+                placeholder="YYYY-MM-DD"
+                autoCapitalize="none"
+                invalid={Boolean(fieldErrors.startDate)}
+                error={fieldErrors.startDate}
               />
-              <Detail
-                label="Overtime"
-                value={`${record.overtimeHours}h · ${money(record.overtimePay)}`}
+              <Text style={styles.label}>To (YYYY-MM-DD)</Text>
+              <TextField
+                label={null}
+                value={endDate}
+                onChangeText={value => {
+                  setEndDate(value);
+                  setFieldErrors(old => ({...old, endDate: ''}));
+                }}
+                placeholder="YYYY-MM-DD"
+                autoCapitalize="none"
+                invalid={Boolean(fieldErrors.endDate)}
+                error={fieldErrors.endDate}
               />
-              <Detail
-                label="Incentive"
-                value={`${money(record.incentiveAmount || 0)}${record.incentiveNote ? ` · ${record.incentiveNote}` : ''}`}
+              <Text style={styles.label}>Leave type</Text>
+              <View style={styles.choices}>
+                {(['Paid', 'Unpaid'] as const).map(type => (
+                  <TouchableOpacity
+                    key={type}
+                    accessibilityRole="button"
+                    accessibilityState={{selected: leaveType === type}}
+                    onPress={() => setLeaveType(type)}
+                    style={[
+                      styles.choice,
+                      leaveType === type && styles.choiceActive,
+                    ]}>
+                    <Text
+                      style={[
+                        styles.choiceText,
+                        leaveType === type && styles.choiceTextActive,
+                      ]}>
+                      {type}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+                <TouchableOpacity
+                  accessibilityRole="checkbox"
+                  accessibilityState={{checked: halfDay}}
+                  onPress={() => setHalfDay(value => !value)}
+                  style={[styles.choice, halfDay && styles.choiceActive]}>
+                  <Text
+                    style={[
+                      styles.choiceText,
+                      halfDay && styles.choiceTextActive,
+                    ]}>
+                    {halfDay ? 'Half day ✓' : 'Full day'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+              <Text style={styles.label}>Reason</Text>
+              <TextField
+                label={null}
+                value={reason}
+                onChangeText={value => {
+                  setReason(value);
+                  setFieldErrors(old => ({...old, reason: ''}));
+                }}
+                placeholder="Tell admin why you need leave"
+                multiline
+                maxLength={1000}
+                style={styles.reasonInput}
+                textAlignVertical="top"
+                invalid={Boolean(fieldErrors.reason)}
+                error={fieldErrors.reason}
               />
-              <Detail label="Deductions" value={money(record.deductions)} />
-              <Detail
-                label="Extra deduction"
-                value={`${money(record.additionalDeductionAmount || 0)}${record.deductionNote ? ` · ${record.deductionNote}` : ''}`}
-              />
-            </View>
-            <View style={styles.netRow}>
-              <Text style={styles.netLabel}>Net pay</Text>
-              <Text style={styles.netAmount}>{money(record.netPay)}</Text>
-            </View>
-            {record.status === 'Paid' ? (
-              <TouchableOpacity
-                accessibilityRole="button"
-                onPress={() =>
-                  Share.share({
-                    title: 'CarWash payslip',
-                    message: [
-                      `Payslip ${record.periodStart} to ${record.periodEnd}`,
-                      `Status: ${record.status}`,
-                      `Monthly salary: ${money(record.monthlySalary)}`,
-                      `Base pay: ${money(record.basePay)}`,
-                      `Paid leave: ${record.paidLeaveDays} days`,
-                      `Unpaid leave: ${record.unpaidLeaveDays} days`,
-                      `Absent: ${record.absentDays} days`,
-                      `Overtime: ${record.overtimeHours}h (${money(record.overtimePay)})`,
-                      `Incentive: ${money(record.incentiveAmount || 0)}${record.incentiveNote ? ` (${record.incentiveNote})` : ''}`,
-                      `Deductions: ${money(record.deductions)}`,
-                      `Extra deduction: ${money(record.additionalDeductionAmount || 0)}${record.deductionNote ? ` (${record.deductionNote})` : ''}`,
-                      `Net pay: ${money(record.netPay)}`,
-                      record.paymentReference
-                        ? `Payment reference: ${record.paymentReference}`
-                        : '',
-                    ]
-                      .filter(Boolean)
-                      .join('\n'),
-                  })
+              <ActionButton
+                title={
+                  requestState.isLoading ? 'Submitting...' : 'Submit request'
                 }
-                style={styles.secondaryButton}>
-                <Feather name="share-2" size={15} color={colors.primary} />
-                <Text style={styles.secondaryButtonText}>Share payslip</Text>
-              </TouchableOpacity>
-            ) : null}
-          </Card>
-        </ListItemEntrance>
-      ))}
-      {!payroll.length && !payrollQuery.isLoading ? (
-        <Text style={styles.empty}>No payslips available yet.</Text>
-      ) : null}
-    </Page>
+                onPress={submit}
+                disabled={requestState.isLoading}
+              />
+            </Card>
+          </ScrollView>
+        </View>
+      </BottomSheet>
+    </>
   );
 };
 
-const Detail = ({label, value}: {label: string; value: string}) => (
-  <View style={styles.detail}>
-    <Text style={styles.helper}>{label}</Text>
-    <Text style={styles.body}>{value}</Text>
-  </View>
-);
-
 const styles = StyleSheet.create({
-  section: {padding: 16, marginBottom: 8},
-  title: {fontSize: 18, fontWeight: '800', color: colors.ink},
-  helper: {fontSize: 12, color: colors.muted, marginTop: 4},
-  label: {fontSize: 13, fontWeight: '700', color: colors.ink, marginTop: 14, marginBottom: 6},
-  row: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8},
-  choice: {borderWidth: 1, borderColor: colors.border, paddingVertical: 9, paddingHorizontal: 12, borderRadius: 10},
-  choiceActive: {backgroundColor: colors.paleBlue, borderColor: colors.primary},
-  choiceText: {color: colors.ink, fontWeight: '700', fontSize: 12},
+  summaryCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+  },
+  summaryIcon: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 13,
+    backgroundColor: colors.primarySoft,
+  },
+  summaryCopy: {flex: 1, gap: 1},
+  summaryLabel: {fontSize: 10, fontWeight: '700', color: colors.muted},
+  summaryCount: {fontSize: 18, fontWeight: '900', color: colors.ink},
+  summaryDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 38,
+    backgroundColor: colors.border,
+  },
+  summaryStat: {alignItems: 'center', gap: 2, minWidth: 48},
+  summaryStatValue: {fontSize: 14, fontWeight: '800', color: colors.ink},
+  summaryStatLabel: {fontSize: 9, fontWeight: '700', color: colors.muted},
+  listHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 4,
+  },
+  listTitle: {fontSize: 15, fontWeight: '800', color: colors.ink},
+  listCount: {fontSize: 11, fontWeight: '700', color: colors.muted},
+  activeFilters: {flexDirection: 'row', alignItems: 'center', gap: 7},
+  activeFilterLabel: {fontSize: 11, fontWeight: '600', color: colors.muted},
+  activeFilterChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 10,
+    backgroundColor: colors.paleBlue,
+  },
+  activeFilterText: {fontSize: 10, fontWeight: '800', color: colors.primaryDark},
+  leaveCard: {gap: 10, marginBottom: 10},
+  leaveCardHeader: {flexDirection: 'row', alignItems: 'center', gap: 9},
+  dateIcon: {
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 13,
+    backgroundColor: colors.primarySoft,
+  },
+  leavePeriod: {flex: 1, gap: 3},
+  leaveDate: {fontSize: 13, fontWeight: '800', color: colors.ink},
+  leaveMeta: {fontSize: 10, fontWeight: '600', color: colors.muted},
+  statusBadge: {
+    overflow: 'hidden',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 10,
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  statusPending: {color: colors.warning, backgroundColor: colors.warningSoft},
+  statusApproved: {color: colors.success, backgroundColor: colors.successSoft},
+  statusRejected: {color: colors.danger, backgroundColor: colors.dangerSoft},
+  statusCancelled: {color: colors.muted, backgroundColor: colors.canvas},
+  reason: {fontSize: 12, lineHeight: 18, color: colors.ink},
+  reviewNote: {flexDirection: 'row', alignItems: 'flex-start', gap: 7},
+  reviewNoteText: {flex: 1, fontSize: 11, lineHeight: 16, color: colors.muted},
+  cancelButton: {
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    marginTop: 2,
+    borderWidth: 1,
+    borderColor: colors.dangerSoft,
+    borderRadius: 12,
+    backgroundColor: colors.dangerSoft,
+  },
+  cancelButtonText: {fontSize: 11, fontWeight: '800', color: colors.danger},
+  formSheet: {
+    maxHeight: '92%',
+    paddingTop: 8,
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
+  },
+  sheetHandleContainer: {alignItems: 'center', paddingTop: 2, paddingBottom: 8},
+  sheetHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.borderStrong,
+  },
+  formSheetScroll: {flexShrink: 1, maxHeight: '100%'},
+  formSheetContent: {paddingHorizontal: 16, paddingBottom: 24},
+  formCard: {gap: 3, borderRadius: 16},
+  formHeader: {flexDirection: 'row', alignItems: 'center', gap: 10},
+  formHeaderCopy: {flex: 1, gap: 3},
+  formIcon: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 13,
+    backgroundColor: colors.primarySoft,
+  },
+  formTitle: {fontSize: 16, fontWeight: '800', color: colors.ink},
+  formCloseButton: {
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 13,
+    backgroundColor: colors.canvas,
+  },
+  helper: {fontSize: 12, lineHeight: 17, color: colors.muted},
+  label: {
+    marginTop: 12,
+    marginBottom: 5,
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.ink,
+  },
+  choices: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 5},
+  choice: {
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+  },
+  choiceActive: {borderColor: colors.primary, backgroundColor: colors.primarySoft},
+  choiceText: {fontSize: 11, fontWeight: '700', color: colors.muted},
   choiceTextActive: {color: colors.primaryDark},
-  reason: {minHeight: 84, paddingTop: 12},
-  primaryButton: {marginTop: 16, backgroundColor: '#000000', borderRadius: 12, padding: 14, alignItems: 'center'},
-  primaryButtonText: {color: colors.white, fontWeight: '800'},
-  pressed: {opacity: 0.8},
-  disabled: {opacity: 0.55},
-  sectionHeading: {marginTop: 18, marginBottom: 4},
-  itemCard: {padding: 15, marginBottom: 10},
-  itemTop: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8},
-  itemTitle: {fontSize: 14, fontWeight: '800', color: colors.ink},
-  status: {fontSize: 11, fontWeight: '800', color: colors.primary},
-  body: {fontSize: 13, color: colors.ink, marginTop: 7},
-  secondaryButton: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, marginTop: 12, padding: 11, borderWidth: 1, borderColor: '#000000', borderRadius: 10, backgroundColor: '#000000'},
-  secondaryButtonText: {color: '#FFFFFF', fontWeight: '700', fontSize: 12},
-  empty: {color: colors.muted, fontSize: 13, marginVertical: 8},
-  details: {flexDirection: 'row', flexWrap: 'wrap', marginTop: 12},
-  detail: {width: '50%', marginBottom: 10},
-  netRow: {borderTopWidth: 1, borderColor: colors.border, paddingTop: 12, marginTop: 3, flexDirection: 'row', justifyContent: 'space-between'},
-  netLabel: {fontSize: 14, fontWeight: '800', color: colors.ink},
-  netAmount: {fontSize: 16, fontWeight: '900', color: colors.primaryDark},
+  reasonInput: {minHeight: 88, paddingTop: 12},
+  disabled: {opacity: 0.5},
 });
 
 export default WorkerLeavePayrollScreen;

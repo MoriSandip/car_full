@@ -13,6 +13,7 @@ import Feather from 'react-native-vector-icons/Feather';
 import {
   ActionButton,
   colors,
+  FormFieldError,
   InfoMessage,
   LoadingSkeleton,
   LoadingMessage,
@@ -76,6 +77,9 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
   const canLoadSocietyData = featureResponse?.data.features.societies === true;
   const canLoadMembershipData =
     featureResponse?.data.features.memberships === true;
+  const [selectedBookingMode, setSelectedBookingMode] = useState<
+    'Individual' | 'Membership'
+  >('Individual');
   const [serviceId, setServiceId] = useState('');
   const [carId, setCarId] = useState('');
   const [paymentType, setPaymentType] = useState<'Individual' | 'Membership'>(
@@ -94,6 +98,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
   const [entryInstructions, setEntryInstructions] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [success, setSuccess] = useState('');
 
   useEffect(() => {
@@ -252,28 +257,29 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
   const handleBook = async () => {
     setError('');
     setSuccess('');
-    if (!selectedCar || !startDate || !endDate) {
-      setError('Choose an active car and a start and end date.');
+    if (!selectedCar) {
+      setFieldErrors({carId: 'Choose an active verified car.'});
       return;
     }
+    const errors: Record<string, string> = {};
+    if (!startDate) errors.startDate = 'Choose a start date.';
+    if (!endDate) errors.endDate = 'Choose an end date.';
     if (paymentType === 'Individual' && !serviceId) {
-      setError('Choose a wash service.');
-      return;
+      errors.serviceId = 'Choose a wash service.';
     }
     if (paymentType === 'Membership' && !selectedMembership) {
-      setError(
-        'Choose an eligible purchased membership for all selected dates.',
-      );
-      return;
+      errors.membershipId =
+        'Choose an eligible purchased membership for these dates.';
     }
-    if (paymentType === 'Membership' && !membershipServiceId) {
-      setError(
-        'This membership has no daily wash service configured. Contact support.',
-      );
-      return;
+    if (paymentType === 'Membership' && selectedMembership && !membershipServiceId) {
+      errors.membershipId =
+        'This membership has no daily wash service configured. Contact support.';
     }
     if (dateRange.length > 31) {
-      setError('Choose a date range of at most 31 days.');
+      errors.endDate = 'Choose a date range of at most 31 days.';
+    }
+    if (Object.keys(errors).length) {
+      setFieldErrors(errors);
       return;
     }
     if (slotsQuery.isFetching) {
@@ -281,7 +287,9 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
       return;
     }
     if (chosenBookings.length === 0) {
-      setError('Choose at least one date with service hours available.');
+      setFieldErrors({
+        endDate: 'Choose a date range with service hours available.',
+      });
       return;
     }
     const societyId =
@@ -397,6 +405,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
       setStartDate('');
       setEndDate('');
       setEntryInstructions('');
+      setFieldErrors({});
     }
     setIsSubmitting(false);
   };
@@ -406,31 +415,138 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
       <Page>
         <View style={styles.bookingIntro}>
           <View style={styles.introIcon}>
-            <Feather name="droplet" size={22} color={colors.white} />
+            <Feather name="sparkles" size={22} color={colors.white} />
           </View>
           <View style={styles.introCopy}>
-            <Text style={styles.introEyebrow}>CHOOSE YOUR BOOKING</Text>
-            <Text style={styles.introTitle}>How would you like to wash?</Text>
+            <Text style={styles.introEyebrow}>A FRESHER RIDE STARTS HERE</Text>
+            <Text style={styles.introTitle}>Book your next wash</Text>
             <Text style={styles.introDescription}>
-              Pick a single wash or use an eligible purchased membership.
+              Choose a booking type that works best for you.
             </Text>
           </View>
         </View>
+        <View style={styles.bookingModeHeading}>
+          <Text style={styles.bookingModeHeadingTitle}>Choose your wash plan</Text>
+          <Text style={styles.bookingModeHeadingStep}>STEP 1 OF 1</Text>
+        </View>
+        <View style={styles.bookingModeTabs}>
+          <TouchableOpacity
+            accessibilityRole="tab"
+            accessibilityState={{selected: selectedBookingMode === 'Individual'}}
+            onPress={() => setSelectedBookingMode('Individual')}
+            style={[
+              styles.bookingModeTab,
+              selectedBookingMode === 'Individual' &&
+                styles.bookingModeTabSelected,
+            ]}>
+            <View style={styles.bookingModeTabTop}>
+              <View
+                style={[
+                  styles.bookingModeTabIcon,
+                  selectedBookingMode === 'Individual' &&
+                    styles.bookingModeTabIconSelected,
+                ]}>
+                <Feather
+                  name="droplet"
+                  size={17}
+                  color={
+                    selectedBookingMode === 'Individual'
+                      ? colors.primary
+                      : colors.muted
+                  }
+                />
+              </View>
+              {selectedBookingMode === 'Individual' ? (
+                <Feather
+                  name="check-circle"
+                  size={17}
+                  color={colors.primary}
+                />
+              ) : null}
+            </View>
+            <Text
+              style={[
+                styles.bookingModeTabTitle,
+                selectedBookingMode === 'Individual' &&
+                  styles.bookingModeTabTitleSelected,
+              ]}>
+              Single wash
+            </Text>
+            <Text style={styles.bookingModeTabDescription}>
+              Book and pay per service
+            </Text>
+          </TouchableOpacity>
+          {canLoadMembershipData ? (
+            <TouchableOpacity
+              accessibilityRole="tab"
+              accessibilityState={{
+                selected: selectedBookingMode === 'Membership',
+              }}
+              onPress={() => setSelectedBookingMode('Membership')}
+              style={[
+                styles.bookingModeTab,
+                selectedBookingMode === 'Membership' &&
+                  styles.bookingModeTabSelected,
+              ]}>
+              <View style={styles.bookingModeTabTop}>
+                <View
+                  style={[
+                    styles.bookingModeTabIcon,
+                    selectedBookingMode === 'Membership' &&
+                      styles.bookingModeTabIconSelected,
+                  ]}>
+                  <Feather
+                    name="award"
+                    size={17}
+                    color={
+                      selectedBookingMode === 'Membership'
+                        ? colors.primary
+                        : colors.muted
+                    }
+                  />
+                </View>
+                {selectedBookingMode === 'Membership' ? (
+                  <Feather
+                    name="check-circle"
+                    size={17}
+                    color={colors.primary}
+                  />
+                ) : null}
+              </View>
+              <Text
+                style={[
+                  styles.bookingModeTabTitle,
+                  selectedBookingMode === 'Membership' &&
+                    styles.bookingModeTabTitleSelected,
+                ]}>
+                Membership
+              </Text>
+              <Text style={styles.bookingModeTabDescription}>
+                Use a prepaid membership wash
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+        <View style={styles.bookingModeHint}>
+          <Feather name="shield" size={15} color={colors.primary} />
+          <Text style={styles.bookingModeHintText}>
+            {selectedBookingMode === 'Membership'
+              ? 'We’ll check your active membership and available washes next.'
+              : 'Choose your vehicle, service and available dates next.'}
+          </Text>
+        </View>
         <ActionButton
-          title="Book a single wash"
+          title={
+            selectedBookingMode === 'Membership'
+              ? 'Continue with membership'
+              : 'Continue with single wash'
+          }
           onPress={() =>
-            navigation.navigate('CustomerBooking', { mode: 'Individual' })
+            navigation.navigate('CustomerBooking', {
+              mode: selectedBookingMode,
+            })
           }
         />
-        {canLoadMembershipData ? (
-          <ActionButton
-            title="Use a membership wash"
-            variant="secondary"
-            onPress={() =>
-              navigation.navigate('CustomerBooking', { mode: 'Membership' })
-            }
-          />
-        ) : null}
       </Page>
     );
   }
@@ -516,9 +632,17 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
               setServiceId('');
               setPaymentType(bookingMode ?? 'Individual');
               setMembershipId('');
+              setFieldErrors(previous => {
+                const next = {...previous};
+                delete next.carId;
+                delete next.serviceId;
+                delete next.membershipId;
+                return next;
+              });
             }}
           />
         )}
+        <FormFieldError message={fieldErrors.carId} />
         {selectedCar ? (
           <InfoMessage
             text={`This booking uses the verified service address: ${
@@ -559,9 +683,18 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
               setEndDate('');
               setPaymentType(bookingMode ?? 'Individual');
               setMembershipId('');
+              setFieldErrors(previous => {
+                const next = {...previous};
+                delete next.serviceId;
+                delete next.startDate;
+                delete next.endDate;
+                delete next.membershipId;
+                return next;
+              });
             }}
           />
         )}
+        <FormFieldError message={fieldErrors.serviceId} />
         {paymentType === 'Membership' &&
         selectedMembership &&
         !membershipServiceId ? (
@@ -651,6 +784,13 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
                       setEndDate('');
                     }
                     setMembershipId('');
+                    setFieldErrors(previous => {
+                      const next = {...previous};
+                      delete next.startDate;
+                      delete next.endDate;
+                      delete next.membershipId;
+                      return next;
+                    });
                   }}
                   style={[
                     styles.dayCell,
@@ -680,6 +820,9 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
             Tap a start date, then an end date. Green dots indicate dates with
             service hours.
           </Text>
+          <FormFieldError
+            message={fieldErrors.startDate || fieldErrors.endDate}
+          />
           {startDate ? (
             <View style={styles.rangeLabel}>
               <Feather name="calendar" size={15} color={colors.primaryDark} />
@@ -697,6 +840,13 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
                 setStartDate('');
                 setEndDate('');
                 setMembershipId('');
+                setFieldErrors(previous => {
+                  const next = {...previous};
+                  delete next.startDate;
+                  delete next.endDate;
+                  delete next.membershipId;
+                  return next;
+                });
               }}
             >
               <Text style={styles.clearRange}>Clear date range</Text>
@@ -841,12 +991,20 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
                     Number(membership.reservedWashes ?? 0),
                 )} washes available · valid for selected dates`,
               }))}
-              onChange={setMembershipId}
+              onChange={value => {
+                setMembershipId(value);
+                setFieldErrors(previous => {
+                  const next = {...previous};
+                  delete next.membershipId;
+                  return next;
+                });
+              }}
             />
           ) : (
             <InfoMessage text="No active, paid membership with enough remaining washes matches this car and the selected dates." />
           )
         ) : null}
+        <FormFieldError message={fieldErrors.membershipId} />
         {paymentType === 'Individual' ? (
           <>
             <StepHeading step="07" title="Payment method" />
@@ -1140,16 +1298,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    padding: 18,
-    borderRadius: 12,
+    padding: 20,
+    borderRadius: 20,
     backgroundColor: colors.primaryDark,
   },
   introIcon: {
-    width: 48,
-    height: 48,
+    width: 52,
+    height: 52,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 16,
     backgroundColor: 'rgba(255,255,255,0.16)',
   },
   introCopy: { flex: 1, gap: 3 },
@@ -1165,6 +1323,81 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.8)',
     fontSize: 12,
     lineHeight: 17,
+  },
+  bookingModeHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  bookingModeHeadingTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: colors.ink,
+  },
+  bookingModeHeadingStep: {
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    color: colors.muted,
+  },
+  bookingModeTabs: {
+    flexDirection: 'row',
+    gap: 8,
+    padding: 5,
+    borderRadius: 18,
+    backgroundColor: colors.canvas,
+  },
+  bookingModeTab: {
+    flex: 1,
+    minHeight: 126,
+    gap: 9,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    borderRadius: 14,
+    backgroundColor: 'transparent',
+  },
+  bookingModeTabSelected: {
+    borderColor: colors.primary,
+    backgroundColor: colors.surface,
+  },
+  bookingModeTabTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  bookingModeTabIcon: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+  },
+  bookingModeTabIconSelected: {backgroundColor: colors.primarySoft},
+  bookingModeTabTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.ink,
+  },
+  bookingModeTabTitleSelected: {color: colors.primaryDark},
+  bookingModeTabDescription: {
+    fontSize: 10,
+    lineHeight: 14,
+    color: colors.muted,
+  },
+  bookingModeHint: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    paddingHorizontal: 2,
+  },
+  bookingModeHintText: {
+    flex: 1,
+    fontSize: 11,
+    lineHeight: 16,
+    color: colors.muted,
   },
   selectField: { gap: 7 },
   selectLabel: {

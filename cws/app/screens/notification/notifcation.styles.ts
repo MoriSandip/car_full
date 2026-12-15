@@ -1,76 +1,175 @@
 import {StyleSheet} from 'react-native';
-import {colors} from '../../theme/colors';
 import {scale} from '../../theme/scale';
-import {FontSize} from '../../theme/font-size';
-import {typography} from '../../theme/typography';
+import type {MobilePalette} from '../../theme/mobile-theme';
 
-export const createStyles = (unRead?: boolean) =>
+export const createStyles = (theme: MobilePalette, unRead = false) =>
   StyleSheet.create({
     container: {
       flex: 1,
-      backgroundColor: colors.background,
+      backgroundColor: theme.canvas,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: scale(12),
+      paddingHorizontal: scale(18),
+      paddingTop: scale(10),
+      paddingBottom: scale(18),
+    },
+    backButton: {
+      width: scale(44),
+      height: scale(44),
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: scale(14),
+      borderWidth: 1,
+      borderColor: theme.border,
+      backgroundColor: theme.surface,
+    },
+    headerText: {
+      flex: 1,
+      gap: scale(3),
+    },
+    title: {
+      color: theme.ink,
+      fontSize: scale(23),
+      fontWeight: '800',
+      letterSpacing: -0.5,
+    },
+    subtitle: {
+      color: theme.muted,
+      fontSize: scale(12),
+    },
+    unreadCount: {
+      paddingHorizontal: scale(10),
+      paddingVertical: scale(6),
+      borderRadius: scale(20),
+      backgroundColor: theme.primarySoft,
+    },
+    unreadCountText: {
+      color: theme.primaryDark,
+      fontSize: scale(11),
+      fontWeight: '700',
     },
     main: {
       flex: 1,
     },
     markAllRead: {
       alignSelf: 'flex-end',
-      paddingHorizontal: scale(18),
-      paddingVertical: scale(8),
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: scale(7),
+      marginHorizontal: scale(18),
+      marginBottom: scale(10),
+      paddingHorizontal: scale(12),
+      paddingVertical: scale(9),
+      borderRadius: scale(12),
+      backgroundColor: theme.primarySoft,
     },
-    emptyMessage: {
-      padding: scale(20),
-      color: colors.placeholder,
+    markAllReadText: {
+      color: theme.primaryDark,
+      fontSize: scale(12),
+      fontWeight: '700',
+    },
+    listContent: {
+      paddingHorizontal: scale(18),
+      paddingTop: scale(4),
+      paddingBottom: scale(24),
+    },
+    emptyLoader: {
+      marginTop: scale(40),
     },
     emptyContent: {
       flexGrow: 1,
+      justifyContent: 'center',
+      paddingHorizontal: scale(24),
+      paddingBottom: scale(32),
     },
-    notificationContainer: {
-      marginBottom: scale(12),
-      paddingHorizontal: scale(18),
-      paddingVertical: scale(12),
-      flexDirection: 'row',
+    emptyState: {
       alignItems: 'center',
-      columnGap: scale(12),
-      flex: 1,
-      backgroundColor: unRead ? colors.white : colors.background,
+      gap: scale(8),
     },
-    notificationTitle: {
-      fontSize: FontSize.FONT_14Px,
-      color: colors.black,
-      fontFamily: typography.medium,
-    },
-    notificationText: {
-      fontSize: FontSize.FONT_14Px,
-      color: colors.placeholder,
-      fontFamily: typography.regular,
-    },
-    textContainer: {
-      flexShrink: 1,
-    },
-    iconContainer: {
-      height: scale(40),
-      width: scale(40),
-      borderWidth: 1,
-      borderColor: colors.btnBorder,
-      borderRadius: scale(100),
+    emptyIcon: {
+      width: scale(58),
+      height: scale(58),
       alignItems: 'center',
       justifyContent: 'center',
+      marginBottom: scale(4),
+      borderRadius: scale(20),
+      backgroundColor: theme.primarySoft,
+    },
+    emptyTitle: {
+      color: theme.ink,
+      fontSize: scale(16),
+      fontWeight: '800',
+      textAlign: 'center',
+    },
+    emptyMessage: {
+      color: theme.muted,
+      fontSize: scale(13),
+      lineHeight: scale(19),
+      textAlign: 'center',
+    },
+    listFooter: {
+      paddingVertical: scale(16),
+    },
+    notificationContainer: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      columnGap: scale(12),
+      marginBottom: scale(10),
+      paddingHorizontal: scale(14),
+      paddingVertical: scale(14),
+      borderWidth: 1,
+      borderColor: unRead ? theme.borderStrong : theme.border,
+      borderRadius: scale(18),
+      backgroundColor: unRead ? theme.surface : theme.surfaceMuted,
+    },
+    notificationTitle: {
+      flex: 1,
+      color: theme.ink,
+      fontSize: scale(14),
+      fontWeight: '700',
+    },
+    notificationText: {
+      color: theme.muted,
+      fontSize: scale(12),
+      lineHeight: scale(18),
+    },
+    textContainer: {
+      flex: 1,
+      flexShrink: 1,
+      gap: scale(5),
+    },
+    iconContainer: {
+      height: scale(44),
+      width: scale(44),
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: scale(14),
+      backgroundColor: unRead ? theme.primarySoft : theme.canvas,
     },
     notificationHeader: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
+      gap: scale(6),
+    },
+    notificationMeta: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: scale(6),
     },
     notificationTime: {
-      fontSize: FontSize.FONT_12Px,
-      color: colors.placeholder,
-      fontFamily: typography.regular,
+      color: theme.muted,
+      fontSize: scale(10),
     },
     badge: {
-      height: scale(7),
-      width: scale(7),
-      backgroundColor: colors.badgeBg,
-      borderRadius: scale(100),
+      height: scale(8),
+      width: scale(8),
+      borderRadius: scale(4),
+      backgroundColor: theme.primary,
+    },
+    chevron: {
+      alignSelf: 'center',
     },
   });

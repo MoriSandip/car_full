@@ -17,6 +17,7 @@ import {
   ActionButton,
   Card,
   colors,
+  FormFieldError,
   InfoMessage,
   ListItemEntrance,
   ListItemTouchableOpacity,
@@ -25,6 +26,7 @@ import {
   PageTitle,
   TextField,
 } from '../../components/mobile/ui';
+import {BottomSheet} from '../../components/bottomSheet/BottomSheet';
 import {
   CustomerSupportTicket,
   useCreateSupportTicketMutation,
@@ -82,7 +84,14 @@ const CustomerSupportScreen = () => {
   const [relatedBookingId, setRelatedBookingId] = useState('');
   const [evidence, setEvidence] = useState<string[]>([]);
   const [reply, setReply] = useState('');
+  const [replyVisible, setReplyVisible] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({
+    bookingId: '',
+    subject: '',
+    initialMessage: '',
+    reply: '',
+  });
   const ticketsQuery = useGetMySupportTicketsQuery();
   const bookingsQuery = useGetMyBookingsQuery();
   const publicSettingsQuery = useGetPublicAppSettingsQuery();
@@ -102,6 +111,7 @@ const CustomerSupportScreen = () => {
   const adminUpdates = ticketsQuery.data?.meta?.adminUpdates ?? 0;
 
   const selectTicket = (id: string) => {
+    closeReplyForm();
     setSelectedId(id);
     markViewed({id})
       .unwrap()
@@ -110,13 +120,23 @@ const CustomerSupportScreen = () => {
 
   const submitTicket = async () => {
     setActionError('');
-    if (
-      ['Damage claim', 'Re-service'].includes(category) &&
-      !relatedBookingId
-    ) {
-      setActionError('Choose the booking related to this request.');
-      return;
-    }
+    const errors = {
+      bookingId:
+        ['Damage claim', 'Re-service'].includes(category) && !relatedBookingId
+          ? 'Choose the booking related to this request.'
+          : '',
+      subject:
+        subject.trim().length >= 4
+          ? ''
+          : 'Enter a subject of at least 4 characters.',
+      initialMessage:
+        initialMessage.trim().length >= 2
+          ? ''
+          : 'Describe your issue in at least 2 characters.',
+      reply: fieldErrors.reply,
+    };
+    setFieldErrors(errors);
+    if (errors.bookingId || errors.subject || errors.initialMessage) return;
     try {
       const result = await createTicket({
         category,
@@ -126,11 +146,7 @@ const CustomerSupportScreen = () => {
         ...(evidence.length ? {evidence} : {}),
       }).unwrap();
       setSelectedId(result.data._id);
-      setSubject('');
-      setInitialMessage('');
-      setRelatedBookingId('');
-      setEvidence([]);
-      setCreateVisible(false);
+      closeCreateForm();
     } catch (error) {
       const response = error as {data?: {message?: string}};
       setActionError(
@@ -170,17 +186,46 @@ const CustomerSupportScreen = () => {
   };
 
   const submitReply = async () => {
-    if (!selectedId || !reply.trim()) return;
+    if (!selectedId || !reply.trim()) {
+      setFieldErrors(old => ({
+        ...old,
+        reply: 'Enter a reply before sending.',
+      }));
+      return;
+    }
     setActionError('');
+    setFieldErrors(old => ({...old, reply: ''}));
     try {
       await replyToTicket({id: selectedId, message: reply.trim()}).unwrap();
-      setReply('');
+      closeReplyForm();
     } catch (error) {
       const response = error as {data?: {message?: string}};
       setActionError(
         response.data?.message || 'Could not send your reply. Please retry.',
       );
     }
+  };
+
+  const closeCreateForm = () => {
+    setCreateVisible(false);
+    setCategory('Booking');
+    setSubject('');
+    setInitialMessage('');
+    setRelatedBookingId('');
+    setEvidence([]);
+    setActionError('');
+    setFieldErrors({
+      bookingId: '',
+      subject: '',
+      initialMessage: '',
+      reply: '',
+    });
+  };
+  const closeReplyForm = () => {
+    setReplyVisible(false);
+    setReply('');
+    setActionError('');
+    setFieldErrors(old => ({...old, reply: ''}));
   };
 
   const refresh = () => {
@@ -209,6 +254,7 @@ const CustomerSupportScreen = () => {
             accessibilityRole="button"
             accessibilityLabel="Back to support tickets"
             onPress={() => {
+              setReplyVisible(false);
               setSelectedId('');
               setActionError('');
             }}
@@ -276,7 +322,7 @@ const CustomerSupportScreen = () => {
                   </View>
                 </Card>
               ) : null}
-              {actionError ? (
+              {actionError && !replyVisible ? (
                 <InfoMessage text={actionError} variant="error" />
               ) : null}
               <View style={styles.messageList}>
@@ -309,20 +355,14 @@ const CustomerSupportScreen = () => {
               ) : (
                 <Card style={styles.replyCard}>
                   <Text style={styles.sectionTitle}>Add a reply</Text>
-                  <TextField
-                    accessibilityLabel="Your reply"
-                    placeholder="Write your reply..."
-                    value={reply}
-                    onChangeText={setReply}
-                    multiline
-                    maxLength={4000}
-                    textAlignVertical="top"
-                    style={styles.textArea}
-                  />
                   <ActionButton
-                    title={replyState.isLoading ? 'Sending...' : 'Send reply'}
-                    onPress={submitReply}
-                    disabled={replyState.isLoading || !reply.trim()}
+                    title="Write a reply"
+                    variant="secondary"
+                    onPress={() => {
+                      setActionError('');
+                      setReplyVisible(true);
+                    }}
+                    disabled={replyState.isLoading}
                   />
                   {ticket.status === 'Resolved' ? (
                     <Text style={styles.hint}>
@@ -435,7 +475,7 @@ const CustomerSupportScreen = () => {
         visible={createVisible}
         transparent
         animationType={reduceMotion ? 'none' : 'slide'}
-        onRequestClose={() => setCreateVisible(false)}
+        onRequestClose={closeCreateForm}
       >
         <KeyboardAvoidingView
           style={styles.modalKeyboardAvoiding}
@@ -459,7 +499,7 @@ const CustomerSupportScreen = () => {
                 <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityLabel="Close new ticket form"
-                  onPress={() => setCreateVisible(false)}
+                  onPress={closeCreateForm}
                 >
                   <Feather name="x" size={21} color={theme.ink} />
                 </TouchableOpacity>
@@ -473,7 +513,10 @@ const CustomerSupportScreen = () => {
                     key={item}
                     accessibilityRole="button"
                     accessibilityState={{ selected: category === item }}
-                    onPress={() => setCategory(item)}
+                    onPress={() => {
+                      setCategory(item);
+                      setFieldErrors(old => ({...old, bookingId: ''}));
+                    }}
                     style={[
                       styles.categoryChip,
                       category === item && styles.categoryChipSelected,
@@ -521,10 +564,16 @@ const CustomerSupportScreen = () => {
               </Text>
               <TextField
                 accessibilityLabel="Ticket subject"
+                label={null}
                 placeholder="What do you need help with?"
                 value={subject}
-                onChangeText={setSubject}
+                onChangeText={value => {
+                  setSubject(value);
+                  setFieldErrors(old => ({...old, subject: ''}));
+                }}
                 maxLength={120}
+                invalid={Boolean(fieldErrors.subject)}
+                error={fieldErrors.subject}
               />
               <Text style={[styles.fieldLabel, { color: theme.ink }]}>
                 Related booking
@@ -540,7 +589,10 @@ const CustomerSupportScreen = () => {
                 <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityState={{ selected: !relatedBookingId }}
-                  onPress={() => setRelatedBookingId('')}
+                  onPress={() => {
+                    setRelatedBookingId('');
+                    setFieldErrors(old => ({...old, bookingId: ''}));
+                  }}
                   style={[
                     styles.categoryChip,
                     !relatedBookingId && styles.categoryChipSelected,
@@ -562,7 +614,10 @@ const CustomerSupportScreen = () => {
                     accessibilityState={{
                       selected: relatedBookingId === booking._id,
                     }}
-                    onPress={() => setRelatedBookingId(booking._id)}
+                    onPress={() => {
+                      setRelatedBookingId(booking._id);
+                      setFieldErrors(old => ({...old, bookingId: ''}));
+                    }}
                     style={[
                       styles.categoryChip,
                       relatedBookingId === booking._id &&
@@ -583,6 +638,7 @@ const CustomerSupportScreen = () => {
                   </TouchableOpacity>
                 ))}
               </ScrollView>
+              <FormFieldError message={fieldErrors.bookingId} />
               {bookingsQuery.isError ? (
                 <Text style={styles.bookingError}>
                   Could not load bookings; the ticket can still be submitted.
@@ -637,13 +693,19 @@ const CustomerSupportScreen = () => {
               </Text>
               <TextField
                 accessibilityLabel="Describe your issue"
+                label={null}
                 placeholder="Share the details..."
                 value={initialMessage}
-                onChangeText={setInitialMessage}
+                onChangeText={value => {
+                  setInitialMessage(value);
+                  setFieldErrors(old => ({...old, initialMessage: ''}));
+                }}
                 multiline
                 maxLength={4000}
                 textAlignVertical="top"
                 style={styles.textArea}
+                invalid={Boolean(fieldErrors.initialMessage)}
+                error={fieldErrors.initialMessage}
               />
               {actionError ? (
                 <InfoMessage text={actionError} variant="error" />
@@ -654,15 +716,69 @@ const CustomerSupportScreen = () => {
                 }
                 onPress={submitTicket}
                 disabled={
-                  createState.isLoading ||
-                  subject.trim().length < 4 ||
-                  initialMessage.trim().length < 2
+                  createState.isLoading
                 }
               />
             </ScrollView>
           </View>
         </KeyboardAvoidingView>
       </Modal>
+      {replyVisible && ticket && ticket.status !== 'Closed' ? (
+        <BottomSheet
+          visible={replyVisible}
+          setVisible={closeReplyForm}>
+          <ScrollView
+            style={styles.replySheetScroll}
+            contentContainerStyle={styles.replySheetContent}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="none"
+            showsVerticalScrollIndicator={false}>
+            <View style={styles.replySheetHeader}>
+              <View style={styles.replySheetHeading}>
+                <Text style={styles.sectionTitle}>Reply to support ticket</Text>
+                <Text style={styles.hint}>
+                  {ticket.ticketNo} · {ticket.subject}
+                </Text>
+              </View>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Close reply form"
+                onPress={closeReplyForm}
+                style={styles.replySheetClose}>
+                <Feather name="x" size={19} color={theme.muted} />
+              </TouchableOpacity>
+            </View>
+            {actionError ? (
+              <InfoMessage text={actionError} variant="error" />
+            ) : null}
+            <TextField
+              accessibilityLabel="Your reply"
+              placeholder="Write your reply..."
+              value={reply}
+              onChangeText={value => {
+                setReply(value);
+                setFieldErrors(old => ({...old, reply: ''}));
+              }}
+              multiline
+              maxLength={4000}
+              textAlignVertical="top"
+              style={styles.textArea}
+              invalid={Boolean(fieldErrors.reply)}
+              error={fieldErrors.reply}
+            />
+            <ActionButton
+              title={replyState.isLoading ? 'Sending...' : 'Send reply'}
+              onPress={submitReply}
+              disabled={replyState.isLoading || !reply.trim()}
+            />
+            {ticket.status === 'Resolved' ? (
+              <Text style={styles.hint}>
+                Replying will reopen this resolved ticket.
+              </Text>
+            ) : null}
+          </ScrollView>
+        </BottomSheet>
+      ) : null}
     </Page>
   );
 };
@@ -695,6 +811,31 @@ const styles = StyleSheet.create({
   messageDate: {color: colors.muted, fontSize: 10},
   messageText: {color: '#172B3A', fontSize: 14, lineHeight: 20},
   replyCard: {gap: 12, marginTop: 16},
+  replySheetScroll: {
+    flexGrow: 0,
+    maxHeight: '100%',
+    backgroundColor: colors.surface,
+  },
+  replySheetContent: {
+    gap: 14,
+    padding: 20,
+    paddingBottom: 28,
+    backgroundColor: colors.surface,
+  },
+  replySheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  replySheetHeading: {flex: 1, gap: 4},
+  replySheetClose: {
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+    backgroundColor: colors.surfaceMuted,
+  },
   sectionTitle: {color: '#172B3A', fontSize: 16, fontWeight: '700'},
   textArea: {minHeight: 96, paddingTop: 12},
   hint: {color: colors.muted, fontSize: 12},

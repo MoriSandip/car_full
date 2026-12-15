@@ -16,9 +16,50 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   },
 }));
 
-import {isCurrentDrawerDestination} from '../app/components/mobile/ui';
+import {
+  getDrawerMenuConfig,
+  isCurrentDrawerDestination,
+} from '../app/components/mobile/ui';
 
 describe('drawer route selection', () => {
+  it('orders customer destinations and keeps society management customer-only', () => {
+    const config = getDrawerMenuConfig('CUSTOMER');
+
+    expect(config.items.map(item => item.route)).toEqual([
+      'CustomerMain',
+      'CustomerBookings',
+      'CustomerStatus',
+      'CustomerMemberships',
+      'CustomerTransactions',
+      'CustomerWallet',
+      'CustomerCompany',
+      'CustomerSupport',
+      'NotificationScreen',
+    ]);
+    expect(config.showSocietyManagement).toBe(true);
+    expect(config.items.some(item => item.route === 'CustomerProfile')).toBe(
+      false,
+    );
+  });
+
+  it('orders worker destinations without society management', () => {
+    const config = getDrawerMenuConfig('WORKER');
+
+    expect(config.items.map(item => item.route)).toEqual([
+      'WorkerMain',
+      'WorkerAttendanceReport',
+      'WorkerCashTransactions',
+      'WorkerLeavePayroll',
+      'WorkerPayslips',
+      'WorkerCompany',
+      'NotificationScreen',
+    ]);
+    expect(config.showSocietyManagement).toBe(false);
+    expect(config.items.some(item => item.route === 'WorkerProfile')).toBe(
+      false,
+    );
+  });
+
   it('does not re-navigate to the current stack screen', () => {
     expect(isCurrentDrawerDestination('CustomerStatus', 'CustomerStatus')).toBe(
       true,

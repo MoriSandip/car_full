@@ -67,6 +67,8 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
     useState<Booking | null>(null);
   const [monthlyReminderEndDate, setMonthlyReminderEndDate] = useState('');
   const [monthlyReminderError, setMonthlyReminderError] = useState('');
+  const [monthlyReminderEndDateError, setMonthlyReminderEndDateError] =
+    useState('');
   useEffect(() => {
     const next = data?.data ?? [];
     setBookings(previous =>
@@ -148,8 +150,9 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
       year: 'numeric',
     });
   const saveMonthlyReminder = async () => {
+    setMonthlyReminderEndDateError('');
     if (!monthlyReminderBooking || !monthlyReminderEndDate) {
-      setMonthlyReminderError('Choose an end date for monthly reminders.');
+      setMonthlyReminderEndDateError('Choose an end date for monthly reminders.');
       return;
     }
     setMonthlyReminderError('');
@@ -160,12 +163,19 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
       }).unwrap();
       setMonthlyReminderBooking(null);
       setMonthlyReminderEndDate('');
+      setMonthlyReminderEndDateError('');
     } catch (error) {
       const response = error as {data?: {message?: string}};
       setMonthlyReminderError(
         response.data?.message || 'Unable to set monthly reminders.',
       );
     }
+  };
+  const closeMonthlyReminder = () => {
+    setMonthlyReminderBooking(null);
+    setMonthlyReminderEndDate('');
+    setMonthlyReminderError('');
+    setMonthlyReminderEndDateError('');
   };
   const stopMonthlyReminder = async (id: string) => {
     setMonthlyReminderError('');
@@ -335,8 +345,7 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
         transparent
         animationType={reduceMotion ? 'none' : 'slide'}
         onRequestClose={() => {
-          setMonthlyReminderBooking(null);
-          setMonthlyReminderError('');
+          closeMonthlyReminder();
         }}
       >
         <KeyboardAvoidingView
@@ -361,11 +370,16 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
               <TextField
                 accessibilityLabel="Last reminder date"
                 value={monthlyReminderEndDate}
-                onChangeText={setMonthlyReminderEndDate}
+                onChangeText={value => {
+                  setMonthlyReminderEndDate(value);
+                  setMonthlyReminderEndDateError('');
+                }}
                 placeholder="End date (YYYY-MM-DD)"
                 keyboardType="numbers-and-punctuation"
                 autoCapitalize="none"
                 style={styles.endDateInput}
+                invalid={Boolean(monthlyReminderEndDateError)}
+                error={monthlyReminderEndDateError}
               />
               {monthlyReminderError ? (
                 <InfoMessage text={monthlyReminderError} variant="error" />
@@ -376,15 +390,14 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
                 }
                 onPress={saveMonthlyReminder}
                 disabled={
-                  createReminderState.isLoading || !monthlyReminderEndDate
+                  createReminderState.isLoading
                 }
               />
               <ActionButton
                 title="Cancel"
                 variant="secondary"
                 onPress={() => {
-                  setMonthlyReminderBooking(null);
-                  setMonthlyReminderError('');
+                  closeMonthlyReminder();
                 }}
                 disabled={createReminderState.isLoading}
               />

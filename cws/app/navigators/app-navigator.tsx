@@ -49,6 +49,7 @@ import WorkerAttendanceScreen from '../screens/mobile/worker-attendance.screen';
 import WorkerAttendanceReportScreen from '../screens/mobile/worker-attendance-report.screen';
 import WorkerCashTransactionsScreen from '../screens/mobile/worker-cash-transactions.screen';
 import WorkerLeavePayrollScreen from '../screens/mobile/worker-leave-payroll.screen';
+import WorkerPayslipsScreen from '../screens/mobile/worker-payslips.screen';
 import ProfileScreen from '../screens/mobile/profile.screen';
 import CompanyDetailsScreen from '../screens/mobile/company-details.screen';
 import SettingsScreen from '../screens/mobile/settings.screen';
@@ -392,6 +393,12 @@ const WorkerFlow = ({features}: {features: CompanyFeatures}) => {
         component={WorkerLeavePayrollScreen}
       />
     )}
+    {features.workers && (
+      <Stack.Screen
+        name="WorkerPayslips"
+        component={WorkerPayslipsScreen}
+      />
+    )}
     <Stack.Screen name="NotificationScreen" component={NotificationScreen} />
     {features.workers && features.payments && (
       <Stack.Screen
@@ -596,11 +603,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: '#DEE8E3',
-    shadowColor: '#18312E',
-    shadowOffset: {width: 0, height: 8},
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    elevation: 6,
   },
   tabLabel: {fontSize: 11, fontWeight: '700', marginTop: 2},
   tabItem: {paddingVertical: 2},

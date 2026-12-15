@@ -46,6 +46,33 @@ const WorkerHomeScreen = ({navigation}: Props) => {
       listKeyExtractor={job => job._id}
       renderListItem={({item: job, index}) => {
         const date = new Date(job.bookingDate);
+        const jobStatus = job.workStatus || job.status;
+        const jobStatusLabel =
+          jobStatus === 'NotStarted'
+            ? 'Not started'
+            : jobStatus === 'InProgress'
+            ? 'In progress'
+            : jobStatus;
+        const jobStatusTone =
+          jobStatus === 'Completed'
+            ? styles.statusBadgeComplete
+            : jobStatus === 'Working' || jobStatus === 'InProgress'
+            ? styles.statusBadgeWorking
+            : jobStatus === 'Paused'
+            ? styles.statusBadgePaused
+            : jobStatus === 'Cancelled'
+            ? styles.statusBadgeCancelled
+            : styles.statusBadgeWaiting;
+        const jobStatusTextTone =
+          jobStatus === 'Completed'
+            ? styles.statusTextComplete
+            : jobStatus === 'Working' || jobStatus === 'InProgress'
+            ? styles.statusTextWorking
+            : jobStatus === 'Paused'
+            ? styles.statusTextPaused
+            : jobStatus === 'Cancelled'
+            ? styles.statusTextCancelled
+            : styles.statusTextWaiting;
         const dateLabel = Number.isNaN(date.getTime())
           ? 'Date unavailable'
           : date.toLocaleDateString(undefined, {
@@ -71,9 +98,11 @@ const WorkerHomeScreen = ({navigation}: Props) => {
                     {dateLabel} · {job.bookingTime}
                   </Text>
                 </View>
-                <View style={styles.statusBadge}>
-                  <Text style={styles.status} numberOfLines={1}>
-                    {job.workStatus || job.status}
+                <View style={[styles.statusBadge, jobStatusTone]}>
+                  <Text
+                    style={[styles.status, jobStatusTextTone]}
+                    numberOfLines={1}>
+                    {jobStatusLabel}
                   </Text>
                 </View>
               </View>
@@ -103,7 +132,7 @@ const WorkerHomeScreen = ({navigation}: Props) => {
                 </View>
               </View>
               <View style={styles.listItemFooter}>
-                <Text style={styles.listItemFooter}>View job details</Text>
+                <Text style={styles.listItemFooterText}>View job details</Text>
                 <Feather name="chevron-right" size={16} color={colors.primary} />
               </View>
             </Card>
@@ -142,7 +171,7 @@ const WorkerHomeScreen = ({navigation}: Props) => {
           <Feather
             name="arrow-up-right"
             size={17}
-            color={colors.white}
+            color={colors.primaryDark}
           />
         </TouchableOpacity>
       </View>
@@ -215,7 +244,7 @@ const WorkerHomeScreen = ({navigation}: Props) => {
                   </Text>
                 </View>
                 <View style={styles.detailStatus}>
-                  <Text style={styles.detailStatus} numberOfLines={1}>
+                  <Text style={styles.detailStatusText} numberOfLines={1}>
                     {selectedJob.workStatus || selectedJob.status}
                   </Text>
                 </View>
@@ -234,7 +263,7 @@ const WorkerHomeScreen = ({navigation}: Props) => {
                 </View>
                 <View style={styles.detailSchedule}>
                   <Feather name="calendar" size={15} color="#B5E4E2" />
-                  <Text style={styles.detailSchedule}>
+                  <Text style={styles.detailScheduleText}>
                     {new Date(selectedJob.bookingDate).toLocaleDateString('en-IN')} ·{' '}
                     {selectedJob.bookingTime}
                   </Text>
@@ -442,8 +471,8 @@ const styles = StyleSheet.create({
     position: 'relative',
     overflow: 'hidden',
     gap: 10,
-    padding: 16,
-    borderRadius: 12,
+    padding: 20,
+    borderRadius: 20,
     backgroundColor: colors.primaryDark,
   },
   heroDecoration: {
@@ -452,7 +481,7 @@ const styles = StyleSheet.create({
     right: -40,
     width: 176,
     height: 176,
-    borderRadius: 12,
+    borderRadius: 88,
     backgroundColor: 'rgba(255,255,255,0.07)',
   },
   heroHeader: {
@@ -475,16 +504,21 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.78)',
   },
   jobsButton: {
-    minHeight: 46,
+    minHeight: 50,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     marginTop: 2,
     paddingHorizontal: 14,
-    borderRadius: 12,
-    backgroundColor: '#000000',
+    borderRadius: 15,
+    backgroundColor: colors.white,
   },
-  jobsButtonText: {flex: 1, fontSize: 13, fontWeight: '800', color: colors.white},
+  jobsButtonText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '800',
+    color: colors.primaryDark,
+  },
   jobsButtonPressed: {opacity: 0.8},
   sectionHeading: {
     flexDirection: 'row',
@@ -500,10 +534,10 @@ const styles = StyleSheet.create({
   stats: {flexDirection: 'row', flexWrap: 'wrap', gap: 10},
   stat: {
     width: '48%',
-    minHeight: 78,
+    minHeight: 88,
     justifyContent: 'space-between',
     padding: 10,
-    borderRadius: 12,
+    borderRadius: 16,
   },
   statTop: {
     flexDirection: 'row',
@@ -530,10 +564,10 @@ const styles = StyleSheet.create({
   allJobsButton: {flexDirection: 'row', alignItems: 'center', gap: 5},
   link: {fontSize: 13, fontWeight: '700', color: colors.primary},
   jobCard: {
-    gap: 11,
-    padding: 14,
-    borderRadius: 12,
-    borderColor: '#DCE8ED',
+    gap: 12,
+    padding: 15,
+    borderRadius: 17,
+    borderColor: colors.border,
   },
   jobCardHeader: {
     flexDirection: 'row',
@@ -541,12 +575,12 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   jobIcon: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
-    backgroundColor: colors.paleBlue,
+    borderRadius: 14,
+    backgroundColor: colors.primarySoft,
   },
   jobHeading: {flex: 1, minWidth: 0, gap: 4},
   jobTitle: {fontSize: 14, fontWeight: '800', color: colors.ink},
@@ -555,10 +589,19 @@ const styles = StyleSheet.create({
     maxWidth: 105,
     paddingHorizontal: 9,
     paddingVertical: 6,
-    borderRadius: 10,
-    backgroundColor: '#E8F5EE',
+    borderRadius: 999,
   },
-  status: {fontSize: 10, fontWeight: '800', color: colors.success},
+  statusBadgeComplete: {backgroundColor: colors.successSoft},
+  statusBadgeWorking: {backgroundColor: colors.infoSoft},
+  statusBadgePaused: {backgroundColor: colors.warningSoft},
+  statusBadgeCancelled: {backgroundColor: colors.dangerSoft},
+  statusBadgeWaiting: {backgroundColor: colors.primarySoft},
+  status: {fontSize: 10, fontWeight: '800'},
+  statusTextComplete: {color: colors.success},
+  statusTextWorking: {color: colors.info},
+  statusTextPaused: {color: colors.warning},
+  statusTextCancelled: {color: colors.danger},
+  statusTextWaiting: {color: colors.primaryDark},
   jobDivider: {height: StyleSheet.hairlineWidth, backgroundColor: colors.border},
   jobDetail: {flexDirection: 'row', alignItems: 'center', gap: 8},
   jobFooter: {
@@ -575,8 +618,8 @@ const styles = StyleSheet.create({
     gap: 2,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    borderRadius: 12,
-    backgroundColor: colors.paleBlue,
+    borderRadius: 13,
+    backgroundColor: colors.primarySoft,
   },
   amountLabel: {
     fontSize: 8,
@@ -603,8 +646,8 @@ const styles = StyleSheet.create({
   detailHero: {
     overflow: 'hidden',
     gap: 14,
-    padding: 16,
-    borderRadius: 12,
+    padding: 17,
+    borderRadius: 18,
     backgroundColor: colors.primaryDark,
   },
   detailHeroTop: {
@@ -617,7 +660,7 @@ const styles = StyleSheet.create({
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 14,
     backgroundColor: 'rgba(255,255,255,0.16)',
   },
   detailHeroCopy: {flex: 1, minWidth: 0, gap: 3},
@@ -672,7 +715,7 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.84)',
     textAlign: 'right',
   },
-  detailCard: {gap: 8, padding: 13, borderRadius: 12},
+  detailCard: {gap: 10, padding: 14, borderRadius: 16},
   detailCardHeading: {flexDirection: 'row', alignItems: 'center', gap: 9},
   detailCardIcon: {
     width: 29,
@@ -688,7 +731,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     gap: 12,
-    paddingVertical: 8,
+    paddingVertical: 9,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },

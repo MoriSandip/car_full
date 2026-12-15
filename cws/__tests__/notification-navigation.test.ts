@@ -8,6 +8,7 @@ describe('notification navigation', () => {
     ['WORKER', 'payment', 'WorkerCashTransactions'],
     ['CUSTOMER', 'complaint', 'CustomerSupport'],
     ['WORKER', 'leave', 'WorkerLeavePayroll'],
+    ['WORKER', 'payroll', 'WorkerPayslips'],
     ['ADMIN', 'booking', 'NotificationScreen'],
     ['CUSTOMER', 'unknown', 'NotificationScreen'],
   ] as const)(

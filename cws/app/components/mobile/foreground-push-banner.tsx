@@ -61,13 +61,8 @@ const styles = StyleSheet.create({
     borderColor: mobileTheme.colors.border,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 12,
-    elevation: 5,
     paddingHorizontal: 16,
     paddingVertical: 12,
-    shadowColor: '#000000',
-    shadowOffset: {width: 0, height: 3},
-    shadowOpacity: 0.18,
-    shadowRadius: 8,
   },
   title: {
     color: mobileTheme.colors.ink,

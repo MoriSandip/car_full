@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useEffect, useRef} from 'react';
 import {
   KeyboardAvoidingView,
   Keyboard,
@@ -15,10 +15,17 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 export const BottomSheet = ({
   visible,
   setVisible,
+  onClose,
   children,
 }: IBottomSheetProps) => {
   const reduceMotion = useReducedMotion();
   const insets = useSafeAreaInsets();
+  const wasVisible = useRef(visible);
+
+  useEffect(() => {
+    if (wasVisible.current && !visible) onClose?.();
+    wasVisible.current = visible;
+  }, [onClose, visible]);
 
   return (
     <Modal
@@ -51,7 +58,9 @@ export const BottomSheet = ({
             {paddingBottom: insets.bottom},
           ]}
         >
-          {children}
+          <View style={styles.sheet}>
+            {children}
+          </View>
         </View>
       </KeyboardAvoidingView>
     </Modal>

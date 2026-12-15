@@ -1,17 +1,34 @@
-import React, {useState} from 'react';
+import React, {useMemo, useState} from 'react';
 import {RefreshControl, StyleSheet} from 'react-native';
-import { ThemedText as Text, ThemedView as View } from '../../components/mobile/themed';
+import {
+  ThemedText as Text,
+  ThemedTouchableOpacity as TouchableOpacity,
+  ThemedView as View,
+} from '../../components/mobile/themed';
 import RemoteImage from '../../components/mobile/RemoteImage';
 import Feather from 'react-native-vector-icons/Feather';
 import {
   Card,
   colors,
   DetailsSheet,
+  FilterBottomSheet,
   ListItemTouchableOpacity,
   Page,
+  PageTitle,
+  SearchFilterBar,
 } from '../../components/mobile/ui';
 import {useGetMyAttendanceHistoryQuery} from '../../store/worker.api';
 import {WorkerAttendance} from '../../store/types';
+
+type AttendanceStatusFilter = 'All' | 'Complete' | 'In progress';
+
+const statusOptions: {label: string; value: AttendanceStatusFilter}[] = [
+  {label: 'All statuses', value: 'All'},
+  {label: 'Complete', value: 'Complete'},
+  {label: 'In progress', value: 'In progress'},
+];
+
+const EMPTY_RECORDS: WorkerAttendance[] = [];
 
 const formatDate = (value: string) =>
   new Date(`${value}T00:00:00`).toLocaleDateString('en-IN', {
@@ -31,18 +48,61 @@ const formatTime = (value?: string | null) =>
 const WorkerAttendanceReportScreen = () => {
   const [limit, setLimit] = useState(10);
   const [selectedRecord, setSelectedRecord] = useState<WorkerAttendance | null>(null);
+  const [status, setStatus] = useState<AttendanceStatusFilter>('All');
+  const [draftStatus, setDraftStatus] =
+    useState<AttendanceStatusFilter>(status);
+  const [search, setSearch] = useState('');
+  const [filterVisible, setFilterVisible] = useState(false);
   const {data, isLoading, isError, isFetching, refetch} =
     useGetMyAttendanceHistoryQuery({page: 1, limit});
   const report = data?.data;
+  const records = report?.records ?? EMPTY_RECORDS;
+  const visibleRecords = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return records.filter(record => {
+      const recordStatus = record.punchOutAt ? 'Complete' : 'In progress';
+      if (status !== 'All' && recordStatus !== status) return false;
+      if (
+        term &&
+        !`${record.dateKey} ${formatDate(record.dateKey)} ${recordStatus}`
+          .toLowerCase()
+          .includes(term)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [records, search, status]);
+  const clearFilters = () => {
+    setStatus('All');
+    setDraftStatus('All');
+    setSearch('');
+  };
 
   return (
     <Page
-      listData={isLoading || isError ? [] : report?.records ?? []}
+      listData={isLoading || isError ? [] : visibleRecords}
       isLoading={isLoading}
       isError={isError}
       errorMessage="Could not load your attendance report."
-      emptyTitle="No attendance records yet"
-      emptyMessage="Your completed punch-in and punch-out days will appear here."
+      emptyTitle={
+        records.length ? 'No matching attendance records' : 'No attendance records yet'
+      }
+      emptyMessage={
+        records.length
+          ? 'Try another search or attendance status.'
+          : 'Your completed punch-in and punch-out days will appear here.'
+      }
+      emptyAction={
+        records.length && (status !== 'All' || search.trim()) ? (
+          <TouchableOpacity
+            accessibilityRole="button"
+            onPress={clearFilters}
+            style={styles.clearFiltersButton}>
+            <Text style={styles.clearFiltersText}>Clear filters</Text>
+          </TouchableOpacity>
+        ) : undefined
+      }
       listKeyExtractor={record => record._id}
       renderListItem={({item: record, index}) => (
         <ListItemTouchableOpacity
@@ -76,7 +136,7 @@ const WorkerAttendanceReportScreen = () => {
               </View>
             </View>
             <View style={styles.itemFooter}>
-              <Text style={styles.itemFooter}>View full details</Text>
+              <Text style={styles.itemFooterText}>View full details</Text>
               <Feather name="chevron-right" size={16} color={colors.primary} />
             </View>
           </Card>
@@ -100,7 +160,53 @@ const WorkerAttendanceReportScreen = () => {
           tintColor={colors.primary}
         />
       }>
-      {null}
+      <PageTitle
+        title="Attendance report"
+        subtitle="Review your daily punch-in and punch-out records."
+      />
+      <SearchFilterBar
+        value={search}
+        onChangeText={setSearch}
+        placeholder="Search attendance records"
+        filterAccessibilityLabel={`Filter attendance records, currently ${
+          statusOptions.find(option => option.value === status)?.label
+        }`}
+        hasActiveFilters={status !== 'All'}
+        onFilterPress={() => {
+          setDraftStatus(status);
+          setFilterVisible(true);
+        }}
+      />
+      <View style={styles.activeFilters}>
+        <Text style={styles.activeFilterLabel}>Showing</Text>
+        <View style={styles.activeFilterChip}>
+          <Text style={styles.activeFilterText}>
+            {statusOptions.find(option => option.value === status)?.label}
+          </Text>
+        </View>
+      </View>
+      <FilterBottomSheet
+        visible={filterVisible}
+        setVisible={setFilterVisible}
+        title="Filter attendance"
+        subtitle="Choose which attendance statuses to show"
+        groups={[
+          {
+            key: 'status',
+            title: 'Attendance status',
+            value: draftStatus,
+            defaultValue: 'All',
+            options: statusOptions,
+            onChange: value =>
+              setDraftStatus(
+                statusOptions.find(option => option.value === value)?.value ??
+                  'All',
+              ),
+          },
+        ]}
+        onApply={() => setStatus(draftStatus)}
+        onReset={() => setStatus('All')}
+      />
       <DetailsSheet
         visible={Boolean(selectedRecord)}
         setVisible={visible => !visible && setSelectedRecord(null)}
@@ -163,6 +269,23 @@ const WorkerAttendanceReportScreen = () => {
 };
 
 const styles = StyleSheet.create({
+  activeFilters: {flexDirection: 'row', alignItems: 'center', gap: 7},
+  activeFilterLabel: {fontSize: 11, fontWeight: '600', color: colors.muted},
+  activeFilterChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 10,
+    backgroundColor: colors.paleBlue,
+  },
+  activeFilterText: {fontSize: 10, fontWeight: '800', color: colors.primaryDark},
+  clearFiltersButton: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    backgroundColor: colors.primarySoft,
+  },
+  clearFiltersText: {fontSize: 12, fontWeight: '800', color: colors.primaryDark},
   recordCard: {gap: 9, borderRadius: 12, paddingVertical: 11},
   recordDate: {flexDirection: 'row', alignItems: 'center', gap: 9},
   dateIcon: {

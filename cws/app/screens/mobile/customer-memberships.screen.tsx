@@ -20,7 +20,9 @@ import {
   Card,
   colors,
   DetailsSheet,
+  FormFieldError,
   FilterBottomSheet,
+  IconActionButton,
   InfoMessage,
   ListItemTouchableOpacity,
   Page,
@@ -79,6 +81,7 @@ const CustomerMembershipsScreen = () => {
   const [startDate, setStartDate] = useState(() => localDate(new Date()));
   const [datePickerVisible, setDatePickerVisible] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({carId: '', planId: ''});
   const [status, setStatus] = useState('All');
   const [draftStatus, setDraftStatus] = useState(status);
   const [filterVisible, setFilterVisible] = useState(false);
@@ -179,11 +182,16 @@ const CustomerMembershipsScreen = () => {
   };
 
   const buy = async () => {
+    setError('');
+    const errors = {
+      carId: carId ? '' : 'Choose a verified car.',
+      planId: planId ? '' : 'Choose a membership plan.',
+    };
+    setFieldErrors(errors);
+    if (Object.values(errors).some(Boolean)) return;
     if (!carId || !planId) {
-      setError('Choose a verified car and membership plan.');
       return;
     }
-    setError('');
     try {
       const membership = await purchase({
         carId,
@@ -287,6 +295,8 @@ const CustomerMembershipsScreen = () => {
           accessibilityLabel="Purchase membership"
           onPress={() => {
             setError('');
+            setStartDate(localDate(new Date()));
+            setFieldErrors({carId: '', planId: ''});
             setPurchaseVisible(true);
           }}
           style={styles.addButton}
@@ -322,8 +332,24 @@ const CustomerMembershipsScreen = () => {
       {!purchaseVisible && error ? (
         <InfoMessage text={error} variant="error" />
       ) : null}
-      <BottomSheet visible={purchaseVisible} setVisible={setPurchaseVisible}>
+      <BottomSheet
+        visible={purchaseVisible}
+        setVisible={setPurchaseVisible}
+        onClose={() => {
+          setCarId('');
+          setPlanId('');
+          setOfferId('');
+          setCouponCode('');
+          setReferralCode('');
+          setStartDate('');
+          setDatePickerVisible(false);
+          setFieldErrors({carId: '', planId: ''});
+          setError('');
+        }}>
         <View style={styles.formSheet}>
+          <View style={styles.sheetHandleContainer}>
+            <View style={styles.sheetHandle} />
+          </View>
           <View style={styles.formSheetHeader}>
             <Text style={styles.formSheetTitle}>Purchase a membership</Text>
             <TouchableOpacity
@@ -366,6 +392,7 @@ const CustomerMembershipsScreen = () => {
                       setCarId(car._id);
                       setPlanId('');
                       setOfferId('');
+                      setFieldErrors(old => ({...old, carId: '', planId: ''}));
                     }}
                     style={[
                       styles.carOption,
@@ -402,6 +429,7 @@ const CustomerMembershipsScreen = () => {
                     plan.
                   </Text>
                 ) : null}
+                <FormFieldError message={fieldErrors.carId} />
               </View>
               <Text style={styles.label}>Plan</Text>
               <View style={styles.choices}>
@@ -413,6 +441,7 @@ const CustomerMembershipsScreen = () => {
                     onPress={() => {
                       setPlanId(plan._id);
                       setOfferId('');
+                      setFieldErrors(old => ({...old, planId: ''}));
                     }}
                   />
                 ))}
@@ -431,6 +460,7 @@ const CustomerMembershipsScreen = () => {
                     No active plans are available for this car&apos;s society.
                   </Text>
                 ) : null}
+                <FormFieldError message={fieldErrors.planId} />
               </View>
               {offers.length ? (
                 <>
@@ -475,6 +505,7 @@ const CustomerMembershipsScreen = () => {
               ) : null}
               <Text style={styles.label}>Coupon code (optional)</Text>
               <TextField
+                label={null}
                 value={couponCode}
                 onChangeText={value =>
                   setCouponCode(value.toUpperCase().replace(/\s/g, ''))
@@ -485,6 +516,7 @@ const CustomerMembershipsScreen = () => {
               />
               <Text style={styles.label}>Referral code (optional)</Text>
               <TextField
+                label={null}
                 value={referralCode}
                 onChangeText={value =>
                   setReferralCode(value.toUpperCase().replace(/\s/g, ''))
@@ -499,6 +531,7 @@ const CustomerMembershipsScreen = () => {
                 accessibilityRole="button"
               >
                 <TextField
+                  label={null}
                   value={startDate}
                   editable={false}
                   pointerEvents="none"
@@ -751,6 +784,9 @@ const MembershipHistoryCard = ({
       </ListItemTouchableOpacity>
       <BottomSheet visible={detailsVisible} setVisible={setDetailsVisible}>
         <View style={styles.formSheet}>
+          <View style={styles.sheetHandleContainer}>
+            <View style={styles.sheetHandle} />
+          </View>
           <View style={styles.formSheetHeader}>
             <Text style={styles.formSheetTitle}>Membership details</Text>
             <TouchableOpacity
@@ -865,7 +901,13 @@ const MembershipHistoryCard = ({
               ) : null}
               {membership.status === 'Pending' &&
               membership.paymentStatus !== 'Paid' ? (
-                <ActionButton title="Pay now" onPress={pay} />
+                <View style={styles.membershipDetailActions}>
+                  <IconActionButton
+                    accessibilityLabel="Pay for membership"
+                    icon="credit-card"
+                    onPress={pay}
+                  />
+                </View>
               ) : null}
             </Card>
             <View style={styles.historySectionHeading}>
@@ -1025,6 +1067,13 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
     paddingTop: 8,
   },
+  sheetHandleContainer: {alignItems: 'center', paddingTop: 2},
+  sheetHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.borderStrong,
+  },
   formSheetHeader: {
     minHeight: 50,
     flexDirection: 'row',
@@ -1125,6 +1174,11 @@ const styles = StyleSheet.create({
   body: { fontSize: 13, lineHeight: 19, color: colors.muted },
   membershipCard: { gap: 11, borderRadius: 12, paddingVertical: 15 },
   membershipCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  membershipDetailActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginTop: 4,
+  },
   washSummary: {
     flexDirection: 'row',
     justifyContent: 'space-between',

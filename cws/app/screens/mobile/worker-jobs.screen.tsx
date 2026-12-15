@@ -29,10 +29,13 @@ import {
   Card,
   colors,
   DetailsSheet,
+  FormFieldError,
   FilterBottomSheet,
+  IconActionButton,
   InfoMessage,
   ListItemTouchableOpacity,
   Page,
+  PageTitle,
   SearchFilterBar,
   TextField,
 } from '../../components/mobile/ui';
@@ -84,8 +87,9 @@ const statusLabel = (value: string) =>
 
 type TVehicleInspectionAnswer = 'Yes' | 'No';
 type TVehicleInspection = NonNullable<Booking['vehicleInspection']>;
+type TVehicleInspectionKey = keyof Omit<TVehicleInspection, 'notes'>;
 type TVehicleInspectionDraft = {
-  [K in keyof Omit<TVehicleInspection, 'notes'>]: TVehicleInspectionAnswer | '';
+  [K in TVehicleInspectionKey]: TVehicleInspectionAnswer | '';
 } & {notes: string};
 type TCompleteVehicleInspectionDraft = Omit<
   TVehicleInspectionDraft,
@@ -545,6 +549,7 @@ const WorkerJobsScreen = () => {
           onProgress={progress => saveProgress(job._id, progress)}
           progressDisabled={progressMutation.isLoading}
           actionError={actionError}
+          onClose={() => setActionError('')}
         />
       )}
       refreshControl={
@@ -557,110 +562,132 @@ const WorkerJobsScreen = () => {
         />
       }
     >
-      <View style={styles.monthNavigation}>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Previous month"
-          onPress={() => {
-            const previous = month.subtract(1, 'month');
-            setMonth(previous);
-            setSelectedDay(previous);
-          }}
-          style={styles.monthArrow}
-        >
-          <Feather name="chevron-left" size={19} color={colors.ink} />
-        </TouchableOpacity>
-        <Text style={styles.monthLabel}>{month.format('MMMM YYYY')}</Text>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Go to today"
-          onPress={goToToday}
-          style={styles.todayButton}>
-          <Text style={styles.todayButton}>Today</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Next month"
-          onPress={() => {
-            const next = month.add(1, 'month');
-            setMonth(next);
-            setSelectedDay(next);
-          }}
-          style={styles.monthArrow}
-        >
-          <Feather name="chevron-right" size={19} color={colors.ink} />
-        </TouchableOpacity>
-      </View>
-      <View style={styles.stats}>
-        <ScheduleStat title="Assigned" value={isLoading ? '—' : jobs.length} />
-        <ScheduleStat title="Pending" value={isLoading ? '—' : pendingCount} />
-        <ScheduleStat title="Done" value={isLoading ? '—' : completedCount} />
-        <ScheduleStat
-          title="Cancelled"
-          value={isLoading ? '—' : cancelledCount}
-        />
-      </View>
-      <View>
-        <View style={styles.weekdays}>
-          {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(weekday => (
-            <Text key={weekday} style={styles.weekday}>
-              {weekday}
-            </Text>
-          ))}
+      <PageTitle
+        title="Assigned jobs"
+        subtitle="View your schedule and manage assigned washes."
+      />
+      <Card style={styles.calendarCard}>
+        <View style={styles.monthNavigation}>
+          <View style={styles.monthHeading}>
+            <Text style={styles.monthEyebrow}>WORK CALENDAR</Text>
+            <Text style={styles.monthLabel}>{month.format('MMMM YYYY')}</Text>
+          </View>
+          <View style={styles.monthControls}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Previous month"
+              onPress={() => {
+                const previous = month.subtract(1, 'month');
+                setMonth(previous);
+                setSelectedDay(previous);
+              }}
+              style={styles.monthArrow}>
+              <Feather name="chevron-left" size={19} color={colors.ink} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Go to today"
+              onPress={goToToday}
+              style={styles.todayButton}>
+              <Text style={styles.todayButtonText}>Today</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Next month"
+              onPress={() => {
+                const next = month.add(1, 'month');
+                setMonth(next);
+                setSelectedDay(next);
+              }}
+              style={styles.monthArrow}>
+              <Feather name="chevron-right" size={19} color={colors.ink} />
+            </TouchableOpacity>
+          </View>
         </View>
-        <View
-          style={styles.calendarGrid}
-          accessibilityLabel={`${month.format('MMMM YYYY')} booking calendar`}>
-          {calendarDays.map((day, index) => {
-            if (!day) {
-              return (
-                <View
-                  key={`empty-${index}`}
-                  style={styles.calendarDay}
-                  accessible={false}
-                />
-              );
-            }
-            const dayKey = day.format('YYYY-MM-DD');
-            const count = jobsByDay.get(dayKey) ?? 0;
-            const selected = day.isSame(selectedDay, 'day');
-            const isToday = day.isSame(dayjs(), 'day');
+        <View style={styles.stats}>
+          <ScheduleStat
+            title="Assigned"
+            value={isLoading ? '—' : jobs.length}
+            icon="briefcase"
+          />
+          <ScheduleStat
+            title="Pending"
+            value={isLoading ? '—' : pendingCount}
+            icon="clock"
+          />
+          <ScheduleStat
+            title="Done"
+            value={isLoading ? '—' : completedCount}
+            icon="check-circle"
+          />
+          <ScheduleStat
+            title="Cancelled"
+            value={isLoading ? '—' : cancelledCount}
+            icon="slash"
+          />
+        </View>
+        <View style={styles.calendarSurface}>
+          <View style={styles.weekdays}>
+            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(weekday => (
+              <Text key={weekday} style={styles.weekday}>
+                {weekday}
+              </Text>
+            ))}
+          </View>
+          <View
+            style={styles.calendarGrid}
+            accessibilityLabel={`${month.format('MMMM YYYY')} booking calendar`}>
+            {calendarDays.map((day, index) => {
+              if (!day) {
+                return (
+                  <View
+                    key={`empty-${index}`}
+                    style={styles.calendarDay}
+                    accessible={false}
+                  />
+                );
+              }
+              const dayKey = day.format('YYYY-MM-DD');
+              const count = jobsByDay.get(dayKey) ?? 0;
+              const selected = day.isSame(selectedDay, 'day');
+              const isToday = day.isSame(dayjs(), 'day');
 
-            return (
-              <TouchableOpacity
-                key={dayKey}
-                accessibilityRole="button"
-                accessibilityLabel={`${isToday ? 'Today, ' : ''}${day.format(
-                  'dddd, D MMMM',
-                )}, ${count} ${count === 1 ? 'job' : 'jobs'}`}
-                accessibilityState={{ selected }}
-                onPress={() => setSelectedDay(day)}
-                style={[
-                  styles.calendarDay,
-                  isToday && styles.today,
-                  selected && styles.daySelected,
-                ]}>
-                <Text
+              return (
+                <TouchableOpacity
+                  key={dayKey}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${isToday ? 'Today, ' : ''}${day.format(
+                    'dddd, D MMMM',
+                  )}, ${count} ${count === 1 ? 'job' : 'jobs'}`}
+                  accessibilityState={{selected}}
+                  onPress={() => setSelectedDay(day)}
                   style={[
-                    styles.dayNumber,
-                    selected && styles.dayTextSelected,
+                    styles.calendarDay,
+                    isToday && styles.today,
+                    selected && styles.daySelected,
                   ]}>
-                  {day.format('D')}
-                </Text>
-                {count > 0 ? (
                   <Text
                     style={[
-                      styles.dayCount,
+                      styles.dayNumber,
                       selected && styles.dayTextSelected,
                     ]}>
-                    {count > 99 ? '99+' : count}
+                    {day.format('D')}
                   </Text>
-                ) : null}
-              </TouchableOpacity>
-            );
-          })}
+                  {count > 0 ? (
+                    <Text
+                      style={[
+                        styles.dayCount,
+                        selected && styles.dayTextSelected,
+                      ]}>
+                      {count > 99 ? '99+' : count}
+                    </Text>
+                  ) : null}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </View>
-      </View>
+      </Card>
       <SearchFilterBar
         value={search}
         onChangeText={setSearch}
@@ -727,13 +754,21 @@ const WorkerJobsScreen = () => {
       {actionError ? <InfoMessage text={actionError} variant="error" /> : null}
       {(
         <View style={styles.dayHeading}>
-          <Text style={styles.dayTitle}>
-            {selectedDay.format('dddd, D MMMM')}
-          </Text>
-          <Text style={styles.copy}>
-            {selectedDayJobs.length}{' '}
-            {selectedDayJobs.length === 1 ? 'job' : 'jobs'}
-          </Text>
+          <View style={styles.dayHeadingIcon}>
+            <Feather name="calendar" size={17} color={colors.primary} />
+          </View>
+          <View style={styles.dayHeadingCopy}>
+            <Text style={styles.dayEyebrow}>SELECTED DATE</Text>
+            <Text style={styles.dayTitle}>
+              {selectedDay.format('dddd, D MMMM')}
+            </Text>
+          </View>
+          <View style={styles.dayCountBadge}>
+            <Text style={styles.dayCountValue}>
+              {selectedDayJobs.length}{' '}
+              {selectedDayJobs.length === 1 ? 'job' : 'jobs'}
+            </Text>
+          </View>
         </View>
       )}
     </Page>
@@ -743,12 +778,17 @@ const WorkerJobsScreen = () => {
 const ScheduleStat = ({
   title,
   value,
+  icon,
 }: {
   title: string;
   value: number | string;
+  icon: React.ComponentProps<typeof Feather>['name'];
 }) => (
   <View style={styles.stat}>
-    <Text style={styles.statNumber}>{value}</Text>
+    <View style={styles.statTop}>
+      <Feather name={icon} size={12} color={colors.primary} />
+      <Text style={styles.statNumber}>{value}</Text>
+    </View>
     <Text style={styles.statLabel}>{title}</Text>
   </View>
 );
@@ -771,6 +811,7 @@ const JobCard = ({
   onProgress,
   progressDisabled,
   actionError,
+  onClose,
 }: {
   job: Booking;
   entranceIndex: number;
@@ -799,6 +840,7 @@ const JobCard = ({
   }) => void;
   progressDisabled: boolean;
   actionError: string;
+  onClose: () => void;
 }) => {
   console.log('job', job);
   const reduceMotion = useReducedMotion();
@@ -808,6 +850,11 @@ const JobCard = ({
   );
   const [photoError, setPhotoError] = useState('');
   const [etaMinutes, setEtaMinutes] = useState('');
+  const [etaError, setEtaError] = useState('');
+  const [inspectionErrors, setInspectionErrors] = useState<
+    Partial<Record<TVehicleInspectionKey, string>>
+  >({});
+  const [inspectionNotesError, setInspectionNotesError] = useState('');
   const [photoPreviews, setPhotoPreviews] = useState<{
     beforePhoto?: string;
     afterPhoto?: string;
@@ -816,9 +863,11 @@ const JobCard = ({
   const [timelineExpanded, setTimelineExpanded] = useState(false);
   const [completionModalVisible, setCompletionModalVisible] = useState(false);
   const [completionOtp, setCompletionOtp] = useState('');
+  const [completionOtpError, setCompletionOtpError] = useState('');
   const [cashReceivedChoice, setCashReceivedChoice] = useState<boolean | null>(
     null,
   );
+  const [cashReceivedError, setCashReceivedError] = useState('');
   useEffect(
     () => () => {
       if (photoPickerTimer.current) clearTimeout(photoPickerTimer.current);
@@ -937,9 +986,20 @@ const JobCard = ({
   const inspectionComplete = isCompleteInspection(inspectionDraft);
   const inspectionNotesRequired = inspectionNeedsNotes(inspectionDraft);
   const saveInspection = () => {
-    if (isCompleteInspection(inspectionDraft)) {
-      onProgress({vehicleInspection: inspectionDraft});
-    }
+    const errors: Partial<Record<TVehicleInspectionKey, string>> = {};
+    inspectionQuestions.forEach(([key]) => {
+      if (inspectionDraft[key] !== 'Yes' && inspectionDraft[key] !== 'No') {
+        errors[key] = 'Choose Yes or No.';
+      }
+    });
+    const notesError =
+      inspectionNotesRequired && !inspectionDraft.notes.trim()
+        ? 'Add notes for the flagged inspection condition.'
+        : '';
+    setInspectionErrors(errors);
+    setInspectionNotesError(notesError);
+    if (Object.keys(errors).length || notesError || !inspectionComplete) return;
+    onProgress({vehicleInspection: inspectionDraft});
   };
   const removePhoto = (kind: 'beforePhoto' | 'afterPhoto') => {
     if (job[kind]) onProgress({ [kind]: '' });
@@ -948,8 +1008,48 @@ const JobCard = ({
   };
   const completeWork = () => {
     setCompletionOtp('');
+    setCompletionOtpError('');
     setCashReceivedChoice(null);
+    setCashReceivedError('');
     setCompletionModalVisible(true);
+  };
+  const closeCompletionModal = () => {
+    setCompletionModalVisible(false);
+    setCompletionOtp('');
+    setCompletionOtpError('');
+    setCashReceivedChoice(null);
+    setCashReceivedError('');
+  };
+  const closeJobDetails = () => {
+    setTimelineExpanded(false);
+    setNotes('');
+    setInspectionDraft(getInspectionDraft(job.vehicleInspection));
+    setInspectionErrors({});
+    setInspectionNotesError('');
+    setPhotoError('');
+    setEtaMinutes('');
+    setEtaError('');
+    closeCompletionModal();
+    onClose();
+  };
+  const openJobDetails = () => {
+    setNotes(job.workerNotes || '');
+    setInspectionDraft(getInspectionDraft(job.vehicleInspection));
+    setInspectionErrors({});
+    setInspectionNotesError('');
+    setPhotoError('');
+    setEtaMinutes('');
+    setEtaError('');
+    setTimelineExpanded(true);
+  };
+  const submitEta = () => {
+    if (!/^\d{1,3}$/.test(etaMinutes) || Number(etaMinutes) < 1 || Number(etaMinutes) > 360) {
+      setEtaError('Enter an arrival time between 1 and 360 minutes.');
+      return;
+    }
+    setEtaError('');
+    onUpdateEta(Number(etaMinutes));
+    setEtaMinutes('');
   };
 
   const capturePhoto = async (
@@ -1113,19 +1213,22 @@ const JobCard = ({
             })}
           </Text>
         </View>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityState={{ expanded: timelineExpanded }}
-          onPress={() => setTimelineExpanded(value => !value)}
-          style={styles.manageButton}
-        >
-          <Text style={styles.timelineToggleText}>Manage job</Text>
-          <Feather name="arrow-up-right" size={16} color={colors.white} />
-        </TouchableOpacity>
+        <View style={styles.jobDetailActionGroup}>
+          <Text style={styles.jobDetailActionLabel}>Job details</Text>
+          <IconActionButton
+            accessibilityLabel="Open job details and progress"
+            icon="arrow-up-right"
+            variant="primary"
+            onPress={openJobDetails}
+            style={styles.jobDetailAction}
+          />
+        </View>
       </View>
       <DetailsSheet
         visible={timelineExpanded}
-        setVisible={setTimelineExpanded}
+        setVisible={visible =>
+          visible ? openJobDetails() : closeJobDetails()
+        }
         title="Job details & progress"
       >
         <View style={styles.jobDetailHero}>
@@ -1188,9 +1291,9 @@ const JobCard = ({
             <Text style={styles.sectionTitle}>Booking details</Text>
           </View>
           <DetailRow title="Location" value={location || '—'} />
-          <ActionButton
+          <CompactJobAction
             title="Navigate to service location"
-            variant="secondary"
+            icon="navigation"
             onPress={() =>
               openExternalUrl(
                 `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
@@ -1221,22 +1324,19 @@ const JobCard = ({
                 placeholder="Arrival in minutes (1-360)"
                 keyboardType="number-pad"
                 value={etaMinutes}
-                onChangeText={setEtaMinutes}
-                maxLength={3}
-              />
-              <ActionButton
-                title="Share ETA with customer"
-                variant="secondary"
-                disabled={
-                  etaDisabled ||
-                  !/^\d{1,3}$/.test(etaMinutes) ||
-                  Number(etaMinutes) < 1 ||
-                  Number(etaMinutes) > 360
-                }
-                onPress={() => {
-                  onUpdateEta(Number(etaMinutes));
-                  setEtaMinutes('');
+                onChangeText={value => {
+                  setEtaMinutes(value);
+                  setEtaError('');
                 }}
+                maxLength={3}
+                invalid={Boolean(etaError)}
+                error={etaError}
+              />
+              <CompactJobAction
+                title="Share ETA with customer"
+                icon="send"
+                disabled={etaDisabled}
+                onPress={submitEta}
               />
             </View>
           ) : null}
@@ -1304,9 +1404,9 @@ const JobCard = ({
               </View>
               <DetailRow title="Phone" value={customer.phone || '—'} />
               {customer.phone ? (
-                <ActionButton
+                <CompactJobAction
                   title="Call customer"
-                  variant="secondary"
+                  icon="phone-call"
                   onPress={() => openExternalUrl(`tel:${customer.phone}`)}
                 />
               ) : null}
@@ -1510,19 +1610,19 @@ const JobCard = ({
           />
         </View>
         {job.assignmentResponseStatus === 'Pending' ? (
-          <View style={styles.actions}>
-            <ActionButton
+          <View style={styles.compactActionGroup}>
+            <CompactJobAction
               title="Accept job"
+              icon="check"
+              disabled={assignmentResponseDisabled}
               onPress={() => onAssignmentResponse('accept')}
-              disabled={assignmentResponseDisabled}
-              style={styles.action}
             />
-            <ActionButton
+            <CompactJobAction
               title="Decline"
-              onPress={() => onAssignmentResponse('decline')}
+              icon="x"
+              variant="danger"
               disabled={assignmentResponseDisabled}
-              variant="secondary"
-              style={[styles.action, styles.actionNext]}
+              onPress={() => onAssignmentResponse('decline')}
             />
             <Text style={styles.copy}>
               {job.assignmentResponseDeadline
@@ -1550,11 +1650,12 @@ const JobCard = ({
               />
             ) : !job.vehicleQrVerifiedForWorker &&
               noShowGraceElapsed(job, now) ? (
-              <ActionButton
+              <CompactJobAction
                 title="Report customer unavailable"
+                icon="user-x"
+                variant="danger"
                 onPress={onReportNoShow}
                 disabled={noShowDisabled || !isBookingDateToday}
-                variant="secondary"
               />
             ) : null}
             {!requireCarScan ? null : job.vehicleQrVerifiedForWorker ? (
@@ -1562,26 +1663,27 @@ const JobCard = ({
                 Car QR verified for this wash.
               </Text>
             ) : (
-              <ActionButton
+              <CompactJobAction
                 title="Scan car QR code"
-                variant="secondary"
+                icon="maximize"
                 onPress={onScanVehicle}
                 disabled={qrDisabled || !isBookingDateToday}
               />
             )}
             {!job.beforePhoto && !photoPreviews.beforePhoto ? (
-              <ActionButton
+              <CompactJobAction
                 title="Take before-cleaning photo"
+                icon="camera"
                 onPress={() => choosePhoto('beforePhoto')}
                 disabled={progressDisabled || !isBookingDateToday}
-                variant="secondary"
               />
             ) : (
-              <ActionButton
+              <CompactJobAction
                 title="Remove before-cleaning photo"
+                icon="trash-2"
+                variant="danger"
                 onPress={() => removePhoto('beforePhoto')}
                 disabled={progressDisabled || !isBookingDateToday}
-                variant="secondary"
               />
             )}
             <View style={styles.inspectionSection}>
@@ -1608,12 +1710,16 @@ const JobCard = ({
                             disabled: progressDisabled || !isBookingDateToday,
                           }}
                           disabled={progressDisabled || !isBookingDateToday}
-                          onPress={() =>
+                          onPress={() => {
                             setInspectionDraft(current => ({
                               ...current,
                               [key]: answer,
-                            }))
-                          }
+                            }));
+                            setInspectionErrors(current => ({
+                              ...current,
+                              [key]: '',
+                            }));
+                          }}
                           style={[
                             styles.inspectionChoice,
                             selected && styles.inspectionChoiceSelected,
@@ -1631,6 +1737,7 @@ const JobCard = ({
                       );
                     })}
                   </View>
+                  <FormFieldError message={inspectionErrors[key]} />
                 </View>
               ))}
               <TextField
@@ -1641,34 +1748,36 @@ const JobCard = ({
                     : 'Inspection notes (optional)'
                 }
                 value={inspectionDraft.notes}
-                onChangeText={value =>
-                  setInspectionDraft(current => ({ ...current, notes: value }))
-                }
+                onChangeText={value => {
+                  setInspectionDraft(current => ({ ...current, notes: value }));
+                  setInspectionNotesError('');
+                }}
                 multiline
                 maxLength={1000}
                 style={styles.notesInput}
+                invalid={Boolean(inspectionNotesError)}
+                error={inspectionNotesError}
               />
-              <ActionButton
+              <CompactJobAction
                 title={
                   job.vehicleInspectionCompletedForWorker
                     ? 'Update vehicle inspection'
                     : 'Save vehicle inspection'
                 }
-                variant="secondary"
+                icon="save"
                 onPress={saveInspection}
                 disabled={
                   progressDisabled ||
-                  !isBookingDateToday ||
-                  !inspectionComplete ||
-                  (inspectionNotesRequired && !inspectionDraft.notes.trim())
+                  !isBookingDateToday
                 }
               />
               {job.vehicleInspectionCompletedForWorker ? (
                 <Text style={styles.inspectionSaved}>Inspection saved.</Text>
               ) : null}
             </View>
-            <ActionButton
+            <CompactJobAction
               title="Start work"
+              icon="play"
               onPress={() => onAction('start')}
               disabled={
                 disabled ||
@@ -1694,35 +1803,33 @@ const JobCard = ({
             ) : null}
           </>
         ) : workStatus === 'Working' ? (
-          <View style={styles.actions}>
-            <ActionButton
+          <View style={styles.compactActionGroup}>
+            <CompactJobAction
               title="Pause"
+              icon="pause"
               onPress={() => onAction('stop')}
               disabled={disabled || !otherActionsAllowed}
-              variant="secondary"
-              style={styles.action}
             />
-            <ActionButton
+            <CompactJobAction
               title="Complete"
+              icon="check-circle"
               onPress={completeWork}
               disabled={disabled || !otherActionsAllowed || !canComplete}
-              style={[styles.action, styles.actionNext]}
             />
           </View>
         ) : !isFinal && workStatus === 'Paused' ? (
-          <View style={styles.actions}>
-            <ActionButton
+          <View style={styles.compactActionGroup}>
+            <CompactJobAction
               title="Resume"
+              icon="play"
               onPress={() => onAction('resume')}
               disabled={disabled || !otherActionsAllowed}
-              style={styles.action}
             />
-            <ActionButton
+            <CompactJobAction
               title="Complete"
+              icon="check-circle"
               onPress={completeWork}
               disabled={disabled || !otherActionsAllowed || !canComplete}
-              variant="secondary"
-              style={[styles.action, styles.actionNext]}
             />
           </View>
         ) : null}
@@ -1777,15 +1884,17 @@ const JobCard = ({
               />
             ) : null}
             {job.afterPhoto || photoPreviews.afterPhoto ? (
-              <ActionButton
+              <CompactJobAction
                 title="Remove after-cleaning photo"
-                variant="secondary"
+                icon="trash-2"
+                variant="danger"
                 onPress={() => removePhoto('afterPhoto')}
                 disabled={progressDisabled || !isBookingDateToday}
               />
             ) : (
-              <ActionButton
+              <CompactJobAction
                 title="Take after-cleaning photo"
+                icon="camera"
                 variant="secondary"
                 onPress={() => choosePhoto('afterPhoto')}
                 disabled={progressDisabled || !isBookingDateToday}
@@ -1800,9 +1909,9 @@ const JobCard = ({
               maxLength={1000}
               style={styles.notesInput}
             />
-            <ActionButton
+            <CompactJobAction
               title="Save notes"
-              variant="secondary"
+              icon="save"
               onPress={() => onProgress({ workerNotes: notes })}
               disabled={progressDisabled || !isBookingDateToday}
             />
@@ -1829,7 +1938,7 @@ const JobCard = ({
         visible={completionModalVisible}
         transparent
         animationType={reduceMotion ? 'none' : 'fade'}
-        onRequestClose={() => setCompletionModalVisible(false)}
+        onRequestClose={closeCompletionModal}
       >
         <KeyboardAvoidingView
           style={styles.completionModalKeyboardAvoiding}
@@ -1842,89 +1951,98 @@ const JobCard = ({
             keyboardDismissMode="none"
             showsVerticalScrollIndicator={false}
           >
-            <Card style={styles.completionModalCard}>
-              <Text style={styles.sectionTitle}>
-                Confirm service completion
-              </Text>
-              <Text style={styles.copy}>
-                Ask the customer to show the one-time code in their booking
-                details, then enter it here.
-              </Text>
-              <TextField
-                accessibilityLabel="Customer service completion code"
-                placeholder="6-digit customer code"
-                value={completionOtp}
-                onChangeText={value =>
-                  setCompletionOtp(value.replace(/\D/g, '').slice(0, 6))
-                }
-                keyboardType="number-pad"
-                maxLength={6}
-              />
-              {job.paymentType === 'Individual' &&
-              job.paymentMethod === 'Cash' &&
-              job.paymentStatus !== 'Paid' ? (
-                <>
-                  <Text style={styles.copy}>
-                    Was ₹{Number(job.amountPayable || 0).toFixed(2)} collected?
-                  </Text>
-                  <View style={styles.actions}>
-                    {([false, true] as const).map(received => (
-                      <ActionButton
-                        key={String(received)}
-                        title={received ? 'Cash received' : 'Not received'}
-                        variant={
-                          cashReceivedChoice === received
-                            ? 'primary'
-                            : 'secondary'
-                        }
-                        onPress={() => setCashReceivedChoice(received)}
-                        style={styles.action}
-                      />
-                    ))}
-                  </View>
-                </>
-              ) : null}
-              <View style={styles.actions}>
-                <ActionButton
-                  title="Cancel"
-                  variant="secondary"
-                  onPress={() => setCompletionModalVisible(false)}
-                  style={styles.action}
-                />
-                <ActionButton
-                  title="Complete service"
-                  disabled={
-                    completionOtp.length !== 6 ||
-                    (job.paymentType === 'Individual' &&
-                      job.paymentMethod === 'Cash' &&
-                      job.paymentStatus !== 'Paid' &&
-                      cashReceivedChoice === null)
-                  }
-                  onPress={() => {
-                    if (completionOtp.length !== 6) return;
-                    if (
-                      job.paymentType === 'Individual' &&
-                      job.paymentMethod === 'Cash' &&
-                      job.paymentStatus !== 'Paid' &&
-                      cashReceivedChoice === null
-                    ) {
-                      return;
-                    }
-                    onAction(
-                      'done',
-                      job.paymentType === 'Individual' &&
-                        job.paymentMethod === 'Cash' &&
-                        job.paymentStatus !== 'Paid'
-                        ? cashReceivedChoice ?? undefined
-                        : undefined,
-                      completionOtp,
-                    );
-                    setCompletionModalVisible(false);
+            <View style={styles.completionModalSheet}>
+              <Card style={styles.completionModalCard}>
+                <Text style={styles.sectionTitle}>
+                  Confirm service completion
+                </Text>
+                <Text style={styles.copy}>
+                  Ask the customer to show the one-time code in their booking
+                  details, then enter it here.
+                </Text>
+                <TextField
+                  accessibilityLabel="Customer service completion code"
+                  placeholder="6-digit customer code"
+                  value={completionOtp}
+                  onChangeText={value => {
+                    setCompletionOtp(value.replace(/\D/g, '').slice(0, 6));
+                    setCompletionOtpError('');
                   }}
-                  style={styles.action}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  invalid={Boolean(completionOtpError)}
+                  error={completionOtpError}
                 />
-              </View>
-            </Card>
+                {job.paymentType === 'Individual' &&
+                job.paymentMethod === 'Cash' &&
+                job.paymentStatus !== 'Paid' ? (
+                  <>
+                    <Text style={styles.copy}>
+                      Was ₹{Number(job.amountPayable || 0).toFixed(2)} collected?
+                    </Text>
+                    <View style={styles.actions}>
+                      {([false, true] as const).map(received => (
+                        <ActionButton
+                          key={String(received)}
+                          title={received ? 'Cash received' : 'Not received'}
+                          variant={
+                            cashReceivedChoice === received
+                              ? 'primary'
+                              : 'secondary'
+                          }
+                          onPress={() => {
+                            setCashReceivedChoice(received);
+                            setCashReceivedError('');
+                          }}
+                          style={styles.action}
+                        />
+                      ))}
+                    </View>
+                    <FormFieldError message={cashReceivedError} />
+                  </>
+                ) : null}
+                <View style={styles.actions}>
+                  <ActionButton
+                    title="Cancel"
+                    variant="secondary"
+                    onPress={closeCompletionModal}
+                    style={styles.action}
+                  />
+                  <ActionButton
+                    title="Complete service"
+                    disabled={disabled || !isBookingDateToday}
+                    onPress={() => {
+                      const requiresCashChoice =
+                        job.paymentType === 'Individual' &&
+                        job.paymentMethod === 'Cash' &&
+                        job.paymentStatus !== 'Paid';
+                      const otpError =
+                        completionOtp.length === 6
+                          ? ''
+                          : 'Enter the 6-digit customer code.';
+                      const cashError =
+                        requiresCashChoice && cashReceivedChoice === null
+                          ? 'Choose whether cash was received.'
+                          : '';
+                      setCompletionOtpError(otpError);
+                      setCashReceivedError(cashError);
+                      if (otpError || cashError) return;
+                      onAction(
+                        'done',
+                        job.paymentType === 'Individual' &&
+                          job.paymentMethod === 'Cash' &&
+                          job.paymentStatus !== 'Paid'
+                          ? cashReceivedChoice ?? undefined
+                          : undefined,
+                        completionOtp,
+                      );
+                      closeCompletionModal();
+                    }}
+                    style={styles.action}
+                  />
+                </View>
+              </Card>
+            </View>
           </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
@@ -1949,6 +2067,32 @@ const DetailRow = ({ title, value }: { title: string; value: string }) => (
   <View style={styles.detailRow}>
     <Text style={styles.detailLabel}>{title}</Text>
     <Text style={styles.detailValue}>{value}</Text>
+  </View>
+);
+
+const CompactJobAction = ({
+  title,
+  icon,
+  onPress,
+  disabled = false,
+  variant = 'primary',
+}: {
+  title: string;
+  icon: React.ComponentProps<typeof Feather>['name'];
+  onPress: () => void;
+  disabled?: boolean;
+  variant?: 'primary' | 'secondary' | 'danger';
+}) => (
+  <View style={styles.iconActionRow}>
+    <Text style={styles.iconActionLabel}>{title}</Text>
+    <IconActionButton
+      accessibilityLabel={title}
+      icon={icon}
+      onPress={onPress}
+      disabled={disabled}
+      variant={variant}
+      style={styles.compactActionIcon}
+    />
   </View>
 );
 
@@ -1978,20 +2122,20 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
   },
   jobDetailHero: {
-    gap: 13,
-    padding: 15,
+    gap: 14,
+    padding: 16,
     borderWidth: 1,
-    borderColor: '#D5E9E9',
-    borderRadius: 12,
-    backgroundColor: '#F3FAFA',
+    borderColor: colors.primarySoft,
+    borderRadius: 18,
+    backgroundColor: colors.primarySoft,
   },
   jobDetailHeroHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   jobDetailHeroIcon: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 15,
     backgroundColor: colors.white,
   },
   jobDetailHeroCopy: { flex: 1, minWidth: 0, gap: 4 },
@@ -1999,7 +2143,7 @@ const styles = StyleSheet.create({
   jobDetailHeroVehicle: { fontSize: 11, color: colors.muted },
   jobDetailHeroDivider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: '#D5E2E5',
+    backgroundColor: colors.borderStrong,
   },
   jobDetailHeroFooter: { flexDirection: 'row', gap: 12 },
   jobDetailHeroMetric: { flex: 1, minWidth: 0, gap: 4 },
@@ -2010,8 +2154,8 @@ const styles = StyleSheet.create({
     gap: 0,
     overflow: 'hidden',
     padding: 0,
-    borderRadius: 12,
-    borderColor: '#DCE8ED',
+    borderRadius: 16,
+    borderColor: colors.border,
   },
   jobCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   jobServiceIcon: {
@@ -2019,8 +2163,8 @@ const styles = StyleSheet.create({
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
-    backgroundColor: colors.paleBlue,
+    borderRadius: 14,
+    backgroundColor: colors.primarySoft,
   },
   jobServiceCopy: { flex: 1, minWidth: 0, gap: 4 },
   jobServiceTitle: { fontSize: 14, fontWeight: '800', color: colors.ink },
@@ -2073,7 +2217,7 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
-    backgroundColor: '#FBFCFD',
+    backgroundColor: colors.surfaceMuted,
   },
   jobAmountGroup: { flex: 1, minWidth: 0, gap: 2 },
   jobAmountLabel: {
@@ -2087,23 +2231,46 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: colors.primaryDark,
   },
-  manageButton: {
-    minHeight: 38,
+  jobDetailActionGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 11,
-    borderWidth: 1,
-    borderColor: '#000000',
-    borderRadius: 12,
-    backgroundColor: '#000000',
+    gap: 8,
   },
-  timelineToggleText: {
-    fontSize: 11,
+  jobDetailActionLabel: {
+    fontSize: 10,
     fontWeight: '800',
-    color: colors.white,
+    color: colors.primaryDark,
   },
+  jobDetailAction: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+  },
+  iconActionRow: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingLeft: 10,
+    paddingRight: 6,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 13,
+    backgroundColor: colors.surface,
+  },
+  iconActionLabel: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.ink,
+  },
+  compactActionIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+  },
+  compactActionGroup: {gap: 8},
   timeline: {
     gap: 10,
     borderLeftWidth: 1,
@@ -2111,31 +2278,36 @@ const styles = StyleSheet.create({
     paddingLeft: 12,
   },
   detailsSection: {
-    gap: 11,
+    gap: 12,
     marginHorizontal: 1,
-    padding: 15,
+    padding: 14,
     borderWidth: 1,
-    borderColor: '#E2EAF0',
-    borderRadius: 12,
-    backgroundColor: '#F8FAFC',
+    borderColor: colors.border,
+    borderRadius: 16,
+    backgroundColor: colors.surfaceMuted,
   },
   completionModalBackdrop: {
     flex: 1,
-    justifyContent: 'center',
-    padding: 22,
+    justifyContent: 'flex-end',
     backgroundColor: 'rgba(15, 23, 42, 0.55)',
   },
   completionModalKeyboardAvoiding: {flex: 1},
   completionModalScroll: {flex: 1},
+  completionModalSheet: {
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
+    overflow: 'hidden',
+  },
   completionModalCard: {padding: 18, gap: 12},
   etaForm: {gap: 8},
   sectionHeading: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 9,
-    paddingBottom: 9,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#DDE6EC',
+    gap: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderRadius: 12,
+    backgroundColor: colors.primarySoft,
   },
   vehiclePhoto: {
     width: '100%',
@@ -2161,7 +2333,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.paleBlue,
   },
   sectionTitle: { fontSize: 14, fontWeight: '800', color: colors.ink },
-  detailRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
+  detailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 7,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
   detailLabel: { flex: 1, fontSize: 12, color: colors.muted },
   detailValue: {
     flex: 1,
@@ -2277,89 +2456,140 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row' },
   action: { flex: 1 },
   actionNext: { marginLeft: 8 },
-  monthNavigation: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  calendarCard: {gap: 14, marginBottom: 8, padding: 14, borderRadius: 18},
+  monthNavigation: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  monthHeading: {flex: 1, minWidth: 0, gap: 3},
+  monthEyebrow: {
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    color: colors.muted,
+  },
+  monthControls: {flexDirection: 'row', alignItems: 'center', gap: 6},
   monthArrow: {
-    width: 40,
-    height: 40,
+    width: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
     borderRadius: 12,
-    backgroundColor: colors.white,
+    backgroundColor: colors.canvas,
   },
   monthLabel: {
-    flex: 1,
-    textAlign: 'center',
+    textAlign: 'left',
     color: colors.ink,
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '800',
   },
   todayButton: {
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: colors.paleBlue,
+    minHeight: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 11,
+    borderRadius: 12,
+    backgroundColor: colors.primarySoft,
   },
   todayButtonText: {
     color: colors.primaryDark,
     fontSize: 12,
     fontWeight: '800',
   },
-  stats: { flexDirection: 'row', gap: 8 },
+  stats: {flexDirection: 'row', gap: 6},
   stat: {
     flex: 1,
     minWidth: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
+    gap: 4,
     paddingVertical: 9,
-    borderRadius: 12,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: 13,
+    backgroundColor: colors.canvas,
   },
-  statNumber: { fontSize: 16, fontWeight: '900', color: colors.ink },
-  statLabel: { fontSize: 10, fontWeight: '600', color: colors.muted },
-  weekdays: { flexDirection: 'row', marginBottom: 4 },
+  statTop: {flexDirection: 'row', alignItems: 'center', gap: 5},
+  statNumber: {fontSize: 14, fontWeight: '900', color: colors.ink},
+  statLabel: {fontSize: 8, fontWeight: '700', color: colors.muted},
+  calendarSurface: {
+    paddingHorizontal: 4,
+    paddingVertical: 8,
+    borderRadius: 15,
+    backgroundColor: colors.canvas,
+  },
+  weekdays: {flexDirection: 'row', marginBottom: 4},
   weekday: {
     width: '14.2857%',
-    paddingVertical: 7,
+    paddingVertical: 8,
     textAlign: 'center',
     color: colors.muted,
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.3,
   },
   calendarGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    overflow: 'hidden',
-    borderTopWidth: 1,
-    borderLeftWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    backgroundColor: colors.white,
+    backgroundColor: colors.canvas,
   },
   calendarDay: {
     width: '14.2857%',
-    aspectRatio: 1,
+    aspectRatio: 0.96,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: 2,
+    borderRadius: 12,
+    gap: 3,
   },
-  today: { borderColor: colors.primary, borderWidth: 1.5 },
-  daySelected: { backgroundColor: colors.primary, borderColor: colors.primary },
-  dayNumber: { fontSize: 15, color: colors.ink },
-  dayCount: { fontSize: 9, color: colors.muted },
+  today: {borderWidth: 1.5, borderColor: colors.primary},
+  daySelected: {backgroundColor: colors.primary, borderColor: colors.primary},
+  dayNumber: {fontSize: 13, fontWeight: '700', color: colors.ink},
+  dayCount: {
+    overflow: 'hidden',
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    borderRadius: 5,
+    backgroundColor: colors.primarySoft,
+    fontSize: 8,
+    fontWeight: '800',
+    color: colors.primaryDark,
+  },
   dayTextSelected: { color: colors.white },
   dayHeading: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: 6,
+    gap: 10,
+    marginTop: 4,
     marginBottom: 10,
+    padding: 12,
+    borderRadius: 15,
+    backgroundColor: colors.surfaceMuted,
+  },
+  dayHeadingIcon: {
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+    backgroundColor: colors.primarySoft,
+  },
+  dayHeadingCopy: {flex: 1, gap: 3},
+  dayEyebrow: {
+    fontSize: 8,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+    color: colors.muted,
+  },
+  dayCountBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: colors.primarySoft,
+  },
+  dayCountValue: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: colors.primaryDark,
   },
   dayTitle: { fontSize: 15, fontWeight: '800', color: colors.ink },
   activeFilters: {

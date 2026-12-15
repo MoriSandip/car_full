@@ -1,6 +1,6 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import { Modal } from 'react-native';
+import { Modal, StyleSheet, View } from 'react-native';
 import ApiRequestUi from '../app/components/mobile/api-request-ui';
 import {
   beginApiRequest,
@@ -28,6 +28,19 @@ describe('API request progress UI', () => {
     });
 
     expect(renderer?.root.findAllByType(Modal)).toHaveLength(1);
+    const modalStyles = renderer?.root
+      .findAllByType(View)
+      .map(node => StyleSheet.flatten(node.props.style ?? {}));
+    expect(
+      modalStyles?.some(style => style.justifyContent === 'flex-end'),
+    ).toBe(true);
+    expect(
+      modalStyles?.some(
+        style =>
+          style.borderTopLeftRadius === 12 &&
+          style.borderTopRightRadius === 12,
+      ),
+    ).toBe(true);
     const cancelButton = renderer?.root.findByProps({
       accessibilityLabel: 'Cancel confirmation',
     });

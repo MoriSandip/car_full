@@ -35,15 +35,6 @@ export const createStyles = () =>
       backgroundColor: '#111827',
       alignItems: 'center',
       justifyContent: 'center',
-
-      shadowColor: '#000',
-      shadowOffset: {
-        width: 0,
-        height: 4,
-      },
-      shadowOpacity: 0.12,
-      shadowRadius: 8,
-      elevation: 4,
     },
 
     logoText: {
@@ -84,15 +75,6 @@ export const createStyles = () =>
       borderRadius: scale(20),
       paddingHorizontal: scale(18),
       paddingVertical: scale(20),
-
-      shadowColor: '#000',
-      shadowOffset: {
-        width: 0,
-        height: 5,
-      },
-      shadowOpacity: 0.06,
-      shadowRadius: 15,
-      elevation: 3,
     },
 
     inputLabel: {
@@ -203,15 +185,6 @@ export const createStyles = () =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-
-      shadowColor: '#000',
-      shadowOffset: {
-        width: 0,
-        height: 2,
-      },
-      shadowOpacity: 0.03,
-      shadowRadius: 5,
-      elevation: 1,
     },
 
     socialText: {

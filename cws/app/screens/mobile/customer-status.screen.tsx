@@ -271,7 +271,7 @@ const CustomerStatusScreen = () => {
               </Text>
             </View>
             <View style={styles.detailButton}>
-              <Text style={styles.detailButton}>
+              <Text style={styles.detailButtonText}>
                 View cleaning progress
               </Text>
               <Feather name="chevron-right" size={17} color={colors.primary} />

@@ -194,28 +194,27 @@ export const NoInternetState = () => {
 };
 
 const customerDrawerItems: DrawerItem[] = [
-  { label: 'Home', route: 'CustomerMain', icon: 'home' },
-  {label: 'Notifications', route: 'NotificationScreen', icon: 'bell'},
-  { label: 'My bookings', route: 'CustomerBookings', icon: 'calendar' },
-  { label: 'Cleaning status', route: 'CustomerStatus', icon: 'activity' },
-  { label: 'Memberships', route: 'CustomerMemberships', icon: 'award' },
+  {label: 'Home', route: 'CustomerMain', icon: 'home'},
+  {label: 'My bookings', route: 'CustomerBookings', icon: 'calendar'},
+  {label: 'Cleaning status', route: 'CustomerStatus', icon: 'activity'},
+  {label: 'Memberships', route: 'CustomerMemberships', icon: 'award'},
   {
     label: 'Payment history',
     route: 'CustomerTransactions',
     icon: 'credit-card',
   },
-  { label: 'My wallet', route: 'CustomerWallet', icon: 'dollar-sign' },
+  {label: 'My wallet', route: 'CustomerWallet', icon: 'dollar-sign'},
   {label: 'Company', route: 'CustomerCompany', icon: 'briefcase'},
   {
     label: 'Complaints & Support',
     route: 'CustomerSupport',
     icon: 'life-buoy',
   },
+  {label: 'Notifications', route: 'NotificationScreen', icon: 'bell'},
 ];
 
 const workerDrawerItems: DrawerItem[] = [
-  { label: 'Home', route: 'WorkerMain', icon: 'home' },
-  {label: 'Notifications', route: 'NotificationScreen', icon: 'bell'},
+  {label: 'Home', route: 'WorkerMain', icon: 'home'},
   {
     label: 'Attendance report',
     route: 'WorkerAttendanceReport',
@@ -226,9 +225,10 @@ const workerDrawerItems: DrawerItem[] = [
     route: 'WorkerCashTransactions',
     icon: 'dollar-sign',
   },
-  { label: 'My profile', route: 'WorkerProfile', icon: 'user' },
+  {label: 'Leave', route: 'WorkerLeavePayroll', icon: 'calendar'},
+  {label: 'Payslips', route: 'WorkerPayslips', icon: 'file-text'},
   {label: 'Company', route: 'WorkerCompany', icon: 'briefcase'},
-  { label: 'Leave & payslips', route: 'WorkerLeavePayroll', icon: 'file-text' },
+  {label: 'Notifications', route: 'NotificationScreen', icon: 'bell'},
 ];
 
 type DrawerItem = {
@@ -241,6 +241,22 @@ const societyManagementDrawerItems: DrawerItem[] = [
   {label: 'Flat', route: 'CustomerFlat', icon: 'grid'},
   {label: 'Car', route: 'CustomerCar', icon: 'truck'},
 ];
+
+export const getDrawerMenuConfig = (role?: string) => ({
+  items:
+    role === 'CUSTOMER'
+      ? customerDrawerItems
+      : role === 'WORKER'
+        ? workerDrawerItems
+        : [],
+  showSocietyManagement: role === 'CUSTOMER',
+});
+
+const customerPrimaryDrawerRoutes = new Set<ScreenName>([
+  'CustomerMain',
+  'CustomerBookings',
+  'CustomerStatus',
+]);
 
 export const isCurrentDrawerDestination = (
   screenName: ScreenName,
@@ -276,7 +292,8 @@ const screenTitles: Record<string, string> = {
   WorkerCashTransactions: 'Cash transactions',
   WorkerProfile: 'Profile',
   WorkerCompany: 'Company',
-  WorkerLeavePayroll: 'Leave & payslips',
+  WorkerLeavePayroll: 'Leave',
+  WorkerPayslips: 'Payslips',
 };
 const tabScreenNames = new Set([
   'CustomerDashboard',
@@ -316,12 +333,8 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
         ? 'WorkerAttendance'
         : 'WorkerProfile';
   const isWorker = user?.role === 'WORKER';
-  const allDrawerItems =
-    user?.role === 'CUSTOMER'
-      ? customerDrawerItems
-      : isWorker
-      ? workerDrawerItems
-      : [];
+  const drawerMenuConfig = getDrawerMenuConfig(user?.role);
+  const allDrawerItems = drawerMenuConfig.items;
   const drawerItems = allDrawerItems.filter(item => {
     const requiredFeatures = routeCompanyFeatures(item.route);
     return (
@@ -329,15 +342,26 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
       Boolean(features && isCompanyRouteEnabled(features, item.route))
     );
   });
-  const societyDrawerItems = societyManagementDrawerItems.filter(item => {
-    const requiredFeatures = routeCompanyFeatures(item.route);
-    return (
-      requiredFeatures.length === 0 ||
-      Boolean(features && isCompanyRouteEnabled(features, item.route))
-    );
-  });
-  const submenuHeight = societyDrawerItems.length * 52 +
+  const primaryDrawerItems = isWorker
+    ? drawerItems
+    : drawerItems.filter(item => customerPrimaryDrawerRoutes.has(item.route));
+  const secondaryDrawerItems = isWorker
+    ? []
+    : drawerItems.filter(item => !customerPrimaryDrawerRoutes.has(item.route));
+  const societyDrawerItems = drawerMenuConfig.showSocietyManagement
+    ? societyManagementDrawerItems.filter(item => {
+        const requiredFeatures = routeCompanyFeatures(item.route);
+        return (
+          requiredFeatures.length === 0 ||
+          Boolean(features && isCompanyRouteEnabled(features, item.route))
+        );
+      })
+    : [];
+  const submenuHeight = societyDrawerItems.length * 54 +
     Math.max(0, societyDrawerItems.length - 1) * 6;
+  const isSocietyActive = societyDrawerItems.some(item =>
+    isCurrentDrawerDestination(item.route, activeRoute),
+  );
   const initials = user?.name
     ?.split(/\s+/)
     .filter(Boolean)
@@ -373,6 +397,7 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
       | 'WorkerCashTransactions'
       | 'WorkerProfile'
       | 'WorkerLeavePayroll'
+      | 'WorkerPayslips'
       | 'WorkerCompany'
       | 'NotificationScreen',
   ) => {
@@ -532,6 +557,9 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
       case 'WorkerLeavePayroll':
         resetWorkerStack('WorkerLeavePayroll');
         break;
+      case 'WorkerPayslips':
+        resetWorkerStack('WorkerPayslips');
+        break;
       case 'WorkerCompany':
         resetWorkerStack('WorkerCompany');
         break;
@@ -544,6 +572,56 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
   };
   const isActiveDrawerItem = (screenName: ScreenName) =>
     isCurrentDrawerDestination(screenName, activeRoute);
+  const renderDrawerItem = (item: DrawerItem) => {
+    const active = isActiveDrawerItem(item.route);
+    return (
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityState={{selected: active}}
+        key={item.route}
+        onPress={() => navigateFromDrawer(item.route)}
+        activeOpacity={0.82}
+        style={[
+          styles.drawerItem,
+          active && [
+            styles.drawerItemActive,
+            {backgroundColor: themePalette.paleBlue},
+          ],
+        ]}
+      >
+        <View
+          style={[
+            styles.drawerItemIcon,
+            {
+              backgroundColor: active
+                ? themePalette.surface
+                : themePalette.canvas,
+            },
+          ]}
+        >
+          <Feather
+            name={item.icon}
+            size={18}
+            color={active ? themePalette.primaryDark : themePalette.primary}
+          />
+        </View>
+        <Text
+          style={[
+            styles.drawerItemText,
+            {color: active ? themePalette.primaryDark : themePalette.ink},
+            active && styles.drawerItemTextActive,
+          ]}
+        >
+          {translateText(language, item.label)}
+        </Text>
+        <Feather
+          name="chevron-right"
+          size={17}
+          color={active ? themePalette.primary : themePalette.muted}
+        />
+      </TouchableOpacity>
+    );
+  };
 
   return (
     <DrawerContext.Provider
@@ -582,11 +660,22 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
               },
             ]}
           >
-            <View style={styles.drawerHeader}>
+            <View
+              style={[
+                styles.drawerHeader,
+                {
+                  backgroundColor: themePalette.surfaceMuted,
+                  borderColor: themePalette.border,
+                },
+              ]}
+            >
               <View style={[styles.drawerAvatar, {backgroundColor: themePalette.paleBlue}]}>
                 <Text style={[styles.drawerAvatarText, {color: themePalette.primaryDark}]}>{initials || 'CW'}</Text>
               </View>
               <View style={styles.drawerIdentity}>
+                <Text style={[styles.drawerRole, {color: themePalette.primary}]}>
+                  {translateText(language, isWorker ? 'WORKER ACCOUNT' : 'CUSTOMER ACCOUNT')}
+                </Text>
                 <Text style={[styles.drawerName, {color: themePalette.ink}]} numberOfLines={1}>
                   {translateText(language, user?.name || 'CarWash user')}
                 </Text>
@@ -604,7 +693,7 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
               </TouchableOpacity>
             </View>
             <Text style={[styles.drawerSection, {color: themePalette.muted}]}>
-              {translateText(language, 'YOUR ACCOUNT')}
+              {translateText(language, isWorker ? 'WORKER WORKFLOW' : 'CUSTOMER WORKFLOW')}
             </Text>
             <ScrollView
               style={styles.drawerItems}
@@ -612,31 +701,68 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
             >
+              {primaryDrawerItems.map(renderDrawerItem)}
               {societyDrawerItems.length ? (
                 <>
                   <TouchableOpacity
                     accessibilityRole="button"
                     accessibilityLabel="Society Management"
-                    accessibilityState={{expanded: societyManagementExpanded}}
+                    accessibilityState={{
+                      expanded: societyManagementExpanded,
+                      selected: isSocietyActive,
+                    }}
                     onPress={() =>
                       setSocietyManagementExpanded(value => !value)
                     }
                     activeOpacity={0.82}
                     style={[
                       styles.drawerItem,
-                      societyDrawerItems.some(item =>
-                        isActiveDrawerItem(item.route),
-                      ) && {backgroundColor: themePalette.paleBlue},
+                      isSocietyActive && {
+                        backgroundColor: themePalette.paleBlue,
+                      },
                     ]}
                   >
-                    <Feather name="layers" size={18} color={themePalette.primary} />
-                    <Text style={[styles.drawerItemText, {color: themePalette.ink}]}>
+                    <View
+                      style={[
+                        styles.drawerItemIcon,
+                        {
+                          backgroundColor: isSocietyActive
+                            ? themePalette.surface
+                            : themePalette.canvas,
+                        },
+                      ]}
+                    >
+                      <Feather
+                        name="layers"
+                        size={18}
+                        color={
+                          isSocietyActive
+                            ? themePalette.primaryDark
+                            : themePalette.primary
+                        }
+                      />
+                    </View>
+                    <Text
+                      style={[
+                        styles.drawerItemText,
+                        {
+                          color: isSocietyActive
+                            ? themePalette.primaryDark
+                            : themePalette.ink,
+                        },
+                        isSocietyActive && styles.drawerItemTextActive,
+                      ]}
+                    >
                       {translateText(language, 'Society Management')}
                     </Text>
                     <Feather
                       name={societyManagementExpanded ? 'chevron-down' : 'chevron-right'}
                       size={17}
-                      color={themePalette.muted}
+                      color={
+                        isSocietyActive
+                          ? themePalette.primary
+                          : themePalette.muted
+                      }
                     />
                   </TouchableOpacity>
                   {societyDrawerItems.length ? (
@@ -656,6 +782,9 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
                       {societyDrawerItems.map(item => (
                         <TouchableOpacity
                           accessibilityRole="button"
+                          accessibilityState={{
+                            selected: isActiveDrawerItem(item.route),
+                          }}
                           key={item.route}
                           onPress={() => navigateFromDrawer(item.route)}
                           activeOpacity={0.82}
@@ -667,15 +796,35 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
                             },
                           ]}
                         >
-                          <Feather
-                            name={item.icon}
-                            size={18}
-                            color={themePalette.primary}
-                          />
+                          <View
+                            style={[
+                              styles.drawerItemIcon,
+                              styles.drawerSubItemIcon,
+                              {
+                                backgroundColor: isActiveDrawerItem(item.route)
+                                  ? themePalette.surface
+                                  : themePalette.canvas,
+                              },
+                            ]}
+                          >
+                            <Feather
+                              name={item.icon}
+                              size={16}
+                              color={
+                                isActiveDrawerItem(item.route)
+                                  ? themePalette.primaryDark
+                                  : themePalette.primary
+                              }
+                            />
+                          </View>
                           <Text
                             style={[
                               styles.drawerItemText,
-                              {color: themePalette.ink},
+                              {
+                                color: isActiveDrawerItem(item.route)
+                                  ? themePalette.primaryDark
+                                  : themePalette.ink,
+                              },
                               isActiveDrawerItem(item.route) &&
                                 styles.drawerItemTextActive,
                             ]}
@@ -693,45 +842,7 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
                   ) : null}
                 </>
               ) : null}
-              {drawerItems.map(item => (
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  key={item.route}
-                  onPress={() => navigateFromDrawer(item.route)}
-                  activeOpacity={0.82}
-                  style={[
-                    styles.drawerItem,
-                    isActiveDrawerItem(item.route) && {
-                      ...styles.drawerItemActive,
-                      backgroundColor: themePalette.paleBlue,
-                    },
-                  ]}
-                >
-                  <Feather
-                    name={item.icon}
-                    size={18}
-                    color={themePalette.primary}
-                  />
-                  <Text
-                    style={[
-                      styles.drawerItemText,
-                      {color: themePalette.ink},
-                      isActiveDrawerItem(item.route) &&
-                        styles.drawerItemTextActive,
-                      isActiveDrawerItem(item.route) && {
-                        color: themePalette.primaryDark,
-                      },
-                    ]}
-                  >
-                    {translateText(language, item.label)}
-                  </Text>
-                  <Feather
-                    name="chevron-right"
-                    size={17}
-                    color={themePalette.muted}
-                  />
-                </TouchableOpacity>
-              ))}
+              {secondaryDrawerItems.map(renderDrawerItem)}
             </ScrollView>
             <TouchableOpacity
               accessibilityRole="button"
@@ -741,7 +852,10 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
               }}
               style={[
                 styles.signOut,
-                { backgroundColor: themePalette.dangerSoft },
+                {
+                  backgroundColor: themePalette.dangerSoft,
+                  borderColor: themePalette.dangerSoft,
+                },
               ]}
             >
               <Feather name="log-out" size={18} color={themePalette.danger} />
@@ -1017,14 +1131,30 @@ export const PageTitle = ({
 type MobileTextFieldProps = TextInputProps & {
   invalid?: boolean;
   error?: string;
+  label?: string | null;
 };
 
 export const TextField = (props: MobileTextFieldProps) => {
   const { palette: themePalette, language } = useMobileSettings();
   const {focusProgress, animateFocus} = useInputFocusProgress();
-  const {style, invalid, error, onFocus, onBlur, ...inputProps} = props;
+  const {
+    style,
+    invalid,
+    error,
+    label,
+    onFocus,
+    onBlur,
+    ...inputProps
+  } = props;
+  const visibleLabel =
+    label === null ? '' : label || inputProps.accessibilityLabel || inputProps.placeholder;
   return (
     <View style={styles.inputContainer}>
+      {visibleLabel ? (
+        <Text style={[styles.fieldLabel, {color: themePalette.ink}]}>
+          {translateText(language, visibleLabel)}
+        </Text>
+      ) : null}
       <TextInput
         placeholderTextColor={themePalette.muted}
         selectionColor={themePalette.primary}
@@ -1075,6 +1205,15 @@ export const TextField = (props: MobileTextFieldProps) => {
       ) : null}
     </View>
   );
+};
+
+export const FormFieldError = ({message}: {message?: string}) => {
+  const {palette: themePalette, language} = useMobileSettings();
+  return message ? (
+    <Text style={[styles.fieldError, {color: themePalette.danger}]}>
+      {translateText(language, message)}
+    </Text>
+  ) : null;
 };
 
 const useInputFocusProgress = () => {
@@ -1166,7 +1305,10 @@ export const SearchFilterBar = ({
       accessibilityLabel={filterAccessibilityLabel}
       onPress={onFilterPress}
       activeOpacity={0.82}
-      style={styles.searchFilterButton}
+      style={[
+        styles.searchFilterButton,
+        {backgroundColor: themePalette.primary},
+      ]}
     >
       <Feather name="sliders" size={17} color={themePalette.white} />
       <Text style={styles.searchFilterButtonText}>
@@ -1247,6 +1389,60 @@ export const ActionButton = ({
   );
 };
 
+export const IconActionButton = ({
+  accessibilityLabel,
+  icon,
+  onPress,
+  disabled = false,
+  variant = 'secondary',
+  style,
+}: {
+  accessibilityLabel: string;
+  icon: React.ComponentProps<typeof Feather>['name'];
+  onPress: TouchableOpacityProps['onPress'];
+  disabled?: boolean;
+  variant?: 'primary' | 'secondary' | 'danger';
+  style?: StyleProp<ViewStyle>;
+}) => {
+  const {palette: themePalette, language} = useMobileSettings();
+  const iconColor =
+    variant === 'danger' ? themePalette.danger : themePalette.primaryDark;
+  const buttonColors =
+    variant === 'primary'
+      ? {
+          backgroundColor: themePalette.primarySoft,
+          borderColor: themePalette.primarySoft,
+        }
+      : variant === 'danger'
+      ? {
+          backgroundColor: themePalette.dangerSoft,
+          borderColor: themePalette.dangerSoft,
+        }
+      : {
+          backgroundColor: themePalette.surface,
+          borderColor: themePalette.border,
+        };
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={translateText(language, accessibilityLabel)}
+      accessibilityState={{disabled}}
+      disabled={disabled}
+      onPress={onPress}
+      activeOpacity={0.76}
+      hitSlop={6}
+      style={[
+        styles.iconActionButton,
+        buttonColors,
+        disabled && styles.iconActionButtonDisabled,
+        style,
+      ]}
+    >
+      <Feather name={icon} size={19} color={iconColor} />
+    </TouchableOpacity>
+  );
+};
+
 export type FilterSheetGroup = {
   key: string;
   title: string;
@@ -1282,6 +1478,14 @@ export const FilterBottomSheet = ({
         { backgroundColor: themePalette.surface },
       ]}
     >
+      <View style={styles.sheetHandleContainer}>
+        <View
+          style={[
+            styles.sheetHandle,
+            {backgroundColor: themePalette.borderStrong},
+          ]}
+        />
+      </View>
       <View style={styles.filterSheetHeader}>
         <View
           style={[
@@ -1325,84 +1529,122 @@ export const FilterBottomSheet = ({
           <Feather name="x" size={18} color={themePalette.ink} />
         </TouchableOpacity>
       </View>
-      {groups.map(group => (
-        <View key={group.key} style={styles.filterGroup}>
-          <Text
-            style={[
-              styles.filterSectionLabel,
-              { color: themePalette.muted },
-            ]}
-          >
-            {translateText(language, group.title.toUpperCase())}
-          </Text>
-          <View style={styles.filterOptions}>
-            {group.options.map(option => {
-              const selected = group.value === option.value;
-              return (
-                <TouchableOpacity
-                  key={option.value || 'all'}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected }}
-                  onPress={() => group.onChange(option.value)}
-                  style={[
-                    styles.filterOption,
-                    {
-                      borderColor: themePalette.border,
-                      backgroundColor: themePalette.surface,
-                    },
-                    selected && [
-                      styles.filterOptionSelected,
-                      {
-                        borderColor: themePalette.primary,
-                        backgroundColor: themePalette.paleBlue,
-                      },
-                    ],
-                  ]}
-                >
-                  <Text
+      <ScrollView
+        style={styles.filterGroupsScroll}
+        contentContainerStyle={styles.filterGroupsContent}
+        keyboardShouldPersistTaps="handled"
+        nestedScrollEnabled
+        showsVerticalScrollIndicator={false}
+      >
+        {groups.map(group => (
+          <View key={group.key} style={styles.filterGroup}>
+            <Text
+              style={[
+                styles.filterSectionLabel,
+                { color: themePalette.muted },
+              ]}
+            >
+              {translateText(language, group.title.toUpperCase())}
+            </Text>
+            <View style={styles.filterOptions}>
+              {group.options.map(option => {
+                const selected = group.value === option.value;
+                return (
+                  <TouchableOpacity
+                    key={option.value || 'all'}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    onPress={() => group.onChange(option.value)}
                     style={[
-                      styles.filterOptionText,
-                      { color: themePalette.ink },
+                      styles.filterOption,
+                      {
+                        borderColor: themePalette.border,
+                        backgroundColor: themePalette.surface,
+                      },
                       selected && [
-                        styles.filterOptionTextSelected,
-                        { color: themePalette.primaryDark },
+                        styles.filterOptionSelected,
+                        {
+                          borderColor: themePalette.primary,
+                          backgroundColor: themePalette.paleBlue,
+                        },
                       ],
                     ]}
                   >
-                    {translateText(language, option.label)}
-                  </Text>
-                  <Feather
-                    name={selected ? 'check-circle' : 'circle'}
-                    size={19}
-                    color={
-                      selected ? themePalette.primary : themePalette.muted
-                    }
-                  />
-                </TouchableOpacity>
-              );
-            })}
+                    <Text
+                      style={[
+                        styles.filterOptionText,
+                        { color: themePalette.ink },
+                        selected && [
+                          styles.filterOptionTextSelected,
+                          { color: themePalette.primaryDark },
+                        ],
+                      ]}
+                    >
+                      {translateText(language, option.label)}
+                    </Text>
+                    <Feather
+                      name={selected ? 'check-circle' : 'circle'}
+                      size={19}
+                      color={
+                        selected ? themePalette.primary : themePalette.muted
+                      }
+                    />
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           </View>
-        </View>
-      ))}
+        ))}
+      </ScrollView>
       <View style={styles.filterActions}>
-        <ActionButton
-          title="Reset"
-          variant="secondary"
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Reset filters"
           onPress={() => {
             groups.forEach(group => group.onChange(group.defaultValue));
             onReset?.();
             setVisible(false);
           }}
-          style={styles.filterResetButton}
-        />
-        <ActionButton
-          title="Apply filter"
+          style={[
+            styles.filterActionButton,
+            styles.filterResetButton,
+            {
+              backgroundColor: themePalette.surface,
+              borderColor: themePalette.border,
+            },
+          ]}
+        >
+          <Feather name="rotate-ccw" size={16} color={themePalette.muted} />
+          <Text
+            style={[
+              styles.filterActionText,
+              {color: themePalette.ink},
+            ]}
+          >
+            {translateText(language, 'Reset')}
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Apply filters"
           onPress={() => {
             onApply();
             setVisible(false);
           }}
-          style={styles.filterApplyButton}
-        />
+          style={[
+            styles.filterActionButton,
+            styles.filterApplyButton,
+            {
+              backgroundColor: themePalette.primary,
+              borderColor: themePalette.primary,
+            },
+          ]}
+        >
+          <Feather name="check" size={17} color={themePalette.white} />
+          <Text style={[styles.filterActionText, {color: themePalette.white}]}>
+            {translateText(language, 'Apply filters')}
+          </Text>
+        </TouchableOpacity>
       </View>
     </View>
   </BottomSheet>
@@ -1783,7 +2025,27 @@ export const DetailsSheet = ({
           {backgroundColor: themePalette.surface},
         ]}
       >
+        <View style={styles.sheetHandleContainer}>
+          <View
+            style={[
+              styles.sheetHandle,
+              {backgroundColor: themePalette.borderStrong},
+            ]}
+          />
+        </View>
         <View style={styles.detailsSheetHeader}>
+          <View
+            style={[
+              styles.detailsSheetHeaderIcon,
+              {backgroundColor: themePalette.paleBlue},
+            ]}
+          >
+            <Feather
+              name="file-text"
+              size={17}
+              color={themePalette.primary}
+            />
+          </View>
           <Text
             style={[
               styles.detailsSheetTitle,
@@ -1910,25 +2172,28 @@ const styles = StyleSheet.create({
     width: '84%',
     maxWidth: 350,
     height: '100%',
-    paddingTop: 54,
-    paddingHorizontal: 20,
-    paddingBottom: 26,
+    paddingTop: 52,
+    paddingHorizontal: 16,
+    paddingBottom: 20,
     backgroundColor: palette.white,
-    borderTopRightRadius: 12,
-    borderBottomRightRadius: 12,
+    borderTopRightRadius: 22,
+    borderBottomRightRadius: 22,
   },
   drawerHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    marginBottom: 32,
+    marginBottom: 22,
+    padding: 13,
+    borderWidth: 1,
+    borderRadius: 18,
   },
   drawerAvatar: {
-    width: 48,
-    height: 48,
+    width: 52,
+    height: 52,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 16,
     backgroundColor: palette.paleBlue,
   },
   drawerAvatarText: {
@@ -1936,8 +2201,13 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: palette.primaryDark,
   },
-  drawerIdentity: { flex: 1, gap: 3 },
-  drawerName: { fontSize: 15, fontWeight: '800', color: palette.ink },
+  drawerIdentity: {flex: 1, minWidth: 0, gap: 3},
+  drawerRole: {
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.9,
+  },
+  drawerName: {fontSize: 15, fontWeight: '800', color: palette.ink},
   drawerEmail: { fontSize: 12, color: palette.muted },
   closeButton: {
     width: 38,
@@ -1948,24 +2218,32 @@ const styles = StyleSheet.create({
     backgroundColor: palette.canvas,
   },
   drawerSection: {
-    marginBottom: 10,
+    marginBottom: 12,
     fontSize: 10,
     fontWeight: '800',
-    letterSpacing: 1,
+    letterSpacing: 1.1,
     color: palette.muted,
   },
   drawerItems: {flex: 1, minHeight: 0},
-  drawerItemsContent: {gap: 6, paddingBottom: 8},
+  drawerItemsContent: {gap: 8, paddingBottom: 10},
   drawerItem: {
-    minHeight: 52,
+    minHeight: 54,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 13,
-    paddingHorizontal: 12,
+    gap: 11,
+    paddingHorizontal: 9,
+    borderRadius: 16,
+  },
+  drawerItemIcon: {
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
     borderRadius: 12,
   },
-  drawerSubItem: {marginLeft: 12, paddingLeft: 14},
-  drawerSubmenuAnimated: {overflow: 'hidden'},
+  drawerSubItemIcon: {width: 34, height: 34},
+  drawerSubItem: {marginLeft: 12, paddingLeft: 8},
+  drawerSubmenuAnimated: {gap: 6, overflow: 'hidden'},
   drawerItemActive: { backgroundColor: palette.paleBlue },
   drawerItemText: {
     flex: 1,
@@ -1975,14 +2253,15 @@ const styles = StyleSheet.create({
   },
   drawerItemTextActive: { color: palette.primaryDark, fontWeight: '800' },
   signOut: {
-    minHeight: 50,
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     marginTop: 'auto',
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    backgroundColor: '#000000',
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderRadius: 16,
+    backgroundColor: palette.dangerSoft,
   },
   signOutText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
   input: {
@@ -1997,6 +2276,7 @@ const styles = StyleSheet.create({
   },
   inputContainer: {position: 'relative'},
   fieldGroup: {gap: 5},
+  fieldLabel: {marginBottom: 6, fontSize: 12, lineHeight: 17, fontWeight: '700'},
   fieldError: { fontSize: 12, lineHeight: 17, fontWeight: '600' },
   inputFocusRing: {
     position: 'absolute',
@@ -2106,17 +2386,12 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   cardSurface: {
-    borderRadius: 16,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: palette.border,
-    shadowColor: '#18312E',
-    shadowOffset: {width: 0, height: 5},
-    shadowOpacity: 0.055,
-    shadowRadius: 14,
-    elevation: 2,
   },
   listItemTouchableOpacity: {
-    borderRadius: 12,
+    borderRadius: 18,
     overflow: 'hidden',
   },
   stateContainer: {
@@ -2159,23 +2434,39 @@ const styles = StyleSheet.create({
   detailsSheet: {
     maxHeight: '92%',
     minHeight: 180,
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingTop: 16,
+    gap: 14,
+    paddingHorizontal: 18,
+    paddingTop: 10,
     paddingBottom: 24,
     borderTopLeftRadius: 12,
     borderTopRightRadius: 12,
     backgroundColor: palette.white,
   },
+  sheetHandleContainer: {
+    alignItems: 'center',
+    paddingTop: 2,
+  },
+  sheetHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+  },
   detailsSheetDark: { backgroundColor: '#FFFFFF' },
   detailsSheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
+  },
+  detailsSheetHeaderIcon: {
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 13,
   },
   detailsSheetTitle: {
     flex: 1,
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: '800',
     color: palette.ink,
   },
@@ -2192,13 +2483,20 @@ const styles = StyleSheet.create({
   detailsSheetScroll: { flexShrink: 1 },
   detailsSheetContent: { gap: 12, paddingBottom: 8 },
   filterSheet: {
-    gap: 14,
-    padding: 20,
-    paddingBottom: 30,
+    maxHeight: '88%',
+    gap: 12,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    paddingBottom: 24,
     borderTopLeftRadius: 12,
     borderTopRightRadius: 12,
     backgroundColor: palette.white,
   },
+  filterGroupsScroll: {
+    flexShrink: 1,
+    maxHeight: '62%',
+  },
+  filterGroupsContent: {gap: 14, paddingBottom: 2},
   filterSheetHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   filterSheetIcon: {
     width: 40,
@@ -2229,14 +2527,14 @@ const styles = StyleSheet.create({
   },
   filterOptions: { gap: 7 },
   filterOption: {
-    minHeight: 46,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 12,
     borderWidth: 1,
     borderColor: palette.border,
-    borderRadius: 12,
+    borderRadius: 14,
     backgroundColor: palette.white,
   },
   filterOptionSelected: {
@@ -2245,20 +2543,38 @@ const styles = StyleSheet.create({
   },
   filterOptionText: { fontSize: 13, fontWeight: '600', color: palette.ink },
   filterOptionTextSelected: { color: palette.primaryDark, fontWeight: '800' },
-  filterActions: { flexDirection: 'row', gap: 9, marginTop: 3 },
-  filterResetButton: { flex: 1 },
-  filterApplyButton: { flex: 1.5 },
+  filterActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 2,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: palette.border,
+  },
+  filterActionButton: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderRadius: 14,
+  },
+  filterActionText: {fontSize: 13, fontWeight: '800'},
+  filterResetButton: {flex: 1},
+  filterApplyButton: {flex: 1.35, borderColor: palette.primary},
   searchFilterBar: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   searchFieldContainer: {flex: 1, minWidth: 0, position: 'relative'},
   searchField: {
-    height: 44,
+    height: 46,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 11,
     borderWidth: 1,
     borderColor: palette.border,
-    borderRadius: 12,
+    borderRadius: 14,
     backgroundColor: palette.white,
   },
   searchFocusRing: {
@@ -2285,15 +2601,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   searchFilterButton: {
-    minWidth: 88,
-    height: 44,
+    minWidth: 92,
+    height: 46,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
     paddingHorizontal: 10,
-    borderRadius: 12,
-    backgroundColor: '#000000',
+    borderRadius: 14,
+    backgroundColor: palette.primary,
   },
   searchFilterButtonText: {
     fontSize: 12,
@@ -2306,4 +2622,13 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: palette.white,
   },
+  iconActionButton: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: 15,
+  },
+  iconActionButtonDisabled: {opacity: 0.48},
 });

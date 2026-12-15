@@ -21,6 +21,8 @@ import {
   Card,
   colors,
   DetailsSheet,
+  FormFieldError,
+  IconActionButton,
   InfoMessage,
   LoadingMessage,
   ListItemTouchableOpacity,
@@ -130,9 +132,9 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
           activeOpacity={0.8}
           style={styles.bookButton}
         >
-          <Feather name="calendar" size={17} color={colors.white} />
+          <Feather name="calendar" size={17} color={colors.primaryDark} />
           <Text style={styles.bookButtonText}>Book a wash</Text>
-          <Feather name="arrow-up-right" size={17} color={colors.white} />
+          <Feather name="arrow-up-right" size={17} color={colors.primaryDark} />
         </TouchableOpacity>
       </View>
 
@@ -339,9 +341,11 @@ export const BookingPreview = ({
   const [datePickerVisible, setDatePickerVisible] = useState(false);
   const [rescheduleDate, setRescheduleDate] = useState('');
   const [rescheduleError, setRescheduleError] = useState('');
+  const [rescheduleDateError, setRescheduleDateError] = useState('');
   const [rating, setRating] = useState(0);
   const [review, setReview] = useState('');
   const [reviewError, setReviewError] = useState('');
+  const [ratingError, setRatingError] = useState('');
   const [completionCode, setCompletionCode] = useState('');
   const [satisfactionError, setSatisfactionError] = useState('');
   const [detailsVisible, setDetailsVisible] = useState(false);
@@ -399,6 +403,19 @@ export const BookingPreview = ({
       : booking.paymentMethod === 'Cash' && booking.paymentStatus !== 'Paid'
       ? 'Cash due on service day'
       : booking.paymentStatus || 'Payment pending';
+  const canPayOnline =
+    booking.paymentType === 'Individual' &&
+    booking.paymentMethod !== 'Cash' &&
+    booking.paymentStatus !== 'Paid' &&
+    !['Cancelled', 'Completed'].includes(booking.status);
+  const canRescheduleBooking = ![
+    'Completed',
+    'Cancelled',
+    'InProgress',
+  ].includes(booking.status);
+  const canSetReminder = Boolean(
+    onMonthlyReminder && booking.status !== 'Cancelled',
+  );
   const availabilityRange = singleDayAvailabilityRange(rescheduleDate);
   const slotsQuery = useGetAvailableSlotsQuery(
     { serviceId, societyId, ...availabilityRange },
@@ -468,18 +485,19 @@ export const BookingPreview = ({
 
   const saveReschedule = async () => {
     if (!rescheduleDate || availableSlots.length === 0) {
-      setRescheduleError('Choose an available service date.');
+      setRescheduleDateError('Choose an available service date.');
       return;
     }
     try {
       setRescheduleError('');
+      setRescheduleDateError('');
       await updateBooking({
         id: booking._id,
         body: {
           bookingDate: rescheduleDate,
         },
       }).unwrap();
-      setRescheduling(false);
+      closeReschedule();
     } catch (error) {
       setRescheduleError(
         (error as { data?: { message?: string } }).data?.message ||
@@ -489,11 +507,12 @@ export const BookingPreview = ({
   };
   const saveReview = async () => {
     if (!rating) {
-      setReviewError('Choose a rating from 1 to 5 stars.');
+      setRatingError('Choose a rating from 1 to 5 stars.');
       return;
     }
     try {
       setReviewError('');
+      setRatingError('');
       await submitReview({
         id: booking._id,
         rating,
@@ -523,6 +542,25 @@ export const BookingPreview = ({
     } catch (error) {
       setSatisfactionError(errorMessage(error));
     }
+  };
+  const resetDetailsForm = () => {
+    setRating(0);
+    setReview('');
+    setReviewError('');
+    setRatingError('');
+    setCompletionCode('');
+    setSatisfactionError('');
+  };
+  const closeDetails = (visible: boolean) => {
+    setDetailsVisible(visible);
+    if (!visible) resetDetailsForm();
+  };
+  const closeReschedule = () => {
+    setRescheduling(false);
+    setDatePickerVisible(false);
+    setRescheduleDate('');
+    setRescheduleDateError('');
+    setRescheduleError('');
   };
 
   return (
@@ -601,12 +639,12 @@ export const BookingPreview = ({
         onPress={() => setDetailsVisible(true)}
         style={styles.manageLink}
       >
-        <Text style={styles.manageLink}>View booking details</Text>
+        <Text style={styles.manageLinkText}>View booking details</Text>
         <Feather name="chevron-right" size={16} color={colors.primary} />
       </ListItemTouchableOpacity>
       <DetailsSheet
         visible={detailsVisible}
-        setVisible={setDetailsVisible}
+        setVisible={closeDetails}
         title="Booking details & work timeline"
       >
         <View style={styles.bookingDetailHero}>
@@ -777,55 +815,64 @@ export const BookingPreview = ({
             <Text style={styles.body}>A worker has not been assigned yet.</Text>
           )}
         </View>
-        {booking.paymentType === 'Individual' &&
-        booking.paymentMethod !== 'Cash' &&
-        booking.paymentStatus !== 'Paid' &&
-        !['Cancelled', 'Completed'].includes(booking.status) ? (
-          <>
-            <ActionButton
-              title={
-                checkoutState.isLoading ? 'Opening checkout...' : 'Pay online'
-              }
-              onPress={payOnline}
-              disabled={checkoutState.isLoading}
-            />
-            <ActionButton
-              title={
-                walletPaymentState.isLoading ? 'Paying…' : 'Pay with wallet'
-              }
-              variant="secondary"
-              onPress={payWithWalletBalance}
-              disabled={walletPaymentState.isLoading}
-            />
-          </>
-        ) : null}
-        {!['Completed', 'Cancelled', 'InProgress'].includes(booking.status) ? (
-          <ActionButton
-            title="Reschedule"
-            variant="secondary"
-            onPress={() => {
-              const date = new Date();
-              setRescheduleDate(
-                `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(
-                  2,
-                  '0',
-                )}-${String(date.getDate()).padStart(2, '0')}`,
-              );
-              setRescheduleError('');
-              setDetailsVisible(false);
-              setRescheduling(true);
-            }}
-          />
-        ) : null}
-        {onMonthlyReminder && booking.status !== 'Cancelled' ? (
-          <ActionButton
-            title="Set monthly rebooking reminder"
-            variant="secondary"
-            onPress={() => {
-              setDetailsVisible(false);
-              onMonthlyReminder(booking);
-            }}
-          />
+        {canPayOnline || canRescheduleBooking || canSetReminder ? (
+          <View style={styles.bookingDetailActions}>
+            {canPayOnline ? (
+              <>
+                <IconActionButton
+                  accessibilityLabel={
+                    checkoutState.isLoading
+                      ? 'Opening checkout'
+                      : 'Pay online'
+                  }
+                  icon="credit-card"
+                  onPress={payOnline}
+                  disabled={checkoutState.isLoading}
+                />
+                <IconActionButton
+                  accessibilityLabel={
+                    walletPaymentState.isLoading
+                      ? 'Paying with wallet'
+                      : 'Pay with wallet'
+                  }
+                  icon="briefcase"
+                  onPress={payWithWalletBalance}
+                  disabled={walletPaymentState.isLoading}
+                />
+              </>
+            ) : null}
+            {canRescheduleBooking ? (
+              <IconActionButton
+                accessibilityLabel="Reschedule booking"
+                icon="calendar"
+                onPress={() => {
+                  const date = new Date();
+                  setRescheduleDate(
+                    `${date.getFullYear()}-${String(
+                      date.getMonth() + 1,
+                    ).padStart(2, '0')}-${String(date.getDate()).padStart(
+                      2,
+                      '0',
+                    )}`,
+                  );
+                  setRescheduleError('');
+                  setRescheduleDateError('');
+                  closeDetails(false);
+                  setRescheduling(true);
+                }}
+              />
+            ) : null}
+            {canSetReminder && onMonthlyReminder ? (
+              <IconActionButton
+                accessibilityLabel="Set monthly rebooking reminder"
+                icon="bell"
+                onPress={() => {
+                  closeDetails(false);
+                  onMonthlyReminder(booking);
+                }}
+              />
+            ) : null}
+          </View>
         ) : null}
         <View style={styles.bookingDetailsSection}>
           <View style={styles.bookingSectionHeading}>
@@ -936,16 +983,18 @@ export const BookingPreview = ({
           booking.paymentStatus === 'Paid' &&
           (booking.cashCollectionStatus === 'Received' ||
             !booking.cashCollectionStatus) ? (
-            <ActionButton
-              title={
-                receiptState.isLoading
-                  ? 'Preparing receipt...'
-                  : 'Download cash receipt PDF'
-              }
-              variant="secondary"
-              onPress={downloadCashReceipt}
-              disabled={receiptState.isLoading}
-            />
+            <View style={styles.bookingDetailActions}>
+              <IconActionButton
+                accessibilityLabel={
+                  receiptState.isLoading
+                    ? 'Preparing cash receipt'
+                    : 'Download cash receipt PDF'
+                }
+                icon="download"
+                onPress={downloadCashReceipt}
+                disabled={receiptState.isLoading}
+              />
+            </View>
           ) : null}
         </View>
         {booking.status === 'InProgress' ? (
@@ -956,16 +1005,18 @@ export const BookingPreview = ({
                 Service completion code
               </Text>
             </View>
-            <ActionButton
-              title={
-                completionCodeState.isLoading
-                  ? 'Generating code...'
-                  : 'Show one-time code'
-              }
-              variant="secondary"
-              onPress={requestCompletionOtp}
-              disabled={completionCodeState.isLoading}
-            />
+            <View style={styles.bookingDetailActions}>
+              <IconActionButton
+                accessibilityLabel={
+                  completionCodeState.isLoading
+                    ? 'Generating completion code'
+                    : 'Show one-time completion code'
+                }
+                icon="key"
+                onPress={requestCompletionOtp}
+                disabled={completionCodeState.isLoading}
+              />
+            </View>
             {completionCode ? (
               <InfoMessage
                 text={`Give this code to your worker: ${completionCode}. It expires in 10 minutes.`}
@@ -996,18 +1047,19 @@ export const BookingPreview = ({
               <>
                 <Text style={styles.body}>Are you satisfied with this service?</Text>
                 <View style={styles.satisfactionActions}>
-                  <ActionButton
-                    title="Satisfied"
+                  <IconActionButton
+                    accessibilityLabel="Confirm that you are satisfied"
+                    icon="thumbs-up"
                     onPress={() => saveSatisfaction('Satisfied')}
                     disabled={satisfactionState.isLoading}
-                    style={styles.satisfactionAction}
+                    variant="primary"
                   />
-                  <ActionButton
-                    title="Needs follow-up"
-                    variant="secondary"
+                  <IconActionButton
+                    accessibilityLabel="Request service follow-up"
+                    icon="thumbs-down"
                     onPress={() => saveSatisfaction('NeedsFollowUp')}
                     disabled={satisfactionState.isLoading}
-                    style={styles.satisfactionAction}
+                    variant="danger"
                   />
                 </View>
               </>
@@ -1047,7 +1099,10 @@ export const BookingPreview = ({
                     accessibilityRole="button"
                     accessibilityLabel={`${value} stars`}
                     accessibilityState={{ selected: rating === value }}
-                    onPress={() => setRating(value)}
+                    onPress={() => {
+                      setRating(value);
+                      setRatingError('');
+                    }}
                   >
                     <Text style={styles.ratingStar}>
                       {value <= rating ? '★' : '☆'}
@@ -1055,6 +1110,7 @@ export const BookingPreview = ({
                   </TouchableOpacity>
                 ))}
               </View>
+              <FormFieldError message={ratingError} />
               <TextField
                 placeholder="Write a review (optional)"
                 value={review}
@@ -1065,27 +1121,33 @@ export const BookingPreview = ({
               {reviewError ? (
                 <InfoMessage text={reviewError} variant="error" />
               ) : null}
-              <ActionButton
-                title={
-                  reviewState.isLoading ? 'Submitting...' : 'Submit review'
-                }
-                onPress={saveReview}
-                disabled={reviewState.isLoading}
-              />
+              <View style={styles.bookingDetailActions}>
+                <IconActionButton
+                  accessibilityLabel={
+                    reviewState.isLoading
+                      ? 'Submitting review'
+                      : 'Submit review'
+                  }
+                  icon="star"
+                  onPress={saveReview}
+                  disabled={reviewState.isLoading}
+                  variant="primary"
+                />
+              </View>
             </View>
           )
         ) : null}
-        <ActionButton
-          title="Close details"
-          variant="secondary"
-          onPress={() => setDetailsVisible(false)}
-        />
       </DetailsSheet>
       {!['Completed', 'Cancelled', 'InProgress'].includes(booking.status) ? (
         <>
           {rescheduling ? (
-            <BottomSheet visible={rescheduling} setVisible={setRescheduling}>
+            <BottomSheet
+              visible={rescheduling}
+              setVisible={closeReschedule}>
               <View style={styles.rescheduleSheet}>
+                <View style={styles.rescheduleHandleContainer}>
+                  <View style={styles.rescheduleHandle} />
+                </View>
                 <View style={styles.rescheduleHeader}>
                   <View style={styles.rescheduleHeaderCopy}>
                     <View style={styles.rescheduleEyebrow}>
@@ -1106,7 +1168,7 @@ export const BookingPreview = ({
                   <TouchableOpacity
                     accessibilityRole="button"
                     accessibilityLabel="Close reschedule form"
-                    onPress={() => setRescheduling(false)}
+                    onPress={closeReschedule}
                     style={styles.closeButton}
                   >
                     <Feather name="x" size={19} color={colors.ink} />
@@ -1160,6 +1222,7 @@ export const BookingPreview = ({
                       color={colors.muted}
                     />
                   </TouchableOpacity>
+                  <FormFieldError message={rescheduleDateError} />
 
                   <View style={styles.rescheduleSlotsSection}>
                     <View style={styles.rescheduleSlotsHeading}>
@@ -1253,6 +1316,7 @@ export const BookingPreview = ({
                       )}`,
                     );
                     setRescheduleError('');
+                    setRescheduleDateError('');
                   }
                 }}
               />
@@ -1273,8 +1337,8 @@ const styles = StyleSheet.create({
     position: 'relative',
     overflow: 'hidden',
     gap: 8,
-    padding: 16,
-    borderRadius: 12,
+    padding: 20,
+    borderRadius: 20,
     backgroundColor: colors.primaryDark,
   },
   heroDecoration: {
@@ -1283,7 +1347,7 @@ const styles = StyleSheet.create({
     right: -44,
     width: 188,
     height: 188,
-    borderRadius: 12,
+    borderRadius: 88,
     backgroundColor: 'rgba(255,255,255,0.07)',
   },
   heroEyebrow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
@@ -1301,21 +1365,21 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.78)',
   },
   bookButton: {
-    minHeight: 48,
+    minHeight: 50,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
     marginTop: 6,
     paddingHorizontal: 15,
-    borderRadius: 12,
-    backgroundColor: '#000000',
+    borderRadius: 15,
+    backgroundColor: colors.white,
   },
   bookButtonText: {
     flex: 1,
     fontSize: 14,
     fontWeight: '800',
-    color: colors.white,
+    color: colors.primaryDark,
   },
   heroButtonPressed: { opacity: 0.8 },
   assetsButton: {
@@ -1326,7 +1390,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 12,
+    borderRadius: 16,
     backgroundColor: colors.white,
   },
   assetsButtonPressed: { opacity: 0.8 },
@@ -1355,10 +1419,10 @@ const styles = StyleSheet.create({
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   statTile: {
     width: '48%',
-    minHeight: 78,
+    minHeight: 88,
     justifyContent: 'space-between',
     padding: 10,
-    borderRadius: 12,
+    borderRadius: 16,
   },
   statTileTop: {
     flexDirection: 'row',
@@ -1397,18 +1461,18 @@ const styles = StyleSheet.create({
     gap: 0,
     overflow: 'hidden',
     padding: 0,
-    borderRadius: 12,
-    borderColor: '#DCE8ED',
+    borderRadius: 17,
+    borderColor: colors.border,
   },
-  bookingSummary: { gap: 12, padding: 14 },
+  bookingSummary: {gap: 13, padding: 15},
   bookingCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   bookingServiceIcon: {
-    width: 42,
-    height: 42,
+    width: 46,
+    height: 46,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
-    backgroundColor: colors.paleBlue,
+    borderRadius: 15,
+    backgroundColor: colors.primarySoft,
   },
   bookingServiceCopy: { flex: 1, minWidth: 0, gap: 4 },
   bookingCar: { fontSize: 11, color: colors.muted },
@@ -1417,7 +1481,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     paddingHorizontal: 9,
     paddingVertical: 6,
-    borderRadius: 11,
+    borderRadius: 999,
   },
   statusBadgeComplete: { backgroundColor: '#E8F5EE' },
   statusBadgeCancelled: { backgroundColor: '#FDECEA' },
@@ -1435,7 +1499,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 10,
-    backgroundColor: '#F1F6F7',
+    backgroundColor: colors.primarySoft,
   },
   bookingMetaCopy: { flex: 1, minWidth: 0, gap: 2 },
   bookingMetaLabel: {
@@ -1454,7 +1518,7 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
-    backgroundColor: '#FBFCFD',
+    backgroundColor: colors.surfaceMuted,
   },
   bookingAmountGroup: { flex: 1, minWidth: 0, gap: 2 },
   bookingAmount: { fontSize: 15, fontWeight: '900', color: colors.primaryDark },
@@ -1471,7 +1535,7 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
     paddingHorizontal: 14,
-    backgroundColor: '#FBFCFD',
+    backgroundColor: colors.surfaceMuted,
   },
   manageLinkText: { fontSize: 12, fontWeight: '700', color: colors.primary },
   cardTitle: { fontSize: 15, fontWeight: '700', color: colors.ink, flex: 1 },
@@ -1491,18 +1555,30 @@ const styles = StyleSheet.create({
   emptyActionText: { fontSize: 13, fontWeight: '800', color: colors.primary },
   body: { fontSize: 13, lineHeight: 19, color: colors.muted },
   reschedulePanel: {
-    gap: 20,
+    gap: 16,
     paddingHorizontal: 18,
     paddingTop: 16,
     paddingBottom: 18,
   },
   rescheduleScroll: { flexShrink: 1 },
   rescheduleSheet: {
-    maxHeight: '90%',
+    maxHeight: '92%',
+    overflow: 'hidden',
     borderTopLeftRadius: 12,
     borderTopRightRadius: 12,
     backgroundColor: colors.white,
-    paddingTop: 12,
+    paddingTop: 8,
+  },
+  rescheduleHandleContainer: {
+    alignItems: 'center',
+    paddingTop: 3,
+    paddingBottom: 8,
+  },
+  rescheduleHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.borderStrong,
   },
   rescheduleHeader: {
     flexDirection: 'row',
@@ -1527,23 +1603,23 @@ const styles = StyleSheet.create({
   },
   rescheduleSubtitle: { fontSize: 12, lineHeight: 17, color: colors.muted },
   rescheduleDateCard: {
-    minHeight: 76,
+    minHeight: 80,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     padding: 13,
     borderWidth: 1,
-    borderColor: '#D5E9E9',
-    borderRadius: 12,
-    backgroundColor: '#F3FAFA',
+    borderColor: colors.borderStrong,
+    borderRadius: 16,
+    backgroundColor: colors.primarySoft,
   },
   rescheduleDateCardPressed: { opacity: 0.8 },
   rescheduleDateIcon: {
-    width: 42,
-    height: 42,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 14,
     backgroundColor: colors.white,
   },
   rescheduleDateCopy: { flex: 1, gap: 5 },
@@ -1586,7 +1662,7 @@ const styles = StyleSheet.create({
     padding: 12,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 12,
+    borderRadius: 14,
     backgroundColor: colors.surface,
   },
   closeButton: {
@@ -1607,7 +1683,7 @@ const styles = StyleSheet.create({
     padding: 10,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 12,
+    borderRadius: 14,
     backgroundColor: colors.white,
   },
   rescheduleSlotSelected: {
@@ -1634,7 +1710,7 @@ const styles = StyleSheet.create({
     padding: 18,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 12,
+    borderRadius: 15,
     backgroundColor: colors.surface,
   },
   rescheduleEmptyIcon: {
@@ -1670,7 +1746,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   photoItem: { flex: 1, gap: 4 },
-  photo: { width: '100%', height: 110, borderRadius: 8 },
+  photo: { width: '100%', height: 110, borderRadius: 12 },
   photoPlaceholder: {
     height: 110,
     textAlign: 'center',
@@ -1688,9 +1764,9 @@ const styles = StyleSheet.create({
     gap: 10,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#DCE8ED',
-    borderRadius: 12,
-    backgroundColor: '#F8FAFC',
+    borderColor: colors.border,
+    borderRadius: 16,
+    backgroundColor: colors.surfaceMuted,
   },
   reviewStars: { fontSize: 24, letterSpacing: 2, color: colors.primary },
   modalTitle: { fontSize: 18, fontWeight: '800', color: colors.ink },
@@ -1713,12 +1789,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   bookingDetailHero: {
-    gap: 13,
-    padding: 15,
+    gap: 14,
+    padding: 16,
     borderWidth: 1,
-    borderColor: '#D5E9E9',
-    borderRadius: 12,
-    backgroundColor: '#F3FAFA',
+    borderColor: colors.borderStrong,
+    borderRadius: 18,
+    backgroundColor: colors.primarySoft,
   },
   bookingDetailHeroHeader: {
     flexDirection: 'row',
@@ -1726,11 +1802,11 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   bookingDetailHeroIcon: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 15,
     backgroundColor: colors.white,
   },
   bookingDetailHeroCopy: { flex: 1, minWidth: 0, gap: 4 },
@@ -1741,30 +1817,36 @@ const styles = StyleSheet.create({
   },
   bookingDetailDivider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: '#D5E2E5',
+    backgroundColor: colors.borderStrong,
   },
   bookingDetailHeroFooter: { flexDirection: 'row', gap: 12 },
   bookingHeroMetric: { flex: 1, minWidth: 0, gap: 4 },
   timezoneHint: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   timezoneText: { fontSize: 10, color: colors.muted },
   bookingDetailsSection: {
-    gap: 10,
-    padding: 14,
+    gap: 12,
+    padding: 15,
     borderWidth: 1,
-    borderColor: '#E2EAF0',
-    borderRadius: 12,
-    backgroundColor: '#F8FAFC',
+    borderColor: colors.border,
+    borderRadius: 16,
+    backgroundColor: colors.surfaceMuted,
   },
   bookingSectionHeading: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 9,
-    paddingBottom: 9,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#DDE6EC',
+    gap: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderRadius: 12,
+    backgroundColor: colors.primarySoft,
+  },
+  bookingDetailActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    gap: 10,
   },
   satisfactionActions: {flexDirection: 'row', gap: 10},
-  satisfactionAction: {flex: 1},
   bookingDetailsHeading: { fontSize: 14, fontWeight: '800', color: colors.ink },
   vehicleDetailImage: {
     width: '100%',
@@ -1774,9 +1856,9 @@ const styles = StyleSheet.create({
   },
   workerIdentity: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   workerAvatar: {
-    width: 46,
-    height: 46,
-    borderRadius: 12,
+    width: 48,
+    height: 48,
+    borderRadius: 15,
     backgroundColor: colors.canvas,
   },
   workerAvatarPlaceholder: {

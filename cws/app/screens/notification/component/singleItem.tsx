@@ -3,9 +3,8 @@ import {TouchableOpacity, Text, View} from 'react-native';
 import {createStyles} from '../notifcation.styles';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import {scale} from '../../../theme/scale';
-import {colors} from '../../../theme/colors';
-import {renderMarginBottom} from '../../../utils/ui-utils';
 import type {AppNotification} from '../../../store/notification.api';
+import {useMobilePalette} from '../../../theme/mobile-theme';
 
 interface ISingleItemProps {
   unRead: boolean;
@@ -17,18 +16,21 @@ const SingleItem = ({
   notification,
   onPress,
 }: ISingleItemProps) => {
-  const styles = createStyles(unRead);
+  const theme = useMobilePalette();
+  const styles = createStyles(theme, unRead);
   return (
     <TouchableOpacity
       accessibilityRole="button"
       accessibilityLabel={`${notification.title}. ${notification.body}`}
+      accessibilityHint="Open related item"
+      activeOpacity={0.78}
       onPress={onPress}
       style={styles.notificationContainer}>
       <View style={styles.iconContainer}>
         <MaterialCommunityIcons
-          name="archive-cancel-outline"
-          size={scale(24)}
-          color={colors.gray}
+          name="bell-outline"
+          size={scale(22)}
+          color={unRead ? theme.primary : theme.muted}
         />
       </View>
       <View style={styles.textContainer}>
@@ -36,19 +38,26 @@ const SingleItem = ({
           <Text style={styles.notificationTitle} numberOfLines={1}>
             {notification.title}
           </Text>
+          {unRead && <View style={styles.badge} />}
+        </View>
+        <View style={styles.notificationMeta}>
           <Text style={styles.notificationTime}>
             {new Date(notification.createdAt).toLocaleString()}
           </Text>
-          {unRead && <View style={styles.badge} />}
         </View>
-        {renderMarginBottom(4)}
         <Text
           style={styles.notificationText}
           ellipsizeMode="tail"
-          numberOfLines={5}>
+          numberOfLines={3}>
           {notification.body}
         </Text>
       </View>
+      <MaterialCommunityIcons
+        name="chevron-right"
+        size={scale(20)}
+        color={theme.muted}
+        style={styles.chevron}
+      />
     </TouchableOpacity>
   );
 };

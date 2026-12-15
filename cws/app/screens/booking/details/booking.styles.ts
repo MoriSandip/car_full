@@ -21,7 +21,6 @@ export const createStyles = () =>
       backgroundColor: colors.white,
       paddingVertical: scale(12),
       paddingHorizontal: scale(12),
-      elevation: 10,
       overflow: 'hidden',
       borderRadius: scale(10),
     },

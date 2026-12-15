@@ -9,6 +9,7 @@ export type NotificationRoute = Extract<
   | 'WorkerCashTransactions'
   | 'WorkerJobs'
   | 'WorkerLeavePayroll'
+  | 'WorkerPayslips'
 >;
 
 export const getNotificationRoute = (
@@ -33,9 +34,8 @@ export const getNotificationRoute = (
     if (isCustomer) return 'CustomerSupport';
     if (isWorker) return 'WorkerJobs';
   }
-  if (type === 'leave' || type === 'payroll') {
-    if (isWorker) return 'WorkerLeavePayroll';
-  }
+  if (type === 'leave' && isWorker) return 'WorkerLeavePayroll';
+  if (type === 'payroll' && isWorker) return 'WorkerPayslips';
 
   return 'NotificationScreen';
 };

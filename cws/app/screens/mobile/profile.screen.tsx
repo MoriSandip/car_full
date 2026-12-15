@@ -1,14 +1,17 @@
 import React, {useEffect, useState} from 'react';
-import {StyleSheet} from 'react-native';
+import {ScrollView, StyleSheet} from 'react-native';
 import { ThemedText as Text, ThemedView as View, ThemedTouchableOpacity as TouchableOpacity } from '../../components/mobile/themed';
 import RemoteImage from '../../components/mobile/RemoteImage';
 import Feather from 'react-native-vector-icons/Feather';
+import {BottomSheet} from '../../components/bottomSheet/BottomSheet';
 import {
+  ActionButton,
   Card,
   colors,
   InfoMessage,
   LoadingSkeleton,
   Page,
+  PageTitle,
   TextField,
 } from '../../components/mobile/ui';
 import {
@@ -32,6 +35,11 @@ const ProfileScreen = () => {
   const [logoutMutation] = useLogoutMutation();
   const [editing, setEditing] = useState(false);
   const [editError, setEditError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({
+    name: '',
+    email: '',
+    phone: '',
+  });
   const [draft, setDraft] = useState({
     name: '',
     email: '',
@@ -94,12 +102,14 @@ const ProfileScreen = () => {
       phone: draft.phone.trim(),
       address: draft.address.trim(),
     };
-    if (
-      !payload.name ||
-      !payload.email.includes('@') ||
-      payload.phone.length < 10
-    ) {
-      setEditError('Enter a name, valid email, and phone number.');
+    const nextFieldErrors = {
+      name: payload.name ? '' : 'Enter your name.',
+      email: payload.email.includes('@') ? '' : 'Enter a valid email address.',
+      phone:
+        payload.phone.length >= 10 ? '' : 'Enter a valid phone number.',
+    };
+    setFieldErrors(nextFieldErrors);
+    if (Object.values(nextFieldErrors).some(Boolean)) {
       return;
     }
     try {
@@ -108,11 +118,17 @@ const ProfileScreen = () => {
       } else {
         await updateCustomerProfile(payload).unwrap();
       }
-      setEditing(false);
+      closeEdit();
     } catch (error) {
       const value = error as {data?: {message?: string}; message?: string};
       setEditError(value.data?.message || value.message || 'Profile could not be updated.');
     }
+  };
+  const closeEdit = () => {
+    setEditing(false);
+    setDraft({name: '', email: '', phone: '', address: ''});
+    setFieldErrors({name: '', email: '', phone: ''});
+    setEditError('');
   };
 
   const formatDate = (value?: string) => {
@@ -129,33 +145,64 @@ const ProfileScreen = () => {
 
   return (
     <Page contentStyle={styles.page}>
+      <PageTitle
+        title="My profile"
+        subtitle="Manage your personal details and account access."
+      />
       <View style={styles.profileHero}>
-        <View style={styles.heroDecoration} />
         <View style={styles.heroTop}>
-        {profile?.imageUrl ? (
-          <RemoteImage source={{uri: profile.imageUrl}} style={styles.avatar} />
-        ) : (
-          <View style={styles.avatar}>
-            <Text style={styles.avatar}>{initials || 'CW'}</Text>
+          <View style={styles.identityGroup}>
+            {profile?.imageUrl ? (
+              <RemoteImage
+                source={{uri: profile.imageUrl}}
+                style={styles.avatar}
+                accessibilityLabel={`${name} profile photo`}
+              />
+            ) : (
+              <View style={styles.avatar}>
+                <Text style={styles.avatarText}>{initials || 'CW'}</Text>
+              </View>
+            )}
+            <View style={styles.identityCopy}>
+              <Text style={styles.name} numberOfLines={2}>
+                {name}
+              </Text>
+              <Text style={styles.email} numberOfLines={1}>
+                {email}
+              </Text>
+              <View style={styles.roleBadge}>
+                <Feather
+                  name={isWorker ? 'briefcase' : 'user'}
+                  size={12}
+                  color={colors.white}
+                />
+                <Text style={styles.roleBadgeText}>
+                  {isWorker ? 'WORKER' : 'CUSTOMER'}
+                </Text>
+              </View>
+            </View>
           </View>
-        )}
-          <View style={styles.roleBadge}>
-            <Feather
-              name={isWorker ? 'briefcase' : 'user'}
-              size={13}
-              color={colors.white}
-            />
-            <Text style={styles.roleBadge}>
-              {isWorker ? 'WORKER' : 'CUSTOMER'}
-            </Text>
-          </View>
+          {!editing ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Edit profile"
+              onPress={() => {
+                setEditError('');
+                setFieldErrors({name: '', email: '', phone: ''});
+                setDraft({
+                  name: profile?.name ?? user?.name ?? '',
+                  email: profile?.email ?? user?.email ?? '',
+                  phone: profile?.phone ?? user?.phone ?? '',
+                  address: profile?.address ?? user?.address ?? '',
+                });
+                setEditing(true);
+              }}
+              activeOpacity={0.78}
+              style={styles.editIconButton}>
+              <Feather name="edit-2" size={17} color={colors.white} />
+            </TouchableOpacity>
+          ) : null}
         </View>
-        <Text style={styles.name} numberOfLines={2}>
-          {name}
-        </Text>
-        <Text style={styles.email} numberOfLines={1}>
-          {email}
-        </Text>
         <View style={styles.heroFooter}>
           <View style={styles.statusIndicator}>
             <View
@@ -168,7 +215,12 @@ const ProfileScreen = () => {
               {status.charAt(0).toUpperCase() + status.slice(1).toLowerCase()}
             </Text>
           </View>
-          <Text style={styles.statusCaption}>ACCOUNT STATUS</Text>
+          <View style={styles.joinedMeta}>
+            <Feather name="calendar" size={13} color="rgba(255,255,255,0.72)" />
+            <Text style={styles.statusCaption}>
+              Since {formatDate(profile?.createdAt)}
+            </Text>
+          </View>
         </View>
       </View>
 
@@ -181,7 +233,10 @@ const ProfileScreen = () => {
         />
       ) : (
         <>
-          <ProfileSection title="Personal information">
+          <ProfileSection
+            title="Personal information"
+            subtitle="Contact details and account identity"
+          >
             <ProfileRow icon="mail" label="Email address" value={email} />
             <ProfileRow icon="phone" label="Phone number" value={phone} />
             {profile?.address || user?.address ? (
@@ -196,7 +251,10 @@ const ProfileScreen = () => {
             ) : null}
           </ProfileSection>
 
-          <ProfileSection title="Account activity">
+          <ProfileSection
+            title="Account activity"
+            subtitle="A quick look at your profile timeline"
+          >
             <ProfileRow
               icon="calendar"
               label="Member since"
@@ -212,120 +270,139 @@ const ProfileScreen = () => {
       )}
 
       {editing ? (
-        <Card style={styles.editCard}>
-          <Text style={styles.sectionTitle}>Edit personal information</Text>
-          <TextField
-            accessibilityLabel="Name"
-            placeholder="Name"
-            value={draft.name}
-            onChangeText={value => setDraft(old => ({...old, name: value}))}
-            autoCapitalize="words"
+        <BottomSheet
+          visible={editing}
+          setVisible={closeEdit}>
+          <ScrollView
+            style={styles.editSheetScroll}
+            contentContainerStyle={styles.editCard}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="none"
+            showsVerticalScrollIndicator={false}>
+            <View style={styles.editHeading}>
+              <View style={styles.sectionIcon}>
+                <Feather name="user-check" size={18} color={colors.primary} />
+              </View>
+              <View style={styles.editHeadingCopy}>
+                <Text style={styles.sectionTitle}>
+                  Edit personal information
+                </Text>
+                <Text style={styles.sectionSubtitle}>
+                  Keep your contact details current.
+                </Text>
+              </View>
+            </View>
+            <TextField
+              accessibilityLabel="Name"
+              placeholder="Name"
+              value={draft.name}
+              onChangeText={value => {
+                setDraft(old => ({...old, name: value}));
+                setFieldErrors(old => ({...old, name: ''}));
+              }}
+              autoCapitalize="words"
+              invalid={Boolean(fieldErrors.name)}
+              error={fieldErrors.name}
+            />
+            <TextField
+              accessibilityLabel="Email"
+              placeholder="Email"
+              value={draft.email}
+              onChangeText={value => {
+                setDraft(old => ({...old, email: value}));
+                setFieldErrors(old => ({...old, email: ''}));
+              }}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              invalid={Boolean(fieldErrors.email)}
+              error={fieldErrors.email}
+            />
+            <TextField
+              accessibilityLabel="Phone"
+              placeholder="Phone"
+              value={draft.phone}
+              onChangeText={value => {
+                setDraft(old => ({...old, phone: value}));
+                setFieldErrors(old => ({...old, phone: ''}));
+              }}
+              keyboardType="phone-pad"
+              invalid={Boolean(fieldErrors.phone)}
+              error={fieldErrors.phone}
+            />
+            <TextField
+              accessibilityLabel="Address"
+              placeholder="Address"
+              value={draft.address}
+              onChangeText={value => setDraft(old => ({...old, address: value}))}
+            />
+            {editError ? (
+              <InfoMessage text={editError} variant="error" />
+            ) : null}
+            <View style={styles.editActions}>
+              <ActionButton
+                title="Cancel"
+                variant="secondary"
+                onPress={closeEdit}
+                disabled={isSaving}
+                style={styles.formAction}
+              />
+              <ActionButton
+                title={isSaving ? 'Saving…' : 'Save profile'}
+                onPress={saveProfile}
+                disabled={isSaving}
+                style={styles.formAction}
+              />
+            </View>
+          </ScrollView>
+        </BottomSheet>
+      ) : null}
+
+      <ProfileSection
+        title="Account"
+        subtitle="Settings, profile refresh and sign-out">
+        <Card style={styles.accountActions}>
+          <ProfileActionRow
+            icon="settings"
+            title="App settings"
+            description="Language, appearance and preferences"
+            onPress={() => navigation.navigate('Settings')}
+            divider
           />
-          <TextField
-            accessibilityLabel="Email"
-            placeholder="Email"
-            value={draft.email}
-            onChangeText={value => setDraft(old => ({...old, email: value}))}
-            keyboardType="email-address"
-            autoCapitalize="none"
+          <ProfileActionRow
+            icon="refresh-cw"
+            title={isFetching ? 'Refreshing profile' : 'Refresh profile'}
+            description={
+              isFetching
+                ? 'Getting your latest details...'
+                : 'Sync your latest account details'
+            }
+            onPress={() => refetch()}
+            disabled={isFetching}
+            divider
           />
-          <TextField
-            accessibilityLabel="Phone"
-            placeholder="Phone"
-            value={draft.phone}
-            onChangeText={value => setDraft(old => ({...old, phone: value}))}
-            keyboardType="phone-pad"
+          <ProfileActionRow
+            icon="log-out"
+            title="Sign out"
+            description="Sign out of your account on this device"
+            onPress={handleLogout}
+            danger
           />
-          <TextField
-            accessibilityLabel="Address"
-            placeholder="Address"
-            value={draft.address}
-            onChangeText={value => setDraft(old => ({...old, address: value}))}
-          />
-          {editError ? (
-            <InfoMessage text={editError} variant="error" />
-          ) : null}
-          <View style={styles.editActions}>
-            <TouchableOpacity
-              accessibilityRole="button"
-              onPress={() => setEditing(false)}
-              disabled={isSaving}
-              style={styles.cancelButton}>
-              <Text style={styles.cancelButtonText}>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              accessibilityRole="button"
-              onPress={saveProfile}
-              disabled={isSaving}
-              style={[styles.saveButton, isSaving && styles.buttonDisabled]}>
-              <Text style={styles.saveButtonText}>
-                {isSaving ? 'Saving…' : 'Save profile'}
-              </Text>
-            </TouchableOpacity>
-          </View>
         </Card>
-      ) : (
-        <TouchableOpacity
-          accessibilityRole="button"
-          onPress={() => {
-            setEditError('');
-            setEditing(true);
-          }}
-          activeOpacity={0.7}
-          style={styles.editButton}>
-          <Feather name="edit-2" size={16} color={colors.white} />
-          <Text style={styles.editButtonText}>Edit profile</Text>
-        </TouchableOpacity>
-      )}
-
-      <TouchableOpacity
-        accessibilityRole="button"
-        onPress={() => refetch()}
-        disabled={isFetching}
-        activeOpacity={0.7}
-        style={[
-          styles.refreshButton,
-          isFetching && styles.buttonDisabled,
-        ]}>
-        <Feather
-          name="refresh-cw"
-          size={17}
-          color={colors.white}
-          style={isFetching ? styles.refreshingIcon : undefined}
-        />
-        <Text style={styles.refreshText}>
-          {isFetching ? 'Refreshing profile...' : 'Refresh profile'}
-        </Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        accessibilityRole="button"
-        onPress={() => navigation.navigate('Settings')}
-        activeOpacity={0.7}
-        style={styles.settingsButton}>
-        <Feather name="settings" size={17} color={colors.white} />
-        <Text style={styles.settingsText}>App settings</Text>
-        <Feather name="chevron-right" size={17} color={colors.white} />
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        accessibilityRole="button"
-        onPress={handleLogout}
-        activeOpacity={0.7}
-        style={styles.signOutButton}>
-        <Feather name="log-out" size={17} color={colors.white} />
-        <Text style={styles.signOutText}>Sign out</Text>
-      </TouchableOpacity>
+      </ProfileSection>
     </Page>
   );
 };
 
 const ProfileSection = ({
   title,
+  subtitle,
   children,
-}: React.PropsWithChildren<{title: string}>) => (
+}: React.PropsWithChildren<{title: string; subtitle: string}>) => (
   <View style={styles.section}>
-    <Text style={styles.sectionTitle}>{title}</Text>
+    <View style={styles.sectionHeading}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      <Text style={styles.sectionSubtitle}>{subtitle}</Text>
+    </View>
     <Card style={styles.detailsCard}>{children}</Card>
   </View>
 );
@@ -350,76 +427,137 @@ const ProfileRow = ({
   </View>
 );
 
+const ProfileActionRow = ({
+  icon,
+  title,
+  description,
+  onPress,
+  danger = false,
+  disabled = false,
+  divider = false,
+}: {
+  icon: string;
+  title: string;
+  description: string;
+  onPress: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+  divider?: boolean;
+}) => (
+  <TouchableOpacity
+    accessibilityRole="button"
+    accessibilityLabel={title}
+    onPress={onPress}
+    disabled={disabled}
+    activeOpacity={0.78}
+    style={[
+      styles.profileActionRow,
+      divider && styles.profileActionDivider,
+      disabled && styles.buttonDisabled,
+    ]}>
+    <View
+      style={[
+        styles.actionIcon,
+        {backgroundColor: danger ? colors.dangerSoft : colors.paleBlue},
+      ]}>
+      <Feather
+        name={icon}
+        size={18}
+        color={danger ? colors.danger : colors.primary}
+      />
+    </View>
+    <View style={styles.actionCopy}>
+      <Text
+        style={[
+          styles.actionTitle,
+          danger && styles.actionTitleDanger,
+        ]}>
+        {title}
+      </Text>
+      <Text style={styles.actionDescription}>{description}</Text>
+    </View>
+    <Feather
+      name="chevron-right"
+      size={18}
+      color={danger ? colors.danger : colors.muted}
+    />
+  </TouchableOpacity>
+);
+
 const styles = StyleSheet.create({
-  page: {paddingTop: 16, gap: 12},
-  editCard: {padding: 16, gap: 12},
-  editActions: {flexDirection: 'row', justifyContent: 'flex-end', gap: 9},
-  cancelButton: {
-    minHeight: 44,
-    justifyContent: 'center',
-    paddingHorizontal: 15,
-    borderWidth: 1,
-    borderColor: '#000000',
-    borderRadius: 12,
-    backgroundColor: '#000000',
+  page: {paddingTop: 16, gap: 18},
+  editSheetScroll: {
+    flexGrow: 0,
+    maxHeight: '100%',
+    backgroundColor: colors.surface,
   },
-  cancelButtonText: {fontSize: 13, fontWeight: '700', color: colors.white},
-  saveButton: {
-    minHeight: 44,
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    backgroundColor: '#000000',
+  editCard: {
+    gap: 14,
+    padding: 18,
+    paddingBottom: 24,
+    backgroundColor: colors.surface,
   },
-  saveButtonText: {fontSize: 13, fontWeight: '800', color: colors.white},
-  editButton: {
-    minHeight: 48,
-    flexDirection: 'row',
+  editHeading: {flexDirection: 'row', alignItems: 'center', gap: 12},
+  editHeadingCopy: {flex: 1, gap: 3},
+  sectionIcon: {
+    width: 42,
+    height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
     borderRadius: 12,
-    backgroundColor: '#000000',
+    backgroundColor: colors.paleBlue,
   },
-  editButtonText: {fontSize: 14, fontWeight: '800', color: colors.white},
+  editActions: {flexDirection: 'row', justifyContent: 'flex-end', gap: 10},
+  formAction: {flex: 1},
   profileHero: {
     overflow: 'hidden',
-    padding: 22,
-    borderRadius: 12,
+    padding: 20,
+    borderRadius: 16,
     backgroundColor: colors.primaryDark,
-  },
-  heroDecoration: {
-    position: 'absolute',
-    top: -60,
-    right: -40,
-    width: 180,
-    height: 180,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.07)',
+    gap: 17,
   },
   heroTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 20,
+    gap: 13,
+  },
+  identityGroup: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 13,
+  },
+  identityCopy: {flex: 1, minWidth: 0, gap: 4},
+  editIconButton: {
+    width: 42,
+    height: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.24)',
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.12)',
   },
   avatar: {
-    width: 66,
-    height: 66,
+    width: 70,
+    height: 70,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
     borderColor: 'rgba(255,255,255,0.5)',
-    borderRadius: 12,
+    borderRadius: 16,
     backgroundColor: 'rgba(255,255,255,0.16)',
   },
   avatarText: {fontSize: 22, fontWeight: '800', color: colors.white},
   roleBadge: {
+    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
-    paddingHorizontal: 11,
-    paddingVertical: 8,
+    marginTop: 2,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
     borderRadius: 12,
     backgroundColor: 'rgba(255,255,255,0.16)',
   },
@@ -429,105 +567,93 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
     color: colors.white,
   },
-  name: {fontSize: 23, fontWeight: '800', color: colors.white},
-  email: {marginTop: 5, fontSize: 14, color: 'rgba(255,255,255,0.76)'},
+  name: {fontSize: 20, fontWeight: '800', color: colors.white},
+  email: {fontSize: 13, color: 'rgba(255,255,255,0.76)'},
   heroFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 22,
-    paddingTop: 16,
+    gap: 12,
+    paddingTop: 14,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: 'rgba(255,255,255,0.28)',
   },
-  statusIndicator: {flexDirection: 'row', alignItems: 'center', gap: 8},
+  statusIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+  },
   statusDot: {width: 8, height: 8, borderRadius: 4},
   statusDotActive: {backgroundColor: '#74E3B1'},
   statusDotOther: {backgroundColor: '#F6C66A'},
   statusLabel: {fontSize: 13, fontWeight: '700', color: colors.white},
+  joinedMeta: {flexDirection: 'row', alignItems: 'center', gap: 6},
   statusCaption: {
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 1,
+    flexShrink: 1,
+    fontSize: 11,
+    fontWeight: '600',
     color: 'rgba(255,255,255,0.64)',
   },
-  section: {gap: 11},
+  section: {gap: 10},
+  sectionHeading: {gap: 3},
   sectionTitle: {
     fontSize: 16,
     fontWeight: '800',
-    letterSpacing: -0.2,
     color: colors.ink,
   },
+  sectionSubtitle: {fontSize: 12, lineHeight: 17, color: colors.muted},
   detailsCard: {
     paddingHorizontal: 16,
     gap: 0,
   },
   detailRow: {
-    minHeight: 72,
+    minHeight: 68,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 13,
-    paddingVertical: 12,
+    gap: 12,
+    paddingVertical: 11,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
   detailIcon: {
-    width: 36,
-    height: 36,
+    width: 40,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
-  detailCopy: {flex: 1, gap: 4},
-  detailLabel: {fontSize: 12, fontWeight: '600', color: colors.muted},
+  detailCopy: {flex: 1, minWidth: 0, gap: 4},
+  detailLabel: {fontSize: 11, fontWeight: '600', color: colors.muted},
   detailValue: {fontSize: 14, fontWeight: '700', color: colors.ink},
-  refreshButton: {
-    minHeight: 50,
+  accountActions: {paddingHorizontal: 14, paddingVertical: 4, gap: 0},
+  profileActionRow: {
+    minHeight: 70,
     flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
+  },
+  profileActionDivider: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  actionIcon: {
+    width: 40,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 9,
-    borderWidth: 1,
-    borderColor: '#000000',
     borderRadius: 12,
-    backgroundColor: '#000000',
   },
-  refreshText: {fontSize: 14, fontWeight: '700', color: colors.white},
-  refreshingIcon: {opacity: 0.55},
-  signOutButton: {
-    minHeight: 50,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 9,
-    marginTop: -7,
-    borderWidth: 1,
-    borderColor: '#000000',
-    borderRadius: 12,
-    backgroundColor: '#000000',
-  },
-  settingsButton: {
-    minHeight: 50,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#000000',
-    backgroundColor: '#000000',
-  },
-  settingsText: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.white,
-  },
-  signOutText: {fontSize: 14, fontWeight: '700', color: colors.white},
-  buttonPressed: {opacity: 0.7},
+  actionCopy: {flex: 1, gap: 3},
+  actionTitle: {fontSize: 14, fontWeight: '700', color: colors.ink},
+  actionTitleDanger: {color: colors.danger},
+  actionDescription: {fontSize: 11, lineHeight: 15, color: colors.muted},
   buttonDisabled: {opacity: 0.55},
-  signOutPressed: {opacity: 0.7},
 });
 
 export default ProfileScreen;

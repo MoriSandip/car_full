@@ -1,6 +1,7 @@
 import React from 'react';
-import {StyleSheet,  } from 'react-native';
-import { ThemedText as Text, ThemedView as View } from '../../components/mobile/themed';
+import {StyleSheet} from 'react-native';
+import Feather from 'react-native-vector-icons/Feather';
+import {ThemedText as Text, ThemedView as View} from '../../components/mobile/themed';
 import {
   ActionButton,
   Card,
@@ -42,61 +43,179 @@ const CompanyDetailsScreen = () => {
   const address = [company.address, company.city, company.state, company.pincode]
     .filter(Boolean)
     .join(', ');
+  const isActive = company.status === 'ACTIVE';
 
   return (
     <Page contentStyle={styles.page}>
-      <Text style={styles.eyebrow}>COMPANY</Text>
-      <Text style={styles.title}>{company.name}</Text>
-      <Text style={styles.description}>
-        This is the registered company linked to your account. Your available
-        modules and workspace data are scoped to this company.
-      </Text>
-      <Card style={styles.card}>
-        <Text style={styles.cardTitle}>Registered company details</Text>
-        <Detail label="Company name" value={company.name} />
-        <Detail label="Email" value={company.email} />
-        <Detail label="Phone" value={company.phone} />
-        <Detail label="Address" value={address} />
+      <View style={styles.hero}>
+        <View style={styles.heroTop}>
+          <View style={styles.companyIcon}>
+            <Feather name="briefcase" size={22} color={colors.white} />
+          </View>
+          <View
+            style={[
+              styles.statusBadge,
+              isActive ? styles.statusActive : styles.statusInactive,
+            ]}>
+            <View
+              style={[
+                styles.statusDot,
+                isActive ? styles.statusDotActive : styles.statusDotInactive,
+              ]}
+            />
+            <Text
+              style={[
+                styles.statusText,
+                isActive ? styles.statusTextActive : styles.statusTextInactive,
+              ]}>
+              {isActive ? 'Active' : 'Inactive'}
+            </Text>
+          </View>
+        </View>
+        <Text style={styles.eyebrow}>YOUR WORKSPACE</Text>
+        <Text style={styles.title}>{company.name}</Text>
+        <Text style={styles.description}>
+          Your account, available modules and workspace data are connected to
+          this registered company.
+        </Text>
+      </View>
+
+      <View style={styles.sectionHeading}>
+        <Text style={styles.sectionTitle}>Company information</Text>
+        <Text style={styles.sectionSubtitle}>
+          Registered details linked to your account
+        </Text>
+      </View>
+      <Card style={styles.detailsCard}>
+        <Detail icon="briefcase" label="Company name" value={company.name} />
+        <Detail icon="mail" label="Email" value={company.email} />
+        <Detail icon="phone" label="Phone" value={company.phone} />
+        <Detail icon="map-pin" label="Registered address" value={address} />
         <Detail
+          icon="calendar"
           label="Registered on"
           value={
             company.createdAt
-              ? new Date(company.createdAt).toLocaleDateString()
+              ? new Date(company.createdAt).toLocaleDateString('en-IN', {
+                  day: '2-digit',
+                  month: 'short',
+                  year: 'numeric',
+                })
               : undefined
           }
         />
         <Detail
+          icon="shield"
           label="Account status"
-          value={company.status === 'ACTIVE' ? 'Active' : 'Inactive'}
+          value={isActive ? 'Active' : 'Inactive'}
         />
-        <Detail label="Company ID" value={company._id} />
+        <Detail icon="hash" label="Company ID" value={company._id} last />
       </Card>
     </Page>
   );
 };
 
-const Detail = ({label, value}: {label: string; value?: string}) => (
-  <View style={styles.detail}>
-    <Text style={styles.label}>{label}</Text>
-    <Text style={styles.value}>{value?.trim() || 'Not provided'}</Text>
+const Detail = ({
+  icon,
+  label,
+  value,
+  last,
+}: {
+  icon: React.ComponentProps<typeof Feather>['name'];
+  label: string;
+  value?: string;
+  last?: boolean;
+}) => (
+  <View style={[styles.detail, last && styles.detailLast]}>
+    <View style={styles.detailIcon}>
+      <Feather name={icon} size={16} color={colors.primary} />
+    </View>
+    <View style={styles.detailCopy}>
+      <Text style={styles.label}>{label}</Text>
+      <Text style={styles.value}>{value?.trim() || 'Not provided'}</Text>
+    </View>
   </View>
 );
 
 const styles = StyleSheet.create({
-  page: {paddingBottom: 32},
+  page: {paddingBottom: 32, gap: 18},
+  hero: {
+    gap: 10,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#DCE8E4',
+    borderRadius: 22,
+    backgroundColor: '#F3F8F6',
+  },
+  heroTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  companyIcon: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 16,
+    backgroundColor: colors.primary,
+  },
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 12,
+  },
+  statusActive: {backgroundColor: colors.successSoft},
+  statusInactive: {backgroundColor: colors.surfaceMuted},
+  statusDot: {width: 7, height: 7, borderRadius: 4},
+  statusDotActive: {backgroundColor: colors.success},
+  statusDotInactive: {backgroundColor: colors.muted},
+  statusText: {fontSize: 11, fontWeight: '800'},
+  statusTextActive: {color: colors.success},
+  statusTextInactive: {color: colors.muted},
   eyebrow: {
     color: colors.primary,
-    fontSize: 12,
+    fontSize: 10,
     fontWeight: '800',
-    letterSpacing: 1.2,
+    letterSpacing: 1.1,
   },
-  title: {color: '#172B3A', fontSize: 25, fontWeight: '800', marginTop: 5},
-  description: {color: colors.muted, fontSize: 14, lineHeight: 21, marginTop: 8},
-  card: {gap: 16, marginTop: 20, padding: 18},
-  cardTitle: {color: '#172B3A', fontSize: 17, fontWeight: '800'},
-  detail: {borderTopColor: '#E2EAF0', borderTopWidth: 1, paddingTop: 12},
-  label: {color: colors.muted, fontSize: 12, fontWeight: '600'},
-  value: {color: '#172B3A', fontSize: 15, fontWeight: '600', marginTop: 4},
+  title: {color: '#172B3A', fontSize: 24, lineHeight: 30, fontWeight: '900'},
+  description: {color: colors.muted, fontSize: 13, lineHeight: 19},
+  sectionHeading: {gap: 3},
+  sectionTitle: {color: '#172B3A', fontSize: 17, fontWeight: '900'},
+  sectionSubtitle: {color: colors.muted, fontSize: 11, lineHeight: 16},
+  detailsCard: {
+    gap: 0,
+    paddingHorizontal: 15,
+    paddingVertical: 2,
+    borderWidth: 1,
+    borderColor: '#E1E9E7',
+    borderRadius: 19,
+  },
+  detail: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 13,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#E3EAE8',
+  },
+  detailLast: {borderBottomWidth: 0},
+  detailIcon: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+    backgroundColor: colors.primarySoft,
+  },
+  detailCopy: {flex: 1, gap: 3},
+  label: {color: colors.muted, fontSize: 10, fontWeight: '700'},
+  value: {color: '#172B3A', fontSize: 13, lineHeight: 18, fontWeight: '700'},
 });
 
 export default CompanyDetailsScreen;

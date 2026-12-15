@@ -5,9 +5,16 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   modalOverlay: {
+    flex: 1,
+    width: '100%',
+    justifyContent: 'flex-end',
+  },
+  sheet: {
     width: '100%',
     maxHeight: '92%',
-    justifyContent: 'flex-end',
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
+    overflow: 'hidden',
   },
   dim: {
     top: 0,

@@ -19,6 +19,7 @@ import {
   colors,
   DetailsSheet,
   FilterBottomSheet,
+  IconActionButton,
   ListItemTouchableOpacity,
   Page,
   SearchFilterBar,
@@ -177,6 +178,7 @@ const PaymentRow = ({
   const [detailsVisible, setDetailsVisible] = useState(false);
   const [refundRequestVisible, setRefundRequestVisible] = useState(false);
   const [refundReason, setRefundReason] = useState('');
+  const [refundReasonError, setRefundReasonError] = useState('');
   const [requestRefund, refundRequestState] =
     useRequestPaymentRefundMutation();
   const booking = transaction.bookingId;
@@ -208,8 +210,9 @@ const PaymentRow = ({
       ? 'Wallet'
       : transaction.provider;
   const submitRefundRequest = async () => {
+    setRefundReasonError('');
     if (refundReason.trim().length < 3) {
-      Alert.alert('Reason required', 'Tell us why you are requesting a refund.');
+      setRefundReasonError('Tell us why you are requesting a refund.');
       return;
     }
     try {
@@ -217,8 +220,7 @@ const PaymentRow = ({
         transactionId: transaction._id,
         reason: refundReason.trim(),
       }).unwrap();
-      setRefundRequestVisible(false);
-      setRefundReason('');
+      closeRefundRequest();
       Alert.alert(
         'Request submitted',
         'Your refund request is waiting for administrator review.',
@@ -230,6 +232,11 @@ const PaymentRow = ({
         response.data?.message || 'Please try again.',
       );
     }
+  };
+  const closeRefundRequest = () => {
+    setRefundRequestVisible(false);
+    setRefundReason('');
+    setRefundReasonError('');
   };
   return (
     <>
@@ -297,7 +304,7 @@ const PaymentRow = ({
             </View>
           ) : null}
           <View style={styles.viewDetails}>
-            <Text style={styles.viewDetails}>View full details</Text>
+            <Text style={styles.viewDetailsText}>View full details</Text>
             <Feather name="chevron-right" size={16} color={colors.primary} />
           </View>
         </ListItemTouchableOpacity>
@@ -423,34 +430,46 @@ const PaymentRow = ({
             ) : null}
           </Card>
         ) : null}
-        {transaction.status === 'Paid' &&
-        transaction.purpose !== 'WalletRecharge' &&
-        transaction.refundRequestStatus !== 'Pending' &&
-        transaction.refundRequestStatus !== 'Approved' ? (
-          <ActionButton
-            title="Request a refund"
-            variant="secondary"
-            onPress={() => setRefundRequestVisible(true)}
-          />
-        ) : null}
-        {transaction.provider === 'Cash' &&
-        transaction.status === 'Paid' &&
-        booking?._id ? (
-          <ActionButton
-            title={
-              receiptDisabled ? 'Preparing receipt...' : 'Download cash receipt'
-            }
-            onPress={() => onReceipt(booking._id)}
-            disabled={receiptDisabled}
-            variant="secondary"
-          />
+        {(transaction.status === 'Paid' &&
+          transaction.purpose !== 'WalletRecharge' &&
+          transaction.refundRequestStatus !== 'Pending' &&
+          transaction.refundRequestStatus !== 'Approved') ||
+        (transaction.provider === 'Cash' &&
+          transaction.status === 'Paid' &&
+          booking?._id) ? (
+          <View style={styles.detailActions}>
+            {transaction.status === 'Paid' &&
+            transaction.purpose !== 'WalletRecharge' &&
+            transaction.refundRequestStatus !== 'Pending' &&
+            transaction.refundRequestStatus !== 'Approved' ? (
+              <IconActionButton
+                accessibilityLabel="Request a refund"
+                icon="rotate-ccw"
+                onPress={() => setRefundRequestVisible(true)}
+              />
+            ) : null}
+            {transaction.provider === 'Cash' &&
+            transaction.status === 'Paid' &&
+            booking?._id ? (
+              <IconActionButton
+                accessibilityLabel={
+                  receiptDisabled
+                    ? 'Preparing cash receipt'
+                    : 'Download cash receipt'
+                }
+                icon="download"
+                onPress={() => onReceipt(booking._id)}
+                disabled={receiptDisabled}
+              />
+            ) : null}
+          </View>
         ) : null}
       </DetailsSheet>
       <Modal
         visible={refundRequestVisible}
         transparent
         animationType={reduceMotion ? 'none' : 'slide'}
-        onRequestClose={() => setRefundRequestVisible(false)}
+        onRequestClose={closeRefundRequest}
       >
         <KeyboardAvoidingView
           style={styles.refundModalKeyboardAvoiding}
@@ -473,11 +492,16 @@ const PaymentRow = ({
                 accessibilityLabel="Refund request reason"
                 placeholder="Explain why you are requesting a refund"
                 value={refundReason}
-                onChangeText={setRefundReason}
+                onChangeText={value => {
+                  setRefundReason(value);
+                  setRefundReasonError('');
+                }}
                 multiline
                 maxLength={500}
                 textAlignVertical="top"
                 style={styles.refundReasonInput}
+                invalid={Boolean(refundReasonError)}
+                error={refundReasonError}
               />
               <ActionButton
                 title={
@@ -487,13 +511,13 @@ const PaymentRow = ({
                 }
                 onPress={submitRefundRequest}
                 disabled={
-                  refundRequestState.isLoading || refundReason.trim().length < 3
+                  refundRequestState.isLoading
                 }
               />
               <ActionButton
                 title="Cancel"
                 variant="secondary"
-                onPress={() => setRefundRequestVisible(false)}
+                onPress={closeRefundRequest}
                 disabled={refundRequestState.isLoading}
               />
             </ScrollView>
@@ -840,6 +864,12 @@ const styles = StyleSheet.create({
   },
   transactionCard: { gap: 10, borderRadius: 12, paddingVertical: 14 },
   transactionDetailsTap: { gap: 11 },
+  detailActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    gap: 10,
+  },
   viewDetails: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -237,9 +237,7 @@ const ApiRequestUi = () => {
 const styles = StyleSheet.create({
   loadingOverlay: {
     ...StyleSheet.absoluteFill,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
+    justifyContent: 'flex-end',
     backgroundColor: 'rgba(15, 23, 42, 0.42)',
   },
   outcomeOverlay: {
@@ -274,13 +272,14 @@ const styles = StyleSheet.create({
   dismissText: { fontSize: 11, fontWeight: '700', color: '#34495A' },
   backdrop: {
     flex: 1,
-    justifyContent: 'center',
-    padding: 24,
+    justifyContent: 'flex-end',
     backgroundColor: 'rgba(16, 35, 52, 0.45)',
   },
   dialog: {
+    width: '100%',
     gap: 12,
-    borderRadius: 12,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
     padding: 22,
     backgroundColor: '#FFFFFF',
   },
@@ -316,14 +315,15 @@ const styles = StyleSheet.create({
   cancelText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
   confirmText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
   loaderCard: {
-    minWidth: 210,
+    width: '100%',
     minHeight: 92,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 18,
     paddingVertical: 16,
-    borderRadius: 12,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
     backgroundColor: '#FFFFFF',
   },
   loaderIcon: {

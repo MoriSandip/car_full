@@ -90,15 +90,6 @@ export const createStyles = () =>
       borderRadius: scale(20),
       paddingHorizontal: scale(18),
       paddingVertical: scale(20),
-
-      shadowColor: '#000000',
-      shadowOffset: {
-        width: 0,
-        height: 5,
-      },
-      shadowOpacity: 0.06,
-      shadowRadius: 15,
-      elevation: 3,
     },
 
     inputBlock: {

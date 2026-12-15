@@ -154,6 +154,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
   const [editingFlat, setEditingFlat] = useState<string | null>(null);
   const [editingCar, setEditingCar] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState('');
   const [verificationFilter, setVerificationFilter] = useState('All');
   const [assetStatusFilter, setAssetStatusFilter] = useState('All');
@@ -233,16 +234,32 @@ const CustomerAssetsScreen = ({ route }: Props) => {
     (section !== 'society' && flatQuery.isLoading) ||
     (section === 'car' && (carQuery.isLoading || profileQuery.isLoading));
 
+  const clearFieldError = (field: string) =>
+    setFieldErrors(previous => ({...previous, [field]: ''}));
+
+  const resetFormState = () => {
+    setSocietyForm(societyDefaults);
+    setFlatForm(flatDefaults);
+    setCarForm(carDefaults);
+    setPickedCarImage(null);
+    setCarImagePreview('');
+    setEditingFlat(null);
+    setEditingCar(null);
+    setFieldErrors({});
+    setError('');
+  };
+
   const submitSociety = async () => {
     console.log('Submitting society:', societyForm);
     setError('');
     setNotice('');
-    if (
-      !societyForm.name.trim() ||
-      !societyForm.address.trim() ||
-      !societyForm.city.trim()
-    ) {
-      setError('Society name, address, and city are required.');
+    const errors = {
+      name: societyForm.name.trim() ? '' : 'Enter a society name.',
+      address: societyForm.address.trim() ? '' : 'Enter the society address.',
+      city: societyForm.city.trim() ? '' : 'Enter the city.',
+    };
+    setFieldErrors(errors);
+    if (Object.values(errors).some(Boolean)) {
       return;
     }
     try {
@@ -268,11 +285,12 @@ const CustomerAssetsScreen = ({ route }: Props) => {
   const submitFlat = async () => {
     setError('');
     setNotice('');
-    if (
-      !flatForm.societyId ||
-      !flatForm.flatNumber.trim()
-    ) {
-      setError('Choose a verified society and enter the flat number.');
+    const errors = {
+      societyId: flatForm.societyId ? '' : 'Choose a verified society.',
+      flatNumber: flatForm.flatNumber.trim() ? '' : 'Enter the flat number.',
+    };
+    setFieldErrors(errors);
+    if (Object.values(errors).some(Boolean)) {
       return;
     }
     const body = {
@@ -306,17 +324,18 @@ const CustomerAssetsScreen = ({ route }: Props) => {
   const submitCar = async () => {
     setError('');
     setNotice('');
-    if (
-      !carForm.societyId ||
-      !carForm.flatId ||
-      !carForm.registrationNumber.trim() ||
-      !carForm.make.trim() ||
-      !carForm.model.trim() ||
-      !carForm.color.trim()
-    ) {
-      setError(
-        'Choose a verified society and flat, then complete the car details.',
-      );
+    const errors = {
+      societyId: carForm.societyId ? '' : 'Choose a verified society.',
+      flatId: carForm.flatId ? '' : 'Choose a verified flat.',
+      registrationNumber: carForm.registrationNumber.trim()
+        ? ''
+        : 'Enter the registration number.',
+      make: carForm.make.trim() ? '' : 'Enter the car make.',
+      model: carForm.model.trim() ? '' : 'Enter the car model.',
+      color: carForm.color.trim() ? '' : 'Enter the car color.',
+    };
+    setFieldErrors(errors);
+    if (Object.values(errors).some(Boolean)) {
       return;
     }
     try {
@@ -467,6 +486,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
     });
     setNotice('');
     setError('');
+    setFieldErrors({});
   };
 
   const startCarEdit = (car: Car) => {
@@ -490,6 +510,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
     setCarImagePreview(car.imageUrl ?? '');
     setNotice('');
     setError('');
+    setFieldErrors({});
   };
 
   const openCreateForm = () => {
@@ -502,6 +523,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
     setCarForm(carDefaults);
     setPickedCarImage(null);
     setCarImagePreview('');
+    setFieldErrors({});
     setFormVisible(true);
   };
   const assetList = useMemo<AssetListItem[]>(() => {
@@ -818,6 +840,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
             subtitle="Add community and contact information for verification."
             icon="home"
             onClose={() => setFormVisible(false)}
+            onDismiss={resetFormState}
           >
             {error ? <InfoMessage text={error} variant="error" /> : null}
             <Card style={styles.formSection}>
@@ -829,19 +852,32 @@ const CustomerAssetsScreen = ({ route }: Props) => {
               <TextField
                 placeholder="Society name *"
                 value={societyForm.name}
-                onChangeText={name => setSocietyForm({ ...societyForm, name })}
+                onChangeText={name => {
+                  setSocietyForm({ ...societyForm, name });
+                  clearFieldError('name');
+                }}
+                invalid={Boolean(fieldErrors.name)}
+                error={fieldErrors.name}
               />
               <TextField
                 placeholder="Address *"
                 value={societyForm.address}
-                onChangeText={address =>
-                  setSocietyForm({ ...societyForm, address })
-                }
+                onChangeText={address => {
+                  setSocietyForm({ ...societyForm, address });
+                  clearFieldError('address');
+                }}
+                invalid={Boolean(fieldErrors.address)}
+                error={fieldErrors.address}
               />
               <TextField
                 placeholder="City *"
                 value={societyForm.city}
-                onChangeText={city => setSocietyForm({ ...societyForm, city })}
+                onChangeText={city => {
+                  setSocietyForm({ ...societyForm, city });
+                  clearFieldError('city');
+                }}
+                invalid={Boolean(fieldErrors.city)}
+                error={fieldErrors.city}
               />
               <TextField
                 placeholder="State"
@@ -909,6 +945,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
             subtitle="Connect the flat to a verified society and add its details."
             icon="grid"
             onClose={() => setFormVisible(false)}
+            onDismiss={resetFormState}
           >
             {error ? <InfoMessage text={error} variant="error" /> : null}
             <Card style={styles.formSection}>
@@ -925,13 +962,17 @@ const CustomerAssetsScreen = ({ route }: Props) => {
                     label: item.name,
                   }))}
                   selected={flatForm.societyId}
-                  onSelect={societyId =>
-                    setFlatForm({ ...flatForm, societyId })
-                  }
+                  onSelect={societyId => {
+                    setFlatForm({ ...flatForm, societyId });
+                    clearFieldError('societyId');
+                  }}
                 />
               ) : (
                 <InfoMessage text="A society submitted by you must be verified by admin before you can register its flat." />
               )}
+              {fieldErrors.societyId ? (
+                <InfoMessage text={fieldErrors.societyId} variant="error" />
+              ) : null}
             </Card>
             <Card style={styles.formSection}>
               <FormSectionHeader
@@ -942,9 +983,12 @@ const CustomerAssetsScreen = ({ route }: Props) => {
               <TextField
                 placeholder="Flat number *"
                 value={flatForm.flatNumber}
-                onChangeText={flatNumber =>
-                  setFlatForm({ ...flatForm, flatNumber })
-                }
+                onChangeText={flatNumber => {
+                  setFlatForm({ ...flatForm, flatNumber });
+                  clearFieldError('flatNumber');
+                }}
+                invalid={Boolean(fieldErrors.flatNumber)}
+                error={fieldErrors.flatNumber}
               />
               <TextField
                 placeholder="Block"
@@ -1001,6 +1045,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
             subtitle="Add vehicle details and link it to your registered flat."
             icon="truck"
             onClose={() => setFormVisible(false)}
+            onDismiss={resetFormState}
           >
             {error ? <InfoMessage text={error} variant="error" /> : null}
             <Card style={styles.formSection}>
@@ -1019,10 +1064,15 @@ const CustomerAssetsScreen = ({ route }: Props) => {
                   label: item.name,
                 }))}
                 selected={carForm.societyId}
-                onSelect={societyId =>
-                  setCarForm({ ...carForm, societyId, flatId: '' })
-                }
+                onSelect={societyId => {
+                  setCarForm({ ...carForm, societyId, flatId: '' });
+                  clearFieldError('societyId');
+                  clearFieldError('flatId');
+                }}
               />
+              {fieldErrors.societyId ? (
+                <InfoMessage text={fieldErrors.societyId} variant="error" />
+              ) : null}
               <ChoiceList
                 title="Choose a verified flat"
                 items={verifiedFlats
@@ -1034,8 +1084,14 @@ const CustomerAssetsScreen = ({ route }: Props) => {
                     }`,
                   }))}
                 selected={carForm.flatId}
-                onSelect={flatId => setCarForm({ ...carForm, flatId })}
+                onSelect={flatId => {
+                  setCarForm({ ...carForm, flatId });
+                  clearFieldError('flatId');
+                }}
               />
+              {fieldErrors.flatId ? (
+                <InfoMessage text={fieldErrors.flatId} variant="error" />
+              ) : null}
             </Card>
             <Card style={styles.formSection}>
               <FormSectionHeader
@@ -1046,25 +1102,43 @@ const CustomerAssetsScreen = ({ route }: Props) => {
               <TextField
                 placeholder="Registration number *"
                 value={carForm.registrationNumber}
-                onChangeText={registrationNumber =>
-                  setCarForm({ ...carForm, registrationNumber })
-                }
+                onChangeText={registrationNumber => {
+                  setCarForm({ ...carForm, registrationNumber });
+                  clearFieldError('registrationNumber');
+                }}
                 autoCapitalize="characters"
+                invalid={Boolean(fieldErrors.registrationNumber)}
+                error={fieldErrors.registrationNumber}
               />
               <TextField
                 placeholder="Make *"
                 value={carForm.make}
-                onChangeText={make => setCarForm({ ...carForm, make })}
+                onChangeText={make => {
+                  setCarForm({ ...carForm, make });
+                  clearFieldError('make');
+                }}
+                invalid={Boolean(fieldErrors.make)}
+                error={fieldErrors.make}
               />
               <TextField
                 placeholder="Model *"
                 value={carForm.model}
-                onChangeText={model => setCarForm({ ...carForm, model })}
+                onChangeText={model => {
+                  setCarForm({ ...carForm, model });
+                  clearFieldError('model');
+                }}
+                invalid={Boolean(fieldErrors.model)}
+                error={fieldErrors.model}
               />
               <TextField
                 placeholder="Color *"
                 value={carForm.color}
-                onChangeText={color => setCarForm({ ...carForm, color })}
+                onChangeText={color => {
+                  setCarForm({ ...carForm, color });
+                  clearFieldError('color');
+                }}
+                invalid={Boolean(fieldErrors.color)}
+                error={fieldErrors.color}
               />
               <ChoiceList
                 title="Car type"
@@ -1398,14 +1472,16 @@ const CustomerAssetsScreen = ({ route }: Props) => {
               />
             </AssetSection>
             {canShowCarQr && selectedCar.verificationStatus === 'VERIFIED' ? (
-              <ActionButton
-                title="Show car QR code"
-                onPress={() => {
-                  setCarQrId(selectedCar._id);
-                  setSelectedCar(null);
-                }}
-                variant="secondary"
-              />
+              <View style={styles.assetActions}>
+                <IconAction
+                  icon="maximize"
+                  label="Show car QR code"
+                  onPress={() => {
+                    setCarQrId(selectedCar._id);
+                    setSelectedCar(null);
+                  }}
+                />
+              </View>
             ) : (
               <InfoMessage
                 text="The QR code will be available after admin verification."
@@ -1426,11 +1502,13 @@ const CustomerAssetsScreen = ({ route }: Props) => {
               text="Could not load this car's QR code. Confirm the car is verified and retry."
               variant="error"
             />
-            <ActionButton
-              title="Retry"
-              variant="secondary"
-              onPress={() => carQrQuery.refetch()}
-            />
+            <View style={styles.assetActions}>
+              <IconAction
+                icon="refresh-cw"
+                label="Retry QR code loading"
+                onPress={() => carQrQuery.refetch()}
+              />
+            </View>
           </>
         ) : (
           <View style={styles.qrCodePanel}>
@@ -1509,6 +1587,7 @@ const FormSheet = ({
   subtitle,
   icon,
   onClose,
+  onDismiss,
   children,
 }: React.PropsWithChildren<{
   visible: boolean;
@@ -1516,8 +1595,9 @@ const FormSheet = ({
   subtitle: string;
   icon: string;
   onClose: () => void;
+  onDismiss: () => void;
 }>) => (
-  <BottomSheet visible={visible} setVisible={onClose}>
+  <BottomSheet visible={visible} setVisible={onClose} onClose={onDismiss}>
     <View style={styles.formSheet}>
       <View style={styles.formSheetHeader}>
         <View style={styles.formHeaderIcon}>
@@ -1807,7 +1887,7 @@ const CarCard = ({
 
 const AssetCardFooter = () => (
   <View style={styles.viewDetails}>
-    <Text style={styles.viewDetails}>View full details</Text>
+    <Text style={styles.viewDetailsText}>View full details</Text>
     <Feather name="chevron-right" size={16} color={colors.primary} />
   </View>
 );

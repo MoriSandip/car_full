@@ -7,7 +7,11 @@ import {
 
 
 } from 'react-native';
-import { ThemedText as Text, ThemedView as View } from '../../components/mobile/themed';
+import {
+  ThemedText as Text,
+  ThemedTouchableOpacity as TouchableOpacity,
+  ThemedView as View,
+} from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
 import RemoteImage from '../../components/mobile/RemoteImage';
 import { launchCamera } from 'react-native-image-picker';
@@ -17,9 +21,11 @@ import {
   ActionButton,
   Card,
   colors,
+  IconActionButton,
   InfoMessage,
   LoadingSkeleton,
   Page,
+  PageTitle,
 } from '../../components/mobile/ui';
 import {
   useGetMyAttendanceQuery,
@@ -140,6 +146,11 @@ const WorkerAttendanceScreen = () => {
       ? shift.societyId
       : null;
   const attendanceRadius = shift?.attendanceRadiusMeters ?? 500;
+  const attendanceStatus = isPunchedOut
+    ? 'Complete'
+    : isPunchedIn
+    ? 'Punched in'
+    : 'Not punched in';
 
   const verifyLocation = async () => {
     setError('');
@@ -307,6 +318,10 @@ const WorkerAttendanceScreen = () => {
         />
       }
     >
+      <PageTitle
+        title="My attendance"
+        subtitle="Record your shift with a location check and selfie."
+      />
       {isLoading ? (
         <LoadingSkeleton rows={2} />
       ) : isError ? (
@@ -336,31 +351,39 @@ const WorkerAttendanceScreen = () => {
                         ? 'Could not load today’s scheduled shift. Refresh to retry.'
                         : 'No shift scheduled today. Contact your administrator.'}
                 </Text>
-                {shiftQuery.data?.data ? (
-                  <Text style={styles.copy}>
-                    {`Punch in and out within ${attendanceRadius} metres of this worksite.`}
-                  </Text>
-                ) : null}
-                {shift ? (
-                  <View style={styles.locationVerification}>
-                    <Text style={styles.copy}>
-                      {locationDistance === null
-                        ? 'Verify your current GPS location before punching.'
-                        : `Current distance: ${Math.round(locationDistance)} m · Allowed: ${attendanceRadius} m`}
-                    </Text>
-                    <ActionButton
-                      title={
-                        verifyingLocation
-                          ? 'Verifying location...'
-                          : 'Verify location'
-                      }
-                      onPress={verifyLocation}
-                      disabled={verifyingLocation || mutation.isLoading}
-                      variant="secondary"
-                    />
-                  </View>
-                ) : null}
               </View>
+            </View>
+            <View
+              style={[
+                styles.attendanceStatus,
+                isPunchedOut
+                  ? styles.statusComplete
+                  : isPunchedIn
+                  ? styles.statusPunchedIn
+                  : styles.statusNotStarted,
+              ]}>
+              <Feather
+                name={isPunchedOut ? 'check-circle' : isPunchedIn ? 'log-in' : 'clock'}
+                size={14}
+                color={
+                  isPunchedOut
+                    ? colors.success
+                    : isPunchedIn
+                    ? colors.primary
+                    : colors.muted
+                }
+              />
+              <Text
+                style={[
+                  styles.attendanceStatusText,
+                  isPunchedOut
+                    ? styles.statusTextComplete
+                    : isPunchedIn
+                    ? styles.statusTextPunchedIn
+                    : styles.statusTextNotStarted,
+                ]}>
+                {attendanceStatus}
+              </Text>
             </View>
             <View style={styles.row}>
               <View style={styles.timeValue}>
@@ -371,6 +394,9 @@ const WorkerAttendanceScreen = () => {
                 <Text style={styles.time}>
                   {formatTime(attendance?.punchInAt)}
                 </Text>
+                <Text style={styles.timeHint}>
+                  {attendance?.punchInAt ? 'Recorded today' : 'Not recorded'}
+                </Text>
               </View>
               <View style={styles.timeValue}>
                 <View style={styles.timeLabel}>
@@ -380,9 +406,51 @@ const WorkerAttendanceScreen = () => {
                 <Text style={styles.time}>
                   {formatTime(attendance?.punchOutAt)}
                 </Text>
+                <Text style={styles.timeHint}>
+                  {attendance?.punchOutAt ? 'Recorded today' : 'Not recorded'}
+                </Text>
               </View>
             </View>
           </Card>
+
+          {shift ? (
+            <View style={styles.locationVerification}>
+              <View style={styles.locationCopy}>
+                <View style={styles.locationIcon}>
+                  <Feather name="map-pin" size={15} color={colors.primary} />
+                </View>
+                <View style={styles.locationTextGroup}>
+                  <Text style={styles.locationTitle}>Worksite location</Text>
+                  <Text style={styles.locationDescription}>
+                    {locationDistance === null
+                      ? `Verify GPS within ${attendanceRadius} metres before punching.`
+                      : `You are ${Math.round(locationDistance)} m away · ${attendanceRadius} m limit`}
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={
+                  verifyingLocation ? 'Verifying location' : 'Verify location'
+                }
+                disabled={verifyingLocation || mutation.isLoading}
+                onPress={verifyLocation}
+                style={[
+                  styles.verifyButton,
+                  (verifyingLocation || mutation.isLoading) &&
+                    styles.disabledButton,
+                ]}>
+                <Feather
+                  name={verifyingLocation ? 'loader' : 'crosshair'}
+                  size={16}
+                  color={colors.primaryDark}
+                />
+                <Text style={styles.verifyButtonText}>
+                  {verifyingLocation ? 'Checking...' : 'Verify'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
 
           <Card style={styles.selfieCard}>
             <View style={styles.cardHeading}>
@@ -397,17 +465,30 @@ const WorkerAttendanceScreen = () => {
               </View>
             </View>
             {selfiePreview || selfie ? (
-              <RemoteImage
-                source={{ uri: selfiePreview || selfie }}
-                style={styles.preview}
-                onError={event =>
-                  setError(
-                    `Selfie was captured, but its preview could not load: ${
-                      event.nativeEvent.error || 'Image source is unavailable.'
-                    }`,
-                  )
-                }
-              />
+              <View style={styles.previewContainer}>
+                <RemoteImage
+                  source={{uri: selfiePreview || selfie}}
+                  style={styles.preview}
+                  onError={event =>
+                    setError(
+                      `Selfie was captured, but its preview could not load: ${
+                        event.nativeEvent.error || 'Image source is unavailable.'
+                      }`,
+                    )
+                  }
+                />
+                <IconActionButton
+                  accessibilityLabel="Remove selfie"
+                  icon="trash-2"
+                  variant="danger"
+                  onPress={() => {
+                    setSelfie('');
+                    setSelfiePreview('');
+                    setError('');
+                  }}
+                  style={styles.removePhotoButton}
+                />
+              </View>
             ) : (
               <View style={styles.selfiePlaceholder}>
                 <View style={styles.cameraIcon}>
@@ -424,17 +505,6 @@ const WorkerAttendanceScreen = () => {
               onPress={captureSelfie}
               variant="secondary"
             />
-            {selfiePreview || selfie ? (
-              <ActionButton
-                title="Remove selfie"
-                onPress={() => {
-                  setSelfie('');
-                  setSelfiePreview('');
-                  setError('');
-                }}
-                variant="secondary"
-              />
-            ) : null}
           </Card>
 
           {error ? <InfoMessage text={error} variant="error" /> : null}
@@ -472,58 +542,119 @@ const WorkerAttendanceScreen = () => {
 };
 
 const styles = StyleSheet.create({
-  shiftCard: { gap: 11, borderRadius: 12 },
-  selfieCard: { gap: 11, borderRadius: 12 },
-  cardHeading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  shiftCard: {gap: 14, borderRadius: 18},
+  selfieCard: {gap: 13, borderRadius: 18},
+  cardHeading: {flexDirection: 'row', alignItems: 'center', gap: 11},
   cardIcon: {
-    width: 34,
-    height: 34,
+    width: 42,
+    height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 11,
-    backgroundColor: colors.paleBlue,
+    borderRadius: 14,
+    backgroundColor: colors.primarySoft,
   },
-  cardHeadingCopy: { flex: 1, gap: 3 },
-  locationVerification: { gap: 8, marginTop: 4 },
-  heading: { fontSize: 15, fontWeight: '800', color: colors.ink },
+  cardHeadingCopy: {flex: 1, gap: 4},
+  heading: {fontSize: 16, fontWeight: '800', color: colors.ink},
   copy: { fontSize: 13, lineHeight: 19, color: colors.muted },
   row: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     gap: 10,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    paddingTop: 9,
   },
   timeValue: {
     flex: 1,
-    gap: 3,
+    gap: 5,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 15,
+    backgroundColor: colors.surfaceMuted,
   },
-  timeLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  label: { fontSize: 11, fontWeight: '600', color: colors.muted },
-  time: { fontSize: 16, fontWeight: '800', color: colors.ink },
-  preview: { width: '100%', height: 220, borderRadius: 12 },
-  selfiePlaceholder: {
-    minHeight: 132,
+  timeLabel: {flexDirection: 'row', alignItems: 'center', gap: 6},
+  label: {fontSize: 11, fontWeight: '700', color: colors.muted},
+  time: {fontSize: 18, fontWeight: '900', color: colors.ink},
+  timeHint: {fontSize: 10, fontWeight: '600', color: colors.muted},
+  attendanceStatus: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 11,
+  },
+  statusComplete: {backgroundColor: colors.successSoft},
+  statusPunchedIn: {backgroundColor: colors.primarySoft},
+  statusNotStarted: {backgroundColor: colors.canvas},
+  attendanceStatusText: {fontSize: 10, fontWeight: '800'},
+  statusTextComplete: {color: colors.success},
+  statusTextPunchedIn: {color: colors.primaryDark},
+  statusTextNotStarted: {color: colors.muted},
+  locationVerification: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    padding: 13,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 16,
+    backgroundColor: colors.surface,
+  },
+  locationCopy: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10},
+  locationIcon: {
+    width: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    padding: 18,
+    borderRadius: 12,
+    backgroundColor: colors.primarySoft,
+  },
+  locationTextGroup: {flex: 1, gap: 3},
+  locationTitle: {fontSize: 11, fontWeight: '800', color: colors.ink},
+  locationDescription: {fontSize: 10, lineHeight: 14, color: colors.muted},
+  verifyButton: {
+    minHeight: 38,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    backgroundColor: colors.primarySoft,
+  },
+  verifyButtonText: {fontSize: 10, fontWeight: '800', color: colors.primaryDark},
+  disabledButton: {opacity: 0.5},
+  previewContainer: {position: 'relative'},
+  preview: {width: '100%', height: 230, borderRadius: 16},
+  removePhotoButton: {
+    position: 'absolute',
+    top: 9,
+    right: 9,
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+  },
+  selfiePlaceholder: {
+    minHeight: 150,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+    padding: 20,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: '#C9D9E1',
-    borderRadius: 12,
+    borderColor: colors.borderStrong,
+    borderRadius: 16,
     backgroundColor: colors.canvas,
   },
   cameraIcon: {
-    width: 48,
-    height: 48,
+    width: 54,
+    height: 54,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
-    backgroundColor: colors.paleBlue,
+    borderRadius: 16,
+    backgroundColor: colors.primarySoft,
   },
-  placeholderTitle: { fontSize: 14, fontWeight: '800', color: colors.ink },
+  placeholderTitle: {fontSize: 15, fontWeight: '800', color: colors.ink},
 });
 
 export default WorkerAttendanceScreen;

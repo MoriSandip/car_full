@@ -8,7 +8,12 @@ import {
   StyleSheet,
   Text,
 } from 'react-native';
-import { ActionButton, Page } from '../app/components/mobile/ui';
+import {
+  ActionButton,
+  FilterBottomSheet,
+  IconActionButton,
+  Page,
+} from '../app/components/mobile/ui';
 import {mobileTheme} from '../app/theme/mobile-theme';
 
 jest.mock('@react-navigation/native', () => ({
@@ -19,6 +24,7 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('react-native-vector-icons/Feather', () => 'Feather');
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: 'SafeAreaView',
+  useSafeAreaInsets: () => ({top: 0, right: 0, bottom: 0, left: 0}),
 }));
 
 let mockIsConnected = true;
@@ -48,6 +54,93 @@ jest.mock('../app/store/store', () => ({
 jest.mock('../app/store/company.api', () => ({
   useGetMyCompanyFeaturesQuery: () => ({ data: undefined }),
 }));
+
+describe('Mobile UI controls', () => {
+  it('keeps icon actions accessible and forwards presses', () => {
+    const onPress = jest.fn();
+    let renderer: ReturnType<typeof ReactTestRenderer.create> | undefined;
+
+    ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(
+        <IconActionButton
+          accessibilityLabel="Download receipt"
+          icon="download"
+          onPress={onPress}
+        />,
+      );
+    });
+
+    const button = renderer?.root.findByProps({
+      accessibilityLabel: 'Download receipt',
+    });
+    expect(button?.props.accessibilityLabel).toBe('Download receipt');
+    ReactTestRenderer.act(() => {
+      button?.props.onPress({});
+    });
+    expect(onPress).toHaveBeenCalledTimes(1);
+
+    ReactTestRenderer.act(() => {
+      renderer?.unmount();
+    });
+  });
+
+  it('applies filter changes and resets selected options from the sheet', () => {
+    const setVisible = jest.fn();
+    const onChange = jest.fn();
+    const onApply = jest.fn();
+    const onReset = jest.fn();
+    let renderer: ReturnType<typeof ReactTestRenderer.create> | undefined;
+
+    ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(
+        <FilterBottomSheet
+          visible
+          setVisible={setVisible}
+          title="Filter transactions"
+          subtitle="Choose status"
+          groups={[
+            {
+              key: 'status',
+              title: 'Status',
+              value: 'Paid',
+              defaultValue: '',
+              options: [
+                {label: 'All', value: ''},
+                {label: 'Paid', value: 'Paid'},
+              ],
+              onChange,
+            },
+          ]}
+          onApply={onApply}
+          onReset={onReset}
+        />,
+      );
+    });
+
+    ReactTestRenderer.act(() => {
+      renderer?.root
+        .findByProps({accessibilityLabel: 'Reset filters'})
+        .props.onPress({});
+    });
+    expect(onChange).toHaveBeenCalledWith('');
+    expect(onReset).toHaveBeenCalledTimes(1);
+    expect(setVisible).toHaveBeenCalledWith(false);
+
+    setVisible.mockClear();
+    ReactTestRenderer.act(() => {
+      renderer?.root
+        .findByProps({accessibilityLabel: 'Apply filters'})
+        .props.onPress({});
+    });
+    expect(onApply).toHaveBeenCalledTimes(1);
+    expect(setVisible).toHaveBeenCalledWith(false);
+
+    ReactTestRenderer.act(() => {
+      renderer?.unmount();
+    });
+  });
+
+});
 
 describe('Page keyboard handling', () => {
   it('keeps secondary button labels visible and forwards quick presses', () => {

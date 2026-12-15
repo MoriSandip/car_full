@@ -471,7 +471,7 @@ const CashTransactionRow = ({
           />
         ) : null}
         <View style={styles.viewDetails}>
-          <Text style={styles.viewDetails}>View full details</Text>
+          <Text style={styles.viewDetailsText}>View full details</Text>
           <Feather name="chevron-right" size={16} color={colors.primary} />
         </View>
       </ListItemTouchableOpacity>

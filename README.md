@@ -1,5 +1,13 @@
 # Car Wash Booking System – Module Implementation Status
 
+mobile app - worker or customer ke drawer menu hai wo step wise set krne hai... current menu hai wo random show ho rhe hai,
+or worker module me "Society manaagement" ka menu nhi aayega...
+
+-- Drawer ka ui bhi mordern ui me hi chahhiye.. current ui hai wo simple ui hai...
+
+punch in tab ka ui - mordern ui chahiye...
+us me 3 button hai 
+
 > **Client user guide:** [Open the client guide](./docs/CLIENT_USER_GUIDE.md) for application access, user roles, setup order, and customer/admin/worker CRUD workflows.
 > **Remote testing:** [Ngrok setup](./docs/NGROK_LOCAL_TESTING.md) explains how to share the local web, API, and mobile app across networks.
 > **Complete system architecture:** [Open the system/data document](./docs/SYSTEM_ARCHITECTURE_AND_DATA_DOCUMENT.md) for feature inventory, workflows, page fields, API modules and MongoDB relationships.
