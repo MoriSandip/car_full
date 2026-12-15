@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   KeyboardAvoidingView,
+  Keyboard,
   Modal,
   Platform,
   Pressable,
@@ -9,6 +10,7 @@ import {
 import { IBottomSheetProps } from './BottomSheet.props';
 import styles from './BottomSheet.styles';
 import {useReducedMotion} from '../mobile/motion';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 export const BottomSheet = ({
   visible,
@@ -16,6 +18,7 @@ export const BottomSheet = ({
   children,
 }: IBottomSheetProps) => {
   const reduceMotion = useReducedMotion();
+  const insets = useSafeAreaInsets();
 
   return (
     <Modal
@@ -23,15 +26,33 @@ export const BottomSheet = ({
       animationType={reduceMotion ? 'none' : 'slide'}
       transparent={true}
       visible={visible}
-      onRequestClose={() => setVisible(false)}
+      onRequestClose={() => {
+        Keyboard.dismiss();
+        setVisible(false);
+      }}
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={0}
         style={styles.keyboardAvoiding}
       >
-        <Pressable onPress={() => setVisible(false)} style={styles.dim} />
-        <View style={styles.modalOverlay}>{children}</View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close bottom sheet"
+          onPress={() => {
+            Keyboard.dismiss();
+            setVisible(false);
+          }}
+          style={styles.dim}
+        />
+        <View
+          style={[
+            styles.modalOverlay,
+            {paddingBottom: insets.bottom},
+          ]}
+        >
+          {children}
+        </View>
       </KeyboardAvoidingView>
     </Modal>
   );

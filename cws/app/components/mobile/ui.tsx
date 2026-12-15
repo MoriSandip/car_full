@@ -856,7 +856,6 @@ const PageLayout = <T,>({
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
-        onTouchStart={() => Keyboard.dismiss()}
         bounces
         overScrollMode="never"
         style={{ backgroundColor: themePalette.canvas }}
@@ -877,7 +876,6 @@ const PageLayout = <T,>({
         automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
         contentInsetAdjustmentBehavior="automatic"
         nestedScrollEnabled
-        onTouchStart={() => Keyboard.dismiss()}
         style={{ backgroundColor: themePalette.canvas }}
         showsVerticalScrollIndicator={false}
       >
@@ -1243,11 +1241,10 @@ export const ActionButton = ({
     <Text
       style={[
         styles.buttonText,
-        variant === 'secondary' && [
-          styles.buttonSecondaryText,
-          { color: themePalette.ink },
-        ],
-        { color: themePalette.white },
+        {
+          color:
+            variant === 'secondary' ? themePalette.ink : themePalette.white,
+        },
       ]}
     >
       {translateText(language, title)}
@@ -2040,7 +2037,6 @@ const styles = StyleSheet.create({
   buttonDisabled: { opacity: 0.5 },
   buttonPressed: { opacity: 0.82 },
   buttonText: { color: palette.surface, fontSize: 15, fontWeight: '800' },
-  buttonSecondaryText: { color: palette.ink },
   message: {
     padding: 10,
     borderRadius: 12,
@@ -2122,7 +2118,7 @@ const styles = StyleSheet.create({
   cardSurface: {
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#DFE8E3',
+    borderColor: palette.border,
     shadowColor: '#18312E',
     shadowOffset: {width: 0, height: 5},
     shadowOpacity: 0.055,

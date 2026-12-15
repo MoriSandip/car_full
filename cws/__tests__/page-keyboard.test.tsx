@@ -1,7 +1,14 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import { KeyboardAvoidingView, Platform, ScrollView, Text } from 'react-native';
-import { Page } from '../app/components/mobile/ui';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+} from 'react-native';
+import { ActionButton, Page } from '../app/components/mobile/ui';
+import {mobileTheme} from '../app/theme/mobile-theme';
 
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ navigate: jest.fn() }),
@@ -42,6 +49,39 @@ jest.mock('../app/store/company.api', () => ({
 }));
 
 describe('Page keyboard handling', () => {
+  it('keeps secondary button labels visible and forwards quick presses', () => {
+    const onPress = jest.fn();
+    let renderer: ReturnType<typeof ReactTestRenderer.create> | undefined;
+
+    ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(
+        <ActionButton
+          title="Continue"
+          variant="secondary"
+          onPress={onPress}
+        />,
+      );
+    });
+
+    const label = renderer?.root.findByType(Text);
+    expect(StyleSheet.flatten(label?.props.style).color).toBe(
+      mobileTheme.colors.ink,
+    );
+
+    const button = renderer?.root.findByProps({
+      accessibilityRole: 'button',
+    });
+    ReactTestRenderer.act(() => {
+      button?.props.onPress({});
+      button?.props.onPress({});
+    });
+    expect(onPress).toHaveBeenCalledTimes(2);
+
+    ReactTestRenderer.act(() => {
+      renderer?.unmount();
+    });
+  });
+
   it('avoids the keyboard on every mobile page for iOS and Android', () => {
     const originalPlatform = Platform.OS;
 
@@ -72,7 +112,6 @@ describe('Page keyboard handling', () => {
         expect(keyboardAvoidingView.props.style).toEqual({ flex: 1 });
 
         const scrollView = renderer?.root.findByType(ScrollView);
-        expect(typeof scrollView?.props.onTouchStart).toBe('function');
         expect(scrollView?.props.keyboardShouldPersistTaps).toBe('handled');
 
         ReactTestRenderer.act(() => {

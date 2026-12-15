@@ -17,6 +17,7 @@ import type {NavigationState, PartialState} from '@react-navigation/native';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {createStackNavigator} from '@react-navigation/stack';
 import Feather from 'react-native-vector-icons/Feather';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {NavigatorParamList} from './navigation-route';
 import { mobileTheme } from '../theme/mobile-theme';
@@ -169,6 +170,9 @@ const trackMobileRoute = (
 
 const CustomerTabs = ({features}: {features: CompanyFeatures}) => {
   const {palette} = useMobileSettings();
+  const insets = useSafeAreaInsets();
+  const tabBarHeight = 72 + insets.bottom;
+  const tabBarBottom = 12;
   return (
   <Tab.Navigator
     initialRouteName={
@@ -183,6 +187,9 @@ const CustomerTabs = ({features}: {features: CompanyFeatures}) => {
         {
           backgroundColor: palette.surface,
           borderColor: palette.border,
+          height: tabBarHeight,
+          marginBottom: tabBarBottom,
+          paddingBottom: 7 + insets.bottom,
         },
       ],
       tabBarLabelStyle: styles.tabLabel,
@@ -226,6 +233,9 @@ const CustomerTabs = ({features}: {features: CompanyFeatures}) => {
 
 const WorkerTabs = ({features}: {features: CompanyFeatures}) => {
   const {palette} = useMobileSettings();
+  const insets = useSafeAreaInsets();
+  const tabBarHeight = 72 + insets.bottom;
+  const tabBarBottom = 12;
   return (
   <Tab.Navigator
     initialRouteName={
@@ -244,6 +254,9 @@ const WorkerTabs = ({features}: {features: CompanyFeatures}) => {
         {
           backgroundColor: palette.surface,
           borderColor: palette.border,
+          height: tabBarHeight,
+          marginBottom: tabBarBottom,
+          paddingBottom: 7 + insets.bottom,
         },
       ],
       tabBarLabelStyle: styles.tabLabel,

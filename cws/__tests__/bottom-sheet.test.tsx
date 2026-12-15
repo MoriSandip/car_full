@@ -3,6 +3,10 @@ import ReactTestRenderer from 'react-test-renderer';
 import { Keyboard, KeyboardAvoidingView, Platform, View } from 'react-native';
 import { BottomSheet } from '../app/components/bottomSheet/BottomSheet';
 
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({top: 0, right: 0, bottom: 0, left: 0}),
+}));
+
 describe('BottomSheet keyboard handling', () => {
   it('uses platform-aware keyboard avoidance without dismissing the keyboard', () => {
     const dismissKeyboard = jest.spyOn(Keyboard, 'dismiss');

@@ -13,6 +13,15 @@ jest.mock('react-native-gesture-handler', () => {
   };
 });
 
+jest.mock('react-native-safe-area-context', () => {
+  const ReactRuntime = require('react');
+  const ReactNative = require('react-native');
+  return {
+    SafeAreaProvider: ({children}: {children: React.ReactNode}) =>
+      ReactRuntime.createElement(ReactNative.View, null, children),
+  };
+});
+
 jest.mock('../app/notifications/push-notifications', () => ({
   startPushNotifications: jest.fn(),
 }));

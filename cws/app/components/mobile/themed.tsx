@@ -23,6 +23,11 @@ const colorMap = (palette: Palette, property: string, value: unknown) => {
   const normalized = value.toLowerCase();
   const isText = property === 'color';
   if (isText && normalized === '#ffffff') return '#FFFFFF';
+  if (normalized === '#fff5f4') return palette.dangerSoft;
+  if (normalized === '#f2f4f6') return palette.canvas;
+  if (normalized === '#e96c2c' || normalized === '#ff8f3a') {
+    return palette.warning;
+  }
   if (normalized === '#087f68' || normalized === '#066a74') {
     return palette.primary;
   }
