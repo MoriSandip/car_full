@@ -449,9 +449,7 @@ const CustomerSupportScreen = () => {
                 { backgroundColor: theme.surface, borderColor: theme.border },
               ]}
               keyboardShouldPersistTaps="handled"
-              keyboardDismissMode={
-                Platform.OS === 'ios' ? 'interactive' : 'on-drag'
-              }
+              keyboardDismissMode="none"
               showsVerticalScrollIndicator={false}
             >
               <View style={styles.modalHeader}>

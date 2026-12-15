@@ -348,9 +348,7 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
               style={styles.reminderScroll}
               contentContainerStyle={styles.reminderModal}
               keyboardShouldPersistTaps="handled"
-              keyboardDismissMode={
-                Platform.OS === 'ios' ? 'interactive' : 'on-drag'
-              }
+              keyboardDismissMode="none"
               showsVerticalScrollIndicator={false}
             >
               <Text style={styles.modalTitle}>

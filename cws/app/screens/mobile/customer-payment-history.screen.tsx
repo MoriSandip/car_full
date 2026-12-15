@@ -461,9 +461,7 @@ const PaymentRow = ({
               style={styles.refundModalScroll}
               contentContainerStyle={styles.refundModalCard}
               keyboardShouldPersistTaps="handled"
-              keyboardDismissMode={
-                Platform.OS === 'ios' ? 'interactive' : 'on-drag'
-              }
+              keyboardDismissMode="none"
               showsVerticalScrollIndicator={false}
             >
               <Text style={styles.detailCardTitle}>Request a refund</Text>

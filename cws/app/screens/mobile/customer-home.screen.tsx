@@ -1116,6 +1116,7 @@ export const BookingPreview = ({
                   style={styles.rescheduleScroll}
                   contentContainerStyle={styles.reschedulePanel}
                   keyboardShouldPersistTaps="handled"
+                  keyboardDismissMode="none"
                   nestedScrollEnabled
                   automaticallyAdjustKeyboardInsets
                   showsVerticalScrollIndicator={false}

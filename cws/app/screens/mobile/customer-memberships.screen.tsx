@@ -338,6 +338,7 @@ const CustomerMembershipsScreen = () => {
           <ScrollView
             style={styles.formSheetScroll}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="none"
             nestedScrollEnabled
             automaticallyAdjustKeyboardInsets
             contentContainerStyle={styles.formSheetContent}

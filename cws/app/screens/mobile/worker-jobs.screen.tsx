@@ -1839,9 +1839,7 @@ const JobCard = ({
             style={styles.completionModalScroll}
             contentContainerStyle={styles.completionModalBackdrop}
             keyboardShouldPersistTaps="handled"
-            keyboardDismissMode={
-              Platform.OS === 'ios' ? 'interactive' : 'on-drag'
-            }
+            keyboardDismissMode="none"
             showsVerticalScrollIndicator={false}
           >
             <Card style={styles.completionModalCard}>

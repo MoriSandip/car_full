@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import {
+  FlatList,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -115,6 +116,8 @@ describe('Page keyboard handling', () => {
 
         const scrollView = renderer?.root.findByType(ScrollView);
         expect(scrollView?.props.keyboardShouldPersistTaps).toBe('handled');
+        expect(scrollView?.props.keyboardDismissMode).toBe('none');
+        expect(StyleSheet.flatten(scrollView?.props.style).flex).toBe(1);
 
         ReactTestRenderer.act(() => {
           renderer?.unmount();
@@ -126,6 +129,29 @@ describe('Page keyboard handling', () => {
         value: originalPlatform,
       });
     }
+  });
+
+  it('keeps the keyboard open while scrolling list pages', () => {
+    let renderer: ReturnType<typeof ReactTestRenderer.create> | undefined;
+
+    ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(
+        <Page
+          listData={['first']}
+          listKeyExtractor={item => item}
+          renderListItem={({item}) => <Text>{item}</Text>}
+        />,
+      );
+    });
+
+    const list = renderer?.root.findByType(FlatList);
+    expect(list?.props.keyboardDismissMode).toBe('none');
+    expect(list?.props.keyboardShouldPersistTaps).toBe('handled');
+    expect(StyleSheet.flatten(list?.props.style).flex).toBe(1);
+
+    ReactTestRenderer.act(() => {
+      renderer?.unmount();
+    });
   });
 
   it('shows shared empty and offline states', () => {

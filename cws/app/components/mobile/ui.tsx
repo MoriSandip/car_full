@@ -852,11 +852,11 @@ const PageLayout = <T,>({
           contentStyle,
         ]}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        keyboardDismissMode="none"
         automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
         bounces
         overScrollMode="never"
-        style={{ backgroundColor: themePalette.canvas }}
+        style={[styles.pageScroll, { backgroundColor: themePalette.canvas }]}
         onEndReached={onEndReached}
         onEndReachedThreshold={onEndReachedThreshold ?? 0.45}
         showsVerticalScrollIndicator={false}
@@ -870,11 +870,11 @@ const PageLayout = <T,>({
           contentStyle,
         ]}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        keyboardDismissMode="none"
         automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
         contentInsetAdjustmentBehavior="automatic"
         nestedScrollEnabled
-        style={{ backgroundColor: themePalette.canvas }}
+        style={[styles.pageScroll, { backgroundColor: themePalette.canvas }]}
         showsVerticalScrollIndicator={false}
       >
         {children}
@@ -1809,6 +1809,7 @@ export const DetailsSheet = ({
           style={styles.detailsSheetScroll}
           contentContainerStyle={styles.detailsSheetContent}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="none"
           nestedScrollEnabled
           showsVerticalScrollIndicator={false}
         >
@@ -1825,6 +1826,7 @@ const styles = StyleSheet.create({
   keyboardAvoiding: {flex: 1},
   safe: { flex: 1, backgroundColor: '#F2F6F3' },
   pageMotion: { flex: 1 },
+  pageScroll: {flex: 1},
   appHeader: {
     flexDirection: 'row',
     alignItems: 'center',
