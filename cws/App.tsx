@@ -1,5 +1,6 @@
 import React from 'react';
-import {StyleSheet, View} from 'react-native';
+import {StyleSheet} from 'react-native';
+import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {AppNavigator} from './app/navigators/app-navigator';
 import {startPushNotifications} from './app/notifications/push-notifications';
 import ForegroundPushBanner from './app/components/mobile/foreground-push-banner';
@@ -8,10 +9,10 @@ startPushNotifications();
 
 const App = () => {
   return (
-    <View style={styles.root}>
+    <GestureHandlerRootView style={styles.root}>
       <AppNavigator />
       <ForegroundPushBanner />
-    </View>
+    </GestureHandlerRootView>
   );
 };
 

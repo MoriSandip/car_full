@@ -1,6 +1,17 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
+import type {ViewProps} from 'react-native';
+import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import App from '../App';
+
+jest.mock('react-native-gesture-handler', () => {
+  const ReactRuntime = require('react');
+  const ReactNative = require('react-native');
+  return {
+    GestureHandlerRootView: ({children, ...props}: ViewProps) =>
+      ReactRuntime.createElement(ReactNative.View, props, children),
+  };
+});
 
 jest.mock('../app/notifications/push-notifications', () => ({
   startPushNotifications: jest.fn(),
@@ -20,6 +31,7 @@ describe('App', () => {
     });
 
     expect(renderer).toBeDefined();
+    expect(renderer?.root.findByType(GestureHandlerRootView)).toBeDefined();
     ReactTestRenderer.act(() => renderer?.unmount());
   });
 });
