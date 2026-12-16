@@ -197,10 +197,7 @@ const CustomerWalletScreen = () => {
           tintColor={colors.primary}
         />
       }>
-      <PageTitle
-        title="My wallet"
-        subtitle="Manage your balance, rewards and wallet activity."
-      />
+     
       {walletQuery.isError ||
       (walletError && !rechargeVisible && !redeemVisible) ? (
         <InfoMessage
@@ -576,12 +573,12 @@ const styles = StyleSheet.create({
   balanceCard: {
     overflow: 'hidden',
     padding: 0,
-    borderRadius: 20,
+    borderRadius: 12,
   },
   balancePanel: {
     gap: 14,
-    padding: 17,
-    borderRadius: 19,
+    padding: 16,
+    borderRadius: 12,
     backgroundColor: colors.primaryDark,
   },
   balanceHeader: {flexDirection: 'row', alignItems: 'center', gap: 11},
@@ -626,7 +623,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.15)',
   },
   balance: {fontSize: 28, fontWeight: '900', color: colors.white},
-  loyaltyCard: {gap: 14, borderRadius: 17},
+  loyaltyCard: {gap: 14, borderRadius: 12, paddingVertical: 16, padding: 12},
   loyaltyHeader: {flexDirection: 'row', alignItems: 'center', gap: 10},
   loyaltyIcon: {
     width: 42,
@@ -649,7 +646,7 @@ const styles = StyleSheet.create({
   },
   loyaltyFooter: {gap: 10},
   loyaltyHint: {fontSize: 11, fontWeight: '700', color: colors.primaryDark},
-  rechargeCard: {gap: 13, borderRadius: 17},
+  rechargeCard: {gap: 12, borderRadius: 12, paddingVertical: 16, padding: 12},
   rechargeCopy: {flexDirection: 'row', alignItems: 'center', gap: 10},
   rechargeIcon: {
     width: 42,
@@ -685,7 +682,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primarySoft,
   },
   activeFilterText: {fontSize: 10, fontWeight: '800', color: colors.primaryDark},
-  activityState: {alignItems: 'flex-start', gap: 9, borderRadius: 17},
+  activityState: {alignItems: 'flex-start', gap: 9, borderRadius: 12, paddingVertical: 16, padding: 12},
   emptyIcon: {
     width: 40,
     height: 40,
@@ -700,7 +697,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    borderRadius: 16,
+    borderRadius: 12,
+    padding: 12,
   },
   transactionIcon: {
     width: 40,

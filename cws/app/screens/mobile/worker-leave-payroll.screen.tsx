@@ -242,10 +242,7 @@ const WorkerLeavePayrollScreen = () => {
             tintColor={colors.primary}
           />
         }>
-        <PageTitle
-          title="Leave"
-          subtitle="Request time off and track your approval status."
-        />
+        
         {error && !requestFormVisible ? (
           <InfoMessage text={error} variant="error" />
         ) : null}
@@ -464,6 +461,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 11,
+    borderRadius: 12,
+    paddingVertical: 16,
+    padding: 12,
   },
   summaryIcon: {
     width: 40,
@@ -501,7 +501,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.paleBlue,
   },
   activeFilterText: {fontSize: 10, fontWeight: '800', color: colors.primaryDark},
-  leaveCard: {gap: 10, marginBottom: 10},
+  leaveCard: {gap: 10, borderRadius: 12, paddingVertical: 16, padding: 12},
   leaveCardHeader: {flexDirection: 'row', alignItems: 'center', gap: 9},
   dateIcon: {
     width: 38,
@@ -543,7 +543,7 @@ const styles = StyleSheet.create({
   },
   cancelButtonText: {fontSize: 11, fontWeight: '800', color: colors.danger},
   formSheet: {
-    maxHeight: '92%',
+    maxHeight: '100%',
     paddingTop: 8,
     backgroundColor: colors.surface,
     borderTopLeftRadius: 12,
@@ -558,7 +558,7 @@ const styles = StyleSheet.create({
   },
   formSheetScroll: {flexShrink: 1, maxHeight: '100%'},
   formSheetContent: {paddingHorizontal: 16, paddingBottom: 24},
-  formCard: {gap: 3, borderRadius: 16},
+  formCard: {gap: 3, borderRadius: 12, paddingVertical: 16, padding: 12},
   formHeader: {flexDirection: 'row', alignItems: 'center', gap: 10},
   formHeaderCopy: {flex: 1, gap: 3},
   formIcon: {

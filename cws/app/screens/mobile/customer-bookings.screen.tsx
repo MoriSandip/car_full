@@ -411,34 +411,13 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
           variant="error"
         />
       ) : null}
-      {historyBookings.length === 0 ? (
-        <Card style={styles.emptyCard}>
-          <View style={styles.emptyIcon}>
-            <Feather name="truck" size={21} color={colors.primary} />
-          </View>
-          <Text style={styles.emptyTitle}>No washes for this car yet</Text>
-          <Text style={styles.emptyCopy}>
-            Book a wash for this vehicle to see its schedule and cleaning
-            history here.
-          </Text>
-          <TouchableOpacity
-            accessibilityRole="button"
-            onPress={() =>
-              navigation.navigate('CustomerMain', { screen: 'CustomerBooking' })
-            }
-            style={styles.emptyAction}
-          >
-            <Text style={styles.emptyAction}>Book a wash</Text>
-            <Feather name="arrow-right" size={16} color={colors.white} />
-          </TouchableOpacity>
-        </Card>
-      ) : null}
+     
     </Page>
   );
 };
 
 const styles = StyleSheet.create({
-  reminderCard: {gap: 10, borderRadius: 12},
+  reminderCard: {gap: 10, borderRadius: 8, padding: 12},
   reminderTitle: {fontSize: 14, fontWeight: '800', color: colors.ink},
   reminderCopy: {fontSize: 12, lineHeight: 18, color: colors.muted},
   reminderRow: {
@@ -498,7 +477,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
   emptyCopy: { fontSize: 13, lineHeight: 19, color: colors.muted },
-  emptyCard: { alignItems: 'flex-start', gap: 12, borderRadius: 12 },
+  emptyCard: { alignItems: 'flex-start', gap: 12, borderRadius: 8, padding: 12 },
   emptyIcon: {
     width: 46,
     height: 46,
@@ -508,13 +487,13 @@ const styles = StyleSheet.create({
     backgroundColor: colors.paleBlue,
   },
   emptyAction: {
-    minHeight: 44,
+    minHeight: 38,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 9,
     paddingHorizontal: 15,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: '#000000',
   },
   emptyActionText: { fontSize: 13, fontWeight: '800', color: colors.white },

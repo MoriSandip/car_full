@@ -26,6 +26,7 @@ import {
   LoadingSkeleton,
   Page,
   PageTitle,
+  UploadActionButton,
 } from '../../components/mobile/ui';
 import {
   useGetMyAttendanceQuery,
@@ -318,10 +319,7 @@ const WorkerAttendanceScreen = () => {
         />
       }
     >
-      <PageTitle
-        title="My attendance"
-        subtitle="Record your shift with a location check and selfie."
-      />
+     
       {isLoading ? (
         <LoadingSkeleton rows={2} />
       ) : isError ? (
@@ -500,7 +498,7 @@ const WorkerAttendanceScreen = () => {
                 </Text>
               </View>
             )}
-            <ActionButton
+            <UploadActionButton
               title={selfiePreview || selfie ? 'Retake selfie' : 'Take selfie'}
               onPress={captureSelfie}
               variant="secondary"
@@ -542,8 +540,8 @@ const WorkerAttendanceScreen = () => {
 };
 
 const styles = StyleSheet.create({
-  shiftCard: {gap: 14, borderRadius: 18},
-  selfieCard: {gap: 13, borderRadius: 18},
+  shiftCard: {gap: 14, borderRadius: 12, paddingVertical: 16, padding: 12},
+  selfieCard: {gap: 13, borderRadius: 12, paddingVertical: 16, padding: 12},
   cardHeading: {flexDirection: 'row', alignItems: 'center', gap: 11},
   cardIcon: {
     width: 42,

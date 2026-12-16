@@ -1,12 +1,10 @@
+
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
   PermissionsAndroid,
   Platform,
-
   StyleSheet,
-
-
 } from 'react-native';
 import { ThemedText as Text, ThemedView as View, ThemedTouchableOpacity as TouchableOpacity } from '../../components/mobile/themed';
 import LinearGradient from 'react-native-linear-gradient';
@@ -389,7 +387,9 @@ const AuthScreen = ({
       !/[A-Z]/.test(newPassword) ||
       !/\d/.test(newPassword)
     ) {
-      setNewPasswordError('Use 8-72 characters with uppercase, lowercase, and a number.');
+      setNewPasswordError(
+        'Use 8-72 characters with uppercase, lowercase, and a number.',
+      );
       setError('Choose a stronger password.');
       return;
     }
@@ -483,674 +483,989 @@ const AuthScreen = ({
   if (passwordResetComplete) {
     return (
       <Page contentStyle={styles.page}>
-        <Card style={styles.authCard}>
-          <Text style={styles.cardLabel}>PASSWORD RESET COMPLETE</Text>
-          <Text>Your password has been changed successfully.</Text>
-          <Text>Sign in with your new password to continue.</Text>
+        <View style={styles.successScreen}>
+          <View style={styles.successIcon}>
+            <Text style={styles.successIconText}>✓</Text>
+          </View>
+          <Text style={styles.successEyebrow}>ACCOUNT SECURITY</Text>
+          <Text style={styles.successTitle}>Password updated</Text>
+          <Text style={styles.successCopy}>
+            Your password has been changed successfully. Sign in with your new
+            password to continue.
+          </Text>
           <ActionButton
             title="Return to sign in"
             onPress={() => setPasswordResetComplete(false)}
           />
-        </Card>
+        </View>
       </Page>
     );
   }
 
   return (
-      <Page contentStyle={styles.page}>
-        <LinearGradient
-          colors={[palette.primary, palette.primaryDark]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.hero}
-        >
-          <View style={styles.heroTop}>
-            <View style={styles.brand}>
-              <Text style={styles.brandMark}>CW</Text>
-              <Text style={styles.brandName}>CarWash</Text>
-            </View>
-            <Text style={styles.heroTag}>SECURE ACCESS</Text>
-          </View>
-          <View style={styles.heroCopy}>
-            <Text style={styles.heroTitle}>
-              {recovering
-                ? resetToken
-                  ? 'Set a new password'
-                  : codeSent
-                  ? 'Verify your email'
-                  : 'Reset password'
-                : registering
-                ? 'Create account'
-                : 'Welcome back'}
-            </Text>
-            <Text style={styles.heroSubtitle}>
-              {recovering
-                ? resetToken
-                  ? 'Choose a new password for your account.'
-                  : codeSent
-                  ? `Enter the 6-digit code sent to ${email}`
-                  : 'We will send a one-time reset code.'
-                : role === 'CUSTOMER'
-                ? 'Book a wash and keep every detail in one place.'
-                : 'View assignments and update your work shifts.'}
-            </Text>
-          </View>
-          <View style={styles.heroOrbOne} />
-          <View style={styles.heroOrbTwo} />
-        </LinearGradient>
+    <Page contentStyle={styles.page}>
+      <View style={styles.screen}>
+      
 
-        <View style={styles.roleSwitch}>
-          {(['CUSTOMER', 'WORKER'] as const).map(option => (
-            <TouchableOpacity
-              key={option}
-              accessibilityRole="button"
-              accessibilityState={{ selected: role === option }}
-              onPress={() => changeRole(option)}
-              style={[
-                styles.roleOption,
-                role === option && styles.roleSelected,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.roleText,
-                  role === option && styles.roleTextSelected,
-                ]}
-              >
-                {option === 'CUSTOMER' ? 'Customer' : 'Worker'}
+        <View style={styles.content}>
+          <View style={styles.sectionHeading}>
+            <View>
+              <Text style={styles.sectionEyebrow}>PORTAL ACCESS</Text>
+              <Text style={styles.sectionTitle}>
+                {recovering
+                  ? 'Account recovery'
+                  : registering
+                    ? 'Join CarWash'
+                    : 'Sign in to continue'}
               </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        {!recovering && !registering && (
-          <View style={styles.loginMethodSwitch}>
-            {(['password', 'otp'] as const).map(method => (
-              <TouchableOpacity
-                key={method}
-                accessibilityRole="button"
-                accessibilityState={{ selected: loginMethod === method }}
-                onPress={() => {
-                  setLoginMethod(method);
-                  setOtpRequested(false);
-                  setOtpCode('');
-                  setLoginResendSeconds(0);
-                  setError('');
-                  setNotice('');
-                }}
-                style={[
-                  styles.otpChannelOption,
-                  loginMethod === method && styles.otpChannelSelected,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.roleText,
-                    loginMethod === method && styles.roleTextSelected,
-                  ]}
-                >
-                  {method === 'password'
-                    ? 'Email & password'
-                    : 'Login with OTP'}
-                </Text>
-              </TouchableOpacity>
-            ))}
+            </View>
+            <View style={styles.sectionBadge}>
+              <Text style={styles.sectionBadgeText}>SECURE LOGIN</Text>
+            </View>
           </View>
-        )}
 
-        <Card style={styles.authCard}>
-          <Text style={styles.cardLabel}>
-            {recovering
-              ? 'ACCOUNT RECOVERY'
-              : registering
-              ? 'YOUR DETAILS'
-              : loginMethod === 'otp'
-              ? 'OTP LOGIN'
-              : 'SIGN IN'}
-          </Text>
-          {!recovering && registering && (
-            <TextField
-              accessibilityLabel="Full name"
-              placeholder="Full name"
-              value={name}
-              onChangeText={value => {
-                setName(value);
-                setNameError('');
-              }}
-              invalid={Boolean(nameError)}
-              error={nameError}
-              autoCapitalize="words"
-              returnKeyType="next"
-            />
-          )}
-          {!recovering && registering && (
-            <View style={styles.profilePhotoSection}>
-              {profileImage?.uri ? (
-                <RemoteImage
-                  source={{ uri: profileImagePreview || profileImage.uri }}
-                  style={styles.profilePhoto}
-                  onError={event =>
-                    setError(
-                      `Profile photo was selected, but its preview could not load: ${
-                        event.nativeEvent.error ||
-                        'Image source is unavailable.'
-                      }`,
-                    )
-                  }
-                />
-              ) : profileImagePreview ? (
-                <RemoteImage
-                  source={{ uri: profileImagePreview }}
-                  style={styles.profilePhoto}
-                  onError={event =>
-                    setError(
-                      `Profile photo was selected, but its preview could not load: ${
-                        event.nativeEvent.error ||
-                        'Image source is unavailable.'
-                      }`,
-                    )
-                  }
-                />
-              ) : (
-                <View style={styles.profilePhotoPlaceholder}>
-                  <Text style={styles.profilePhotoInitial}>
-                    {name.trim().charAt(0).toUpperCase() || 'U'}
-                  </Text>
-                </View>
-              )}
-              <View style={styles.profilePhotoCopy}>
-                <Text style={styles.profilePhotoTitle}>Profile photo</Text>
-                <Text style={styles.profilePhotoHint}>
-                  Optional · JPEG, PNG or WebP
-                </Text>
+          <Text style={styles.fieldLabel}>I AM SIGNING IN AS</Text>
+          <View style={styles.roleSwitch}>
+            {(['CUSTOMER', 'WORKER'] as const).map(option => {
+              const selected = role === option;
+              return (
                 <TouchableOpacity
+                  key={option}
+                  activeOpacity={0.8}
                   accessibilityRole="button"
-                  onPress={showProfileImageOptions}
+                  accessibilityState={{ selected }}
+                  onPress={() => changeRole(option)}
+                  style={[styles.roleCard, selected && styles.roleCardActive]}
                 >
-                  <Text style={styles.footerLink}>
-                    {profileImagePreview
-                      ? 'Change photo'
-                      : 'Take or choose photo'}
-                  </Text>
-                </TouchableOpacity>
-                {profileImagePreview ? (
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    onPress={() => {
-                      setProfileImage(null);
-                      setProfileImagePreview('');
-                      setError('');
-                    }}
+                  <View style={styles.roleTop}>
+                    <View
+                      style={[
+                        styles.roleIconBox,
+                        selected && styles.roleIconBoxActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.roleIcon,
+                          selected && styles.roleIconActive,
+                        ]}
+                      >
+                        {option === 'CUSTOMER' ? '◉' : '▣'}
+                      </Text>
+                    </View>
+                    <View
+                      style={[
+                        styles.radioOuter,
+                        selected && styles.radioOuterActive,
+                      ]}
+                    >
+                      {selected ? <View style={styles.radioInner} /> : null}
+                    </View>
+                  </View>
+                  <Text
+                    style={[
+                      styles.roleTitle,
+                      selected && styles.roleTitleActive,
+                    ]}
                   >
-                    <Text style={styles.profilePhotoRemove}>Remove photo</Text>
+                    {option === 'CUSTOMER' ? 'Customer' : 'Worker'}
+                  </Text>
+                  <Text style={styles.roleDescription}>
+                    {option === 'CUSTOMER'
+                      ? 'Book services & manage vehicles'
+                      : 'Accept jobs & manage services'}
+                  </Text>
+                  <View
+                    style={[
+                      styles.roleBottomLine,
+                      selected && styles.roleBottomLineActive,
+                    ]}
+                  />
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {!recovering && !registering && (
+            <>
+              <Text style={styles.fieldLabel}>CHOOSE SIGN-IN METHOD</Text>
+              <View style={styles.loginMethodSwitch}>
+                {(['password', 'otp'] as const).map(method => (
+                  <TouchableOpacity
+                    key={method}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: loginMethod === method }}
+                    onPress={() => {
+                      setLoginMethod(method);
+                      setOtpRequested(false);
+                      setOtpCode('');
+                      setLoginResendSeconds(0);
+                      setError('');
+                      setNotice('');
+                    }}
+                    style={[
+                      styles.otpChannelOption,
+                      loginMethod === method && styles.otpChannelSelected,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.methodIcon,
+                        loginMethod === method && styles.methodIconSelected,
+                      ]}
+                    >
+                      {method === 'password' ? '▤' : '✉'}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.roleText,
+                        loginMethod === method && styles.roleTextSelected,
+                      ]}
+                    >
+                      {method === 'password' ? 'Email & password' : 'Login with OTP'}
+                    </Text>
                   </TouchableOpacity>
-                ) : null}
+                ))}
+              </View>
+            </>
+          )}
+
+          <Card style={styles.authCard}>
+            <View style={styles.cardHeading}>
+              <View>
+                <Text style={styles.cardEyebrow}>
+                  {recovering
+                    ? 'SECURITY & ACCESS'
+                    : registering
+                      ? 'PERSONAL INFORMATION'
+                      : loginMethod === 'otp'
+                        ? 'ONE-TIME PASSWORD'
+                        : 'ACCOUNT CREDENTIALS'}
+                </Text>
+                <Text style={styles.cardTitle}>
+                  {recovering
+                    ? 'Reset your password'
+                    : registering
+                      ? 'Your details'
+                      : loginMethod === 'otp'
+                        ? 'Verify your email'
+                        : 'Welcome back'}
+                </Text>
+              </View>
+              <View style={styles.cardHeaderMark}>
+                <Text style={styles.cardHeaderMarkText}>✦</Text>
               </View>
             </View>
-          )}
-          {!recovering && !registering && loginMethod === 'otp' ? null : (
-            <TextField
-              accessibilityLabel="Email address"
-              placeholder="Email address"
-              value={email}
-              onChangeText={value => {
-                setEmail(value);
-                setEmailError('');
-              }}
-              invalid={Boolean(emailError)}
-              error={emailError}
-              autoCapitalize="none"
-              autoComplete="email"
-              keyboardType="email-address"
-              textContentType="emailAddress"
-              editable={!recovering || !codeSent}
-              returnKeyType="next"
-            />
-          )}
-          {!recovering && !registering && loginMethod === 'otp' && (
-            <>
+
+            {!recovering && registering && (
               <TextField
-                accessibilityLabel="Registered email address"
-                placeholder="Registered email address"
-                value={otpIdentifier}
+                accessibilityLabel="Full name"
+                placeholder="Full name"
+                value={name}
                 onChangeText={value => {
-                  setOtpIdentifier(value);
-                  setOtpIdentifierError('');
-                  setOtpRequested(false);
-                  setOtpCode('');
-                  setLoginResendSeconds(0);
+                  setName(value);
+                  setNameError('');
                 }}
+                invalid={Boolean(nameError)}
+                error={nameError}
+                autoCapitalize="words"
+                returnKeyType="next"
+              />
+            )}
+            {!recovering && registering && (
+              <View style={styles.profilePhotoSection}>
+                {profileImage?.uri ? (
+                  <RemoteImage
+                    source={{ uri: profileImagePreview || profileImage.uri }}
+                    style={styles.profilePhoto}
+                    onError={event =>
+                      setError(
+                        `Profile photo was selected, but its preview could not load: ${
+                          event.nativeEvent.error || 'Image source is unavailable.'
+                        }`,
+                      )
+                    }
+                  />
+                ) : profileImagePreview ? (
+                  <RemoteImage
+                    source={{ uri: profileImagePreview }}
+                    style={styles.profilePhoto}
+                    onError={event =>
+                      setError(
+                        `Profile photo was selected, but its preview could not load: ${
+                          event.nativeEvent.error || 'Image source is unavailable.'
+                        }`,
+                      )
+                    }
+                  />
+                ) : (
+                  <View style={styles.profilePhotoPlaceholder}>
+                    <Text style={styles.profilePhotoInitial}>
+                      {name.trim().charAt(0).toUpperCase() || 'U'}
+                    </Text>
+                  </View>
+                )}
+                <View style={styles.profilePhotoCopy}>
+                  <Text style={styles.profilePhotoTitle}>Profile photo</Text>
+                  <Text style={styles.profilePhotoHint}>
+                    Optional · JPEG, PNG or WebP
+                  </Text>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    onPress={showProfileImageOptions}
+                  >
+                    <Text style={styles.footerLink}>
+                      {profileImagePreview ? 'Change photo' : 'Take or choose photo'}
+                    </Text>
+                  </TouchableOpacity>
+                  {profileImagePreview ? (
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      onPress={() => {
+                        setProfileImage(null);
+                        setProfileImagePreview('');
+                        setError('');
+                      }}
+                    >
+                      <Text style={styles.profilePhotoRemove}>Remove photo</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+              </View>
+            )}
+            {!recovering && !registering && loginMethod === 'otp' ? null : (
+              <TextField
+                accessibilityLabel="Email address"
+                placeholder="Email address"
+                value={email}
+                onChangeText={value => {
+                  setEmail(value);
+                  setEmailError('');
+                }}
+                invalid={Boolean(emailError)}
+                error={emailError}
                 autoCapitalize="none"
                 autoComplete="email"
                 keyboardType="email-address"
-                invalid={Boolean(otpIdentifierError)}
-                error={otpIdentifierError}
                 textContentType="emailAddress"
+                editable={!recovering || !codeSent}
                 returnKeyType="next"
               />
-              {otpRequested && (
-                <>
-                  <Text style={styles.otpHint}>
-                    If the email matches an active account, a code has been sent. It expires in 5 minutes.
-                  </Text>
-                  <TextField
-                    accessibilityLabel="6-digit login OTP"
-                    placeholder="6-digit OTP"
-                    value={otpCode}
-                    onChangeText={value => {
-                      setOtpCode(value.replace(/\D/g, '').slice(0, 6));
-                      setOtpCodeError('');
-                    }}
-                    invalid={Boolean(otpCodeError)}
-                    error={otpCodeError}
-                    keyboardType="number-pad"
-                    autoComplete="one-time-code"
-                    maxLength={6}
-                    returnKeyType="done"
-                    onSubmitEditing={handleVerifyLoginOtp}
-                  />
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    disabled={isOtpLoading || loginResendSeconds > 0}
-                    onPress={handleResendLoginOtp}
-                  >
-                    <Text style={styles.footerLink}>
-                      {loginResendSeconds > 0
-                        ? `Resend code in ${loginResendSeconds}s`
-                        : 'Resend code'}
+            )}
+            {!recovering && !registering && loginMethod === 'otp' && (
+              <>
+                <TextField
+                  accessibilityLabel="Registered email address"
+                  placeholder="Registered email address"
+                  value={otpIdentifier}
+                  onChangeText={value => {
+                    setOtpIdentifier(value);
+                    setOtpIdentifierError('');
+                    setOtpRequested(false);
+                    setOtpCode('');
+                    setLoginResendSeconds(0);
+                  }}
+                  autoCapitalize="none"
+                  autoComplete="email"
+                  keyboardType="email-address"
+                  invalid={Boolean(otpIdentifierError)}
+                  error={otpIdentifierError}
+                  textContentType="emailAddress"
+                  returnKeyType="next"
+                />
+                {otpRequested && (
+                  <>
+                    <Text style={styles.otpHint}>
+                      If the email matches an active account, a code has been sent. It expires in 5 minutes.
                     </Text>
-                  </TouchableOpacity>
-                </>
-              )}
-            </>
-          )}
-          {!recovering && registering && (
-            <TextField
-              accessibilityLabel="Phone number"
-              placeholder="Phone number"
-              value={phone}
-              onChangeText={value => {
-                setPhone(value);
-                setPhoneError('');
-              }}
-              invalid={Boolean(phoneError)}
-              error={phoneError}
-              keyboardType="phone-pad"
-              textContentType="telephoneNumber"
-              returnKeyType="next"
-            />
-          )}
-          {!recovering && registering && (
-            <TextField
-              accessibilityLabel="Address"
-              placeholder="Address (optional)"
-              value={address}
-              onChangeText={setAddress}
-              autoCapitalize="words"
-              returnKeyType="next"
-            />
-          )}
-          {recovering && codeSent && !resetToken ? (
-            <TextField
-              accessibilityLabel="6-digit reset code"
-              placeholder="6-digit reset code"
-              value={resetCode}
-              onChangeText={value => {
-                setResetCode(value.replace(/\D/g, '').slice(0, 6));
-                setResetCodeError('');
-              }}
-              invalid={Boolean(resetCodeError)}
-              error={resetCodeError}
-              keyboardType="number-pad"
-              autoComplete="one-time-code"
-              maxLength={6}
-              returnKeyType="done"
-              onSubmitEditing={handleVerifyPasswordOtp}
-            />
-          ) : recovering && resetToken ? (
-            <>
+                    <TextField
+                      accessibilityLabel="6-digit login OTP"
+                      placeholder="6-digit OTP"
+                      value={otpCode}
+                      onChangeText={value => {
+                        setOtpCode(value.replace(/\D/g, '').slice(0, 6));
+                        setOtpCodeError('');
+                      }}
+                      invalid={Boolean(otpCodeError)}
+                      error={otpCodeError}
+                      keyboardType="number-pad"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      returnKeyType="done"
+                      onSubmitEditing={handleVerifyLoginOtp}
+                    />
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      disabled={isOtpLoading || loginResendSeconds > 0}
+                      onPress={handleResendLoginOtp}
+                    >
+                      <Text style={styles.footerLink}>
+                        {loginResendSeconds > 0
+                          ? `Resend code in ${loginResendSeconds}s`
+                          : 'Resend code'}
+                      </Text>
+                    </TouchableOpacity>
+                  </>
+                )}
+              </>
+            )}
+            {!recovering && registering && (
               <TextField
-                accessibilityLabel="New password"
-                placeholder="New password (upper/lowercase and number)"
-                value={newPassword}
+                accessibilityLabel="Phone number"
+                placeholder="Phone number"
+                value={phone}
                 onChangeText={value => {
-                  setNewPassword(value);
-                  setNewPasswordError('');
+                  setPhone(value);
+                  setPhoneError('');
                 }}
-                invalid={Boolean(newPasswordError)}
-                error={newPasswordError}
+                invalid={Boolean(phoneError)}
+                error={phoneError}
+                keyboardType="phone-pad"
+                textContentType="telephoneNumber"
+                returnKeyType="next"
+              />
+            )}
+            {!recovering && registering && (
+              <TextField
+                accessibilityLabel="Address"
+                placeholder="Address (optional)"
+                value={address}
+                onChangeText={setAddress}
+                autoCapitalize="words"
+                returnKeyType="next"
+              />
+            )}
+            {recovering && codeSent && !resetToken ? (
+              <TextField
+                accessibilityLabel="6-digit reset code"
+                placeholder="6-digit reset code"
+                value={resetCode}
+                onChangeText={value => {
+                  setResetCode(value.replace(/\D/g, '').slice(0, 6));
+                  setResetCodeError('');
+                }}
+                invalid={Boolean(resetCodeError)}
+                error={resetCodeError}
+                keyboardType="number-pad"
+                autoComplete="one-time-code"
+                maxLength={6}
+                returnKeyType="done"
+                onSubmitEditing={handleVerifyPasswordOtp}
+              />
+            ) : recovering && resetToken ? (
+              <>
+                <TextField
+                  accessibilityLabel="New password"
+                  placeholder="New password (upper/lowercase and number)"
+                  value={newPassword}
+                  onChangeText={value => {
+                    setNewPassword(value);
+                    setNewPasswordError('');
+                  }}
+                  invalid={Boolean(newPasswordError)}
+                  error={newPasswordError}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  textContentType="newPassword"
+                  maxLength={72}
+                  returnKeyType="done"
+                  onSubmitEditing={handleResetPassword}
+                />
+                <TextField
+                  accessibilityLabel="Confirm new password"
+                  placeholder="Confirm new password"
+                  value={confirmPassword}
+                  onChangeText={value => {
+                    setConfirmPassword(value);
+                    setConfirmPasswordError('');
+                  }}
+                  invalid={Boolean(confirmPasswordError)}
+                  error={confirmPasswordError}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  textContentType="newPassword"
+                  maxLength={72}
+                  returnKeyType="done"
+                  onSubmitEditing={handleResetPassword}
+                />
+              </>
+            ) : !recovering && (registering || loginMethod === 'password') ? (
+              <TextField
+                accessibilityLabel="Password"
+                placeholder={
+                  registering ? 'Create password (8+ characters)' : 'Password'
+                }
+                value={password}
+                onChangeText={value => {
+                  setPassword(value);
+                  setPasswordError('');
+                }}
+                invalid={Boolean(passwordError)}
+                error={passwordError}
                 secureTextEntry
                 autoCapitalize="none"
-                textContentType="newPassword"
-                maxLength={72}
+                textContentType={registering ? 'newPassword' : 'password'}
                 returnKeyType="done"
-                onSubmitEditing={handleResetPassword}
+                onSubmitEditing={handleSubmit}
               />
-              <TextField
-                accessibilityLabel="Confirm new password"
-                placeholder="Confirm new password"
-                value={confirmPassword}
-                onChangeText={value => {
-                  setConfirmPassword(value);
-                  setConfirmPasswordError('');
-                }}
-                invalid={Boolean(confirmPasswordError)}
-                error={confirmPasswordError}
-                secureTextEntry
-                autoCapitalize="none"
-                textContentType="newPassword"
-                maxLength={72}
-                returnKeyType="done"
-                onSubmitEditing={handleResetPassword}
-              />
-            </>
-          ) : !recovering && (registering || loginMethod === 'password') ? (
-            <TextField
-              accessibilityLabel="Password"
-              placeholder={
-                registering ? 'Create password (8+ characters)' : 'Password'
+            ) : null}
+            {notice ? <InfoMessage text={notice} variant="success" /> : null}
+            {error ? <InfoMessage text={error} variant="error" /> : null}
+            <ActionButton
+              title={
+                isLoading || isOtpLoading
+                  ? 'Please wait...'
+                  : recovering
+                    ? resetToken
+                      ? 'Reset password'
+                      : codeSent
+                      ? 'Verify reset code'
+                    : 'Send reset code'
+                  : registering
+                  ? 'Create account'
+                  : loginMethod === 'otp'
+                  ? otpRequested
+                    ? 'Verify OTP and sign in'
+                    : 'Send OTP'
+                  : `Sign in as ${role === 'CUSTOMER' ? 'customer' : 'worker'}`
               }
-              value={password}
-              onChangeText={value => {
-                setPassword(value);
-                setPasswordError('');
-              }}
-              invalid={Boolean(passwordError)}
-              error={passwordError}
-              secureTextEntry
-              autoCapitalize="none"
-              textContentType={registering ? 'newPassword' : 'password'}
-              returnKeyType="done"
-              onSubmitEditing={handleSubmit}
-            />
-          ) : null}
-          {notice ? <InfoMessage text={notice} variant="success" /> : null}
-          {error ? <InfoMessage text={error} variant="error" /> : null}
-          <ActionButton
-            title={
-              isLoading || isOtpLoading
-                ? 'Please wait...'
-                : recovering
+              onPress={
+                recovering
                   ? resetToken
-                    ? 'Reset password'
+                    ? handleResetPassword
                     : codeSent
-                    ? 'Verify reset code'
-                  : 'Send reset code'
-                : registering
-                ? 'Create account'
-                : loginMethod === 'otp'
-                ? otpRequested
-                  ? 'Verify OTP and sign in'
-                  : 'Send OTP'
-                : `Sign in as ${role === 'CUSTOMER' ? 'customer' : 'worker'}`
-            }
-            onPress={
-              recovering
-                ? resetToken
-                  ? handleResetPassword
-                  : codeSent
-                  ? handleVerifyPasswordOtp
-                  : handleRequestReset
-                : loginMethod === 'otp' && !registering
-                ? otpRequested
-                  ? handleVerifyLoginOtp
-                  : handleRequestLoginOtp
-                : handleSubmit
-            }
-            disabled={isLoading || isOtpLoading}
-          />
-        </Card>
+                    ? handleVerifyPasswordOtp
+                    : handleRequestReset
+                  : loginMethod === 'otp' && !registering
+                  ? otpRequested
+                    ? handleVerifyLoginOtp
+                    : handleRequestLoginOtp
+                  : handleSubmit
+              }
+              disabled={isLoading || isOtpLoading}
+            />
+            <View style={styles.trustNote}>
+              <Text style={styles.trustIcon}>✓</Text>
+              <Text style={styles.trustText}>
+                Your account information is protected with secure authentication.
+              </Text>
+            </View>
+          </Card>
 
-        {recovering ? (
-          <View style={styles.footer}>
-            <TouchableOpacity
-              accessibilityRole="button"
-              onPress={() => {
-                setRecovering(false);
-                setCodeSent(false);
-                setResetToken('');
-                setResetCode('');
-                setResetResendSeconds(0);
-                setConfirmPassword('');
-                setError('');
-                setNotice('');
-              }}
-            >
-              <Text style={styles.footerLink}>Return to sign in</Text>
-            </TouchableOpacity>
-            {codeSent && !resetToken ? (
+          {recovering ? (
+            <View style={styles.footer}>
               <TouchableOpacity
                 accessibilityRole="button"
-                disabled={isLoading || resetResendSeconds > 0}
-                onPress={handleResendPasswordOtp}
+                onPress={() => {
+                  setRecovering(false);
+                  setCodeSent(false);
+                  setResetToken('');
+                  setResetCode('');
+                  setResetResendSeconds(0);
+                  setConfirmPassword('');
+                  setError('');
+                  setNotice('');
+                }}
+              >
+                <Text style={styles.footerLink}>Return to sign in</Text>
+              </TouchableOpacity>
+              {codeSent && !resetToken ? (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  disabled={isLoading || resetResendSeconds > 0}
+                  onPress={handleResendPasswordOtp}
+                >
+                  <Text style={styles.footerLink}>
+                    {resetResendSeconds > 0
+                      ? `Resend code in ${resetResendSeconds}s`
+                      : 'Resend code'}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          ) : role === 'CUSTOMER' ? (
+            <View style={styles.footer}>
+              <Text style={styles.footerPrompt}>
+                {registering ? 'Already have an account?' : 'New to CarWash?'}
+              </Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => {
+                  setRegistering(!registering);
+                  setError('');
+                  setNotice('');
+                }}
               >
                 <Text style={styles.footerLink}>
-                  {resetResendSeconds > 0
-                    ? `Resend code in ${resetResendSeconds}s`
-                    : 'Resend code'}
+                  {registering ? 'Sign in' : 'Create account'}
                 </Text>
               </TouchableOpacity>
-            ) : null}
+              {!registering && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setRecovering(true);
+                    setCodeSent(false);
+                    setResetToken('');
+                    setResetCode('');
+                    setError('');
+                    setNotice('');
+                  }}
+                >
+                  <Text style={styles.footerLink}>Forgot password?</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          ) : (
+            <View style={styles.footerColumn}>
+              <InfoMessage text="Worker accounts are created by your administrator." />
+              {!registering && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setRecovering(true);
+                    setCodeSent(false);
+                    setResetToken('');
+                    setResetCode('');
+                    setError('');
+                    setNotice('');
+                  }}
+                >
+                  <Text style={styles.footerLink}>Forgot password?</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+          <View style={styles.bottomMeta}>
+            <Text style={styles.bottomMetaText}>CARWASH SERVICE PLATFORM</Text>
+            <Text style={styles.bottomMetaDot}>•</Text>
+            <Text style={styles.bottomMetaText}>ALL RIGHTS RESERVED</Text>
           </View>
-        ) : role === 'CUSTOMER' ? (
-          <View style={styles.footer}>
-            <Text style={styles.footer}>
-              {registering ? 'Already have an account?' : 'New to CarWash?'}
-            </Text>
-            <TouchableOpacity
-              accessibilityRole="button"
-              onPress={() => {
-                setRegistering(!registering);
-                setError('');
-                setNotice('');
-              }}
-            >
-              <Text style={styles.footerLink}>
-                {registering ? 'Sign in' : 'Create account'}
-              </Text>
-            </TouchableOpacity>
-            {!registering && (
-              <TouchableOpacity
-                accessibilityRole="button"
-                onPress={() => {
-                  setRecovering(true);
-                  setCodeSent(false);
-                  setResetToken('');
-                  setResetCode('');
-                  setError('');
-                  setNotice('');
-                }}
-              >
-                <Text style={styles.footerLink}>Forgot password?</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        ) : (
-          <View style={styles.footer}>
-            <InfoMessage text="Worker accounts are created by your administrator." />
-            {!registering && (
-              <TouchableOpacity
-                accessibilityRole="button"
-                onPress={() => {
-                  setRecovering(true);
-                  setCodeSent(false);
-                  setResetToken('');
-                  setResetCode('');
-                  setError('');
-                  setNotice('');
-                }}
-              >
-                <Text style={styles.footerLink}>Forgot password?</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        )}
-      </Page>
+        </View>
+      </View>
+    </Page>
   );
 };
 
 const styles = StyleSheet.create({
   page: {
     flexGrow: 1,
-    justifyContent: 'flex-start',
-    paddingVertical: 12,
-    paddingBottom: 24,
+    paddingHorizontal: 0,
+    paddingTop: 0,
+    paddingBottom: 20,
+    backgroundColor: '#F3F6FA',
   },
-  authCard: {
-    padding: 16,
-    gap: 11,
-    borderRadius: 12,
-  },
-  cardLabel: {
-    marginBottom: 1,
-    fontSize: 10,
-    lineHeight: 14,
-    fontWeight: '800',
-    letterSpacing: 1.2,
-    color: colors.primary,
+  screen: {
+    flex: 1,
+    width: '100%',
+    alignSelf: 'center',
+    maxWidth: 620,
+    paddingBottom: 18,
   },
   hero: {
-    minHeight: 178,
-    justifyContent: 'space-between',
+    minHeight: 108,
+    paddingHorizontal: 22,
+    paddingTop: 22,
+    paddingBottom: 18,
     overflow: 'hidden',
-    borderRadius: 12,
-    padding: 18,
-    marginBottom: 12,
+    borderBottomLeftRadius: 26,
+    borderBottomRightRadius: 26,
+    justifyContent: 'space-between',
   },
   heroTop: {
-    zIndex: 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    zIndex: 1,
   },
-  brand: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  brandMark: {
-    width: 38,
-    height: 38,
-    lineHeight: 38,
-    overflow: 'hidden',
-    borderRadius: 12,
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  brandMarkWrap: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.35)',
-    backgroundColor: 'rgba(255,255,255,0.14)',
-    color: '#FFFFFF',
-    textAlign: 'center',
-    fontSize: 12,
-    fontWeight: '800',
+    borderColor: 'rgba(255,255,255,0.25)',
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  brandName: { fontSize: 17, fontWeight: '800', color: '#FFFFFF' },
-  heroTag: {
+  brandMark: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
+  brandName: { color: '#FFFFFF', fontSize: 18, fontWeight: '800' },
+  brandCaption: {
+    color: 'rgba(255,255,255,0.62)',
+    fontSize: 8,
+    fontWeight: '800',
+    letterSpacing: 1.25,
+    marginTop: 2,
+  },
+  securePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: 'rgba(255,255,255,0.09)',
+  },
+  securePillText: {
+    color: '#D8F4F2',
+    fontSize: 8,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+  },
+  heroCopy: { marginTop: 25, zIndex: 1 },
+  heroEyebrow: {
+    color: '#9ED9DF',
     fontSize: 9,
     fontWeight: '800',
-    letterSpacing: 1,
-    color: 'rgba(255,255,255,0.78)',
-  },
-  heroCopy: {
-    zIndex: 2,
-    maxWidth: '82%',
+    letterSpacing: 2,
+    marginBottom: 8,
   },
   heroTitle: {
-    fontSize: 30,
-    lineHeight: 36,
-    fontWeight: '800',
-    letterSpacing: -0.8,
     color: '#FFFFFF',
+    fontSize: 29,
+    lineHeight: 35,
+    fontWeight: '800',
+    letterSpacing: -0.7,
+    maxWidth: 330,
   },
   heroSubtitle: {
-    marginTop: 5,
+    color: 'rgba(255,255,255,0.76)',
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 7,
     maxWidth: 300,
-    fontSize: 13,
-    lineHeight: 19,
-    color: 'rgba(255,255,255,0.82)',
+  },
+  heroBottom: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    marginTop: 20,
+    zIndex: 1,
+  },
+  heroAccentLine: {
+    width: 24,
+    height: 2,
+    borderRadius: 2,
+    backgroundColor: '#8BD3D8',
+  },
+  heroTag: {
+    color: 'rgba(255,255,255,0.55)',
+    fontSize: 8,
+    fontWeight: '800',
+    letterSpacing: 1.5,
   },
   heroOrbOne: {
     position: 'absolute',
-    right: -28,
-    bottom: -46,
-    width: 150,
-    height: 150,
-    borderRadius: 12,
-    borderWidth: 24,
-    borderColor: 'rgba(255,255,255,0.07)',
+    right: -80,
+    top: 28,
+    width: 220,
+    height: 220,
+    borderRadius: 110,
+    borderWidth: 30,
+    borderColor: 'rgba(255,255,255,0.055)',
   },
   heroOrbTwo: {
     position: 'absolute',
-    right: 74,
-    top: -58,
-    width: 112,
-    height: 112,
-    borderRadius: 12,
+    right: 76,
+    bottom: -80,
+    width: 130,
+    height: 130,
+    borderRadius: 65,
     backgroundColor: 'rgba(255,255,255,0.045)',
+  },
+  content: { paddingHorizontal: 20, paddingTop: 23 },
+  sectionHeading: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 17,
+  },
+  sectionEyebrow: {
+    color: '#8492A4',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 1.5,
+    marginBottom: 5,
+  },
+  sectionTitle: {
+    color: '#172B43',
+    fontSize: 20,
+    fontWeight: '800',
+    letterSpacing: -0.4,
+  },
+  sectionBadge: {
+    borderRadius: 7,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    backgroundColor: '#E8F1F5',
+  },
+  sectionBadgeText: {
+    color: '#39728A',
+    fontSize: 8,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+  },
+  fieldLabel: {
+    color: '#78889A',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 1.1,
+    marginBottom: 9,
+  },
+  roleSwitch: { flexDirection: 'row', gap: 10, marginBottom: 16 },
+  roleCard: {
+    flex: 1,
+    minHeight: 112,
+    padding: 12,
+    borderRadius: 13,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E1E7EF',
+  },
+  roleCardActive: {
+    borderColor: '#2C7894',
+    backgroundColor: '#F1F8FA',
+  },
+  roleTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  roleIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: '#F0F3F7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roleIconBoxActive: { backgroundColor: '#DDEEF2' },
+  roleIcon: { fontSize: 19, color: '#8A98A9', fontWeight: '700' },
+  roleIconActive: { color: '#216B85' },
+  radioOuter: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: '#C6D0DB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioOuterActive: { borderColor: '#28758F' },
+  radioInner: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#28758F',
+  },
+  roleTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#536276',
+    marginBottom: 4,
+  },
+  roleTitleActive: { color: '#1D607B' },
+  roleDescription: {
+    fontSize: 10,
+    lineHeight: 14,
+    color: '#8A97A7',
+    fontWeight: '500',
+  },
+  roleBottomLine: {
+    width: 24,
+    height: 3,
+    borderRadius: 5,
+    backgroundColor: 'transparent',
+    marginTop: 9,
+  },
+  roleBottomLineActive: { backgroundColor: '#28758F' },
+  loginMethodSwitch: {
+    flexDirection: 'row',
+    marginBottom: 15,
+    padding: 4,
+    borderRadius: 11,
+    backgroundColor: '#E8EDF3',
+    gap: 4,
+  },
+  otpChannelOption: {
+    flex: 1,
+    minHeight: 39,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    borderRadius: 8,
+  },
+  otpChannelSelected: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#20364D',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 5,
+    elevation: 2,
+  },
+  methodIcon: { color: '#8997A7', fontSize: 13, fontWeight: '800' },
+  methodIconSelected: { color: '#246D87' },
+  roleText: { color: '#778699', fontSize: 11, fontWeight: '700' },
+  roleTextSelected: { color: '#1F5F79' },
+  authCard: {
+    padding: 12,
+    gap: 12,
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E8EDF3',
+    
+  },
+  cardHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 3,
+  },
+  cardEyebrow: {
+    color: '#8493A4',
+    fontSize: 8,
+    fontWeight: '800',
+    letterSpacing: 1.35,
+    marginBottom: 5,
+  },
+  cardTitle: {
+    color: '#1B2F46',
+    fontSize: 17,
+    fontWeight: '800',
+    letterSpacing: -0.2,
+  },
+  cardHeaderMark: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#EAF3F5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardHeaderMarkText: {
+    color: '#28768C',
+    fontSize: 18,
+    fontWeight: '800',
   },
   profilePhotoSection: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    gap: 13,
     padding: 12,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 12,
     backgroundColor: colors.canvas,
   },
-  profilePhoto: { width: 64, height: 64, borderRadius: 12 },
+  profilePhoto: { width: 58, height: 58, borderRadius: 12 },
   profilePhotoPlaceholder: {
-    width: 64,
-    height: 64,
+    width: 58,
+    height: 58,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   profilePhotoInitial: {
-    fontSize: 22,
+    fontSize: 21,
     fontWeight: '800',
     color: colors.primary,
   },
   profilePhotoCopy: { flex: 1, gap: 4 },
-  profilePhotoTitle: { fontSize: 14, fontWeight: '700', color: colors.ink },
-  profilePhotoHint: { fontSize: 12, color: colors.muted },
-  profilePhotoRemove: { fontSize: 13, fontWeight: '700', color: colors.danger },
-  roleSwitch: {
+  profilePhotoTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: colors.ink,
+  },
+  profilePhotoHint: { fontSize: 10, color: colors.muted },
+  profilePhotoRemove: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.danger,
+  },
+  otpHint: {
+    fontSize: 11,
+    lineHeight: 16,
+    color: colors.muted,
+    paddingHorizontal: 2,
+  },
+  trustNote: {
     flexDirection: 'row',
-    padding: 4,
-    marginBottom: 12,
-    borderRadius: 12,
-    backgroundColor: '#E8EEF1',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingTop: 3,
   },
-  roleOption: { flex: 1, alignItems: 'center', paddingVertical: 11 },
-  roleSelected: {
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-  },
-  roleText: { fontSize: 14, fontWeight: '600', color: colors.muted },
-  roleTextSelected: { color: colors.primaryDark },
-  loginMethodSwitch: {
-    flexDirection: 'row',
-    marginBottom: 14,
-    padding: 4,
-    borderRadius: 12,
-    backgroundColor: '#E8EEF1',
-  },
-  otpChannelOption: { flex: 1, alignItems: 'center', paddingVertical: 10 },
-  otpChannelSelected: {
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-  },
-  otpHint: { fontSize: 13, color: colors.muted },
+  trustIcon: { color: '#28836F', fontSize: 12, fontWeight: '900' },
+  trustText: { flex: 1, color: '#8794A3', fontSize: 9, lineHeight: 14 },
   footer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 6,
-    marginTop: 4,
+    gap: 7,
+    marginTop: 17,
   },
-  footerText: { color: colors.muted, fontSize: 14 },
-  footerLink: { color: colors.primaryDark, fontSize: 14, fontWeight: '700' },
+  footerColumn: { alignItems: 'center', gap: 10, marginTop: 16 },
+  footerPrompt: { color: colors.muted, fontSize: 11 },
+  footerLink: {
+    color: colors.primaryDark,
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  bottomMeta: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 7,
+    marginTop: 22,
+    marginBottom: 8,
+  },
+  bottomMetaText: {
+    color: '#A0AAB6',
+    fontSize: 7,
+    fontWeight: '800',
+    letterSpacing: 1,
+  },
+  bottomMetaDot: { color: '#B4BEC8', fontSize: 8 },
+  successScreen: {
+    flex: 1,
+    minHeight: 420,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 26,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    margin: 18,
+    gap: 12,
+  },
+  successIcon: {
+    width: 66,
+    height: 66,
+    borderRadius: 22,
+    backgroundColor: '#E5F4EF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  successIconText: { color: '#238269', fontSize: 34, fontWeight: '800' },
+  successEyebrow: {
+    color: '#8493A4',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 1.5,
+  },
+  successTitle: { color: '#1B2F46', fontSize: 23, fontWeight: '800' },
+  successCopy: {
+    color: '#778698',
+    fontSize: 13,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginBottom: 12,
+  },
 });
 
 export default AuthScreen;

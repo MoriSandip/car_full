@@ -562,10 +562,7 @@ const WorkerJobsScreen = () => {
         />
       }
     >
-      <PageTitle
-        title="Assigned jobs"
-        subtitle="View your schedule and manage assigned washes."
-      />
+       
       <Card style={styles.calendarCard}>
         <View style={styles.monthNavigation}>
           <View style={styles.monthHeading}>

@@ -35,6 +35,7 @@ import {
   Page,
   SearchFilterBar,
   TextField,
+  UploadActionButton,
 } from '../../components/mobile/ui';
 import {
   CarPayload,
@@ -1185,7 +1186,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
                   }
                 />
               ) : null}
-              <ActionButton
+              <UploadActionButton
                 title={
                   pickedCarImage
                     ? 'Choose a different image'
@@ -1998,7 +1999,7 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
   },
   formSheet: {
-    maxHeight: '90%',
+    maxHeight: '96%',
     borderTopLeftRadius: 12,
     borderTopRightRadius: 12,
     backgroundColor: colors.white,
@@ -2033,7 +2034,7 @@ const styles = StyleSheet.create({
   },
   formSheetContent: { gap: 12, padding: 16, paddingBottom: 28 },
   formSheetScroll: { flexShrink: 1 },
-  formSection: { gap: 12, borderRadius: 12 },
+  formSection: { gap: 12, borderRadius: 8, padding: 12 },
   formSectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2060,7 +2061,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
-  assetCard: { gap: 10, borderRadius: 12, paddingVertical: 14 },
+  assetCard: { gap: 10, borderRadius: 12, paddingVertical: 14, padding: 12 },
   assetCardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2156,7 +2157,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: colors.ink,
   },
-  detailSection: { gap: 6, borderRadius: 12 },
+  detailSection: { gap: 6, borderRadius: 12, padding: 12 },
   detailSectionHeading: {
     flexDirection: 'row',
     alignItems: 'center',

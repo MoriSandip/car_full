@@ -1320,9 +1320,7 @@ export const SearchFilterBar = ({
       ]}
     >
       <Feather name="sliders" size={17} color={themePalette.white} />
-      <Text style={styles.searchFilterButtonText}>
-        {translateText(language, 'Filter')}
-      </Text>
+      
       {hasActiveFilters ? <View style={styles.searchFilterDot} /> : null}
     </TouchableOpacity>
   </View>
@@ -1395,6 +1393,77 @@ export const ActionButton = ({
       {translateText(language, title)}
     </Text>
   </AnimatedTouchableOpacity>
+  );
+};
+
+export const UploadActionButton = ({
+  title,
+  onPress,
+  disabled,
+  variant = 'primary',
+  style,
+}: {
+  title: string;
+  onPress: TouchableOpacityProps['onPress'];
+  disabled?: boolean;
+  variant?: 'primary' | 'secondary' | 'danger';
+  style?: StyleProp<ViewStyle>;
+}) => {
+  const { palette: themePalette, language } = useMobileSettings();
+  const reduceMotion = useReducedMotion();
+  const scale = React.useRef(new Animated.Value(1)).current;
+
+  React.useEffect(() => () => scale.stopAnimation(), [scale]);
+
+  const animateScale = (toValue: number) => {
+    if (reduceMotion) {
+      scale.setValue(1);
+      return;
+    }
+
+    scale.stopAnimation();
+    Animated.spring(scale, {
+      toValue,
+      ...motion.spring.press,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  return (
+    <AnimatedTouchableOpacity
+      accessibilityRole="button"
+      onPress={onPress}
+      disabled={disabled}
+      activeOpacity={0.82}
+      onPressIn={() => animateScale(0.98)}
+      onPressOut={() => animateScale(1)}
+      style={[
+        styles.button,
+        {
+          backgroundColor: themePalette.surface,
+          borderWidth: 0.7,
+          borderColor: themePalette.primary,
+          borderRadius: 6,
+        },
+        disabled && styles.buttonDisabled,
+        { transform: [{ scale }] },
+        style,
+      ]}
+    >
+      <Feather
+        name="upload"
+        size={18}
+        color={themePalette.primary}
+      />
+      <Text
+        style={[
+          styles.buttonText,
+          { color: themePalette.primary },
+        ]}
+      >
+        {translateText(language, title)}
+      </Text>
+    </AnimatedTouchableOpacity>
   );
 };
 
@@ -2274,14 +2343,14 @@ const styles = StyleSheet.create({
   },
   signOutText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
   input: {
-    minHeight: 52,
+    minHeight: 48,
     borderWidth: 1,
     borderColor: palette.border,
-    borderRadius: 12,
-    paddingHorizontal: 15,
+    borderRadius: 8,
+    paddingHorizontal: 12,
     color: palette.ink,
     backgroundColor: '#FAFCFB',
-    fontSize: 15,
+    fontSize: 14,
   },
   inputContainer: {position: 'relative'},
   fieldGroup: {gap: 5},
@@ -2299,8 +2368,8 @@ const styles = StyleSheet.create({
   multilineFocusRing: { height: 88 },
   multiline: { minHeight: 88, paddingTop: 12, textAlignVertical: 'top' },
   button: {
-    minHeight: 52,
-    borderRadius: 14,
+    minHeight: 48,
+    borderRadius: 8,
     backgroundColor: '#000000',
     alignItems: 'center',
     justifyContent: 'center',
@@ -2391,11 +2460,11 @@ const styles = StyleSheet.create({
   muted: { color: palette.muted, fontSize: 14 },
   card: {
     backgroundColor: palette.surface,
-    padding: 16,
+    padding: 4,
     gap: 10,
   },
   cardSurface: {
-    borderRadius: 18,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: palette.border,
   },
@@ -2441,7 +2510,7 @@ const styles = StyleSheet.create({
   },
   stateActionText: { fontSize: 14, fontWeight: '800' },
   detailsSheet: {
-    maxHeight: '92%',
+    maxHeight: '100%',
     minHeight: 180,
     gap: 14,
     paddingHorizontal: 18,
@@ -2492,7 +2561,7 @@ const styles = StyleSheet.create({
   detailsSheetScroll: { flexShrink: 1 },
   detailsSheetContent: { gap: 12, paddingBottom: 8 },
   filterSheet: {
-    maxHeight: '88%',
+    maxHeight: '100%',
     gap: 12,
     paddingHorizontal: 18,
     paddingTop: 10,
@@ -2503,7 +2572,7 @@ const styles = StyleSheet.create({
   },
   filterGroupsScroll: {
     flexShrink: 1,
-    maxHeight: '62%',
+    maxHeight: ' 94%',
   },
   filterGroupsContent: {gap: 14, paddingBottom: 2},
   filterSheetHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -2536,14 +2605,14 @@ const styles = StyleSheet.create({
   },
   filterOptions: { gap: 7 },
   filterOption: {
-    minHeight: 48,
+    minHeight:  40,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 12,
     borderWidth: 1,
     borderColor: palette.border,
-    borderRadius: 14,
+    borderRadius: 8,
     backgroundColor: palette.white,
   },
   filterOptionSelected: {
@@ -2561,14 +2630,14 @@ const styles = StyleSheet.create({
     borderTopColor: palette.border,
   },
   filterActionButton: {
-    minHeight: 48,
+    minHeight:  40,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
     paddingHorizontal: 12,
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: 8,
   },
   filterActionText: {fontSize: 13, fontWeight: '800'},
   filterResetButton: {flex: 1},
@@ -2576,14 +2645,14 @@ const styles = StyleSheet.create({
   searchFilterBar: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   searchFieldContainer: {flex: 1, minWidth: 0, position: 'relative'},
   searchField: {
-    height: 46,
+    height: 42,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 11,
     borderWidth: 1,
     borderColor: palette.border,
-    borderRadius: 14,
+    borderRadius: 8,
     backgroundColor: palette.white,
   },
   searchFocusRing: {
@@ -2610,14 +2679,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   searchFilterButton: {
-    minWidth: 92,
-    height: 46,
+    minWidth: 48,
+    height: 40,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
     paddingHorizontal: 10,
-    borderRadius: 14,
+    borderRadius: 8,
     backgroundColor: palette.primary,
   },
   searchFilterButtonText: {

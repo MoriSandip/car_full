@@ -788,7 +788,7 @@ const CustomerPaymentHistoryScreen = () => {
 };
 
 const styles = StyleSheet.create({
-  summaryCard: { gap: 14, borderRadius: 12, paddingVertical: 16 },
+  summaryCard: { gap: 14, borderRadius: 8, paddingVertical: 16 , padding: 12},
   summaryHeader: { flexDirection: 'row', alignItems: 'center', gap: 11 },
   summaryIcon: {
     width: 42,
@@ -862,7 +862,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: colors.primaryDark,
   },
-  transactionCard: { gap: 10, borderRadius: 12, paddingVertical: 14 },
+  transactionCard: { gap: 10, borderRadius: 12, padding: 12 },
   transactionDetailsTap: { gap: 11 },
   detailActions: {
     flexDirection: 'row',
@@ -947,7 +947,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.paleBlue,
   },
   paymentHeroAmount: { fontSize: 27, fontWeight: '900', color: colors.ink },
-  detailCard: { gap: 7, borderRadius: 12 },
+  detailCard: { gap: 7, borderRadius: 12, padding: 12 },
   detailCardHeading: {
     flexDirection: 'row',
     alignItems: 'center',

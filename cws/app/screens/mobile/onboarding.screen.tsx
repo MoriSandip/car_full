@@ -1,11 +1,9 @@
+
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
-
   StatusBar,
   StyleSheet,
-
-
 } from 'react-native';
 import { ThemedText as Text, ThemedView as View, ThemedTouchableOpacity as TouchableOpacity } from '../../components/mobile/themed';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -61,24 +59,25 @@ const OnboardingScreen = ({ onComplete }: { onComplete: () => void }) => {
 
   return (
     <LinearGradient
-      colors={[palette.primary, palette.primaryDark]}
+      colors={['#F4F7FB', '#EAF1F8']}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={styles.root}
     >
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle="dark-content" backgroundColor="#F4F7FB" />
       <SafeAreaView style={styles.safe}>
         <View style={styles.topRow}>
           <View style={styles.brand}>
             <Text style={styles.brandMark}>CW</Text>
             <Text style={styles.brandName}>CarWash</Text>
           </View>
+
           <TouchableOpacity
             accessibilityRole="button"
             onPress={onComplete}
-            style={styles.skip}
+            style={styles.skipButton}
           >
-            <Text style={styles.skip}>Skip</Text>
+            <Text style={styles.skipText}>Skip</Text>
           </TouchableOpacity>
         </View>
 
@@ -93,9 +92,13 @@ const OnboardingScreen = ({ onComplete }: { onComplete: () => void }) => {
         >
           <View style={styles.iconRing}>
             <View style={styles.iconInner}>
-              <Feather name={slide.icon} size={40} color={palette.white} />
+              <Feather name={slide.icon} size={46} color="#12618D" />
+            </View>
+            <View style={styles.iconBadge}>
+              <Feather name="sparkles" size={17} color="#FFFFFF" />
             </View>
           </View>
+
           <Text style={styles.title}>{slide.title}</Text>
           <Text style={styles.copy}>{slide.copy}</Text>
         </Animated.View>
@@ -112,6 +115,7 @@ const OnboardingScreen = ({ onComplete }: { onComplete: () => void }) => {
               />
             ))}
           </View>
+
           <TouchableOpacity
             accessibilityRole="button"
             onPress={() =>
@@ -125,7 +129,7 @@ const OnboardingScreen = ({ onComplete }: { onComplete: () => void }) => {
                 ? t('getStarted')
                 : t('continue')}
             </Text>
-            <Feather name="arrow-right" size={19} color={palette.white} />
+            <Feather name="arrow-right" size={19} color="#FFFFFF" />
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -134,10 +138,12 @@ const OnboardingScreen = ({ onComplete }: { onComplete: () => void }) => {
 };
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
+  root: {
+    flex: 1,
+  },
   safe: {
     flex: 1,
-    paddingHorizontal: 22,
+    paddingHorizontal: 24,
     paddingTop: 10,
     paddingBottom: 24,
   },
@@ -146,24 +152,40 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  brand: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
   brandMark: {
-    width: 38,
-    height: 38,
-    lineHeight: 38,
+    width: 42,
+    height: 42,
+    lineHeight: 42,
     overflow: 'hidden',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.35)',
-    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderRadius: 13,
+    backgroundColor: '#123D65',
     color: '#FFFFFF',
     textAlign: 'center',
-    fontSize: 12,
-    fontWeight: '800',
+    fontSize: 13,
+    fontWeight: '900',
   },
-  brandName: { fontSize: 17, fontWeight: '800', color: '#FFFFFF' },
-  skip: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 12 },
-  skipText: { fontSize: 13, fontWeight: '700', color: 'rgba(255,255,255,0.78)' },
+  brandName: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#123D65',
+    letterSpacing: -0.4,
+  },
+  skipButton: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    borderRadius: 12,
+  },
+  skipText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#64748B',
+  },
   content: {
     flex: 1,
     justifyContent: 'center',
@@ -171,64 +193,93 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   iconRing: {
-    width: 156,
-    height: 156,
+    width: 190,
+    height: 190,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 30,
+    backgroundColor: '#E2F1FA',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.16)',
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderColor: '#D2E7F3',
   },
   iconInner: {
-    width: 92,
-    height: 92,
+    width: 116,
+    height: 116,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderRadius: 26,
+    backgroundColor: '#FFFFFF',
+    elevation: 5,
+    shadowColor: '#174B6B',
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.10,
+    shadowRadius: 12,
+  },
+  iconBadge: {
+    position: 'absolute',
+    right: 28,
+    bottom: 27,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#269BC2',
+    borderWidth: 3,
+    borderColor: '#E2F1FA',
   },
   title: {
-    marginTop: 34,
+    marginTop: 38,
     maxWidth: 340,
     textAlign: 'center',
     fontSize: 30,
-    lineHeight: 37,
+    lineHeight: 38,
     fontWeight: '800',
-    letterSpacing: -0.7,
-    color: '#FFFFFF',
+    letterSpacing: -0.8,
+    color: '#142B45',
   },
   copy: {
-    marginTop: 12,
-    maxWidth: 350,
+    marginTop: 14,
+    maxWidth: 340,
     textAlign: 'center',
     fontSize: 15,
-    lineHeight: 23,
-    color: 'rgba(255,255,255,0.78)',
+    lineHeight: 24,
+    color: '#64748B',
   },
-  bottom: { gap: 18 },
+  bottom: {
+    gap: 22,
+  },
   dots: {
     flexDirection: 'row',
     justifyContent: 'center',
-    gap: 7,
+    alignItems: 'center',
+    gap: 8,
   },
   dot: {
     width: 7,
     height: 7,
-    borderRadius: 3.5,
-    backgroundColor: 'rgba(255,255,255,0.28)',
+    borderRadius: 4,
+    backgroundColor: '#CBD5E1',
   },
-  dotActive: { width: 24, backgroundColor: '#FFFFFF' },
+  dotActive: {
+    width: 26,
+    backgroundColor: '#12618D',
+  },
   action: {
-    minHeight: 56,
+    minHeight: 58,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 9,
-    borderRadius: 12,
-    backgroundColor: '#000000',
+    gap: 12,
+    borderRadius: 16,
+    backgroundColor: '#000',
+   
   },
-  actionText: { fontSize: 15, fontWeight: '800', color: '#FFFFFF' },
+  actionText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
 });
 
 export default OnboardingScreen;

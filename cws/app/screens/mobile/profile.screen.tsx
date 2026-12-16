@@ -145,10 +145,7 @@ const ProfileScreen = () => {
 
   return (
     <Page contentStyle={styles.page}>
-      <PageTitle
-        title="My profile"
-        subtitle="Manage your personal details and account access."
-      />
+      
       <View style={styles.profileHero}>
         <View style={styles.heroTop}>
           <View style={styles.identityGroup}>
@@ -360,8 +357,7 @@ const ProfileScreen = () => {
       <ProfileSection
         title="Account"
         subtitle="Settings, profile refresh and sign-out">
-        <Card style={styles.accountActions}>
-          <ProfileActionRow
+           <ProfileActionRow
             icon="settings"
             title="App settings"
             description="Language, appearance and preferences"
@@ -387,8 +383,7 @@ const ProfileScreen = () => {
             onPress={handleLogout}
             danger
           />
-        </Card>
-      </ProfileSection>
+       </ProfileSection>
     </Page>
   );
 };
@@ -630,7 +625,7 @@ const styles = StyleSheet.create({
   detailCopy: {flex: 1, minWidth: 0, gap: 4},
   detailLabel: {fontSize: 11, fontWeight: '600', color: colors.muted},
   detailValue: {fontSize: 14, fontWeight: '700', color: colors.ink},
-  accountActions: {paddingHorizontal: 14, paddingVertical: 4, gap: 0},
+  accountActions: {  paddingVertical: 4, gap: 0},
   profileActionRow: {
     minHeight: 70,
     flexDirection: 'row',

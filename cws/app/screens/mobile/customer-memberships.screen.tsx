@@ -1061,7 +1061,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#000000',
   },
   formSheet: {
-    maxHeight: '90%',
+    maxHeight: '98%',
     borderTopLeftRadius: 12,
     borderTopRightRadius: 12,
     backgroundColor: colors.white,
@@ -1094,7 +1094,7 @@ const styles = StyleSheet.create({
   formSheetScroll: { flexShrink: 1 },
   detailsScroll: { flexShrink: 1 },
   detailsContent: { gap: 12, padding: 16, paddingBottom: 28 },
-  purchaseCard: { borderRadius: 12 },
+  purchaseCard: { borderRadius: 8, padding : 12 },
   referralShareButton: {
     minHeight: 42,
     flexDirection: 'row',
@@ -1172,7 +1172,7 @@ const styles = StyleSheet.create({
   offerTextSelected: { color: colors.primaryDark },
   cardTitle: { fontSize: 15, fontWeight: '700', color: colors.ink },
   body: { fontSize: 13, lineHeight: 19, color: colors.muted },
-  membershipCard: { gap: 11, borderRadius: 12, paddingVertical: 15 },
+  membershipCard: { gap: 11, borderRadius: 12, padding: 12 },
   membershipCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   membershipDetailActions: {
     flexDirection: 'row',
@@ -1279,7 +1279,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
-  historyRow: { gap: 11, paddingVertical: 13, borderRadius: 12 },
+  historyRow: { gap: 11, borderRadius: 12 , padding: 12 },
   historySectionHeading: { marginTop: 4 },
   membershipDetailHero: { gap: 15, borderRadius: 12, padding: 16 },
   detailHeroIcon: {
@@ -1319,7 +1319,7 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
   },
   detailUsageCaption: { fontSize: 11, color: colors.muted },
-  detailSection: { gap: 8, borderRadius: 12 },
+  detailSection: { gap: 8, borderRadius: 12, padding: 12 },
   detailSectionHeading: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1357,8 +1357,8 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
     textTransform: 'capitalize',
   },
-  noWashHistory: { alignItems: 'flex-start', gap: 8, borderRadius: 12 },
-  washDetailHero: { alignItems: 'flex-start', gap: 8, borderRadius: 12 },
+  noWashHistory: { alignItems: 'flex-start', gap: 8, borderRadius: 12 , padding: 12 },
+  washDetailHero: { alignItems: 'flex-start', gap: 8, borderRadius: 12 , padding: 12 },
   washItemFooter: {
     flexDirection: 'row',
     alignItems: 'center',
