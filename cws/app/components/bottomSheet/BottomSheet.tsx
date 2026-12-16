@@ -1,3 +1,4 @@
+
 import React, {useEffect, useRef} from 'react';
 import {
   KeyboardAvoidingView,
@@ -7,10 +8,10 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { IBottomSheetProps } from './BottomSheet.props';
+
+import {IBottomSheetProps} from './BottomSheet.props';
 import styles from './BottomSheet.styles';
 import {useReducedMotion} from '../mobile/motion';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 export const BottomSheet = ({
   visible,
@@ -19,45 +20,38 @@ export const BottomSheet = ({
   children,
 }: IBottomSheetProps) => {
   const reduceMotion = useReducedMotion();
-  const insets = useSafeAreaInsets();
   const wasVisible = useRef(visible);
 
   useEffect(() => {
-    if (wasVisible.current && !visible) onClose?.();
+    if (wasVisible.current && !visible) {
+      onClose?.();
+    }
     wasVisible.current = visible;
   }, [onClose, visible]);
+
+  const closeSheet = () => {
+    Keyboard.dismiss();
+    setVisible(false);
+  };
 
   return (
     <Modal
       presentationStyle="overFullScreen"
       animationType={reduceMotion ? 'none' : 'slide'}
-      transparent={true}
+      transparent
       visible={visible}
-      onRequestClose={() => {
-        Keyboard.dismiss();
-        setVisible(false);
-      }}
-    >
+      onRequestClose={closeSheet}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={0}
-        style={styles.keyboardAvoiding}
-      >
+        style={styles.keyboardAvoiding}>
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel="Close bottom sheet"
-          onPress={() => {
-            Keyboard.dismiss();
-            setVisible(false);
-          }}
+          onPress={closeSheet}
           style={styles.dim}
         />
-        <View
-          style={[
-            styles.modalOverlay,
-            {paddingBottom: insets.bottom},
-          ]}
-        >
+
+        <View style={styles.modalOverlay}>
           <View style={styles.sheet}>
             {children}
           </View>

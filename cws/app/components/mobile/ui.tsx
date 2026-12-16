@@ -1149,12 +1149,15 @@ export const TextField = (props: MobileTextFieldProps) => {
   const visibleLabel =
     label === null ? '' : label || inputProps.accessibilityLabel || inputProps.placeholder;
   return (
-    <View style={styles.inputContainer}>
-      {visibleLabel ? (
-        <Text style={[styles.fieldLabel, {color: themePalette.ink}]}>
-          {translateText(language, visibleLabel)}
-        </Text>
-      ) : null}
+    <View style={styles.inputContainerV2}>
+    {visibleLabel ? (
+      <Text style={[styles.fieldLabel, {color: themePalette.ink}]}>
+        {translateText(language, visibleLabel)}
+      </Text>
+    ) : null}
+
+    {/* Input and focus ring share the same positioning parent */}
+    <View style={styles.inputWrapper}>
       <TextInput
         placeholderTextColor={themePalette.muted}
         selectionColor={themePalette.primary}
@@ -1190,20 +1193,26 @@ export const TextField = (props: MobileTextFieldProps) => {
           style,
         ]}
       />
+
       <Animated.View
         pointerEvents="none"
         style={[
           styles.inputFocusRing,
           props.multiline && styles.multilineFocusRing,
-          {borderColor: themePalette.primary, opacity: focusProgress},
+          {
+            borderColor: themePalette.primary,
+            opacity: focusProgress,
+          },
         ]}
       />
-      {error ? (
-        <Text style={[styles.fieldError, { color: themePalette.danger }]}>
-          {translateText(language, error)}
-        </Text>
-      ) : null}
     </View>
+
+    {error ? (
+      <Text style={[styles.fieldError, {color: themePalette.danger}]}>
+        {translateText(language, error)}
+      </Text>
+    ) : null}
+  </View>
   );
 };
 
@@ -2631,4 +2640,11 @@ const styles = StyleSheet.create({
     borderRadius: 15,
   },
   iconActionButtonDisabled: {opacity: 0.48},
+  inputContainerV2: {
+  position: 'relative',
+},
+
+inputWrapper: {
+  position: 'relative',
+},
 });
