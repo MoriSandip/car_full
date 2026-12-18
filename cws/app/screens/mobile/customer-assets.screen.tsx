@@ -9,6 +9,7 @@ import {
 
 
 } from 'react-native';
+import Geolocation from '@react-native-community/geolocation';
 import { ThemedText as Text, ThemedView as View, ThemedTouchableOpacity as TouchableOpacity } from '../../components/mobile/themed';
 import {
   launchCamera,
@@ -102,6 +103,8 @@ const societyDefaults: SocietyPayload = {
   phone: '',
   email: '',
   description: '',
+  latitude: null,
+  longitude: null,
 };
 
 const flatDefaults: FlatPayload = {
@@ -238,6 +241,44 @@ const CustomerAssetsScreen = ({ route }: Props) => {
   const clearFieldError = (field: string) =>
     setFieldErrors(previous => ({...previous, [field]: ''}));
 
+  const useCurrentSocietyLocation = () => {
+    if (Platform.OS === 'android') {
+      PermissionsAndroid.request(
+        PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+      ).then(granted => {
+        if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
+          setError('Location permission is required to use your current location.');
+          return;
+        }
+        Geolocation.getCurrentPosition(
+          position => {
+            setSocietyForm(previous => ({
+              ...previous,
+              latitude: position.coords.latitude,
+              longitude: position.coords.longitude,
+            }));
+            setError('');
+          },
+          () => setError('Could not read your current location. Enter latitude and longitude manually.'),
+          {enableHighAccuracy: true, timeout: 15000, maximumAge: 10000},
+        );
+      });
+      return;
+    }
+    Geolocation.getCurrentPosition(
+      position => {
+        setSocietyForm(previous => ({
+          ...previous,
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+        }));
+        setError('');
+      },
+      () => setError('Could not read your current location. Enter latitude and longitude manually.'),
+      {enableHighAccuracy: true, timeout: 15000, maximumAge: 10000},
+    );
+  };
+
   const resetFormState = () => {
     setSocietyForm(societyDefaults);
     setFlatForm(flatDefaults);
@@ -258,6 +299,16 @@ const CustomerAssetsScreen = ({ route }: Props) => {
       name: societyForm.name.trim() ? '' : 'Enter a society name.',
       address: societyForm.address.trim() ? '' : 'Enter the society address.',
       city: societyForm.city.trim() ? '' : 'Enter the city.',
+      latitude:
+        societyForm.latitude == null ||
+        societyForm.longitude == null
+          ? 'Select current location or enter latitude and longitude.'
+          : '',
+      longitude:
+        societyForm.latitude == null ||
+        societyForm.longitude == null
+          ? 'Latitude and longitude must be entered together.'
+          : '',
     };
     setFieldErrors(errors);
     if (Object.values(errors).some(Boolean)) {
@@ -894,6 +945,48 @@ const CustomerAssetsScreen = ({ route }: Props) => {
                   setSocietyForm({ ...societyForm, pincode })
                 }
                 keyboardType="number-pad"
+              />
+              <ActionButton
+                title="Use my current location"
+                onPress={useCurrentSocietyLocation}
+              />
+              <TextField
+                placeholder="Latitude"
+                value={
+                  societyForm.latitude == null
+                    ? ''
+                    : String(societyForm.latitude)
+                }
+                onChangeText={latitude => {
+                  const value = latitude.trim();
+                  setSocietyForm(previous => ({
+                    ...previous,
+                    latitude: value === '' ? null : Number(value),
+                  }));
+                  clearFieldError('latitude');
+                }}
+                keyboardType="decimal-pad"
+                invalid={Boolean(fieldErrors.latitude)}
+                error={fieldErrors.latitude}
+              />
+              <TextField
+                placeholder="Longitude"
+                value={
+                  societyForm.longitude == null
+                    ? ''
+                    : String(societyForm.longitude)
+                }
+                onChangeText={longitude => {
+                  const value = longitude.trim();
+                  setSocietyForm(previous => ({
+                    ...previous,
+                    longitude: value === '' ? null : Number(value),
+                  }));
+                  clearFieldError('longitude');
+                }}
+                keyboardType="decimal-pad"
+                invalid={Boolean(fieldErrors.longitude)}
+                error={fieldErrors.longitude}
               />
             </Card>
             <Card style={styles.formSection}>

@@ -94,6 +94,34 @@ type PageProps<T> = PropsWithChildren<{
   onEndReachedThreshold?: number;
 }>;
 
+export const ErrorBottomSheet = ({
+  visible,
+  errors,
+  onClose,
+}: {
+  visible: boolean;
+  errors: string[];
+  onClose: () => void;
+}) => (
+  <BottomSheet visible={visible} setVisible={nextVisible => {
+    if (!nextVisible) onClose();
+  }}>
+    <View style={styles.errorSheet}>
+      <View style={styles.sheetHandleContainer}>
+        <View style={styles.sheetHandle} />
+      </View>
+      <Text style={styles.errorSheetTitle}>Please fix these errors</Text>
+      {errors.map((error, index) => (
+        <View key={`${error}-${index}`} style={styles.errorSheetRow}>
+          <Feather name="alert-circle" size={16} color="#B42318" />
+          <Text style={styles.errorSheetText}>{error}</Text>
+        </View>
+      ))}
+      <ActionButton title="Close" onPress={onClose} variant="secondary" />
+    </View>
+  </BottomSheet>
+);
+
 export const Page = <T,>({
   children,
   contentStyle,
@@ -1255,6 +1283,8 @@ export const SearchFilterBar = ({
   onFilterPress,
   filterAccessibilityLabel,
   hasActiveFilters,
+  onSortPress,
+  sortAccessibilityLabel,
 }: {
   value: string;
   onChangeText: (value: string) => void;
@@ -1262,6 +1292,8 @@ export const SearchFilterBar = ({
   onFilterPress: () => void;
   filterAccessibilityLabel: string;
   hasActiveFilters: boolean;
+  onSortPress?: () => void;
+  sortAccessibilityLabel?: string;
 }) => {
   const { palette: themePalette, language } = useMobileSettings();
   const {focusProgress, animateFocus} = useInputFocusProgress();
@@ -1309,6 +1341,20 @@ export const SearchFilterBar = ({
         ]}
       />
     </View>
+    {onSortPress ? (
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={sortAccessibilityLabel ?? 'Sort entries'}
+        onPress={onSortPress}
+        activeOpacity={0.82}
+        style={[
+          styles.searchFilterButton,
+          {backgroundColor: themePalette.surface, borderWidth: 1, borderColor: themePalette.border},
+        ]}
+      >
+        <Feather name="arrow-down" size={17} color={themePalette.ink} />
+      </TouchableOpacity>
+    ) : null}
     <TouchableOpacity
       accessibilityRole="button"
       accessibilityLabel={filterAccessibilityLabel}
@@ -2528,6 +2574,29 @@ const styles = StyleSheet.create({
     width: 38,
     height: 4,
     borderRadius: 2,
+  },
+  errorSheet: {
+    paddingHorizontal: 18,
+    paddingBottom: 18,
+    gap: 10,
+  },
+  errorSheetTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#991B1B',
+  },
+  errorSheetRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    padding: 10,
+  },
+  errorSheetText: {
+    flex: 1,
+    color: '#7F1D1D',
+    lineHeight: 20,
   },
   detailsSheetDark: { backgroundColor: '#FFFFFF' },
   detailsSheetHeader: {

@@ -2,6 +2,8 @@ import httpStatus from "http-status";
 import AppError from "../../app/errors/AppError";
 import { TSociety } from "./society.interface";
 import { Society } from "./society.model";
+import { User } from "../Auth/auth.model";
+import { NotificationService } from "../Notification/notification.service";
 
 const createSocietyIntoDB = async (
   payload: TSociety,
@@ -40,6 +42,30 @@ const createSocietyIntoDB = async (
     verificationNote: undefined,
     isDeleted: false,
   });
+  if (isCustomer) {
+    const admins = await User.find({
+      role: { $in: ["admin", "superadmin"] },
+      isDeleted: { $ne: true },
+    }).select("_id");
+    await NotificationService.notifyUsers(
+      {
+        eventKey: `society.created:${society._id}`,
+        type: "society.created",
+        title: "New society submitted",
+        body: `A customer submitted society ${society.name} for verification.`,
+        actorId: userId,
+        actorRole: "CUSTOMER",
+        referenceId: String(society._id),
+        referenceType: "Society",
+        action: "society.created",
+        deepLink: "/dashboard/societies",
+      },
+      admins.map((admin) => ({
+        id: String(admin._id),
+        role: "ADMIN",
+      })),
+    );
+  }
   return society;
 };
 

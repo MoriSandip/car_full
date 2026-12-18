@@ -1688,6 +1688,22 @@ const createBooking = async (data: any) => {
   if (Number.isNaN(bookingDate.getTime())) {
     throw new Error('Invalid booking date');
   }
+  const startOfBookingDate = new Date(bookingDate);
+  startOfBookingDate.setUTCHours(0, 0, 0, 0);
+  const endOfBookingDate = new Date(startOfBookingDate);
+  endOfBookingDate.setUTCDate(endOfBookingDate.getUTCDate() + 1);
+  const duplicateBooking = await Booking.exists({
+    customerId: data.customerId,
+    carId: data.carId,
+    bookingDate: { $gte: startOfBookingDate, $lt: endOfBookingDate },
+    status: { $ne: 'Cancelled' },
+    isDeleted: false,
+  });
+  if (duplicateBooking) {
+    throw new Error(
+      'You already have a booking for this car on the selected date',
+    );
+  }
   const bookingSettings = await validateConfiguredBookingWindow(
     data.societyId,
     bookingDate,

@@ -1,6 +1,8 @@
 import { Types } from "mongoose";
 import Flat from "./flat.model";
 import { Society } from "../Society/society.model";
+import { User } from "../Auth/auth.model";
+import { NotificationService } from "../Notification/notification.service";
 
 type TFlatPayload = {
   societyId?: string;
@@ -76,7 +78,7 @@ const createFlat = async (
 
   const isAdmin = isAdminRole(userRole);
 
-  return Flat.create({
+  const flat = await Flat.create({
     ...normalized,
     createdBy: new Types.ObjectId(userId),
     createdByRole: isAdmin ? "admin" : "CUSTOMER",
@@ -86,6 +88,33 @@ const createFlat = async (
     verificationNote: "",
     isDeleted: false,
   });
+
+  if (!isAdmin) {
+    const admins = await User.find({
+      role: { $in: ["admin", "superadmin"] },
+      isDeleted: { $ne: true },
+    }).select("_id");
+    await NotificationService.notifyUsers(
+      {
+        eventKey: `flat.created:${flat._id}`,
+        type: "flat.created",
+        title: "New flat submitted",
+        body: `A customer submitted flat ${normalized.flatNumber} for verification.`,
+        actorId: userId,
+        actorRole: "CUSTOMER",
+        referenceId: String(flat._id),
+        referenceType: "Flat",
+        action: "flat.created",
+        deepLink: "/dashboard/flats",
+      },
+      admins.map((admin) => ({
+        id: String(admin._id),
+        role: "ADMIN",
+      })),
+    );
+  }
+
+  return flat;
 };
 
 const getFlatList = async (
@@ -295,7 +324,7 @@ const updateFlat = async (
   delete updateData.verificationNote;
   delete updateData.isDeleted;
 
-  return Flat.findOneAndUpdate(
+  const rejected = await Flat.findOneAndUpdate(
     { _id: id, isDeleted: false, ...ownerFilter(userId, role) },
     updateData,
     {
@@ -306,6 +335,28 @@ const updateFlat = async (
     .populate("societyId", "name city")
     .populate("createdBy", "name email")
     .populate("verifiedBy", "name email");
+
+  if (rejected?.createdBy) {
+    await NotificationService.notifyUsers(
+      {
+        eventKey: `flat.rejected:${id}`,
+        type: "flat.rejected",
+        title: "Flat rejected",
+        body: `Your flat ${rejected.flatNumber} was rejected. Reason: ${note}`,
+        actorId: adminId,
+        actorRole: "ADMIN",
+        referenceId: id,
+        referenceType: "Flat",
+        action: "flat.rejected",
+        deepLink: "/customer/flats",
+      },
+      [{
+        id: String((rejected.createdBy as any)._id ?? rejected.createdBy),
+        role: "CUSTOMER",
+      }],
+    );
+  }
+  return rejected;
 };
 
 const verifyFlat = async (id: string, adminId: string) => {
@@ -330,7 +381,7 @@ const verifyFlat = async (id: string, adminId: string) => {
     throw new Error("Only pending flats can be verified");
   }
 
-  return Flat.findOneAndUpdate(
+  const verified = await Flat.findOneAndUpdate(
     {
       _id: id,
       isDeleted: false,
@@ -349,6 +400,28 @@ const verifyFlat = async (id: string, adminId: string) => {
     .populate("societyId", "name city")
     .populate("createdBy", "name email")
     .populate("verifiedBy", "name email");
+
+  if (verified?.createdBy) {
+    await NotificationService.notifyUsers(
+      {
+        eventKey: `flat.verified:${id}`,
+        type: "flat.verified",
+        title: "Flat verified",
+        body: `Your flat ${verified.flatNumber} was verified by the admin.`,
+        actorId: adminId,
+        actorRole: "ADMIN",
+        referenceId: id,
+        referenceType: "Flat",
+        action: "flat.verified",
+        deepLink: "/customer/flats",
+      },
+      [{
+        id: String((verified.createdBy as any)._id ?? verified.createdBy),
+        role: "CUSTOMER",
+      }],
+    );
+  }
+  return verified;
 };
 
 const rejectFlat = async (

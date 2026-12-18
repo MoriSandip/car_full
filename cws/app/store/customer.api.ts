@@ -253,6 +253,8 @@ export type SocietyPayload = {
   phone?: string;
   email?: string;
   description?: string;
+  latitude?: number | null;
+  longitude?: number | null;
 };
 
 export type FlatPayload = {
@@ -741,6 +743,7 @@ export const customerApi = api.injectEndpoints({
         couponCode?: string;
         referralCode?: string;
         startDate?: string;
+        paymentMethod?: 'Stripe' | 'Cash';
       }
     >({
       query: body => ({ url: '/memberships/purchase', method: 'POST', body }),

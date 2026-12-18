@@ -180,6 +180,7 @@ export type Booking = {
 
 export type Membership = {
   _id: string;
+  createdAt?: string;
   carId: RelatedEntity;
   flatId: RelatedEntity;
   planId:

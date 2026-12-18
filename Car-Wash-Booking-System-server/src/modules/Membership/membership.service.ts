@@ -524,6 +524,9 @@ async function createMembership(payload: {
     dailyWashServiceIdSnapshot: dailyWashServiceId,
     usedWashes: 0,
     reservedWashes: 0,
+    remarks: payload.paymentMethod === "Cash"
+      ? "Payment method: Cash"
+      : "Payment method: Online",
 
     status,
     paymentStatus,
@@ -540,7 +543,7 @@ async function createMembership(payload: {
 
 async function createCustomerMembership(
   customerId: string,
-  payload: { carId: string; planId: string; offerId?: string; couponCode?: string; referralCode?: string; startDate?: Date },
+  payload: { carId: string; planId: string; offerId?: string; couponCode?: string; referralCode?: string; startDate?: Date; paymentMethod?: "Stripe" | "Cash" },
 ) {
   validId(customerId);
   validId(payload.carId);
@@ -581,8 +584,8 @@ async function createCustomerMembership(
   startDate.setUTCHours(0, 0, 0, 0);
 
   const endDate = new Date(startDate);
-  endDate.setUTCDate(endDate.getUTCDate() + plan.validityDays);
-  endDate.setUTCMilliseconds(endDate.getUTCMilliseconds() - 1);
+  endDate.setUTCDate(endDate.getUTCDate() + Math.max(1, plan.validityDays) - 1);
+  endDate.setUTCHours(23, 59, 59, 999);
 
   const relations: MembershipRelations = {
     carId: String(car._id),

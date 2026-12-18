@@ -21,6 +21,7 @@ import {
   colors,
   DetailsSheet,
   FormFieldError,
+  ErrorBottomSheet,
   FilterBottomSheet,
   IconActionButton,
   InfoMessage,
@@ -78,14 +79,17 @@ const CustomerMembershipsScreen = () => {
   const [offerId, setOfferId] = useState('');
   const [couponCode, setCouponCode] = useState('');
   const [referralCode, setReferralCode] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<'Stripe' | 'Cash'>('Stripe');
   const [startDate, setStartDate] = useState(() => localDate(new Date()));
   const [datePickerVisible, setDatePickerVisible] = useState(false);
   const [error, setError] = useState('');
+  const [errorVisible, setErrorVisible] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({carId: '', planId: ''});
   const [status, setStatus] = useState('All');
   const [draftStatus, setDraftStatus] = useState(status);
   const [filterVisible, setFilterVisible] = useState(false);
   const [search, setSearch] = useState('');
+  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [page, setPage] = useState(1);
   const [memberships, setMemberships] = useState<Membership[]>([]);
   const dateStyles = useDefaultStyles();
@@ -134,7 +138,7 @@ const CustomerMembershipsScreen = () => {
   }, [membershipsQuery.data?.data, page]);
   const visibleMemberships = useMemo(() => {
     const term = search.trim().toLowerCase();
-    return memberships.filter(membership => {
+    const filtered = memberships.filter(membership => {
       if (status !== 'All' && membership.status !== status) return false;
       if (!term) return true;
       return [
@@ -152,7 +156,12 @@ const CustomerMembershipsScreen = () => {
         .toLowerCase()
         .includes(term);
     });
-  }, [memberships, search, status]);
+    return [...filtered].sort((a, b) => {
+      const aValue = new Date(a.createdAt ?? a.startDate).getTime();
+      const bValue = new Date(b.createdAt ?? b.startDate).getTime();
+      return sortOrder === 'desc' ? bValue - aValue : aValue - bValue;
+    });
+  }, [memberships, search, status, sortOrder]);
   const activeStatusLabel =
     membershipStatusOptions.find(option => option.value === status)?.label ??
     status;
@@ -177,6 +186,7 @@ const CustomerMembershipsScreen = () => {
       return true;
     } catch (requestError) {
       setError(errorText(requestError));
+      setErrorVisible(true);
       return false;
     }
   };
@@ -188,7 +198,10 @@ const CustomerMembershipsScreen = () => {
       planId: planId ? '' : 'Choose a membership plan.',
     };
     setFieldErrors(errors);
-    if (Object.values(errors).some(Boolean)) return;
+    if (Object.values(errors).some(Boolean)) {
+      setErrorVisible(true);
+      return;
+    }
     if (!carId || !planId) {
       return;
     }
@@ -196,6 +209,7 @@ const CustomerMembershipsScreen = () => {
       const membership = await purchase({
         carId,
         planId,
+        paymentMethod,
         ...(offerId ? { offerId } : {}),
         ...(couponCode ? { couponCode: couponCode.trim().toUpperCase() } : {}),
         ...(referralCode ? { referralCode: referralCode.trim().toUpperCase() } : {}),
@@ -203,6 +217,10 @@ const CustomerMembershipsScreen = () => {
       }).unwrap();
       if (membership.data.paymentStatus === 'Paid') {
         membershipsQuery.refetch();
+        setPurchaseVisible(false);
+      } else if (paymentMethod === 'Cash') {
+        membershipsQuery.refetch();
+        setError('');
         setPurchaseVisible(false);
       } else {
         const checkoutOpened = await pay(membership.data);
@@ -543,6 +561,35 @@ const CustomerMembershipsScreen = () => {
                 bookings are created for each validity day. Worker assignment
                 is handled separately and does not block your membership.
               </Text>
+              <Text style={styles.label}>Payment method</Text>
+              <View style={styles.choices}>
+                {(['Stripe', 'Cash'] as const).map(method => (
+                  <TouchableOpacity
+                    key={method}
+                    accessibilityRole="button"
+                    accessibilityState={{selected: paymentMethod === method}}
+                    onPress={() => setPaymentMethod(method)}
+                    style={[
+                      styles.offerOption,
+                      paymentMethod === method && styles.offerOptionSelected,
+                    ]}
+                  >
+                    <Feather
+                      name={method === 'Cash' ? 'dollar-sign' : 'credit-card'}
+                      size={14}
+                      color={paymentMethod === method ? colors.primary : colors.muted}
+                    />
+                    <Text
+                      style={[
+                        styles.offerText,
+                        paymentMethod === method && styles.offerTextSelected,
+                      ]}
+                    >
+                      {method === 'Cash' ? 'Cash at service' : 'Online payment'}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
               <ActionButton
                 title={
                   purchaseState.isLoading || checkoutState.isLoading
@@ -581,7 +628,14 @@ const CustomerMembershipsScreen = () => {
           />
         </View>
       </BottomSheet>
-
+      <ErrorBottomSheet
+        visible={errorVisible}
+        errors={[
+          ...Object.values(fieldErrors).filter(Boolean),
+          ...(error ? [error] : []),
+        ]}
+        onClose={() => setErrorVisible(false)}
+      />
       <View style={styles.historyHeading}>
         <View style={styles.historyTitleGroup}>
           <Text style={styles.sectionTitle}>Membership history</Text>
@@ -594,6 +648,8 @@ const CustomerMembershipsScreen = () => {
         value={search}
         onChangeText={setSearch}
         placeholder="Search memberships"
+        onSortPress={() => setSortOrder(current => current === 'desc' ? 'asc' : 'desc')}
+        sortAccessibilityLabel={`Sort memberships, currently ${sortOrder === 'desc' ? 'newest first' : 'oldest first'}`}
         filterAccessibilityLabel={`Filter memberships, currently ${activeStatusLabel}`}
         hasActiveFilters={status !== 'All'}
         onFilterPress={() => {

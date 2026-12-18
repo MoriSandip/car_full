@@ -25,6 +25,7 @@ import {
   Page,
   PageTitle,
   TextField,
+  ErrorBottomSheet,
 } from '../../components/mobile/ui';
 import {BottomSheet} from '../../components/bottomSheet/BottomSheet';
 import {
@@ -86,6 +87,7 @@ const CustomerSupportScreen = () => {
   const [reply, setReply] = useState('');
   const [replyVisible, setReplyVisible] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [errorVisible, setErrorVisible] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({
     bookingId: '',
     subject: '',
@@ -136,7 +138,10 @@ const CustomerSupportScreen = () => {
       reply: fieldErrors.reply,
     };
     setFieldErrors(errors);
-    if (errors.bookingId || errors.subject || errors.initialMessage) return;
+    if (errors.bookingId || errors.subject || errors.initialMessage) {
+      setErrorVisible(true);
+      return;
+    }
     try {
       const result = await createTicket({
         category,
@@ -152,6 +157,7 @@ const CustomerSupportScreen = () => {
       setActionError(
         response.data?.message || 'Could not submit your ticket. Please retry.',
       );
+      setErrorVisible(true);
     }
   };
 
@@ -779,6 +785,14 @@ const CustomerSupportScreen = () => {
           </ScrollView>
         </BottomSheet>
       ) : null}
+      <ErrorBottomSheet
+        visible={errorVisible}
+        errors={[
+          ...Object.values(fieldErrors).filter(Boolean),
+          ...(actionError ? [actionError] : []),
+        ]}
+        onClose={() => setErrorVisible(false)}
+      />
     </Page>
   );
 };
