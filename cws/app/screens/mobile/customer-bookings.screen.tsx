@@ -1,13 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  KeyboardAvoidingView,
-  Modal,
-
   RefreshControl,
   ScrollView,
-  Platform,
   StyleSheet,
 } from 'react-native';
+import {BottomSheet} from '../../components/bottomSheet/BottomSheet';
 import { ThemedText as Text, ThemedView as View, ThemedTouchableOpacity as TouchableOpacity } from '../../components/mobile/themed';
 import Feather from 'react-native-vector-icons/Feather';
 import {
@@ -34,7 +31,6 @@ import { Booking, Car, RelatedEntity } from '../../store/types';
 import { StackScreenProps } from '@react-navigation/stack';
 import { NavigatorParamList } from '../../navigators/navigation-route';
 import { useGetMyCompanyFeaturesQuery } from '../../store/company.api';
-import {useReducedMotion} from '../../components/mobile/motion';
 
 type Props = StackScreenProps<NavigatorParamList, 'CustomerBookings'>;
 
@@ -47,7 +43,6 @@ const carTitle = (car: Car) =>
     .join(' · ') || 'My car';
 
 const CustomerBookingsScreen = ({ navigation }: Props) => {
-  const reduceMotion = useReducedMotion();
   const { data: featureResponse } = useGetMyCompanyFeaturesQuery();
   const canLoadSocietyData = featureResponse?.data.features.societies === true;
   const [page, setPage] = useState(1);
@@ -193,6 +188,7 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
     <Page
       listData={isLoading || isError ? [] : visibleBookings}
       isLoading={isLoading}
+      isFetching={isFetching}
       onEndReached={() => {
         const totalPages = data?.meta?.totalPage ?? 1;
         if (!isFetching && page < totalPages) {
@@ -340,19 +336,13 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
         onApply={() => setSelectedCarId(draftCarId)}
         onReset={() => setSelectedCarId('all')}
       />
-      <Modal
+      <BottomSheet
         visible={Boolean(monthlyReminderBooking)}
-        transparent
-        animationType={reduceMotion ? 'none' : 'slide'}
-        onRequestClose={() => {
-          closeMonthlyReminder();
+        setVisible={visible => {
+          if (!visible) closeMonthlyReminder();
         }}
+        onClose={closeMonthlyReminder}
       >
-        <KeyboardAvoidingView
-          style={styles.modalKeyboardAvoiding}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        >
-          <View style={styles.modalBackdrop}>
             <ScrollView
               style={styles.reminderScroll}
               contentContainerStyle={styles.reminderModal}
@@ -402,9 +392,7 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
                 disabled={createReminderState.isLoading}
               />
             </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+      </BottomSheet>
       {refreshError ? (
         <InfoMessage
           text="Some booking details could not be refreshed. Pull down to try again."

@@ -1,8 +1,5 @@
 import React, {useState} from 'react';
 import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -42,7 +39,6 @@ import {
   imageDataUrl,
   photoPickerOptions,
 } from '../../utils/mobile-image';
-import {useReducedMotion} from '../../components/mobile/motion';
 import {useMobilePalette} from '../../theme/mobile-theme';
 
 const categories: CustomerSupportTicket['category'][] = [
@@ -74,7 +70,6 @@ const errorMessage = (error: unknown) =>
   'Please try again in a moment.';
 
 const CustomerSupportScreen = () => {
-  const reduceMotion = useReducedMotion();
   const theme = useMobilePalette();
   const [selectedId, setSelectedId] = useState('');
   const [createVisible, setCreateVisible] = useState(false);
@@ -477,17 +472,10 @@ const CustomerSupportScreen = () => {
         </Card>
       ) : null}
 
-      <Modal
+      <BottomSheet
         visible={createVisible}
-        transparent
-        animationType={reduceMotion ? 'none' : 'slide'}
-        onRequestClose={closeCreateForm}
+        setVisible={closeCreateForm}
       >
-        <KeyboardAvoidingView
-          style={styles.modalKeyboardAvoiding}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        >
-          <View style={styles.modalBackdrop}>
             <ScrollView
               style={styles.modalScroll}
               contentContainerStyle={[
@@ -726,9 +714,7 @@ const CustomerSupportScreen = () => {
                 }
               />
             </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+      </BottomSheet>
       {replyVisible && ticket && ticket.status !== 'Closed' ? (
         <BottomSheet
           visible={replyVisible}

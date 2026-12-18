@@ -8,6 +8,7 @@ import {
   DetailsSheet,
   ListItemTouchableOpacity,
   Page,
+  SegmentedTabs,
 } from '../../components/mobile/ui';
 import {useGetWorkerDashboardQuery} from '../../store/worker.api';
 import {useAppSelector} from '../../store/hooks';
@@ -27,6 +28,9 @@ const formatMoney = (amount: number) =>
 const WorkerHomeScreen = ({navigation}: Props) => {
   const user = useAppSelector(state => state.auth.user);
   const [selectedJob, setSelectedJob] = useState<Booking | null>(null);
+  const [detailTab, setDetailTab] = useState<
+    'overview' | 'customer' | 'progress' | 'photos'
+  >('overview');
   const {data, isLoading, isError, refetch, isFetching} =
     useGetWorkerDashboardQuery();
   const dashboard = data?.data;
@@ -39,6 +43,7 @@ const WorkerHomeScreen = ({navigation}: Props) => {
           : dashboard?.recentBookings?.slice(0, 4) ?? []
       }
       isLoading={isLoading}
+      isFetching={isFetching}
       isError={isError}
       errorMessage="Could not load your worker overview."
       emptyTitle="No assignments yet"
@@ -225,7 +230,12 @@ const WorkerHomeScreen = ({navigation}: Props) => {
       {null}
       <DetailsSheet
         visible={Boolean(selectedJob)}
-        setVisible={visible => !visible && setSelectedJob(null)}
+        setVisible={visible => {
+          if (!visible) {
+            setSelectedJob(null);
+            setDetailTab('overview');
+          }
+        }}
         title="Assignment details">
         {selectedJob ? (
           <>
@@ -270,7 +280,19 @@ const WorkerHomeScreen = ({navigation}: Props) => {
                 </View>
               </View>
             </View>
-
+            <SegmentedTabs
+              active={detailTab}
+              tabs={[
+                {value: 'overview', label: 'Overview', icon: 'clipboard'},
+                {value: 'progress', label: 'Progress', icon: 'activity'},
+                {value: 'photos', label: 'Photos', icon: 'camera'},
+              ]}
+              onChange={value =>
+                setDetailTab(value as 'overview' | 'progress' | 'photos')
+              }
+            />
+            {detailTab === 'overview' ? (
+              <>
             <DetailSection icon="clipboard" title="Booking details">
               <WorkerDetail
                 title="Vehicle"
@@ -310,7 +332,10 @@ const WorkerHomeScreen = ({navigation}: Props) => {
                 value={selectedJob.cashCollectionStatus || '—'}
               />
             </DetailSection>
-
+              </>
+            ) : null}
+            {detailTab === 'progress' ? (
+              <>
             <DetailSection icon="check-square" title="Cleaning checklist">
             {[
               {label: 'Exterior wash', checked: selectedJob.cleaningChecklist?.exteriorWash},
@@ -349,6 +374,10 @@ const WorkerHomeScreen = ({navigation}: Props) => {
                 ))}
               </DetailSection>
             ) : null}
+              </>
+            ) : null}
+            {detailTab === 'photos' ? (
+              <>
             {selectedJob.beforePhoto || selectedJob.afterPhoto ? (
               <DetailSection icon="camera" title="Cleaning photos">
                 <View style={styles.photoRow}>
@@ -368,6 +397,8 @@ const WorkerHomeScreen = ({navigation}: Props) => {
               </DetailSection>
             ) : null}
           </>
+        ) : null}
+           </>
         ) : null}
       </DetailsSheet>
     </Page>

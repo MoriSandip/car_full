@@ -11,6 +11,7 @@ import {
   ListItemTouchableOpacity,
   Page,
   SearchFilterBar,
+  SegmentedTabs,
 } from '../../components/mobile/ui';
 import {
   useGetMyCashTransactionsQuery,
@@ -150,6 +151,7 @@ const WorkerCashTransactionsScreen = () => {
     <Page
       listData={isLoading || isError ? [] : visibleTransactions}
       isLoading={isLoading}
+      isFetching={isFetching}
       isError={isError}
       errorMessage="Cash transactions could not be loaded. Pull down to retry."
       emptyTitle={
@@ -215,6 +217,20 @@ const WorkerCashTransactionsScreen = () => {
           value={formatMoney(summary?.refundedAmount ?? 0)}
         />
       </View>
+      <SegmentedTabs
+        active={status || 'All'}
+        tabs={[
+          {value: 'All', label: 'All'},
+          {value: 'Paid', label: 'Received'},
+          {value: 'Pending', label: 'Pending'},
+          {value: 'Refunded', label: 'Refunded'},
+        ]}
+        onChange={value => {
+          setStatus(value === 'All' ? '' : value as StatusFilter);
+          setDraftStatus(value === 'All' ? '' : value as StatusFilter);
+          setPage(1);
+        }}
+      />
       <SearchFilterBar
         value={search}
         onChangeText={setSearch}
@@ -511,7 +527,7 @@ const TransactionStatusPill = ({status}: {status: string}) => (
 const TransactionMeta = ({icon, value}: {icon: string; value: string}) => (
   <View style={styles.transactionMeta}>
     <Feather name={icon} size={13} color={colors.muted} />
-    <Text style={styles.transactionMeta} numberOfLines={1}>
+    <Text style={styles.transactionMetaText} numberOfLines={1}>
       {value}
     </Text>
   </View>
@@ -601,8 +617,13 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: colors.primaryDark,
   },
-  transactionCard: { borderRadius: 12, paddingVertical: 12 },
-  transactionDetailsTap: { gap: 10 },
+  transactionCard: {
+    borderRadius: 16,
+    paddingVertical: 14,
+    borderWidth: 1,
+    borderColor: '#E5EDF2',
+  },
+  transactionDetailsTap: { gap: 12 },
   transactionHeader: {
     flexDirection: 'row',
     alignItems: 'center',

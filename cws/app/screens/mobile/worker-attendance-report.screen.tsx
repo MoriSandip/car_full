@@ -16,6 +16,7 @@ import {
   Page,
   PageTitle,
   SearchFilterBar,
+  SegmentedTabs,
 } from '../../components/mobile/ui';
 import {useGetMyAttendanceHistoryQuery} from '../../store/worker.api';
 import {WorkerAttendance} from '../../store/types';
@@ -83,6 +84,7 @@ const WorkerAttendanceReportScreen = () => {
     <Page
       listData={isLoading || isError ? [] : visibleRecords}
       isLoading={isLoading}
+      isFetching={isFetching}
       isError={isError}
       errorMessage="Could not load your attendance report."
       emptyTitle={
@@ -113,25 +115,38 @@ const WorkerAttendanceReportScreen = () => {
             <View style={styles.header}>
               <View style={styles.recordDate}>
                 <View style={styles.dateIcon}>
-                  <Feather name="calendar" size={16} color={colors.primary} />
+                  <Feather name="calendar" size={17} color={colors.primary} />
                 </View>
-                <Text style={styles.heading}>{formatDate(record.dateKey)}</Text>
+                <View>
+                  <Text style={styles.dateLabel}>ATTENDANCE DATE</Text>
+                  <Text style={styles.heading}>{formatDate(record.dateKey)}</Text>
+                </View>
               </View>
-              <Text
-                style={[
-                  styles.badge,
-                  record.punchOutAt ? styles.complete : styles.inProgress,
-                ]}>
-                {record.punchOutAt ? 'Complete' : 'In progress'}
-              </Text>
+              <View style={[styles.badgeRow, record.punchOutAt ? styles.complete : styles.inProgress]}>
+                <Feather
+                  name={record.punchOutAt ? 'check-circle' : 'clock'}
+                  size={12}
+                  color={record.punchOutAt ? colors.success : '#A15C00'}
+                />
+                <Text style={[styles.badgeText, record.punchOutAt ? styles.completeText : styles.inProgressText]}>
+                  {record.punchOutAt ? 'Complete' : 'In progress'}
+                </Text>
+              </View>
             </View>
             <View style={styles.row}>
               <View style={styles.timeValue}>
-                <Text style={styles.label}>In</Text>
+                <View style={styles.timeHeading}>
+                  <Feather name="log-in" size={13} color={colors.primary} />
+                  <Text style={styles.label}>Punch in</Text>
+                </View>
                 <Text style={styles.time}>{formatTime(record.punchInAt)}</Text>
               </View>
+              <View style={styles.timeDivider} />
               <View style={styles.timeValue}>
-                <Text style={styles.label}>Out</Text>
+                <View style={styles.timeHeading}>
+                  <Feather name="log-out" size={13} color={colors.muted} />
+                  <Text style={styles.label}>Punch out</Text>
+                </View>
                 <Text style={styles.time}>{formatTime(record.punchOutAt)}</Text>
               </View>
             </View>
@@ -163,6 +178,18 @@ const WorkerAttendanceReportScreen = () => {
       <PageTitle
         title="Attendance report"
         subtitle="Review your daily punch-in and punch-out records."
+      />
+      <SegmentedTabs
+        active={status}
+        tabs={[
+          {value: 'All', label: 'All'},
+          {value: 'In progress', label: 'Active'},
+          {value: 'Complete', label: 'Complete'},
+        ]}
+        onChange={value => {
+          setStatus(value as AttendanceStatusFilter);
+          setDraftStatus(value as AttendanceStatusFilter);
+        }}
       />
       <SearchFilterBar
         value={search}
@@ -288,6 +315,7 @@ const styles = StyleSheet.create({
   clearFiltersText: {fontSize: 12, fontWeight: '800', color: colors.primaryDark},
   recordCard: {gap: 9, borderRadius: 12, paddingVertical: 11},
   recordDate: {flexDirection: 'row', alignItems: 'center', gap: 9},
+  dateLabel: {fontSize: 8, fontWeight: '800', letterSpacing: 0.6, color: colors.muted, marginBottom: 2},
   dateIcon: {
     width: 32,
     height: 32,
@@ -314,18 +342,34 @@ const styles = StyleSheet.create({
   },
   complete: {backgroundColor: '#E8F5EE', color: colors.success},
   inProgress: {backgroundColor: '#FFF4E5', color: '#A15C00'},
+  badgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderRadius: 12,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+  },
+  badgeText: {fontSize: 10, fontWeight: '800'},
+  completeText: {color: colors.success},
+  inProgressText: {color: '#A15C00'},
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     gap: 10,
     borderTopWidth: 1,
     borderTopColor: colors.border,
-    paddingTop: 8,
+    backgroundColor: colors.canvas,
+    borderRadius: 10,
+    marginTop: 2,
+    padding: 10,
   },
   timeValue: {
     flex: 1,
     gap: 2,
   },
+  timeHeading: {flexDirection: 'row', alignItems: 'center', gap: 5},
+  timeDivider: {width: StyleSheet.hairlineWidth, backgroundColor: colors.border},
   label: {fontSize: 11, fontWeight: '600', color: colors.muted},
   time: {fontSize: 14, fontWeight: '800', color: colors.ink},
   itemFooter: {

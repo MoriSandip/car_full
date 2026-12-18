@@ -26,6 +26,7 @@ import {
   LoadingSkeleton,
   Page,
   PageTitle,
+  SegmentedTabs,
   UploadActionButton,
 } from '../../components/mobile/ui';
 import {
@@ -138,6 +139,7 @@ const WorkerAttendanceScreen = () => {
   const [error, setError] = useState('');
   const [locationDistance, setLocationDistance] = useState<number | null>(null);
   const [verifyingLocation, setVerifyingLocation] = useState(false);
+  const [attendanceView, setAttendanceView] = useState<'overview' | 'punch'>('overview');
   const attendance = data?.data ?? null;
   const isPunchedIn = Boolean(attendance);
   const isPunchedOut = Boolean(attendance?.punchOutAt);
@@ -329,6 +331,18 @@ const WorkerAttendanceScreen = () => {
         />
       ) : (
         <>
+          <SegmentedTabs
+            active={attendanceView}
+            tabs={[
+              {value: 'overview', label: 'Shift', icon: 'calendar'},
+              {value: 'punch', label: 'Punch', icon: 'camera'},
+            ]}
+            onChange={value =>
+              setAttendanceView(value as 'overview' | 'punch')
+            }
+          />
+          {attendanceView === 'overview' ? (
+            <>
           <Card style={styles.shiftCard}>
             <View style={styles.cardHeading}>
               <View style={styles.cardIcon}>
@@ -449,7 +463,10 @@ const WorkerAttendanceScreen = () => {
               </TouchableOpacity>
             </View>
           ) : null}
-
+            </>
+          ) : null}
+          {attendanceView === 'punch' ? (
+            <>
           <Card style={styles.selfieCard}>
             <View style={styles.cardHeading}>
               <View style={styles.cardIcon}>
@@ -533,6 +550,8 @@ const WorkerAttendanceScreen = () => {
               variant={isPunchedIn ? 'danger' : 'primary'}
             />
           )}
+            </>
+          ) : null}
         </>
       )}
     </Page>

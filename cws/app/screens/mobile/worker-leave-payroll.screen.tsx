@@ -17,6 +17,7 @@ import {
   Page,
   PageTitle,
   SearchFilterBar,
+  SegmentedTabs,
   TextField,
 } from '../../components/mobile/ui';
 import {
@@ -61,6 +62,7 @@ const WorkerLeavePayrollScreen = () => {
     reason: '',
   });
   const [requestFormVisible, setRequestFormVisible] = useState(false);
+  const [activeView, setActiveView] = useState<'overview' | 'history'>('overview');
   const [status, setStatus] = useState<LeaveStatusFilter>('All');
   const [draftStatus, setDraftStatus] =
     useState<LeaveStatusFilter>(status);
@@ -150,6 +152,7 @@ const WorkerLeavePayrollScreen = () => {
           leavesQuery.isLoading || leavesQuery.isError ? [] : visibleLeaves
         }
         isLoading={leavesQuery.isLoading}
+        isFetching={leavesQuery.isFetching}
         isError={leavesQuery.isError}
         errorMessage="Leave requests could not be loaded."
         emptyTitle={
@@ -246,6 +249,16 @@ const WorkerLeavePayrollScreen = () => {
         {error && !requestFormVisible ? (
           <InfoMessage text={error} variant="error" />
         ) : null}
+        <SegmentedTabs
+          active={activeView}
+          tabs={[
+            {value: 'overview', label: 'Overview', icon: 'calendar'},
+            {value: 'history', label: 'My requests', icon: 'list'},
+          ]}
+          onChange={value => setActiveView(value as 'overview' | 'history')}
+        />
+        {activeView === 'overview' ? (
+          <>
         <Card style={styles.summaryCard}>
           <View style={styles.summaryIcon}>
             <Feather name="calendar" size={18} color={colors.primary} />
@@ -264,14 +277,9 @@ const WorkerLeavePayrollScreen = () => {
             <Text style={styles.summaryStatLabel}>Approved</Text>
           </View>
         </Card>
-        <ActionButton
-          title="Apply for leave"
-          onPress={() => {
-            setError('');
-            setRequestFormVisible(true);
-          }}
-          disabled={requestState.isLoading}
-        />
+          </>
+        ) : (
+          <>
         <View style={styles.listHeading}>
           <Text style={styles.listTitle}>My leave requests</Text>
           <Text style={styles.listCount}>{visibleLeaves.length}</Text>
@@ -319,7 +327,27 @@ const WorkerLeavePayrollScreen = () => {
           onApply={() => setStatus(draftStatus)}
           onReset={() => setStatus('All')}
         />
+          </>
+        )}
       </Page>
+
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="Apply for leave"
+        activeOpacity={0.88}
+        disabled={requestState.isLoading}
+        onPress={() => {
+          setError('');
+          setRequestFormVisible(true);
+        }}
+        style={[
+          styles.floatingAction,
+          requestState.isLoading && styles.disabled,
+        ]}
+      >
+        <Feather name="plus" size={18} color={colors.white} />
+        <Text style={styles.floatingActionText}>Apply for leave</Text>
+      </TouchableOpacity>
 
       <BottomSheet
         visible={requestFormVisible}
@@ -457,6 +485,28 @@ const WorkerLeavePayrollScreen = () => {
 };
 
 const styles = StyleSheet.create({
+  floatingAction: {
+    position: 'absolute',
+    right: 16,
+    bottom: 18,
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 18,
+    borderRadius: 24,
+    backgroundColor: colors.primary,
+    shadowColor: '#183F49',
+    shadowOpacity: 0.24,
+    shadowRadius: 10,
+    shadowOffset: {width: 0, height: 5},
+    elevation: 8,
+  },
+  floatingActionText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: colors.white,
+  },
   summaryCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -501,7 +551,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.paleBlue,
   },
   activeFilterText: {fontSize: 10, fontWeight: '800', color: colors.primaryDark},
-  leaveCard: {gap: 10, borderRadius: 12, paddingVertical: 16, padding: 12},
+  leaveCard: {
+    gap: 11,
+    borderRadius: 16,
+    paddingVertical: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#E5EDF2',
+  },
   leaveCardHeader: {flexDirection: 'row', alignItems: 'center', gap: 9},
   dateIcon: {
     width: 38,
@@ -526,7 +583,14 @@ const styles = StyleSheet.create({
   statusApproved: {color: colors.success, backgroundColor: colors.successSoft},
   statusRejected: {color: colors.danger, backgroundColor: colors.dangerSoft},
   statusCancelled: {color: colors.muted, backgroundColor: colors.canvas},
-  reason: {fontSize: 12, lineHeight: 18, color: colors.ink},
+  reason: {
+    fontSize: 12,
+    lineHeight: 18,
+    color: colors.ink,
+    backgroundColor: colors.canvas,
+    borderRadius: 10,
+    padding: 10,
+  },
   reviewNote: {flexDirection: 'row', alignItems: 'flex-start', gap: 7},
   reviewNoteText: {flex: 1, fontSize: 11, lineHeight: 16, color: colors.muted},
   cancelButton: {

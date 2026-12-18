@@ -637,8 +637,30 @@ const getAssignedBookingsFromDB = async (
     data: data.map(booking => {
       const verifiedAt = booking.vehicleQrVerifiedAt;
       const inspectionCompletedAt = booking.vehicleInspectionCompletedAt;
+      const populatedCustomer =
+        booking.customerId &&
+        typeof booking.customerId === "object"
+          ? booking.customerId
+          : null;
+      const populatedCar =
+        booking.carId && typeof booking.carId === "object"
+          ? booking.carId
+          : null;
+      const customerFallback =
+        !populatedCustomer && populatedCar
+          ? {
+              name:
+                (populatedCar as any).ownerName ||
+                "Customer",
+              phone: (populatedCar as any).ownerPhone || "",
+              email: (populatedCar as any).ownerEmail || "",
+              address: "",
+              imageUrl: (populatedCar as any).imageUrl || "",
+            }
+          : null;
       return {
         ...booking,
+        ...(customerFallback ? { customerId: customerFallback } : {}),
         vehicleQrVerifiedForWorker: Boolean(
           verifiedAt &&
             getIndiaDateKey(verifiedAt) === getIndiaDateKey(new Date()) &&
@@ -1076,10 +1098,6 @@ const updateAssignedBookingWork = async (
   if (!booking) {
     throw new Error("Assigned booking not found");
   }
-  if (booking.assignmentResponseStatus === 'Pending') {
-    throw new AppError(409, 'Accept this assignment before starting work.');
-  }
-
   const now = new Date();
   const currentStatus = booking.workStatus || "NotStarted";
   if (action === 'done') {
@@ -1554,9 +1572,6 @@ const reportCustomerNoShow = async (workerId: string, bookingId: string) => {
     isDeleted: false,
   });
   if (!booking) throw new AppError(404, 'Assigned booking not found');
-  if (booking.assignmentResponseStatus === 'Pending') {
-    throw new AppError(409, 'Accept this assignment before reporting a no-show');
-  }
   if (
     !['Pending', 'Confirmed'].includes(booking.status) ||
     booking.workStatus !== 'NotStarted'
@@ -1646,9 +1661,6 @@ const updateAssignedBookingEta = async (
     isDeleted: false,
   });
   if (!booking) throw new AppError(404, 'Assigned booking not found');
-  if (booking.assignmentResponseStatus === 'Pending') {
-    throw new AppError(409, 'Accept this assignment before sharing an ETA');
-  }
   if (
     !['Pending', 'Confirmed'].includes(booking.status) ||
     booking.workStatus !== 'NotStarted' ||
@@ -1674,7 +1686,6 @@ const updateAssignedBookingEta = async (
       workerId: new Types.ObjectId(workerId),
       status: { $in: ['Pending', 'Confirmed'] },
       workStatus: 'NotStarted',
-      assignmentResponseStatus: { $ne: 'Pending' },
       customerAttendanceStatus: { $nin: ['NoShowReported', 'NoShowConfirmed'] },
       isDeleted: false,
     },

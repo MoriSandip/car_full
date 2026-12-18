@@ -580,9 +580,9 @@ const autoAssignBooking = async (
         assignedAt,
         assignedBy: null,
         assignmentSource: 'Automatic',
-        assignmentResponseStatus: 'Pending',
-        assignmentResponseDeadline: responseDeadline,
-        assignmentRespondedAt: null,
+        assignmentResponseStatus: 'Accepted',
+        assignmentResponseDeadline: null,
+        assignmentRespondedAt: assignedAt,
       },
     },
     { new: true, runValidators: true },
@@ -793,10 +793,9 @@ const respondToWorkerAssignment = async (
 };
 
 const reassignExpiredWorkerAssignments = async (now = new Date()) => {
-  const expiredAssignments = await Booking.find({
+  const pendingAssignments = await Booking.find({
     workerId: { $ne: null },
     assignmentResponseStatus: 'Pending',
-    assignmentResponseDeadline: { $lte: now },
     status: { $in: ['Pending', 'Confirmed'] },
     workStatus: 'NotStarted',
     isDeleted: false,
@@ -805,49 +804,32 @@ const reassignExpiredWorkerAssignments = async (now = new Date()) => {
     .limit(500)
     .lean();
 
-  let reassigned = 0;
-  for (const expired of expiredAssignments) {
-    if (!expired.workerId) continue;
-    const unassignedBooking = await Booking.findOneAndUpdate(
+  let confirmed = 0;
+  for (const pending of pendingAssignments) {
+    if (!pending.workerId) continue;
+    const confirmedBooking = await Booking.findOneAndUpdate(
       {
-        _id: expired._id,
-        workerId: expired.workerId,
+        _id: pending._id,
+        workerId: pending.workerId,
         assignmentResponseStatus: 'Pending',
-        assignmentResponseDeadline: { $lte: now },
         status: { $in: ['Pending', 'Confirmed'] },
         workStatus: 'NotStarted',
         isDeleted: false,
       },
       {
         $set: {
-          workerId: null,
-          assignmentResponseStatus: 'Declined',
+          assignmentResponseStatus: 'Accepted',
           assignmentRespondedAt: now,
         },
-        $addToSet: { declinedWorkerIds: expired.workerId },
         $unset: {
-          assignedAt: 1,
-          assignedBy: 1,
-          assignmentSource: 1,
           assignmentResponseDeadline: 1,
-          workerEtaAt: 1,
-          workerEtaUpdatedAt: 1,
-          workerEtaUpdatedBy: 1,
         },
       },
       { new: true, runValidators: true },
     );
-    if (!unassignedBooking) continue;
-    const lateBackup =
-      getScheduledDateTime(
-        unassignedBooking.bookingDate,
-        unassignedBooking.bookingTime,
-      ) <= now;
-    if (await autoAssignBooking(unassignedBooking, lateBackup)) {
-      reassigned += 1;
-    }
+    if (confirmedBooking) confirmed += 1;
   }
-  return { processed: expiredAssignments.length, reassigned };
+  return { processed: pendingAssignments.length, confirmed };
 };
 
 const reassignNoShowWorkerAssignments = async (now = new Date()) => {
@@ -1511,11 +1493,9 @@ const ensureMonthlyMembershipSchedule = async (membershipId: string) => {
                     assignedAt: new Date(),
                     assignedBy: null,
                     assignmentSource: 'Automatic',
-                    assignmentResponseStatus: 'Pending',
-                    assignmentResponseDeadline: new Date(
-                      Date.now() + WORKER_ASSIGNMENT_RESPONSE_WINDOW_MS,
-                    ),
-                    assignmentRespondedAt: null,
+                    assignmentResponseStatus: 'Accepted',
+                    assignmentResponseDeadline: null,
+                    assignmentRespondedAt: new Date(),
                   }
                 : {}),
             },
@@ -2564,7 +2544,8 @@ const grantMembershipWashRecovery = async (
             workerId: null,
             assignedAt: null,
             assignedBy: null,
-            assignmentResponseStatus: 'Pending',
+            assignmentResponseStatus: null,
+            assignmentResponseDeadline: null,
             assignmentRespondedAt: null,
             vehicleQrVerifiedAt: null,
             vehicleQrVerifiedBy: null,
@@ -3014,13 +2995,9 @@ const updateBooking = async (
           ...(clearWorkerAssignment ? { workerId: null } : {}),
           ...(replacementWorker
             ? {
-                assignmentResponseStatus: 'Pending',
-                assignmentResponseDeadline:
-                  getWorkerAssignmentResponseDeadline(
-                    getScheduledDateTime(nextDate, nextTime),
-                    new Date(),
-                  ),
-                assignmentRespondedAt: null,
+                assignmentResponseStatus: 'Accepted',
+                assignmentResponseDeadline: null,
+                assignmentRespondedAt: new Date(),
               }
             : {}),
           reminder24hSentAt: null,
@@ -3634,9 +3611,9 @@ const assignWorkerToBooking = async (
         assignedAt: new Date(),
         assignedBy: new Types.ObjectId(adminId),
         assignmentSource: 'Manual',
-        assignmentResponseStatus: 'Pending',
-        assignmentResponseDeadline: getAssignmentResponseDeadline(booking),
-        assignmentRespondedAt: null,
+        assignmentResponseStatus: 'Accepted',
+        assignmentResponseDeadline: null,
+        assignmentRespondedAt: new Date(),
       },
       $unset: { declinedWorkerIds: 1 },
     },
@@ -3779,11 +3756,9 @@ const assignWorkerToMembershipBookings = async (
         assignedAt,
         assignedBy: new Types.ObjectId(adminId),
         assignmentSource: 'Manual',
-        assignmentResponseStatus: 'Pending',
-        assignmentResponseDeadline: new Date(
-          assignedAt.getTime() + WORKER_ASSIGNMENT_RESPONSE_WINDOW_MS,
-        ),
-        assignmentRespondedAt: null,
+        assignmentResponseStatus: 'Accepted',
+        assignmentResponseDeadline: null,
+        assignmentRespondedAt: assignedAt,
       },
     },
     { new: true },
@@ -3817,11 +3792,9 @@ const assignWorkerToMembershipBookings = async (
             assignedAt,
             assignedBy: new Types.ObjectId(adminId),
             assignmentSource: 'Manual',
-            assignmentResponseStatus: 'Pending',
-            assignmentResponseDeadline: new Date(
-              assignedAt.getTime() + WORKER_ASSIGNMENT_RESPONSE_WINDOW_MS,
-            ),
-            assignmentRespondedAt: null,
+            assignmentResponseStatus: 'Accepted',
+            assignmentResponseDeadline: null,
+            assignmentRespondedAt: assignedAt,
           },
         },
       )

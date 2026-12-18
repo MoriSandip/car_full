@@ -35,6 +35,7 @@ import {
   ListItemTouchableOpacity,
   Page,
   SearchFilterBar,
+  SegmentedTabs,
   TextField,
   UploadActionButton,
 } from '../../components/mobile/ui';
@@ -134,12 +135,13 @@ const carDefaults: Omit<CarPayload, 'ownerName' | 'ownerPhone' | 'ownerEmail'> =
   };
 
 const CustomerAssetsScreen = ({ route }: Props) => {
-  const section: Section =
+  const routeSection: Section =
     route.name === 'CustomerSociety'
       ? 'society'
       : route.name === 'CustomerFlat'
       ? 'flat'
       : 'car';
+  const [section, setSection] = useState<Section>(routeSection);
   const [formVisible, setFormVisible] = useState(false);
   const [selectedSociety, setSelectedSociety] = useState<Society | null>(null);
   const [selectedFlat, setSelectedFlat] = useState<Flat | null>(null);
@@ -190,6 +192,10 @@ const CustomerAssetsScreen = ({ route }: Props) => {
   useEffect(() => {
     setPage(1);
   }, [section]);
+
+  useEffect(() => {
+    setSection(routeSection);
+  }, [route.name]);
 
   useEffect(() => {
     const next = societyQuery.data?.data ?? [];
@@ -689,6 +695,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
     <Page
       listData={isLoading || hasLoadError ? [] : visibleAssetList}
       isLoading={isLoading}
+      isFetching={societyQuery.isFetching || flatQuery.isFetching || carQuery.isFetching}
       onEndReached={() => {
         const activeQuery =
           section === 'society'
@@ -774,6 +781,28 @@ const CustomerAssetsScreen = ({ route }: Props) => {
         </TouchableOpacity>
       }
     >
+      <SegmentedTabs
+        active={section}
+        tabs={[
+          {value: 'society', label: 'Society', icon: 'home'},
+          {value: 'flat', label: 'Flat', icon: 'grid'},
+          {value: 'car', label: 'Car', icon: 'truck'},
+        ]}
+        onChange={value => {
+          const nextSection = value as Section;
+          if (nextSection === section) return;
+          setSection(nextSection);
+          setPage(1);
+          setSearch('');
+          setVerificationFilter('All');
+          setAssetStatusFilter('All');
+          setSelectedSociety(null);
+          setSelectedFlat(null);
+          setSelectedCar(null);
+          setFormVisible(false);
+          resetFormState();
+        }}
+      />
       {isLoading ? <LoadingSkeleton rows={3} /> : null}
       {societyQuery.isError ||
       (section !== 'society' && flatQuery.isError) ||

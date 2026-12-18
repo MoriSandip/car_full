@@ -12,6 +12,7 @@ import {
   ListItemTouchableOpacity,
   Page,
   SearchFilterBar,
+  SegmentedTabs,
 } from '../../components/mobile/ui';
 import { useGetMyBookingsQuery } from '../../store/customer.api';
 import { Booking, RelatedEntity } from '../../store/types';
@@ -183,6 +184,7 @@ const CustomerStatusScreen = () => {
     <Page
       listData={isLoading || isError ? [] : visibleBookings}
       isLoading={isLoading}
+      isFetching={isFetching}
       onEndReached={() => {
         const totalPages = data?.meta?.totalPage ?? 1;
         if (!isFetching && page < totalPages) {
@@ -306,6 +308,19 @@ const CustomerStatusScreen = () => {
           label="Completed"
         />
       </View>
+      <SegmentedTabs
+        active={status}
+        tabs={[
+          {value: 'All', label: 'All', icon: 'layers'},
+          {value: 'Not started', label: 'Waiting', icon: 'clock'},
+          {value: 'In progress', label: 'Active', icon: 'activity'},
+          {value: 'Completed', label: 'Done', icon: 'check-circle'},
+        ]}
+        onChange={value => {
+          setStatus(value);
+          setDraftStatus(value);
+        }}
+      />
       <SearchFilterBar
         value={search}
         onChangeText={setSearch}

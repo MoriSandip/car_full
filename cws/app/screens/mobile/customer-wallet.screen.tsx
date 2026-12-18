@@ -20,6 +20,7 @@ import {
   Page,
   PageTitle,
   SearchFilterBar,
+  SegmentedTabs,
   TextField,
 } from '../../components/mobile/ui';
 import {BottomSheet} from '../../components/bottomSheet/BottomSheet';
@@ -79,6 +80,7 @@ const CustomerWalletScreen = () => {
   const [pointsError, setPointsError] = useState('');
   const [rechargeVisible, setRechargeVisible] = useState(false);
   const [redeemVisible, setRedeemVisible] = useState(false);
+  const [activeView, setActiveView] = useState<'overview' | 'activity'>('overview');
   const [activityFilter, setActivityFilter] =
     useState<WalletActivityFilter>('All');
   const [draftActivityFilter, setDraftActivityFilter] =
@@ -208,6 +210,16 @@ const CustomerWalletScreen = () => {
           variant="error"
         />
       ) : null}
+      <SegmentedTabs
+        active={activeView}
+        tabs={[
+          {value: 'overview', label: 'Overview', icon: 'credit-card'},
+          {value: 'activity', label: 'Activity', icon: 'activity'},
+        ]}
+        onChange={value => setActiveView(value as 'overview' | 'activity')}
+      />
+      {activeView === 'overview' ? (
+        <>
       <Card style={styles.balanceCard}>
         <View style={styles.balancePanel}>
           <View style={styles.balanceHeader}>
@@ -280,7 +292,9 @@ const CustomerWalletScreen = () => {
           disabled={rechargeState.isLoading}
         />
       </Card>
-
+        </>
+      ) : (
+        <>
       <View style={styles.activityHeading}>
         <View style={styles.activityHeadingCopy}>
           <Text style={styles.activityTitle}>Wallet activity</Text>
@@ -436,6 +450,8 @@ const CustomerWalletScreen = () => {
             );
           })}
         </View>
+      )}
+        </>
       )}
       <BottomSheet
         visible={redeemVisible}

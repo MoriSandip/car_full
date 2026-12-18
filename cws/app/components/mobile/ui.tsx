@@ -85,6 +85,7 @@ type PageProps<T> = PropsWithChildren<{
   listKeyExtractor?: (item: T, index: number) => string;
   listFooter?: React.ReactElement | null;
   isLoading?: boolean;
+  isFetching?: boolean;
   isError?: boolean;
   errorMessage?: string;
   emptyTitle?: string;
@@ -93,6 +94,58 @@ type PageProps<T> = PropsWithChildren<{
   onEndReached?: () => void;
   onEndReachedThreshold?: number;
 }>;
+
+export const SegmentedTabs = ({
+  tabs,
+  active,
+  onChange,
+}: {
+  tabs: Array<{value: string; label: string; icon?: string}>;
+  active: string;
+  onChange: (value: string) => void;
+}) => {
+  const {palette: themePalette} = useMobileSettings();
+  return (
+    <View style={styles.segmentedTabs}>
+      {tabs.map(tab => {
+        const selected = tab.value === active;
+        return (
+          <TouchableOpacity
+            key={tab.value}
+            accessibilityRole="tab"
+            accessibilityState={{selected}}
+            onPress={() => onChange(tab.value)}
+            activeOpacity={0.82}
+            style={[
+              styles.segmentedTab,
+              selected && [
+                styles.segmentedTabActive,
+                {backgroundColor: themePalette.primary},
+              ],
+            ]}
+          >
+            {tab.icon ? (
+              <Feather
+                name={tab.icon as any}
+                size={14}
+                color={selected ? themePalette.white : themePalette.muted}
+              />
+            ) : null}
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.segmentedTabText,
+                {color: selected ? themePalette.white : themePalette.ink},
+              ]}
+            >
+              {tab.label}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+};
 
 export const ErrorBottomSheet = ({
   visible,
@@ -132,6 +185,7 @@ export const Page = <T,>({
   listKeyExtractor,
   listFooter,
   isLoading,
+  isFetching,
   isError,
   errorMessage,
   emptyTitle,
@@ -149,6 +203,7 @@ export const Page = <T,>({
     listKeyExtractor={listKeyExtractor}
     listFooter={listFooter}
     isLoading={isLoading}
+    isFetching={isFetching}
     isError={isError}
     errorMessage={errorMessage}
     emptyTitle={emptyTitle}
@@ -913,6 +968,7 @@ const PageLayout = <T,>({
   listKeyExtractor,
   listFooter,
   isLoading,
+  isFetching,
   isError,
   errorMessage,
   emptyTitle,
@@ -940,6 +996,25 @@ const PageLayout = <T,>({
     .join('');
 
   const hasList = Boolean(listData && renderListItem);
+  const [initialListLoading, setInitialListLoading] = React.useState(
+    Boolean(hasList),
+  );
+  React.useEffect(() => {
+    if (hasList) setInitialListLoading(true);
+  }, [route.name]);
+  React.useEffect(() => {
+    if (!hasList) return;
+    if (isError) {
+      setInitialListLoading(false);
+      return;
+    }
+    if (
+      (listData?.length ?? 0) > 0 ||
+      (isLoading === false && isFetching !== true)
+    ) {
+      setInitialListLoading(false);
+    }
+  }, [hasList, isError, isFetching, isLoading, listData?.length]);
   React.useEffect(() => {
     if (reduceMotion || !shouldAnimateEntrance) {
       entrance.setValue(1);
@@ -972,7 +1047,7 @@ const PageLayout = <T,>({
         ListHeaderComponent={<View style={styles.pageHeader}>{children}</View>}
         ListFooterComponent={listFooter ?? undefined}
         ListEmptyComponent={
-          isLoading ? (
+          initialListLoading || isLoading || (isFetching && (listData?.length ?? 0) === 0) ? (
             <LoadingMessage text="Loading data..." />
           ) : isError ? (
             <InfoMessage
@@ -2597,6 +2672,40 @@ const styles = StyleSheet.create({
     flex: 1,
     color: '#7F1D1D',
     lineHeight: 20,
+  },
+  segmentedTabs: {
+    width: '100%',
+    flexDirection: 'row',
+    maxHeight: 48,
+    gap: 6,
+    padding: 4,
+    borderRadius: 12,
+    backgroundColor: '#EDF2F5',
+  },
+  segmentedTabsContent: {
+    flexDirection: 'row',
+  },
+  segmentedTab: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 38,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 5,
+    paddingHorizontal: 8,
+  },
+  segmentedTabActive: {
+    shadowColor: '#183F49',
+    shadowOpacity: 0.14,
+    shadowRadius: 5,
+    shadowOffset: {width: 0, height: 2},
+    elevation: 2,
+  },
+  segmentedTabText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   detailsSheetDark: { backgroundColor: '#FFFFFF' },
   detailsSheetHeader: {

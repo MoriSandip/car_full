@@ -15,6 +15,7 @@ import {
   Page,
   PageTitle,
   SearchFilterBar,
+  SegmentedTabs,
 } from '../../components/mobile/ui';
 import {useGetMyPayrollQuery} from '../../store/worker.api';
 import type {WorkerPayroll} from '../../store/worker.api';
@@ -104,6 +105,7 @@ const WorkerPayslipsScreen = () => {
     <Page
       listData={payrollQuery.isLoading || payrollQuery.isError ? [] : visiblePayroll}
       isLoading={payrollQuery.isLoading}
+      isFetching={payrollQuery.isFetching}
       isError={payrollQuery.isError}
       errorMessage="Payroll records could not be loaded."
       emptyTitle={
@@ -209,6 +211,19 @@ const WorkerPayslipsScreen = () => {
         title="Payslips"
         subtitle="Review your monthly payroll and payment details."
       />
+      <SegmentedTabs
+        active={status}
+        tabs={[
+          {value: 'All', label: 'All'},
+          {value: 'Draft', label: 'Draft'},
+          {value: 'Approved', label: 'Approved'},
+          {value: 'Paid', label: 'Paid'},
+        ]}
+        onChange={value => {
+          setStatus(value as PayrollStatusFilter);
+          setDraftStatus(value as PayrollStatusFilter);
+        }}
+      />
       <Card style={styles.summaryCard}>
         <View style={styles.summaryIcon}>
           <Feather name="dollar-sign" size={18} color={colors.primary} />
@@ -312,7 +327,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.paleBlue,
   },
   activeFilterText: {fontSize: 10, fontWeight: '800', color: colors.primaryDark},
-  payslipCard: {gap: 12, marginBottom: 10},
+  payslipCard: {
+    gap: 12,
+    marginBottom: 10,
+    borderRadius: 16,
+    paddingVertical: 14,
+    borderWidth: 1,
+    borderColor: '#E5EDF2',
+  },
   payslipHeader: {flexDirection: 'row', alignItems: 'center', gap: 10},
   periodIcon: {
     width: 38,

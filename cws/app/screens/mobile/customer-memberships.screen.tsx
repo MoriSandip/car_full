@@ -256,6 +256,7 @@ const CustomerMembershipsScreen = () => {
           : visibleMemberships
       }
       isLoading={membershipsQuery.isLoading}
+      isFetching={membershipsQuery.isFetching}
       onEndReached={() => {
         const totalPages = membershipsQuery.data?.meta?.totalPage ?? 1;
         if (

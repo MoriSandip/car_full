@@ -63,7 +63,6 @@ import {
 
 import {
   useGetWorkerAssignedBookingsQuery,
-  useRespondToWorkerAssignmentMutation,
   useUpdateWorkerBookingProgressMutation,
   useUpdateWorkerBookingWorkActionMutation,
   useVerifyWorkerBookingVehicleMutation,
@@ -308,6 +307,9 @@ type TBooking = {
     color?: string;
     carType?: string;
     parkingSlot?: string;
+    ownerName?: string;
+    ownerPhone?: string;
+    ownerEmail?: string;
   } | string;
   customerId?: {
     name?: string;
@@ -594,8 +596,6 @@ const AssignedBookings: React.FC = () => {
 
   const [updateWorkAction, { isLoading: isUpdating }] =
     useUpdateWorkerBookingWorkActionMutation();
-  const [respondToAssignment, { isLoading: isRespondingToAssignment }] =
-    useRespondToWorkerAssignmentMutation();
   const [updateProgress, { isLoading: isSavingProgress }] =
     useUpdateWorkerBookingProgressMutation();
   const [verifyWorkerBookingVehicle, { isLoading: isVerifyingVehicle }] =
@@ -764,30 +764,6 @@ const AssignedBookings: React.FC = () => {
     }
   };
 
-  const handleAssignmentResponse = async (
-    booking: TBooking,
-    response: "accept" | "decline",
-  ) => {
-    if (
-      response === "decline" &&
-      !window.confirm(
-        "Decline this job? The system will look for a backup worker.",
-      )
-    ) {
-      return;
-    }
-    setActionError("");
-    setProcessingBookingId(booking._id);
-    try {
-      await respondToAssignment({ id: booking._id, response }).unwrap();
-      await refetch();
-    } catch (error: unknown) {
-      setActionError(getErrorMessage(error));
-    } finally {
-      setProcessingBookingId("");
-    }
-  };
-
   const handleCustomerNoShow = async (booking: TBooking) => {
     if (
       !window.confirm(
@@ -866,48 +842,6 @@ const AssignedBookings: React.FC = () => {
         <span className="text-xs text-muted-foreground">
           No actions available
         </span>
-      );
-    }
-
-    if (booking.assignmentResponseStatus === "Pending") {
-      const deadline = booking.assignmentResponseDeadline
-        ? new Date(booking.assignmentResponseDeadline)
-        : null;
-      return (
-        <div className="space-y-2">
-          <p className="text-sm font-medium">
-            Accept or decline this job before{" "}
-            {deadline && !Number.isNaN(deadline.getTime())
-              ? deadline.toLocaleTimeString("en-IN", {
-                  timeZone: "Asia/Kolkata",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })
-              : "the response deadline"}
-            .
-          </p>
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              disabled={busy || isRespondingToAssignment}
-              onClick={() =>
-                void handleAssignmentResponse(booking, "accept")
-              }
-            >
-              Accept job
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy || isRespondingToAssignment}
-              onClick={() =>
-                void handleAssignmentResponse(booking, "decline")
-              }
-            >
-              Decline
-            </Button>
-          </div>
-        </div>
       );
     }
 
@@ -1908,6 +1842,33 @@ const AssignedBookings: React.FC = () => {
                                         </p>
                                       </div>
                                     </>
+                                  ) : typeof booking.carId !== "string" &&
+                                     booking.carId &&
+                                     (booking.carId.ownerName ||
+                                       booking.carId.ownerPhone ||
+                                       booking.carId.ownerEmail) ? (
+                                     <>
+                                       <p className="font-medium">
+                                         {booking.carId.ownerName || "Customer"}
+                                       </p>
+                                       <div className="grid gap-2 text-sm sm:grid-cols-2">
+                                         <p>
+                                           <span className="text-muted-foreground">Phone: </span>
+                                           {booking.carId.ownerPhone ? (
+                                             <a
+                                               className="text-primary underline"
+                                               href={`tel:${booking.carId.ownerPhone}`}
+                                             >
+                                               {booking.carId.ownerPhone}
+                                             </a>
+                                           ) : "—"}
+                                         </p>
+                                         <p className="break-all">
+                                           <span className="text-muted-foreground">Email: </span>
+                                           {booking.carId.ownerEmail || "—"}
+                                         </p>
+                                       </div>
+                                     </>
                                   ) : (
                                     <p className="text-sm text-muted-foreground">
                                       Customer details are unavailable.

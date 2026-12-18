@@ -23,6 +23,7 @@ import {
   ListItemTouchableOpacity,
   Page,
   SearchFilterBar,
+  SegmentedTabs,
   TextField,
 } from '../../components/mobile/ui';
 import {
@@ -622,6 +623,7 @@ const CustomerPaymentHistoryScreen = () => {
     <Page
       listData={isLoading || isError ? [] : visibleTransactions}
       isLoading={isLoading}
+      isFetching={isFetching}
       isError={isError}
       errorMessage="Payment history could not be loaded. Refresh and try again."
       emptyTitle={
@@ -708,7 +710,16 @@ const CustomerPaymentHistoryScreen = () => {
           />
         </View>
       </Card>
-
+      <SegmentedTabs
+        active={provider || 'All'}
+        tabs={[
+          {value: 'All', label: 'All'},
+          {value: 'Stripe', label: 'Online'},
+          {value: 'Cash', label: 'Cash'},
+          {value: 'Wallet', label: 'Wallet'},
+        ]}
+        onChange={value => chooseProvider(value === 'All' ? '' : value as ProviderFilter)}
+      />
       <View style={styles.transactionHeading}>
         <Text style={styles.transactionHeadingTitle}>Transactions</Text>
         <Text style={styles.transactionHeadingSubtitle}>

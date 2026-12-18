@@ -18,6 +18,7 @@ import {
   LoadingSkeleton,
   LoadingMessage,
   Page,
+  SegmentedTabs,
   TextField,
 } from '../../components/mobile/ui';
 import {
@@ -100,10 +101,14 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [success, setSuccess] = useState('');
+  const [bookingStep, setBookingStep] = useState<
+    'details' | 'schedule' | 'payment'
+  >('details');
 
   useEffect(() => {
     if (bookingMode) {
       setPaymentType(bookingMode);
+      setBookingStep('details');
       setMembershipId('');
       setServiceId('');
       setStartDate('');
@@ -577,7 +582,17 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
           </Text>
         </View>
       </View>
-
+      <SegmentedTabs
+        active={bookingStep}
+        tabs={[
+          {value: 'details', label: 'Details', icon: 'truck'},
+          {value: 'schedule', label: 'Schedule', icon: 'calendar'},
+          {value: 'payment', label: 'Payment', icon: 'credit-card'},
+        ]}
+        onChange={value =>
+          setBookingStep(value as 'details' | 'schedule' | 'payment')
+        }
+      />
       {servicesQuery.isLoading || carsQuery.isLoading ? (
         <LoadingSkeleton rows={3} />
       ) : servicesQuery.isError || carsQuery.isError ? (
@@ -597,6 +612,8 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
         </>
       ) : null}
 
+      {bookingStep === 'details' ? (
+        <>
       <View style={styles.section}>
         <StepHeading step="01" title="Select your car" />
         {cars.length === 0 ? (
@@ -705,6 +722,10 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
         ) : null}
       </View>
 
+        </>
+      ) : null}
+      {bookingStep === 'schedule' ? (
+        <>
       <View style={styles.section}>
         <View style={styles.stepHeader}>
           <StepHeading step="03" title="Select a date range" />
@@ -945,7 +966,10 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
           maxLength={1000}
         />
       </View>
-
+        </>
+      ) : null}
+      {bookingStep === 'payment' ? (
+        <>
       <View style={styles.section}>
         <StepHeading
           step="06"
@@ -1034,7 +1058,8 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
           </>
         ) : null}
       </View>
-
+        </>
+      ) : null}
       {selectedCar &&
       (selectedService ||
         (paymentType === 'Membership' && selectedMembership)) ? (

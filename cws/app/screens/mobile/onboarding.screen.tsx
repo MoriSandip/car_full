@@ -64,7 +64,7 @@ const OnboardingScreen = ({ onComplete }: { onComplete: () => void }) => {
       end={{ x: 1, y: 1 }}
       style={styles.root}
     >
-      <StatusBar barStyle="dark-content" backgroundColor="#F4F7FB" />
+      <StatusBar barStyle="dark-content" />
       <SafeAreaView style={styles.safe}>
         <View style={styles.topRow}>
           <View style={styles.brand}>

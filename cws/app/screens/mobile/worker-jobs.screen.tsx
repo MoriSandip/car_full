@@ -37,13 +37,13 @@ import {
   Page,
   PageTitle,
   SearchFilterBar,
+  SegmentedTabs,
   TextField,
 } from '../../components/mobile/ui';
 import {
   useGetAssignedBookingsQuery,
   useGetMyAttendanceQuery,
   usePerformWorkActionMutation,
-  useRespondToAssignmentMutation,
   useVerifyAssignedVehicleQrMutation,
   useReportAssignedCustomerNoShowMutation,
   useUpdateCleaningProgressMutation,
@@ -224,8 +224,6 @@ const WorkerJobsScreen = () => {
     isError: attendanceError,
   } = useGetMyAttendanceQuery();
   const [performAction, mutation] = usePerformWorkActionMutation();
-  const [respondToAssignment, assignmentResponseMutation] =
-    useRespondToAssignmentMutation();
   const [verifyVehicleQr, qrMutation] = useVerifyAssignedVehicleQrMutation();
   const companyFeaturesQuery = useGetMyCompanyFeaturesQuery();
   const requireCarScan =
@@ -430,42 +428,6 @@ const WorkerJobsScreen = () => {
       setActionError(errorMessage(error));
     }
   };
-  const submitAssignmentResponse = async (
-    booking: Booking,
-    response: 'accept' | 'decline',
-  ) => {
-    try {
-      setActionError('');
-      await respondToAssignment({bookingId: booking._id, response}).unwrap();
-      await refetch();
-    } catch (error) {
-      setActionError(errorMessage(error));
-    }
-  };
-  const handleAssignmentResponse = async (
-    booking: Booking,
-    response: 'accept' | 'decline',
-  ) => {
-    if (response === 'decline') {
-      Alert.alert(
-        'Decline this job?',
-        'The system will look for a backup worker.',
-        [
-          {text: 'Cancel', style: 'cancel'},
-          {
-            text: 'Decline',
-            style: 'destructive',
-            onPress: () => {
-              submitAssignmentResponse(booking, response);
-            },
-          },
-        ],
-      );
-      return;
-    }
-    await submitAssignmentResponse(booking, response);
-  };
-
   return (
     <Page
       listData={
@@ -473,13 +435,14 @@ const WorkerJobsScreen = () => {
           ? []
           : sortedSelectedDayJobs
       }
+      isLoading={isLoading || (isFetching && !data)}
+      isFetching={isFetching}
       onEndReached={() => {
         const totalPages = data?.meta?.totalPage ?? 1;
         if (!isFetching && page < totalPages) {
           setPage(current => current + 1);
         }
       }}
-      isLoading={isLoading}
       isError={isError}
       errorMessage="Could not load assigned jobs. Please refresh."
       emptyTitle={
@@ -508,12 +471,8 @@ const WorkerJobsScreen = () => {
           job={job}
           entranceIndex={index}
           requireCarScan={requireCarScan}
-          disabled={mutation.isLoading || assignmentResponseMutation.isLoading}
+          disabled={mutation.isLoading}
           qrDisabled={qrMutation.isLoading}
-          assignmentResponseDisabled={assignmentResponseMutation.isLoading}
-          onAssignmentResponse={response =>
-            handleAssignmentResponse(job, response)
-          }
           onScanVehicle={() => beginVehicleScan(job)}
           onReportNoShow={() => reportNoShow(job)}
           noShowDisabled={noShowMutation.isLoading}
@@ -562,7 +521,19 @@ const WorkerJobsScreen = () => {
         />
       }
     >
-       
+      <SegmentedTabs
+        active={status}
+        tabs={[
+          {value: 'All', label: 'All'},
+          {value: 'Pending', label: 'Pending'},
+          {value: 'InProgress', label: 'Active'},
+          {value: 'Completed', label: 'Done'},
+        ]}
+        onChange={value => {
+          setStatus(value);
+          setDraftStatus(value);
+        }}
+      />
       <Card style={styles.calendarCard}>
         <View style={styles.monthNavigation}>
           <View style={styles.monthHeading}>
@@ -639,7 +610,7 @@ const WorkerJobsScreen = () => {
                 return (
                   <View
                     key={`empty-${index}`}
-                    style={styles.calendarDay}
+                    style={[styles.calendarDay, styles.calendarDayEmpty]}
                     accessible={false}
                   />
                 );
@@ -674,7 +645,7 @@ const WorkerJobsScreen = () => {
                     <Text
                       style={[
                         styles.dayCount,
-                        selected && styles.dayTextSelected,
+                        selected && styles.dayCountSelected,
                       ]}>
                       {count > 99 ? '99+' : count}
                     </Text>
@@ -796,8 +767,6 @@ const JobCard = ({
   requireCarScan,
   disabled,
   qrDisabled,
-  assignmentResponseDisabled,
-  onAssignmentResponse,
   onScanVehicle,
   onReportNoShow,
   noShowDisabled,
@@ -815,8 +784,6 @@ const JobCard = ({
   requireCarScan: boolean;
   disabled: boolean;
   qrDisabled: boolean;
-  assignmentResponseDisabled: boolean;
-  onAssignmentResponse: (response: 'accept' | 'decline') => void;
   onScanVehicle: () => void;
   onReportNoShow: () => void;
   noShowDisabled: boolean;
@@ -858,6 +825,12 @@ const JobCard = ({
   }>({});
   const photoPickerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [timelineExpanded, setTimelineExpanded] = useState(false);
+  const [detailTab, setDetailTab] = useState<
+    'overview' | 'customer' | 'photos' | 'progress'
+  >('overview');
+  const [progressStep, setProgressStep] = useState<
+    'prepare' | 'work' | 'timeline'
+  >('prepare');
   const [completionModalVisible, setCompletionModalVisible] = useState(false);
   const [completionOtp, setCompletionOtp] = useState('');
   const [completionOtpError, setCompletionOtpError] = useState('');
@@ -903,13 +876,32 @@ const JobCard = ({
           job.carId.model || ''
         }`.trim();
   const carDetails = typeof job.carId === 'string' ? null : job.carId;
-  const customer = typeof job.customerId === 'string' ? null : job.customerId;
+  const societyDetails =
+    typeof job.societyId === 'string' ? null : job.societyId;
+  const flatDetails =
+    typeof job.flatId === 'string' ? null : job.flatId;
+  const populatedCustomer =
+    typeof job.customerId === 'string' ? null : job.customerId;
+  const customer = populatedCustomer
+    ? populatedCustomer
+    : carDetails
+      ? {
+          name: carDetails.ownerName,
+          phone: carDetails.ownerPhone,
+          email: carDetails.ownerEmail,
+          address:
+            [
+              societyDetails?.name,
+              societyDetails?.city,
+              flatDetails?.block,
+              flatDetails?.flatNumber,
+            ].filter(Boolean).join(', ') || undefined,
+          imageUrl: carDetails.imageUrl,
+        }
+      : null;
   const location = [label(job.societyId), label(job.flatId)]
     .filter(Boolean)
     .join(' · ');
-  const societyDetails =
-    typeof job.societyId === 'string' ? null : job.societyId;
-  const flatDetails = typeof job.flatId === 'string' ? null : job.flatId;
   const mapDestination =
     typeof societyDetails?.latitude === 'number' &&
     typeof societyDetails.longitude === 'number'
@@ -1019,6 +1011,8 @@ const JobCard = ({
   };
   const closeJobDetails = () => {
     setTimelineExpanded(false);
+    setDetailTab('overview');
+    setProgressStep('prepare');
     setNotes('');
     setInspectionDraft(getInspectionDraft(job.vehicleInspection));
     setInspectionErrors({});
@@ -1030,6 +1024,8 @@ const JobCard = ({
     onClose();
   };
   const openJobDetails = () => {
+    setDetailTab('overview');
+    setProgressStep('prepare');
     setNotes(job.workerNotes || '');
     setInspectionDraft(getInspectionDraft(job.vehicleInspection));
     setInspectionErrors({});
@@ -1282,6 +1278,22 @@ const JobCard = ({
         {actionError ? (
           <InfoMessage text={actionError} variant="error" />
         ) : null}
+        <SegmentedTabs
+          active={detailTab}
+          tabs={[
+            {value: 'overview', label: 'Job', icon: 'clipboard'},
+            {value: 'customer', label: 'Customer', icon: 'user'},
+            {value: 'photos', label: 'Photos', icon: 'camera'},
+            {value: 'progress', label: 'Progress', icon: 'activity'},
+          ]}
+          onChange={value =>
+            setDetailTab(
+              value as 'overview' | 'customer' | 'photos' | 'progress',
+            )
+          }
+        />
+        {detailTab === 'overview' ? (
+          <>
         <View style={styles.detailsSection}>
           <View style={styles.sectionHeading}>
             <Feather name="calendar" size={16} color={colors.primary} />
@@ -1373,7 +1385,10 @@ const JobCard = ({
           <DetailRow title="Vehicle type" value={carDetails?.carType || '—'} />
           <DetailRow title="Parking" value={carDetails?.parkingSlot || '—'} />
         </View>
-
+        </>
+        ) : null}
+        {detailTab === 'customer' ? (
+          <>
         <View style={styles.detailsSection}>
           <View style={styles.sectionHeading}>
             <Feather name="user" size={16} color={colors.primary} />
@@ -1414,7 +1429,10 @@ const JobCard = ({
             <Text style={styles.copy}>Customer details are unavailable.</Text>
           )}
         </View>
-
+        </>
+        ) : null}
+        {detailTab === 'photos' ? (
+          <>
         <View style={styles.detailsSection}>
           <View style={styles.sectionHeading}>
             <Feather name="camera" size={16} color={colors.primary} />
@@ -1465,7 +1483,23 @@ const JobCard = ({
             </View>
           </View>
         </View>
-
+        </>
+        ) : null}
+        {detailTab === 'progress' ? (
+          <>
+        <SegmentedTabs
+          active={progressStep}
+          tabs={[
+            {value: 'prepare', label: 'Prepare', icon: 'clipboard'},
+            {value: 'work', label: 'Work', icon: 'droplet'},
+            {value: 'timeline', label: 'Timeline', icon: 'clock'},
+          ]}
+          onChange={value =>
+            setProgressStep(value as 'prepare' | 'work' | 'timeline')
+          }
+        />
+        {progressStep === 'timeline' ? (
+          <>
         <View style={styles.detailsSection}>
           <View style={styles.sectionHeading}>
             <Feather name="check-square" size={16} color={colors.primary} />
@@ -1606,34 +1640,11 @@ const JobCard = ({
             }
           />
         </View>
-        {job.assignmentResponseStatus === 'Pending' ? (
-          <View style={styles.compactActionGroup}>
-            <CompactJobAction
-              title="Accept job"
-              icon="check"
-              disabled={assignmentResponseDisabled}
-              onPress={() => onAssignmentResponse('accept')}
-            />
-            <CompactJobAction
-              title="Decline"
-              icon="x"
-              variant="danger"
-              disabled={assignmentResponseDisabled}
-              onPress={() => onAssignmentResponse('decline')}
-            />
-            <Text style={styles.copy}>
-              {job.assignmentResponseDeadline
-                ? `Respond by ${new Date(
-                    job.assignmentResponseDeadline,
-                  ).toLocaleTimeString('en-IN', {
-                    timeZone: 'Asia/Kolkata',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}. Unaccepted jobs are reassigned automatically.`
-                : 'Unaccepted jobs are reassigned automatically.'}
-            </Text>
-          </View>
-        ) : shouldShowStartWorkAction(job) ? (
+          </>
+        ) : null}
+        {progressStep === 'prepare' ? (
+          <>
+        {shouldShowStartWorkAction(job) ? (
           <>
             {job.customerAttendanceStatus === 'NoShowReported' ? (
               <InfoMessage
@@ -1799,7 +1810,10 @@ const JobCard = ({
               </Text>
             ) : null}
           </>
-        ) : workStatus === 'Working' ? (
+        ) : null}
+        </>
+        ) : null}
+        {progressStep === 'work' && workStatus === 'Working' ? (
           <View style={styles.compactActionGroup}>
             <CompactJobAction
               title="Pause"
@@ -1814,7 +1828,7 @@ const JobCard = ({
               disabled={disabled || !otherActionsAllowed || !canComplete}
             />
           </View>
-        ) : !isFinal && workStatus === 'Paused' ? (
+        ) : progressStep === 'work' && !isFinal && workStatus === 'Paused' ? (
           <View style={styles.compactActionGroup}>
             <CompactJobAction
               title="Resume"
@@ -1830,6 +1844,8 @@ const JobCard = ({
             />
           </View>
         ) : null}
+        {progressStep === 'work' ? (
+          <>
         {!isFinal &&
         workStatus !== 'NotStarted' &&
         workStatus !== 'Completed' ? (
@@ -1914,6 +1930,8 @@ const JobCard = ({
             />
           </View>
         ) : null}
+          </>
+        ) : null}
         {photoError ? <InfoMessage text={photoError} variant="error" /> : null}
         {!isFinal && workStatus !== 'NotStarted' && !canComplete ? (
           <Text style={styles.copy}>
@@ -1930,6 +1948,8 @@ const JobCard = ({
           </Text>
         ) : null}
         {isFinal ? <Text style={styles.copy}>This job is closed.</Text> : null}
+        </>
+        ) : null}
       </DetailsSheet>
       <Modal
         visible={completionModalVisible}
@@ -2518,40 +2538,60 @@ const styles = StyleSheet.create({
   weekdays: {flexDirection: 'row', marginBottom: 4},
   weekday: {
     width: '14.2857%',
-    paddingVertical: 8,
+    paddingVertical: 9,
     textAlign: 'center',
     color: colors.muted,
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.3,
   },
   calendarGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    backgroundColor: colors.canvas,
+    rowGap: 4,
+    backgroundColor: colors.white,
+    borderRadius: 14,
+    paddingVertical: 6,
   },
   calendarDay: {
     width: '14.2857%',
-    aspectRatio: 0.96,
+    aspectRatio: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 11,
     gap: 3,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+    backgroundColor: '#F7F9FA',
   },
-  today: {borderWidth: 1.5, borderColor: colors.primary},
+  calendarDayEmpty: {
+    backgroundColor: 'transparent',
+    borderColor: 'transparent',
+  },
+  today: {
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    backgroundColor: colors.primarySoft,
+  },
   daySelected: {backgroundColor: colors.primary, borderColor: colors.primary},
-  dayNumber: {fontSize: 13, fontWeight: '700', color: colors.ink},
+  dayNumber: {fontSize: 14, fontWeight: '800', color: colors.ink},
   dayCount: {
     overflow: 'hidden',
     paddingHorizontal: 4,
     paddingVertical: 1,
-    borderRadius: 5,
+    minWidth: 18,
+    textAlign: 'center',
+    borderRadius: 9,
     backgroundColor: colors.primarySoft,
     fontSize: 8,
     fontWeight: '800',
     color: colors.primaryDark,
   },
   dayTextSelected: { color: colors.white },
+  dayCountSelected: {
+    backgroundColor: 'rgba(255,255,255,0.20)',
+    color: colors.white,
+  },
   dayHeading: {
     flexDirection: 'row',
     alignItems: 'center',

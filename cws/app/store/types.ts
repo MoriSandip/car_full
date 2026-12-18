@@ -21,6 +21,9 @@ export type RelatedEntity =
       color?: string;
       carType?: string;
       parkingSlot?: string;
+      ownerName?: string;
+      ownerPhone?: string;
+      ownerEmail?: string;
     };
 
 export type Car = {

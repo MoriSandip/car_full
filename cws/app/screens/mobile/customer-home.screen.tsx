@@ -27,6 +27,7 @@ import {
   LoadingMessage,
   ListItemTouchableOpacity,
   Page,
+  SegmentedTabs,
   TextField,
 } from '../../components/mobile/ui';
 import { BottomSheet } from '../../components/bottomSheet/BottomSheet';
@@ -89,6 +90,7 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
         bookingsQuery.isLoading || bookingsQuery.isError ? [] : upcoming
       }
       isLoading={bookingsQuery.isLoading}
+      isFetching={bookingsQuery.isFetching}
       isError={bookingsQuery.isError}
       errorMessage="Bookings could not be loaded. Pull to refresh."
       emptyTitle="No upcoming washes"
@@ -349,6 +351,9 @@ export const BookingPreview = ({
   const [completionCode, setCompletionCode] = useState('');
   const [satisfactionError, setSatisfactionError] = useState('');
   const [detailsVisible, setDetailsVisible] = useState(false);
+  const [detailTab, setDetailTab] = useState<
+    'overview' | 'vehicle' | 'progress'
+  >('overview');
   const dateStyles = useDefaultStyles();
   const [startCheckout, checkoutState] =
     useStartStripeBookingCheckoutMutation();
@@ -553,7 +558,10 @@ export const BookingPreview = ({
   };
   const closeDetails = (visible: boolean) => {
     setDetailsVisible(visible);
-    if (!visible) resetDetailsForm();
+    if (!visible) {
+      resetDetailsForm();
+      setDetailTab('overview');
+    }
   };
   const closeReschedule = () => {
     setRescheduling(false);
@@ -699,6 +707,19 @@ export const BookingPreview = ({
           <Feather name="clock" size={13} color={colors.muted} />
           <Text style={styles.timezoneText}>Times shown in India time</Text>
         </View>
+        <SegmentedTabs
+          active={detailTab}
+          tabs={[
+            {value: 'overview', label: 'Overview', icon: 'clipboard'},
+            {value: 'vehicle', label: 'Vehicle', icon: 'truck'},
+            {value: 'progress', label: 'Progress', icon: 'activity'},
+          ]}
+          onChange={value =>
+            setDetailTab(value as 'overview' | 'vehicle' | 'progress')
+          }
+        />
+        {detailTab === 'overview' ? (
+          <>
         <View style={styles.bookingDetailsSection}>
           <View style={styles.bookingSectionHeading}>
             <Feather name="credit-card" size={16} color={colors.primary} />
@@ -756,6 +777,10 @@ export const BookingPreview = ({
             }
           />
         </View>
+        </>
+        ) : null}
+        {detailTab === 'vehicle' ? (
+          <>
         <View style={styles.bookingDetailsSection}>
           <View style={styles.bookingSectionHeading}>
             <Feather name="truck" size={16} color={colors.primary} />
@@ -780,6 +805,10 @@ export const BookingPreview = ({
           <DetailRow title="Vehicle type" value={car?.carType || '—'} />
           <DetailRow title="Parking" value={car?.parkingSlot || '—'} />
         </View>
+        </>
+        ) : null}
+        {detailTab === 'overview' ? (
+          <>
         <View style={styles.bookingDetailsSection}>
           <View style={styles.bookingSectionHeading}>
             <Feather name="user" size={16} color={colors.primary} />
@@ -815,6 +844,10 @@ export const BookingPreview = ({
             <Text style={styles.body}>A worker has not been assigned yet.</Text>
           )}
         </View>
+        </>
+        ) : null}
+        {detailTab === 'progress' ? (
+          <>
         {canPayOnline || canRescheduleBooking || canSetReminder ? (
           <View style={styles.bookingDetailActions}>
             {canPayOnline ? (
@@ -1136,6 +1169,8 @@ export const BookingPreview = ({
               </View>
             </View>
           )
+        ) : null}
+        </>
         ) : null}
       </DetailsSheet>
       {!['Completed', 'Cancelled', 'InProgress'].includes(booking.status) ? (
