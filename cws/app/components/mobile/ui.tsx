@@ -1240,6 +1240,7 @@ type MobileTextFieldProps = TextInputProps & {
 export const TextField = (props: MobileTextFieldProps) => {
   const { palette: themePalette, language } = useMobileSettings();
   const {focusProgress, animateFocus} = useInputFocusProgress();
+  const [passwordVisible, setPasswordVisible] = React.useState(false);
   const {
     style,
     invalid,
@@ -1265,6 +1266,9 @@ export const TextField = (props: MobileTextFieldProps) => {
         placeholderTextColor={themePalette.muted}
         selectionColor={themePalette.primary}
         {...inputProps}
+        secureTextEntry={
+          inputProps.secureTextEntry ? !passwordVisible : inputProps.secureTextEntry
+        }
         underlineColorAndroid="transparent"
         blurOnSubmit={props.multiline ? false : props.blurOnSubmit}
         onFocus={event => {
@@ -1296,6 +1300,21 @@ export const TextField = (props: MobileTextFieldProps) => {
           style,
         ]}
       />
+
+      {inputProps.secureTextEntry ? (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={passwordVisible ? 'Hide password' : 'Show password'}
+          onPress={() => setPasswordVisible(visible => !visible)}
+          style={{position: 'absolute', right: 10, top: 11, height: 34, width: 34, alignItems: 'center', justifyContent: 'center'}}
+        >
+          <Feather
+            name={passwordVisible ? 'eye-off' : 'eye'}
+            size={19}
+            color={themePalette.muted}
+          />
+        </TouchableOpacity>
+      ) : null}
 
       <Animated.View
         pointerEvents="none"

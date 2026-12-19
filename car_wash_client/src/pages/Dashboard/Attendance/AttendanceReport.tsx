@@ -6,6 +6,7 @@ import ListPagination from "@/components/ListPagination";
 import {
   useGetDailyAttendanceReportQuery,
   useGetWorkersQuery,
+  useGetWorkerShiftsQuery,
 } from "@/redux/features/worker/workerApi";
 import ListImage from "@/components/ListImage";
 import { resolveImageUrl } from "@/utils/imageUrl";
@@ -40,6 +41,11 @@ const AttendanceReport = () => {
   );
   const [workerId, setWorkerId] = useState("");
   const workersQuery = useGetWorkersQuery({ limit: 1000, status: "ACTIVE" });
+  const monthKey = format(selectedMonth, "yyyy-MM");
+  const shiftsQuery = useGetWorkerShiftsQuery({
+    month: monthKey,
+    limit: 1000,
+  });
   const { data, isLoading, isError, refetch, isFetching } =
     useGetDailyAttendanceReportQuery({
       date,
@@ -62,6 +68,82 @@ const AttendanceReport = () => {
       ),
     [selectedMonth],
   );
+  const monthlyShiftRanges = useMemo(() => {
+    const response = shiftsQuery.data;
+    const rows =
+      Array.isArray(response)
+        ? response
+        : response?.data ?? [];
+    const sorted = [...rows].sort((left, right) => {
+      const worker =
+        typeof left.workerId === "object"
+          ? left.workerId.name
+          : "";
+      const other =
+        typeof right.workerId === "object"
+          ? right.workerId.name
+          : "";
+      return worker.localeCompare(other) ||
+        left.shiftDate.localeCompare(right.shiftDate) ||
+        left.startTime.localeCompare(right.startTime);
+    });
+    type Range = {
+      workerId: string;
+      workerName: string;
+      societyName: string;
+      startDate: string;
+      endDate: string;
+      startTime: string;
+      endTime: string;
+      count: number;
+    };
+    const ranges: Range[] = [];
+    sorted.forEach((shift) => {
+      const workerId =
+        typeof shift.workerId === "object"
+          ? shift.workerId._id
+          : shift.workerId;
+      const societyName =
+        typeof shift.societyId === "object"
+          ? shift.societyId.name
+          : "Society";
+      const workerName =
+        typeof shift.workerId === "object"
+          ? shift.workerId.name
+          : "Worker";
+      const last = ranges[ranges.length - 1];
+      const nextDay = last
+        ? (() => {
+            const value = new Date(`${last.endDate}T00:00:00Z`);
+            value.setUTCDate(value.getUTCDate() + 1);
+            return value.toISOString().slice(0, 10);
+          })()
+        : "";
+      if (
+        last &&
+        last.workerId === workerId &&
+        last.societyName === societyName &&
+        last.startTime === shift.startTime &&
+        last.endTime === shift.endTime &&
+        nextDay === shift.shiftDate
+      ) {
+        last.endDate = shift.shiftDate;
+        last.count += 1;
+      } else {
+        ranges.push({
+          workerId,
+          workerName,
+          societyName,
+          startDate: shift.shiftDate,
+          endDate: shift.shiftDate,
+          startTime: shift.startTime,
+          endTime: shift.endTime,
+          count: 1,
+        });
+      }
+    });
+    return ranges;
+  }, [shiftsQuery.data]);
 
   const changeMonth = (amount: number) => {
     const nextMonth = startOfMonth(addMonths(selectedMonth, amount));
@@ -121,6 +203,39 @@ const AttendanceReport = () => {
             <ChevronRight className="h-4 w-4" />
           </IconActionButton>
         </div>
+        {monthlyShiftRanges.length ? (
+          <div className="grid gap-3 md:grid-cols-2">
+            {monthlyShiftRanges.map((range) => (
+              <div
+                key={`${range.workerId}-${range.startDate}-${range.startTime}`}
+                className="rounded-xl border border-slate-200 bg-slate-50/60 p-3"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">
+                      {range.workerName}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {range.societyName}
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                    {range.count} day{range.count === 1 ? "" : "s"}
+                  </span>
+                </div>
+                <div className="mt-3 rounded-lg border border-slate-200 bg-white px-3 py-2">
+                  <p className="text-xs text-slate-500">Schedule range</p>
+                  <p className="mt-1 text-sm font-semibold text-slate-900">
+                    {range.startDate} — {range.endDate}
+                  </p>
+                  <p className="mt-1 text-sm text-slate-700">
+                    {range.startTime} — {range.endTime}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
         <div
           className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2"
           role="group"

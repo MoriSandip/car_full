@@ -1,8 +1,6 @@
 import { Types } from "mongoose";
 import Flat from "./flat.model";
 import { Society } from "../Society/society.model";
-import { User } from "../Auth/auth.model";
-import { NotificationService } from "../Notification/notification.service";
 
 type TFlatPayload = {
   societyId?: string;
@@ -82,37 +80,13 @@ const createFlat = async (
     ...normalized,
     createdBy: new Types.ObjectId(userId),
     createdByRole: isAdmin ? "admin" : "CUSTOMER",
-    verificationStatus: isAdmin ? "VERIFIED" : "PENDING",
+    verificationStatus: "VERIFIED",
     verifiedBy: isAdmin ? new Types.ObjectId(userId) : null,
     verifiedAt: isAdmin ? new Date() : null,
     verificationNote: "",
     isDeleted: false,
   });
 
-  if (!isAdmin) {
-    const admins = await User.find({
-      role: { $in: ["admin", "superadmin"] },
-      isDeleted: { $ne: true },
-    }).select("_id");
-    await NotificationService.notifyUsers(
-      {
-        eventKey: `flat.created:${flat._id}`,
-        type: "flat.created",
-        title: "New flat submitted",
-        body: `A customer submitted flat ${normalized.flatNumber} for verification.`,
-        actorId: userId,
-        actorRole: "CUSTOMER",
-        referenceId: String(flat._id),
-        referenceType: "Flat",
-        action: "flat.created",
-        deepLink: "/dashboard/flats",
-      },
-      admins.map((admin) => ({
-        id: String(admin._id),
-        role: "ADMIN",
-      })),
-    );
-  }
 
   return flat;
 };

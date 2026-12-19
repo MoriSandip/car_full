@@ -1075,6 +1075,8 @@ const updateAssignedBookingWork = async (
   action: TWorkAction,
   cashReceived?: boolean,
   completionOtp?: string,
+  latitude?: number,
+  longitude?: number,
 ) => {
   if (!Types.ObjectId.isValid(workerId)) {
     throw new Error("Invalid worker ID");
@@ -1196,6 +1198,14 @@ const updateAssignedBookingWork = async (
     if (currentStatus !== "NotStarted") {
       throw new Error("Work has already been started");
     }
+    if (
+      typeof latitude !== "number" ||
+      typeof longitude !== "number" ||
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude)
+    ) {
+      throw new AppError(400, "Current location latitude and longitude are required to start work");
+    }
 
     if (!["Pending", "Confirmed"].includes(booking.status)) {
       throw new Error("Only pending or confirmed bookings can be started");
@@ -1263,6 +1273,8 @@ const updateAssignedBookingWork = async (
       startedAt: now,
       endedAt: null,
       durationSeconds: 0,
+      latitude,
+      longitude,
     } as any);
   } else if (action === "resume") {
     if (currentStatus !== "Paused") {

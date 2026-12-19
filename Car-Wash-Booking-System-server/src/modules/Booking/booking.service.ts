@@ -2185,17 +2185,6 @@ const getBookings = async (params: ListParams) => {
     ];
   }
 
-  if (params.selectedDate) {
-    const selectedDate = new Date(params.selectedDate);
-    if (!Number.isNaN(selectedDate.getTime())) {
-      const nextDate = new Date(selectedDate);
-      nextDate.setUTCDate(nextDate.getUTCDate() + 1);
-      (filter as any).bookingDate = {
-        $gte: selectedDate,
-        $lt: nextDate,
-      };
-    }
-  }
 
   const allowedSortFields: Record<string, string> = {
     _id: '_id',

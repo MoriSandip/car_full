@@ -291,6 +291,8 @@ const updateAssignedBookingWork = catchAsync(async (req, res) => {
     action,
     cashReceived,
     req.body.completionOtp,
+    req.body.latitude,
+    req.body.longitude,
   );
 
   sendResponse(res, {

@@ -10,6 +10,8 @@ export type TLeaveRequest = {
   leaveType: "Paid" | "Unpaid";
   halfDay: boolean;
   reason: string;
+  requestType: "Leave" | "TaskPause";
+  bookingId?: Types.ObjectId;
   status: "Pending" | "Approved" | "Rejected" | "Cancelled";
   reviewedBy?: Types.ObjectId;
   reviewedAt?: Date;
@@ -25,6 +27,13 @@ const leaveRequestSchema = new Schema<TLeaveRequest>(
     leaveType: { type: String, enum: ["Paid", "Unpaid"], required: true },
     halfDay: { type: Boolean, default: false },
     reason: { type: String, required: true, trim: true, maxlength: 1000 },
+    requestType: {
+      type: String,
+      enum: ["Leave", "TaskPause"],
+      default: "Leave",
+      index: true,
+    },
+    bookingId: { type: Schema.Types.ObjectId, ref: "Booking", default: null },
     status: { type: String, enum: ["Pending", "Approved", "Rejected", "Cancelled"], default: "Pending", index: true },
     reviewedBy: { type: Schema.Types.ObjectId, ref: "User" },
     reviewedAt: Date,

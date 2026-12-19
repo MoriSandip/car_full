@@ -388,7 +388,6 @@ const CustomerAssetsScreen = ({ route }: Props) => {
       registrationNumber: carForm.registrationNumber.trim()
         ? ''
         : 'Enter the registration number.',
-      make: carForm.make.trim() ? '' : 'Enter the car make.',
       model: carForm.model.trim() ? '' : 'Enter the car model.',
       color: carForm.color.trim() ? '' : 'Enter the car color.',
     };
@@ -414,7 +413,6 @@ const CustomerAssetsScreen = ({ route }: Props) => {
         ownerPhone: owner?.phone || '',
         ownerEmail: owner?.email || '',
         registrationNumber: carForm.registrationNumber.trim().toUpperCase(),
-        make: carForm.make.trim(),
         model: carForm.model.trim(),
         color: carForm.color.trim(),
       };
@@ -1232,16 +1230,6 @@ const CustomerAssetsScreen = ({ route }: Props) => {
                 autoCapitalize="characters"
                 invalid={Boolean(fieldErrors.registrationNumber)}
                 error={fieldErrors.registrationNumber}
-              />
-              <TextField
-                placeholder="Make *"
-                value={carForm.make}
-                onChangeText={make => {
-                  setCarForm({ ...carForm, make });
-                  clearFieldError('make');
-                }}
-                invalid={Boolean(fieldErrors.make)}
-                error={fieldErrors.make}
               />
               <TextField
                 placeholder="Model *"

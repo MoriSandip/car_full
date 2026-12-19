@@ -14,16 +14,7 @@ import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import { Input } from "@/components/ui/input";
 import IconActionButton from "@/components/IconActionButton";
 import ListPagination from "@/components/ListPagination";
-import SortableTableHead from "@/components/SortableTableHead";
 import useServerTable from "@/components/useServerTable";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 
 import {
   Select,
@@ -140,11 +131,6 @@ const formatDate = (value?: string) => {
   });
 };
 
-const getDateKey = (value: string | Date) => {
-  const date = value instanceof Date ? value : new Date(value);
-  return Number.isNaN(date.getTime()) ? "" : format(date, "yyyy-MM-dd");
-};
-
 const statusClass = (status: string) => {
   switch (status) {
     case "Confirmed":
@@ -173,7 +159,6 @@ const BookingAssignment: React.FC = () => {
   const [selectedMonth, setSelectedMonth] = useState(() =>
     startOfMonth(new Date())
   );
-  const [selectedDay, setSelectedDay] = useState(() => new Date());
   const [searchTerm, setSearchTerm] = useState("");
   const [assignmentFilter, setAssignmentFilter] = useState<
     "all" | "assigned" | "unassigned"
@@ -182,9 +167,6 @@ const BookingAssignment: React.FC = () => {
   const {
     page,
     setPage,
-    sortBy,
-    sortOrder,
-    sortByColumn,
     pageSize,
   } = useServerTable("bookingDate");
   const [fetchBookings] = useLazyGetBookingsForAssignmentQuery();
@@ -195,19 +177,6 @@ const BookingAssignment: React.FC = () => {
   const [actionSuccess, setActionSuccess] = useState("");
   const monthStart = startOfMonth(selectedMonth);
   const nextMonthStart = addMonths(monthStart, 1);
-  const monthDays = useMemo(
-    () =>
-      Array.from(
-        { length: endOfMonth(selectedMonth).getDate() },
-        (_, index) =>
-          new Date(
-            selectedMonth.getFullYear(),
-            selectedMonth.getMonth(),
-            index + 1
-          )
-      ),
-    [selectedMonth]
-  );
 
   const {
     currentData: bookingResponse,
@@ -217,20 +186,16 @@ const BookingAssignment: React.FC = () => {
     refetch: refetchBookings,
   } = useGetBookingsForAssignmentQuery({
     page,
-    limit: pageSize,
+    limit: 1000,
     from: format(monthStart, "yyyy-MM-dd"),
     toExclusive: format(nextMonthStart, "yyyy-MM-dd"),
-    selectedDate: format(selectedDay, "yyyy-MM-dd"),
     searchTerm: searchTerm.trim() || undefined,
     status: statusFilter === "all" ? undefined : statusFilter,
     assigned: assignmentFilter === "all" ? undefined : assignmentFilter,
-    sortBy,
-    sortOrder,
   });
 
   const {
     data: workers = [],
-    isLoading: workersLoading,
     isError: workersError,
     refetch: refetchWorkers,
   } = useGetWorkersForAssignmentQuery();
@@ -250,7 +215,6 @@ const BookingAssignment: React.FC = () => {
     [bookingResponse]
   );
   const summary = bookingResponse?.meta?.summary;
-  const dailyCounts = bookingResponse?.meta?.dailyCounts ?? {};
 
   const activeWorkers = useMemo(
     () =>
@@ -272,39 +236,97 @@ const BookingAssignment: React.FC = () => {
     () => bookings,
     [bookings]
   );
+  const assignmentRangeCards = useMemo(() => {
+    const sorted = [...selectedDayBookings].sort((left, right) => {
+      const leftKey = [
+        getId(left.societyId),
+        getId(left.flatId),
+        getId(left.carId),
+        left.serviceNameSnapshot || "",
+        left.bookingTime || "",
+      ].join("|");
+      const rightKey = [
+        getId(right.societyId),
+        getId(right.flatId),
+        getId(right.carId),
+        right.serviceNameSnapshot || "",
+        right.bookingTime || "",
+      ].join("|");
+      if (leftKey !== rightKey) return leftKey.localeCompare(rightKey);
+      return left.bookingDate.localeCompare(right.bookingDate);
+    });
+
+    type AssignmentRange = {
+      key: string;
+      startDate: string;
+      endDate: string;
+      bookings: TAssignmentBooking[];
+      booking: TAssignmentBooking;
+    };
+    const cards: AssignmentRange[] = [];
+
+    sorted.forEach((booking) => {
+      const key = [
+        getId(booking.societyId),
+        getId(booking.flatId),
+        getId(booking.carId),
+        booking.serviceNameSnapshot || "",
+        booking.bookingTime || "",
+      ].join("|");
+      const card = cards.find((item) => {
+        if (item.key !== key) return false;
+        const end = new Date(`${item.endDate}T00:00:00Z`);
+        end.setUTCDate(end.getUTCDate() + 1);
+        return end.toISOString().slice(0, 10) === booking.bookingDate.slice(0, 10);
+      });
+      if (!card) {
+        cards.push({
+          key,
+          startDate: booking.bookingDate.slice(0, 10),
+          endDate: booking.bookingDate.slice(0, 10),
+          bookings: [booking],
+          booking,
+        });
+      } else {
+        card.endDate = booking.bookingDate.slice(0, 10);
+        card.bookings.push(booking);
+      }
+    });
+    return cards;
+  }, [selectedDayBookings]);
 
   const changeMonth = (amount: number) => {
     const nextMonth = addMonths(selectedMonth, amount);
     setSelectedMonth(nextMonth);
-    setSelectedDay(startOfMonth(nextMonth));
     setPage(1);
   };
 
-  const handleAssign = async (booking: TAssignmentBooking) => {
-    const workerId = selectedWorkers[booking._id];
-
+  const handleAssignRange = async (
+    bookingsToAssign: TAssignmentBooking[],
+    workerId: string,
+  ) => {
     if (!workerId) {
-      setActionError("Choose an active worker assigned to this booking's society.");
+      setActionError("Choose a worker for this customer task range.");
       setActionSuccess("");
       return;
     }
-
+    const eligible = bookingsToAssign.filter((booking) =>
+      !["InProgress", "Completed", "Cancelled"].includes(booking.status),
+    );
+    if (!eligible.length) {
+      setActionError("No assignable tasks remain in this date range.");
+      return;
+    }
     setActionError("");
     setActionSuccess("");
-
     try {
-      await assignWorker({
-        bookingId: booking._id,
-        workerId,
-      }).unwrap();
-
-      setSelectedWorkers((previous) => {
-        const next = { ...previous };
-        delete next[booking._id];
-        return next;
-      });
-
-      setActionSuccess("Worker assigned successfully.");
+      for (const booking of eligible) {
+        await assignWorker({ bookingId: booking._id, workerId }).unwrap();
+      }
+      setActionSuccess(
+        `Worker assigned to ${eligible.length} task${eligible.length === 1 ? "" : "s"} in this date range.`,
+      );
+      await refetchBookings();
     } catch (error) {
       setActionError(getErrorMessage(error));
     }
@@ -347,8 +369,6 @@ const BookingAssignment: React.FC = () => {
         searchTerm: searchTerm.trim() || undefined,
         status: statusFilter === "all" ? undefined : statusFilter,
         assigned: assignmentFilter === "all" ? undefined : assignmentFilter,
-        sortBy,
-        sortOrder,
         limit: 100,
       };
       const firstPage = await fetchBookings({
@@ -532,8 +552,7 @@ const BookingAssignment: React.FC = () => {
             hasActiveFilters={
               Boolean(searchTerm.trim()) ||
               assignmentFilter !== "all" ||
-              statusFilter !== "all" ||
-              getDateKey(selectedDay) !== getDateKey(new Date())
+              statusFilter !== "all"
             }
           >
             <div className="space-y-4">
@@ -558,56 +577,6 @@ const BookingAssignment: React.FC = () => {
             >
               <ChevronRight className="h-4 w-4" />
             </Button>
-          </div>
-
-          <div
-            className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2"
-            role="group"
-            aria-label={`${format(selectedMonth, "MMMM yyyy")} booking dates`}
-          >
-            {monthDays.map((day) => {
-              const dayCount = bookings.filter(
-                (booking) => getDateKey(booking.bookingDate) === getDateKey(day)
-              ).length;
-              const allDayCount = Number(
-                dailyCounts[format(day, "yyyy-MM-dd")] ?? dayCount,
-              );
-              const selected = getDateKey(day) === getDateKey(selectedDay);
-
-              return (
-                <button
-                  key={getDateKey(day)}
-                  type="button"
-                  aria-pressed={selected}
-                  aria-label={`${format(day, "MMMM d")}, ${allDayCount} bookings`}
-                  onClick={() => {
-                    setSelectedDay(day);
-                    setPage(1);
-                  }}
-                  className={`flex min-h-16 w-16 shrink-0 flex-col items-center justify-center rounded-md border p-1 text-center transition-colors ${
-                    selected
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border hover:bg-accent"
-                  }`}
-                >
-                  <span className="text-[10px] font-medium uppercase text-muted-foreground">
-                    {format(day, "EEE")}
-                  </span>
-                  <span className="text-sm">{format(day, "d")}</span>
-                  <span
-                    className={`text-[10px] ${
-                      selected
-                        ? "text-primary-foreground"
-                        : "text-muted-foreground"
-                    }`}
-                  >
-                    {allDayCount > 0
-                      ? `${allDayCount} ${allDayCount === 1 ? "job" : "jobs"}`
-                      : "—"}
-                  </span>
-                </button>
-              );
-            })}
           </div>
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -702,202 +671,100 @@ const BookingAssignment: React.FC = () => {
               </Button>
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-md border">
-              <Table className="min-w-[1550px] w-full">
-                <TableHeader>
-                  <TableRow>
-                    <SortableTableHead label="Booking ID" sortKey="_id" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <SortableTableHead label="Society" sortKey="societyId" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <SortableTableHead label="Flat" sortKey="flatId" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <SortableTableHead label="Car" sortKey="carId" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <SortableTableHead label="Service" sortKey="serviceNameSnapshot" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <SortableTableHead label="Plan" sortKey="bookingKind" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <SortableTableHead label="Date" sortKey="bookingDate" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <SortableTableHead label="Time" sortKey="bookingTime" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <SortableTableHead label="Amount" sortKey="amountPayable" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <SortableTableHead label="Status" sortKey="status" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <SortableTableHead label="Worker" sortKey="workerId" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <TableHead className="min-w-[220px]">
-                      Worker / Reassignment
-                    </TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
+            <>
+            {assignmentRangeCards.length ? (
+              <div className="grid gap-4 lg:grid-cols-2">
+                {assignmentRangeCards.map((range) => {
+                  const societyId = getId(range.booking.societyId);
+                  const societyWorkers = activeWorkers.filter((worker) =>
+                    worker.societyIds?.some((society) =>
+                      getId(society) === societyId,
+                    ),
+                  );
+                  const assignedWorker = getWorkerName(range.booking.workerId);
+                  const rangeKey = `range-${range.key}-${range.startDate}`;
+                  const selectedWorkerId =
+                    selectedWorkers[rangeKey] ||
+                    getId(range.booking.workerId);
 
-                <TableBody>
-                  {selectedDayBookings.length === 0 ? (
-                    <TableRow>
-                      <TableCell
-                        colSpan={13}
-                        className="h-24 text-center text-muted-foreground"
-                      >
-                        No bookings found for {format(selectedDay, "dd MMM yyyy")}.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    selectedDayBookings.map((booking) => {
-                      const assigned = Boolean(getId(booking.workerId));
-                      const complimentary =
-                        booking.bookingKind === "Complimentary";
-                      const needsCoverage =
-                        booking.paymentType === "Membership" &&
-                        !complimentary &&
-                        !assigned &&
-                        !["Completed", "Cancelled"].includes(booking.status);
-                      const bookingSocietyId = getId(booking.societyId);
-                      const societyWorkers = activeWorkers.filter((worker) =>
-                        (!complimentary || worker.isExperienced) &&
-                        worker.societyIds?.some((societyId) =>
-                          getId(societyId) === bookingSocietyId,
-                        ),
-                      );
-                      const selectedWorkerId =
-                        selectedWorkers[booking._id] || getId(booking.workerId);
-                      const finalStatus = [
-                        "InProgress",
-                        "Completed",
-                        "Cancelled",
-                      ].includes(booking.status);
-
-                      return (
-                        <TableRow
-                          key={booking._id}
-                          className={
-                            complimentary
-                              ? "bg-fuchsia-50 hover:bg-fuchsia-100"
-                              : needsCoverage
-                                ? "bg-amber-50 hover:bg-amber-100"
-                              : undefined
-                          }
-                        >
-                          <TableCell className="font-medium">
-                            #{booking._id.slice(-8).toUpperCase()}
-                          </TableCell>
-
-                          <TableCell>{getSocietyName(booking)}</TableCell>
-
-                          <TableCell>{getFlatName(booking)}</TableCell>
-
-                          <TableCell>{getCarName(booking)}</TableCell>
-
-                          <TableCell>
-                            {booking.serviceNameSnapshot || "—"}
-                          </TableCell>
-
-                          <TableCell>
-                            {complimentary ? "Complimentary" : "Standard"}
-                            {complimentary && (
-                              <span className="mt-1 inline-flex rounded-full bg-fuchsia-200 px-2 py-0.5 text-xs font-semibold text-fuchsia-900">
-                                FREE PLAN · EXPERIENCED WORKER
-                              </span>
-                            )}
-                            {(booking.serviceRecoveryHistory?.length ?? 0) > 0 && (
-                              <span className="mt-1 inline-flex rounded-full bg-cyan-100 px-2 py-0.5 text-xs font-semibold text-cyan-900">
-                                MAKE-UP WASH
-                              </span>
-                            )}
-                            {needsCoverage && (
-                              <span className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
-                                NEEDS COVERAGE
-                              </span>
-                            )}
-                          </TableCell>
-
-                          <TableCell>{formatDate(booking.bookingDate)}</TableCell>
-
-                          <TableCell>{booking.bookingTime || "—"}</TableCell>
-
-                          <TableCell className="font-semibold">
-                            ₹{Number(booking.amountPayable || 0).toLocaleString("en-IN")}
-                          </TableCell>
-
-                          <TableCell>
-                            <span
-                              className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${statusClass(
-                                booking.status
-                              )}`}
-                            >
-                              {booking.status}
-                            </span>
-                          </TableCell>
-
-                          <TableCell>
-                            <div className="flex items-center gap-2">
-                              <Users className="h-4 w-4 text-muted-foreground" />
-                              {getWorkerName(booking.workerId)}
-                            </div>
-                          </TableCell>
-
-                          <TableCell>
-                            {societyWorkers.length ? (
+                  return (
+                    <Card key={rangeKey} className="border-slate-200 shadow-sm">
+                      <CardContent className="p-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-slate-900">
+                              {range.booking.serviceNameSnapshot || "Wash task"}
+                            </p>
+                            <p className="mt-1 text-xs text-slate-500">
+                              {getSocietyName(range.booking)} · {getFlatName(range.booking)}
+                            </p>
+                          </div>
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusClass(range.booking.status)}`}>
+                            {range.booking.status}
+                          </span>
+                        </div>
+                        <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3">
+                          <p className="text-xs text-slate-500">Task date range</p>
+                          <p className="mt-1 text-sm font-semibold text-slate-900">
+                            {formatDate(range.startDate)} — {formatDate(range.endDate)}
+                          </p>
+                          <p className="mt-2 text-sm text-slate-700">
+                            {range.booking.bookingTime || "—"} · {range.bookings.length} task{range.bookings.length === 1 ? "" : "s"}
+                          </p>
+                        </div>
+                        <div className="mt-4 space-y-2">
+                          <p className="text-xs text-slate-500">
+                            Current worker: <span className="font-medium text-slate-800">{assignedWorker}</span>
+                          </p>
+                          {societyWorkers.length ? (
+                            <div className="flex gap-2">
                               <Select
                                 value={selectedWorkerId}
-                                onValueChange={(value) =>
+                                onValueChange={(workerId) =>
                                   setSelectedWorkers((previous) => ({
                                     ...previous,
-                                    [booking._id]: value,
+                                    [rangeKey]: workerId,
                                   }))
                                 }
-                                disabled={finalStatus || workersLoading}
                               >
-                                <SelectTrigger>
-                                  <SelectValue
-                                    placeholder={
-                                      workersLoading
-                                        ? "Loading workers..."
-                                        : "Choose worker"
-                                    }
-                                  />
+                                <SelectTrigger className="min-w-0 flex-1">
+                                  <SelectValue placeholder="Choose worker" />
                                 </SelectTrigger>
                                 <SelectContent>
                                   {societyWorkers.map((worker) => (
-                                    <SelectItem
-                                      key={worker._id}
-                                      value={worker._id}
-                                    >
+                                    <SelectItem key={worker._id} value={worker._id}>
                                       {worker.name || worker.email || worker._id}
                                     </SelectItem>
                                   ))}
                                 </SelectContent>
                               </Select>
-                            ) : (
-                              <span className="text-sm text-muted-foreground">
-                                No active worker assigned to this society
-                              </span>
-                            )}
-                          </TableCell>
-
-                          <TableCell>
-                            <SupportWriteAction>
-                              <div className="flex justify-end gap-2">
-                              {societyWorkers.length ? (
+                              <SupportWriteAction>
                                 <IconActionButton
-                                label={`${assigned ? "Reassign" : "Assign"} worker`}
-                                disabled={
-                                  !selectedWorkerId ||
-                                  selectedWorkerId === getId(booking.workerId) ||
-                                  isAssigning ||
-                                  finalStatus
-                                }
-                                onClick={() => handleAssign(booking)}
-                              >
-                                {isAssigning ? (
-                                  <RefreshCw className="h-4 w-4 animate-spin" />
-                                ) : (
-                                  <UserRoundCheck className="h-4 w-4" />
-                                )}
+                                  label={`Assign worker to ${range.bookings.length} tasks`}
+                                  disabled={!selectedWorkerId || isAssigning}
+                                  onClick={() =>
+                                    void handleAssignRange(range.bookings, selectedWorkerId)
+                                  }
+                                >
+                                  {isAssigning ? (
+                                    <RefreshCw className="h-4 w-4 animate-spin" />
+                                  ) : (
+                                    <UserRoundCheck className="h-4 w-4" />
+                                  )}
                                 </IconActionButton>
-                              ) : null}
-                              </div>
-                            </SupportWriteAction>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })
-                  )}
-                </TableBody>
-              </Table>
-            </div>
+                              </SupportWriteAction>
+                            </div>
+                          ) : (
+                            <p className="text-xs text-amber-700">No active worker is assigned to this society.</p>
+                          )}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            ) : null}
+            </>
           )}
 
           <ListPagination

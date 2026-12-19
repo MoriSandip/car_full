@@ -426,10 +426,6 @@ const CarForm: React.FC<CarFormProps> = ({
       return;
     }
 
-    if (!form.make.trim()) {
-      setError("Car Make is required.");
-      return;
-    }
 
     if (!form.model.trim()) {
       setError("Car Model is required.");
@@ -787,19 +783,6 @@ const CarForm: React.FC<CarFormProps> = ({
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="carMake">Make *</Label>
-                <Input
-                  id="carMake"
-                  value={form.make}
-                  onChange={(event) =>
-                    updateField("make", event.target.value)
-                  }
-                  placeholder="e.g. Maruti Suzuki"
-                  disabled={isView || loading}
-                />
               </div>
 
               <div className="space-y-2">

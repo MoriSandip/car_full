@@ -47,8 +47,8 @@ const carSchema = new Schema<TCar>(
 
     make: {
       type: String,
-      required: [true, "Car make is required"],
       trim: true,
+      default: "",
     },
 
     model: {

@@ -198,6 +198,8 @@ const workActionValidationSchema = z.object({
       action: z.enum(['start', 'stop', 'resume', 'done']),
       cashReceived: z.boolean().optional(),
       completionOtp: z.string().regex(/^\d{6}$/).optional(),
+      latitude: z.number().finite().min(-90).max(90).optional(),
+      longitude: z.number().finite().min(-180).max(180).optional(),
     })
     .strict()
     .superRefine((body, ctx) => {

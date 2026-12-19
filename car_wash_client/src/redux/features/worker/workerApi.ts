@@ -235,6 +235,8 @@ export type WorkerLeaveRequest = {
     leaveType: "Paid" | "Unpaid";
     halfDay: boolean;
     reason: string;
+    requestType?: "Leave" | "TaskPause";
+    bookingId?: string | { _id: string; bookingDate: string; bookingTime: string; serviceNameSnapshot: string };
     status: "Pending" | "Approved" | "Rejected" | "Cancelled";
     reviewNote?: string;
     affectedBookings?: {
@@ -716,7 +718,7 @@ updateWorkerBookingEta: builder.mutation<
     }),
     requestLeave: builder.mutation<
       WorkerLeaveRequest,
-      { startDate: string; endDate: string; leaveType: "Paid" | "Unpaid"; halfDay: boolean; reason: string }
+      { startDate: string; endDate: string; leaveType: "Paid" | "Unpaid"; halfDay: boolean; reason: string; requestType?: "Leave" | "TaskPause"; bookingId?: string }
     >({
       query: (body) => ({ url: "/workers/leaves", method: "POST", body }),
       transformResponse: unwrap,
@@ -755,7 +757,7 @@ updateWorkerBookingEta: builder.mutation<
     }),
     reviewLeave: builder.mutation<
       WorkerLeaveRequest,
-      { id: string; decision: "Approved" | "Rejected"; leaveType: "Paid" | "Unpaid"; reviewNote?: string; reassignments: { bookingId: string; workerId: string }[] }
+      { id: string; decision: "Approved" | "Rejected"; leaveType: "Paid" | "Unpaid"; reviewNote?: string; reassignments: { bookingId: string; workerId: string }[]; reschedules?: { bookingId: string; bookingDate: string; bookingTime: string }[] }
     >({
       query: ({ id, ...body }) => ({ url: `/workers/leaves/${id}/review`, method: "PATCH", body }),
       transformResponse: unwrap,

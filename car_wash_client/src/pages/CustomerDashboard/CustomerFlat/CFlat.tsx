@@ -599,7 +599,7 @@ const CFlat: React.FC = () => {
 
               <p className="mt-1 max-w-sm text-sm text-slate-500">
                 {flats.length === 0
-                  ? "Add your flat details to submit it for administrator approval."
+                  ? "Add your flat details to register it."
                   : "Try changing your search or approval status filter."}
               </p>
 
@@ -723,7 +723,7 @@ const CFlat: React.FC = () => {
 
             <DialogDescription>
               {mode === "add"
-                ? "Fill in your flat details and submit them for approval."
+                ? "Fill in your flat details to add it."
                 : mode === "edit"
                   ? "Update your flat information."
                   : "View your registered flat information and approval status."}

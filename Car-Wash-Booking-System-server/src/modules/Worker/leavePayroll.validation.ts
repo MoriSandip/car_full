@@ -10,6 +10,8 @@ export const createLeaveValidation = z.object({
     leaveType: z.enum(["Paid", "Unpaid"]),
     halfDay: z.boolean().optional(),
     reason: z.string().trim().min(1).max(1000),
+    requestType: z.enum(["Leave", "TaskPause"]).optional(),
+    bookingId: objectId.optional(),
   }),
 });
 
@@ -20,6 +22,11 @@ export const reviewLeaveValidation = z.object({
     leaveType: z.enum(["Paid", "Unpaid"]).optional(),
     reviewNote: z.string().trim().max(1000).optional(),
     reassignments: z.array(z.object({ bookingId: objectId, workerId: objectId })).optional(),
+    reschedules: z.array(z.object({
+      bookingId: objectId,
+      bookingDate: dateKey,
+      bookingTime: z.string().regex(/^\d{2}:\d{2}$/),
+    })).optional(),
   }),
 });
 

@@ -68,6 +68,7 @@ import {
   useVerifyWorkerBookingVehicleMutation,
   useReportWorkerBookingCustomerNoShowMutation,
   useUpdateWorkerBookingEtaMutation,
+  useRequestLeaveMutation,
 } from "@/redux/features/worker/workerApi";
 import { useGetMyCompanyFeaturesQuery } from "@/redux/features/settings/settingsApi";
 import { MAX_IMAGE_UPLOAD_SIZE_BYTES } from "@/utils/imageLimits";
@@ -559,6 +560,9 @@ const AssignedBookings: React.FC = () => {
   const [cashCloseoutBooking, setCashCloseoutBooking] =
     useState<TBooking | null>(null);
   const [completionOtp, setCompletionOtp] = useState("");
+  const [pauseBooking, setPauseBooking] = useState<TBooking | null>(null);
+  const [pauseReason, setPauseReason] = useState("");
+  const [pauseError, setPauseError] = useState("");
   const [scanBooking, setScanBooking] = useState<TBooking | null>(null);
   const scannerVideoRef = useRef<HTMLVideoElement>(null);
   const monthStart = startOfMonth(selectedMonth);
@@ -604,6 +608,8 @@ const AssignedBookings: React.FC = () => {
     useReportWorkerBookingCustomerNoShowMutation();
   const [updateBookingEta, { isLoading: isUpdatingEta }] =
     useUpdateWorkerBookingEtaMutation();
+  const [requestLeave, { isLoading: isSubmittingPause }] =
+    useRequestLeaveMutation();
   const { data: companyFeaturesResponse } = useGetMyCompanyFeaturesQuery();
   const requireCarScan =
     companyFeaturesResponse?.data.features.workerCarScan !== false &&
@@ -761,6 +767,39 @@ const AssignedBookings: React.FC = () => {
       );
     } finally {
       setProcessingBookingId("");
+    }
+  };
+  const submitPauseRequest = async () => {
+    if (!pauseBooking) return;
+    if (!pauseReason.trim()) {
+      setPauseError("Enter a reason for pausing this task.");
+      return;
+    }
+    setPauseError("");
+    try {
+      if (getWorkStatus(pauseBooking) === "Working") {
+        await updateWorkAction({
+          id: pauseBooking._id,
+          action: "stop",
+        }).unwrap();
+      }
+      await requestLeave({
+        startDate: formatDateKey(pauseBooking.bookingDate),
+        endDate: formatDateKey(pauseBooking.bookingDate),
+        leaveType: "Unpaid",
+        halfDay: false,
+        reason: pauseReason.trim(),
+        requestType: "TaskPause",
+        bookingId: pauseBooking._id,
+      }).unwrap();
+      toast.success("Task pause request sent to the administrator.");
+      setPauseBooking(null);
+      setPauseReason("");
+      await refetch();
+    } catch (err: unknown) {
+      setPauseError(
+        getErrorMessage(err, "Task pause request could not be submitted."),
+      );
     }
   };
 
@@ -1134,6 +1173,18 @@ const AssignedBookings: React.FC = () => {
               Save the full inspection before starting this service.
             </p>
           ) : null}
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setPauseBooking(booking);
+              setPauseReason("");
+              setPauseError("");
+            }}
+          >
+            <Pause className="mr-1 h-4 w-4" />
+            Request task pause
+          </Button>
         </div>
       );
     }
@@ -1150,6 +1201,18 @@ const AssignedBookings: React.FC = () => {
           >
             <Pause className="mr-1 h-4 w-4" />
             Stop Work
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setPauseBooking(booking);
+              setPauseReason("");
+              setPauseError("");
+            }}
+          >
+            <Pause className="mr-1 h-4 w-4" />
+            Request task pause
           </Button>
 
           <Button
@@ -1181,6 +1244,18 @@ const AssignedBookings: React.FC = () => {
           >
             <RotateCcw className="mr-1 h-4 w-4" />
             Resume
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setPauseBooking(booking);
+              setPauseReason("");
+              setPauseError("");
+            }}
+          >
+            <Pause className="mr-1 h-4 w-4" />
+            Request task pause
           </Button>
 
           <Button
@@ -1276,6 +1351,57 @@ const AssignedBookings: React.FC = () => {
             </span>
           </CardContent>
         </Card>
+        <Dialog open={Boolean(pauseBooking)} onOpenChange={(open) => {
+          if (!open) {
+            setPauseBooking(null);
+            setPauseReason("");
+            setPauseError("");
+          }
+        }}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Request task pause</DialogTitle>
+              <DialogDescription>
+                Send this task pause request to the administrator. They can reassign or reschedule the customer booking.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-2 py-2">
+              <Label htmlFor="pause-reason">Reason</Label>
+              <textarea
+                id="pause-reason"
+                className="min-h-24 w-full rounded-md border bg-background p-3 text-sm"
+                maxLength={1000}
+                value={pauseReason}
+                onChange={(event) => {
+                  setPauseReason(event.target.value);
+                  setPauseError("");
+                }}
+                placeholder="Example: unavailable, leave, vehicle issue..."
+              />
+              {pauseError ? (
+                <p role="alert" className="text-sm text-red-600">{pauseError}</p>
+              ) : null}
+            </div>
+            <DialogFooter>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setPauseBooking(null);
+                  setPauseReason("");
+                  setPauseError("");
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                disabled={isSubmittingPause}
+                onClick={() => void submitPauseRequest()}
+              >
+                {isSubmittingPause ? "Sending..." : "Send pause request"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
 
       <Dialog

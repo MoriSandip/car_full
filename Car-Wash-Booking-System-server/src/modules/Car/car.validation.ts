@@ -38,7 +38,7 @@ export const createCarValidationSchema = z.object({
       ownerEmail: z.string().trim().email().optional().or(z.literal("")),
 
       registrationNumber: z.string().trim().min(1).max(30),
-      make: z.string().trim().min(1).max(60),
+      make: z.string().trim().max(60).optional().default(""),
       model: z.string().trim().min(1).max(60),
       color: z.string().trim().min(1).max(40),
       imageUrl: z

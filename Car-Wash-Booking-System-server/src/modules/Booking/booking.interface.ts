@@ -7,6 +7,8 @@ export interface IWorkSession {
   startedAt: Date;
   endedAt: Date | null;
   durationSeconds: number;
+  latitude?: number;
+  longitude?: number;
 }
 
 export interface ICleaningChecklist {

@@ -61,6 +61,8 @@ export type WorkerLeaveRequest = {
   leaveType: 'Paid' | 'Unpaid';
   halfDay: boolean;
   reason: string;
+  requestType?: 'Leave' | 'TaskPause';
+  bookingId?: string | {_id: string; bookingDate: string; bookingTime: string; serviceNameSnapshot: string};
   status: 'Pending' | 'Approved' | 'Rejected' | 'Cancelled';
   reviewNote?: string;
 };
@@ -207,7 +209,7 @@ export const workerApi = api.injectEndpoints({
     }),
     requestLeave: builder.mutation<
       ApiResponse<WorkerLeaveRequest>,
-      {startDate: string; endDate: string; leaveType: 'Paid' | 'Unpaid'; halfDay: boolean; reason: string}
+      {startDate: string; endDate: string; leaveType: 'Paid' | 'Unpaid'; halfDay: boolean; reason: string; requestType?: 'Leave' | 'TaskPause'; bookingId?: string}
     >({
       query: body => ({url: '/workers/leaves', method: 'POST', body}),
       invalidatesTags: ['LeaveRequests'],
@@ -284,15 +286,19 @@ export const workerApi = api.injectEndpoints({
         action: 'start' | 'stop' | 'resume' | 'done';
         cashReceived?: boolean;
         completionOtp?: string;
+        latitude?: number;
+        longitude?: number;
       }
     >({
-      query: ({bookingId, action, cashReceived, completionOtp}) => ({
+      query: ({bookingId, action, cashReceived, completionOtp, latitude, longitude}) => ({
         url: `/workers/assigned-bookings/${bookingId}/work-action`,
         method: 'PATCH',
         body: {
           action,
           ...(cashReceived === undefined ? {} : {cashReceived}),
           ...(completionOtp ? {completionOtp} : {}),
+          ...(typeof latitude === 'number' ? {latitude} : {}),
+          ...(typeof longitude === 'number' ? {longitude} : {}),
         },
       }),
       invalidatesTags: ['Bookings'],

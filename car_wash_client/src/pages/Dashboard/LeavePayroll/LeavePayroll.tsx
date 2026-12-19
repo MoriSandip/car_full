@@ -60,6 +60,10 @@ export default function LeavePayroll() {
   const [periodStart, setPeriodStart] = useState(monthStart);
   const [periodEnd, setPeriodEnd] = useState(monthEnd);
   const [replacementWorkers, setReplacementWorkers] = useState<Record<string, string>>({});
+  const [taskResolution, setTaskResolution] = useState<Record<string, "Reassign" | "Reschedule">>({});
+  const [taskReschedules, setTaskReschedules] = useState<
+    Record<string, { bookingDate: string; bookingTime: string }>
+  >({});
   const [leaveError, setLeaveError] = useState("");
   const [payrollError, setPayrollError] = useState("");
   const [paymentReference, setPaymentReference] = useState<Record<string, string>>({});
@@ -122,12 +126,38 @@ export default function LeavePayroll() {
     decision: "Approved" | "Rejected",
   ) => {
     setLeaveError("");
-    const assignments = (leave.affectedBookings ?? []).map((booking) => ({
-      bookingId: booking._id,
-      workerId: replacementWorkers[booking._id] ?? "",
-    }));
-    if (decision === "Approved" && assignments.some((assignment) => !assignment.workerId)) {
-      setLeaveError("Select an active replacement worker for every affected booking before approval.");
+    const taskPause = leave.requestType === "TaskPause";
+    const rescheduling =
+      taskPause &&
+      (leave.affectedBookings ?? []).length > 0 &&
+      taskResolution[leave._id] === "Reschedule";
+    const assignments = rescheduling
+      ? []
+      : (leave.affectedBookings ?? []).map((booking) => ({
+          bookingId: booking._id,
+          workerId: replacementWorkers[booking._id] ?? "",
+        }));
+    const reschedules = rescheduling
+      ? (leave.affectedBookings ?? []).map((booking) => ({
+          bookingId: booking._id,
+          bookingDate:
+            taskReschedules[booking._id]?.bookingDate ??
+            booking.bookingDate.slice(0, 10),
+          bookingTime:
+            taskReschedules[booking._id]?.bookingTime ??
+            booking.bookingTime ??
+            "09:00",
+        }))
+      : [];
+    if (
+      decision === "Approved" &&
+      assignments.some((assignment) => !assignment.workerId)
+    ) {
+      setLeaveError(
+        rescheduling
+          ? "Choose a reschedule date and time for every affected task."
+          : "Select an active replacement worker for every affected booking before approval.",
+      );
       return;
     }
     try {
@@ -136,6 +166,7 @@ export default function LeavePayroll() {
         decision,
         leaveType: reviewTypes[leave._id] ?? leave.leaveType,
         reassignments: decision === "Approved" ? assignments : [],
+        reschedules: decision === "Approved" ? reschedules : [],
       }).unwrap();
     } catch (error) {
       const response = error as { data?: { message?: string } };
@@ -275,7 +306,31 @@ export default function LeavePayroll() {
             </div>
             {(leave.affectedBookings ?? []).length ? (
               <div className="space-y-2 border-t pt-3">
-                <p className="text-sm font-semibold">Bookings that need reassignment</p>
+                <p className="text-sm font-semibold">
+                  {leave.requestType === "TaskPause"
+                    ? "Task pause resolution"
+                    : "Bookings that need reassignment"}
+                </p>
+                {leave.requestType === "TaskPause" ? (
+                  <div className="flex flex-wrap gap-2 rounded-md bg-slate-50 p-3">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={taskResolution[leave._id] === "Reassign" ? "default" : "outline"}
+                      onClick={() => setTaskResolution((old) => ({ ...old, [leave._id]: "Reassign" }))}
+                    >
+                      Reassign to another worker
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={taskResolution[leave._id] === "Reschedule" ? "default" : "outline"}
+                      onClick={() => setTaskResolution((old) => ({ ...old, [leave._id]: "Reschedule" }))}
+                    >
+                      Reschedule customer
+                    </Button>
+                  </div>
+                ) : null}
                 {workersQuery.isError ? (
                   <p role="alert" className="text-sm text-destructive">
                     Active replacement workers could not be loaded.
@@ -294,17 +349,58 @@ export default function LeavePayroll() {
                       {booking.bookingDate.slice(0, 10)} {booking.bookingTime} · {booking.serviceNameSnapshot}
                       {" · "}{relatedName(booking.societyId)} · {relatedName(booking.carId)}
                     </p>
-                    <select
-                      aria-label={`Replacement worker for ${booking.bookingDate}`}
-                      className="h-10 rounded-md border bg-white px-3 text-sm"
-                      value={replacementWorkers[booking._id] ?? ""}
-                      onChange={(event) => setReplacementWorkers((old) => ({ ...old, [booking._id]: event.target.value }))}
-                    >
-                      <option value="">Select replacement worker</option>
-                      {(workersQuery.data?.data ?? [])
-                        .filter((worker) => worker._id !== (typeof leave.workerId === "string" ? leave.workerId : leave.workerId._id))
-                        .map((worker) => <option key={worker._id} value={worker._id}>{worker.name}</option>)}
-                    </select>
+                    {leave.requestType === "TaskPause" &&
+                    taskResolution[leave._id] === "Reschedule" ? (
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="date"
+                          aria-label={`Reschedule date for ${booking.bookingDate}`}
+                          className="h-10 rounded-md border bg-white px-3 text-sm"
+                          value={taskReschedules[booking._id]?.bookingDate ?? booking.bookingDate.slice(0, 10)}
+                          onChange={(event) =>
+                            setTaskReschedules((old) => ({
+                              ...old,
+                              [booking._id]: {
+                                bookingDate: event.target.value,
+                                bookingTime:
+                                  old[booking._id]?.bookingTime ??
+                                  booking.bookingTime ??
+                                  "09:00",
+                              },
+                            }))
+                          }
+                        />
+                        <input
+                          type="time"
+                          aria-label={`Reschedule time for ${booking.bookingDate}`}
+                          className="h-10 rounded-md border bg-white px-3 text-sm"
+                          value={taskReschedules[booking._id]?.bookingTime ?? booking.bookingTime ?? "09:00"}
+                          onChange={(event) =>
+                            setTaskReschedules((old) => ({
+                              ...old,
+                              [booking._id]: {
+                                bookingDate:
+                                  old[booking._id]?.bookingDate ??
+                                  booking.bookingDate.slice(0, 10),
+                                bookingTime: event.target.value,
+                              },
+                            }))
+                          }
+                        />
+                      </div>
+                    ) : (
+                      <select
+                        aria-label={`Replacement worker for ${booking.bookingDate}`}
+                        className="h-10 rounded-md border bg-white px-3 text-sm"
+                        value={replacementWorkers[booking._id] ?? ""}
+                        onChange={(event) => setReplacementWorkers((old) => ({ ...old, [booking._id]: event.target.value }))}
+                      >
+                        <option value="">Select replacement worker</option>
+                        {(workersQuery.data?.data ?? [])
+                          .filter((worker) => worker._id !== (typeof leave.workerId === "string" ? leave.workerId : leave.workerId._id))
+                          .map((worker) => <option key={worker._id} value={worker._id}>{worker.name}</option>)}
+                      </select>
+                    )}
                   </div>
                 ))}
               </div>

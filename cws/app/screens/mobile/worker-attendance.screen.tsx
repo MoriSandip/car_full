@@ -148,7 +148,6 @@ const WorkerAttendanceScreen = () => {
     shift?.societyId && typeof shift.societyId === 'object'
       ? shift.societyId
       : null;
-  const attendanceRadius = shift?.attendanceRadiusMeters ?? 500;
   const attendanceStatus = isPunchedOut
     ? 'Complete'
     : isPunchedIn
@@ -161,30 +160,8 @@ const WorkerAttendanceScreen = () => {
     setVerifyingLocation(true);
     try {
       const current = await getCurrentLocation();
-      const latitude = assignedSociety?.latitude;
-      const longitude = assignedSociety?.longitude;
-      if (
-        typeof latitude !== 'number' ||
-        typeof longitude !== 'number' ||
-        !Number.isFinite(latitude) ||
-        !Number.isFinite(longitude)
-      ) {
-        throw new Error(
-          'The scheduled Society has no registered GPS location. Contact your administrator.',
-        );
-      }
-      const distance = distanceBetweenCoordinatesMeters(
-        current.latitude,
-        current.longitude,
-        latitude,
-        longitude,
-      );
-      setLocationDistance(distance);
-      if (distance > attendanceRadius) {
-        setError(
-          `You are ${Math.round(distance)} m from the assigned Society. Attendance is allowed within ${attendanceRadius} m.`,
-        );
-      }
+      setLocationDistance(0);
+      setError('');
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : 'Could not verify your location.',
@@ -269,37 +246,12 @@ const WorkerAttendanceScreen = () => {
     }
     setError('');
     try {
-      let location: {latitude?: number; longitude?: number} = {};
       const current = await getCurrentLocation();
-      const latitude = assignedSociety?.latitude;
-      const longitude = assignedSociety?.longitude;
-      if (
-        typeof latitude !== 'number' ||
-        typeof longitude !== 'number' ||
-        !Number.isFinite(latitude) ||
-        !Number.isFinite(longitude)
-      ) {
-        throw new Error(
-          'The scheduled Society has no registered GPS location. Contact your administrator.',
-        );
-      }
-      const distance = distanceBetweenCoordinatesMeters(
-        current.latitude,
-        current.longitude,
-        latitude,
-        longitude,
-      );
-      setLocationDistance(distance);
-      if (distance > attendanceRadius) {
-        throw new Error(
-          `You are ${Math.round(distance)} m from the assigned Society. Attendance is allowed within ${attendanceRadius} m.`,
-        );
-      }
-      location = current;
+      setLocationDistance(0);
       await punch({
         action: isPunchedIn ? 'out' : 'in',
         selfie,
-        ...location,
+        ...current,
       }).unwrap();
       setSelfie('');
       setSelfiePreview('');
@@ -435,8 +387,8 @@ const WorkerAttendanceScreen = () => {
                   <Text style={styles.locationTitle}>Worksite location</Text>
                   <Text style={styles.locationDescription}>
                     {locationDistance === null
-                      ? `Verify GPS within ${attendanceRadius} metres before punching.`
-                      : `You are ${Math.round(locationDistance)} m away · ${attendanceRadius} m limit`}
+                      ? 'Capture your current GPS location before punching.'
+                      : 'Current location captured.'}
                   </Text>
                 </View>
               </View>
@@ -541,7 +493,6 @@ const WorkerAttendanceScreen = () => {
               disabled={
                 mutation.isLoading ||
                 locationDistance === null ||
-                locationDistance > attendanceRadius ||
                 (!!selfiePreview && !selfie) ||
                 shiftQuery.isLoading ||
                 shiftQuery.isError ||

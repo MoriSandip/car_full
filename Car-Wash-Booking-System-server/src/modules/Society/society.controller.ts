@@ -33,7 +33,7 @@ const createSociety = catchAsync(async (req, res) => {
     message:
       result.status === "VERIFIED"
         ? "Society created and verified successfully"
-        : "Society submitted successfully. Waiting for admin verification.",
+        : "Society created successfully.",
     data: result,
   });
 });

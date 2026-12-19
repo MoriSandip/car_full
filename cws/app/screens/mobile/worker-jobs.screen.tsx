@@ -23,6 +23,30 @@ import {
   request as requestPermission,
 } from 'react-native-permissions';
 import Feather from 'react-native-vector-icons/Feather';
+import Geolocation from '@react-native-community/geolocation';
+
+const getWorkStartLocation = async () => {
+  if (Platform.OS === 'android') {
+    const permission = await PermissionsAndroid.request(
+      PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+    );
+    if (permission !== PermissionsAndroid.RESULTS.GRANTED) {
+      throw new Error('Allow precise location permission to start work.');
+    }
+  } else {
+    const permission = await requestPermission(PERMISSIONS.IOS.LOCATION_WHEN_IN_USE);
+    if (permission !== RESULTS.GRANTED) {
+      throw new Error('Allow location access to start work.');
+    }
+  }
+  return new Promise<{latitude: number; longitude: number}>((resolve, reject) => {
+    Geolocation.getCurrentPosition(
+      ({coords}) => resolve({latitude: coords.latitude, longitude: coords.longitude}),
+      () => reject(new Error('Could not get your current location. Try again outdoors.')),
+      {enableHighAccuracy: true, maximumAge: 0, timeout: 15_000},
+    );
+  });
+};
 import RemoteImage from '../../components/mobile/RemoteImage';
 import {
   ActionButton,
@@ -48,6 +72,7 @@ import {
   useReportAssignedCustomerNoShowMutation,
   useUpdateCleaningProgressMutation,
   useUpdateAssignedBookingEtaMutation,
+  useRequestLeaveMutation,
 } from '../../store/worker.api';
 import {useGetMyCompanyFeaturesQuery} from '../../store/company.api';
 import {
@@ -333,11 +358,16 @@ const WorkerJobsScreen = () => {
       return;
     }
     try {
+      let location: {latitude?: number; longitude?: number} = {};
+      if (action === 'start') {
+        location = await getWorkStartLocation();
+      }
       await performAction({
         bookingId: booking._id,
         action,
         ...(cashReceived === undefined ? {} : { cashReceived }),
         ...(completionOtp ? {completionOtp} : {}),
+        ...location,
       }).unwrap();
     } catch (error) {
       setActionError(errorMessage(error));
@@ -828,6 +858,9 @@ const JobCard = ({
   const [detailTab, setDetailTab] = useState<
     'overview' | 'customer' | 'photos' | 'progress'
   >('overview');
+  const [pauseReason, setPauseReason] = useState('');
+  const [pauseError, setPauseError] = useState('');
+  const [requestLeave, pauseRequestMutation] = useRequestLeaveMutation();
   const [progressStep, setProgressStep] = useState<
     'prepare' | 'work' | 'timeline'
   >('prepare');
@@ -847,6 +880,38 @@ const JobCard = ({
   useEffect(() => {
     setInspectionDraft(getInspectionDraft(job.vehicleInspection));
   }, [job.vehicleInspectionCompletedForWorker, job.vehicleInspection]);
+  const submitPauseRequest = async () => {
+    setPauseError('');
+    if (!pauseReason.trim()) {
+      setPauseError('Enter why this task needs to be paused.');
+      return;
+    }
+    try {
+      if (workStatus === 'Working') {
+        await onAction('stop');
+      }
+      await requestLeave({
+        startDate: String(job.bookingDate).slice(0, 10),
+        endDate: String(job.bookingDate).slice(0, 10),
+        leaveType: 'Unpaid',
+        halfDay: false,
+        reason: pauseReason.trim(),
+        requestType: 'TaskPause',
+        bookingId: job._id,
+      }).unwrap();
+      setPauseReason('');
+      Alert.alert(
+        'Pause request sent',
+        'Admin can reassign this task or reschedule the customer booking.',
+      );
+    } catch (error) {
+      setPauseError(
+        error instanceof Error
+          ? error.message
+          : 'Pause request could not be submitted.',
+      );
+    }
+  };
   const workStatus = job.workStatus || 'NotStarted';
   const isFinal = job.status === 'Completed' || job.status === 'Cancelled';
   const statusBadgeTone =
@@ -1438,6 +1503,12 @@ const JobCard = ({
             <Feather name="camera" size={16} color={colors.primary} />
             <Text style={styles.sectionTitle}>Cleaning photos</Text>
           </View>
+          {!photoPreviews.beforePhoto &&
+          !photoPreviews.afterPhoto &&
+          !job.beforePhoto &&
+          !job.afterPhoto ? (
+            <Text style={styles.photoPlaceholder}>No photos uploaded for this job.</Text>
+          ) : null}
           <View style={styles.photoRow}>
             <View style={styles.photoItem}>
               <Text style={styles.copy}>Before cleaning</Text>
@@ -1846,6 +1917,33 @@ const JobCard = ({
         ) : null}
         {progressStep === 'work' ? (
           <>
+        {!isFinal ? (
+          <View style={styles.progressSection}>
+            <View style={styles.sectionHeading}>
+              <Feather name="pause-circle" size={16} color={colors.primary} />
+              <Text style={styles.sectionTitle}>Request task pause</Text>
+            </View>
+            <TextField
+              accessibilityLabel="Task pause reason"
+              placeholder="Why is this task unavailable?"
+              value={pauseReason}
+              onChangeText={value => {
+                setPauseReason(value);
+                setPauseError('');
+              }}
+              multiline
+              maxLength={1000}
+              invalid={Boolean(pauseError)}
+              error={pauseError}
+            />
+            <CompactJobAction
+              title={pauseRequestMutation.isLoading ? 'Sending...' : 'Send pause request'}
+              icon="pause-circle"
+              onPress={submitPauseRequest}
+              disabled={pauseRequestMutation.isLoading || disabled}
+            />
+          </View>
+        ) : null}
         {!isFinal &&
         workStatus !== 'NotStarted' &&
         workStatus !== 'Completed' ? (

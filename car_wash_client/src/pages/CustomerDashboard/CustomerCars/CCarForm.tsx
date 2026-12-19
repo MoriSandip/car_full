@@ -548,9 +548,6 @@ const CCarForm: React.FC<CCarFormProps> = ({
         "Enter a valid registration number.";
     }
 
-    if (!formData.make.trim()) {
-      nextErrors.make = "Car make is required.";
-    }
 
     if (!formData.model.trim()) {
       nextErrors.model = "Car model is required.";
@@ -1025,33 +1022,6 @@ const CCarForm: React.FC<CCarFormProps> = ({
           </div>
 
           {/* Make */}
-          <div className="space-y-2">
-            <Label htmlFor="make">
-              Make / Brand{" "}
-              <span className="text-red-500">*</span>
-            </Label>
-
-            <Input
-              id="make"
-              value={formData.make}
-              onChange={(event) =>
-                handleChange("make", event.target.value)
-              }
-              placeholder="e.g. Maruti Suzuki"
-              disabled={isView || loading}
-              aria-invalid={Boolean(errors.make)}
-              className={
-                errors.make ? "border-red-500" : ""
-              }
-            />
-
-            {errors.make && (
-              <p role="alert" className="text-xs text-red-500">
-                {errors.make}
-              </p>
-            )}
-          </div>
-
           {/* Model */}
           <div className="space-y-2">
             <Label htmlFor="model">

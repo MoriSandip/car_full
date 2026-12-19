@@ -462,6 +462,63 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
     () => getArray(bookingResponse),
     [bookingResponse],
   );
+  const bookingRangeCards = useMemo(() => {
+    const sorted = [...bookings].sort((left, right) => {
+      const leftKey = [
+        relationId(left, ["customerId", "customer"]),
+        relationId(left, ["societyId", "society"]),
+        relationId(left, ["flatId", "flat"]),
+        relationId(left, ["carId", "car"]),
+        String(left.serviceNameSnapshot ?? left.serviceId?.name ?? ""),
+        String(left.bookingTime ?? ""),
+      ].join("|");
+      const rightKey = [
+        relationId(right, ["customerId", "customer"]),
+        relationId(right, ["societyId", "society"]),
+        relationId(right, ["flatId", "flat"]),
+        relationId(right, ["carId", "car"]),
+        String(right.serviceNameSnapshot ?? right.serviceId?.name ?? ""),
+        String(right.bookingTime ?? ""),
+      ].join("|");
+      if (leftKey !== rightKey) return leftKey.localeCompare(rightKey);
+      return String(left.bookingDate).localeCompare(String(right.bookingDate));
+    });
+
+    type Range = {
+      key: string;
+      startDate: string;
+      endDate: string;
+      bookings: AnyRecord[];
+      booking: AnyRecord;
+    };
+    const cards: Range[] = [];
+
+    sorted.forEach((booking) => {
+      const key = [
+        relationId(booking, ["customerId", "customer"]),
+        relationId(booking, ["societyId", "society"]),
+        relationId(booking, ["flatId", "flat"]),
+        relationId(booking, ["carId", "car"]),
+        String(booking.serviceNameSnapshot ?? booking.serviceId?.name ?? ""),
+        String(booking.bookingTime ?? ""),
+      ].join("|");
+      const date = String(booking.bookingDate).slice(0, 10);
+      const card = cards.find((item) => {
+        if (item.key !== key) return false;
+        const end = new Date(`${item.endDate}T00:00:00Z`);
+        end.setUTCDate(end.getUTCDate() + 1);
+        return end.toISOString().slice(0, 10) === date;
+      });
+      if (!card) {
+        cards.push({ key, startDate: date, endDate: date, bookings: [booking], booking });
+      } else {
+        card.endDate = date;
+        card.bookings.push(booking);
+      }
+    });
+
+    return cards;
+  }, [bookings]);
 
   const meta =
     (bookingResponse as AnyRecord | undefined)?.meta ??
@@ -1225,6 +1282,52 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
               </Button>
             </div>
           ) : (
+            <>
+            {bookingRangeCards.length ? (
+              <div className="grid gap-4 lg:grid-cols-2">
+                {bookingRangeCards.map((range) => {
+                  const booking = range.booking;
+                  const carName =
+                    typeof booking.carId === "string"
+                      ? booking.carId
+                      : labelOf(booking.carId, ["registrationNumber", "carNumber", "name"]);
+                  return (
+                    <Card key={`${range.key}-${range.startDate}`} className="border-slate-200 shadow-sm">
+                      <CardContent className="p-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-slate-900">
+                              {booking.serviceNameSnapshot ?? booking.serviceId?.name ?? "Wash booking"}
+                            </p>
+                            <p className="mt-1 text-xs text-slate-500">{carName}</p>
+                          </div>
+                          <IconActionButton label="View booking range" onClick={() => openViewForm(booking)}>
+                            <Eye className="h-4 w-4" />
+                          </IconActionButton>
+                        </div>
+                        <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3">
+                          <p className="text-xs text-slate-500">Booking date range</p>
+                          <p className="mt-1 text-sm font-semibold text-slate-900">
+                            {formatDate(range.startDate)} — {formatDate(range.endDate)}
+                          </p>
+                          <p className="mt-2 text-sm text-slate-700">
+                            {booking.bookingTime || "—"} · {range.bookings.length} booking{range.bookings.length === 1 ? "" : "s"}
+                          </p>
+                        </div>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusClass(booking.status || "Pending")}`}>
+                            {booking.status || "Pending"}
+                          </span>
+                          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+                            {booking.paymentType === "Membership" ? "Membership" : "Single wash"}
+                          </span>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            ) : null}
             <div className="overflow-x-auto rounded-md border">
               <Table className="min-w-[1550px] w-full">
                 <TableHeader>
@@ -1524,6 +1627,7 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
                 </TableBody>
               </Table>
             </div>
+            </>
           )}
 
           <ListPagination

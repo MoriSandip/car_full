@@ -6,12 +6,6 @@ import { Attendance } from './attendance.model';
 import { currentTenantContext } from '../../app/tenancy/tenantContext';
 import { WorkerShift } from '../Worker/workerShift.model';
 import { minutesFromClock } from '../Worker/workerShift.utils';
-import { Society } from '../Society/society.model';
-import {
-  ATTENDANCE_GEOFENCE_RADIUS_METERS,
-  distanceBetweenCoordinatesMeters,
-  isWithinAttendanceGeofence,
-} from './attendance.utils';
 import { ImageUploadService } from '../Upload/imageUpload.service';
 const getAttendanceLocation = async (
   societyId: Types.ObjectId,
@@ -27,43 +21,8 @@ const getAttendanceLocation = async (
   return {
     latitude,
     longitude,
-    distance: await getGeofenceDistance(societyId, latitude, longitude),
+    distance: null,
   };
-};
-
-const getGeofenceDistance = async (
-  societyId: Types.ObjectId,
-  latitude: number,
-  longitude: number,
-) => {
-  const society = await Society.findOne({
-    _id: societyId,
-    status: 'VERIFIED',
-    isDeleted: { $ne: true },
-  }).select('latitude longitude');
-  if (
-    !society ||
-    !Number.isFinite(society.latitude) ||
-    !Number.isFinite(society.longitude)
-  ) {
-    throw new AppError(
-      httpStatus.CONFLICT,
-      'The scheduled society has no valid GPS coordinates. Contact an administrator.',
-    );
-  }
-  const distance = distanceBetweenCoordinatesMeters(
-    latitude,
-    longitude,
-    society.latitude!,
-    society.longitude!,
-  );
-  if (!isWithinAttendanceGeofence(distance)) {
-    throw new AppError(
-      httpStatus.FORBIDDEN,
-      `Attendance can only be recorded within ${ATTENDANCE_GEOFENCE_RADIUS_METERS} metres of the scheduled society. Current distance: ${Math.round(distance)} metres.`,
-    );
-  }
-  return distance;
 };
 
 const getIndiaDateKey = (date = new Date()) => {

@@ -372,11 +372,6 @@ const CFlatForm: React.FC<CFlatFormProps> = ({
             </Badge>
           </div>
 
-          {verificationStatus === "PENDING" && (
-            <p className="mt-3 text-sm text-amber-700">
-              Your flat registration is waiting for admin approval.
-            </p>
-          )}
 
           {verificationStatus === "VERIFIED" && (
             <p className="mt-3 text-sm text-emerald-700">

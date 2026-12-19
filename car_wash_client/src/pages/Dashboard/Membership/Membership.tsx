@@ -19,7 +19,6 @@ import { getApiList } from "@/utils/getApiList";
 import MembershipForm from "./MembershipForm";
 import { useRecordOfflineMembershipPaymentMutation } from "@/redux/features/payment/transactionsApi";
 import { toast } from "sonner";
-import SortableTableHead from "@/components/SortableTableHead";
 import useServerTable from "@/components/useServerTable";
 import ListPagination from "@/components/ListPagination";
 import IconActionButton from "@/components/IconActionButton";
@@ -37,14 +36,6 @@ import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import RequestSoftDeleteAction from "@/components/layout/RequestSoftDeleteAction";
 import { Input } from "@/components/ui/input";
 
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 
 import {
   Dialog,
@@ -214,7 +205,7 @@ const paymentClass = (status: string) => {
 };
 
 const Membership: React.FC = () => {
-  const { page, setPage, sortBy, sortOrder, sortByColumn, pageSize } =
+  const { page, setPage, sortBy, sortOrder, pageSize } =
     useServerTable("startDate");
   const [searchTerm, setSearchTerm] = useState("");
   const [societyFilter, setSocietyFilter] = useState("all");
@@ -344,6 +335,66 @@ const Membership: React.FC = () => {
     statusFilter,
     paymentFilter,
   ]);
+
+  const membershipRangeCards = useMemo(() => {
+    const sorted = [...filteredMemberships].sort((left, right) => {
+      const society = getSocietyName(left).localeCompare(getSocietyName(right));
+      if (society) return society;
+      const car = getCarName(left).localeCompare(getCarName(right));
+      if (car) return car;
+      return left.startDate.localeCompare(right.startDate);
+    });
+
+    type MembershipRange = {
+      key: string;
+      startDate: string;
+      endDate: string;
+      memberships: TMembership[];
+      membership: TMembership;
+    };
+    const cards: MembershipRange[] = [];
+
+    sorted.forEach((membership) => {
+      const identity = [
+        getId(membership.societyId),
+        getId(membership.flatId),
+        getId(membership.carId),
+        getPlanName(membership),
+      ].join("|");
+
+      let card = cards.find((item) => {
+        const latest = item.memberships[item.memberships.length - 1];
+        const latestNextDay = new Date(`${latest.endDate}T00:00:00Z`);
+        latestNextDay.setUTCDate(latestNextDay.getUTCDate() + 1);
+        const nextDate = latestNextDay.toISOString().slice(0, 10);
+        return (
+          item.key === identity &&
+          latest.status === membership.status &&
+          latest.paymentStatus === membership.paymentStatus &&
+          (membership.startDate === nextDate ||
+            membership.startDate === latest.startDate)
+        );
+      });
+
+      if (!card) {
+        cards.push({
+          key: identity,
+          startDate: membership.startDate,
+          endDate: membership.endDate,
+          memberships: [membership],
+          membership,
+        });
+      } else {
+        card.endDate =
+          membership.endDate > card.endDate
+            ? membership.endDate
+            : card.endDate;
+        card.memberships.push(membership);
+      }
+    });
+
+    return cards;
+  }, [filteredMemberships]);
 
   const openAddForm = () => {
     setSelectedMembership(null);
@@ -693,87 +744,40 @@ const Membership: React.FC = () => {
               </Button>
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-md border">
-              <Table className="min-w-[1500px]">
-                <TableHeader>
-                  <TableRow>
-                    <SortableTableHead label="Society" sortKey="society" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <SortableTableHead label="Flat" sortKey="flat" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <SortableTableHead label="Car" sortKey="car" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <SortableTableHead label="Membership Plan" sortKey="plan" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <SortableTableHead label="Offer" sortKey="offer" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <SortableTableHead label="Start date" sortKey="startDate" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <SortableTableHead label="End date" sortKey="endDate" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <SortableTableHead label="Completed" sortKey="completedWashes" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <SortableTableHead label="Scheduled" sortKey="scheduledWashes" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <SortableTableHead label="Amount" sortKey="amount" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <SortableTableHead label="Payment" sortKey="paymentStatus" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <SortableTableHead label="Status" sortKey="status" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
+            membershipRangeCards.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-300 py-10 text-center text-sm text-muted-foreground">
+                No customer memberships found.
+              </div>
+            ) : (
+              <div className="grid gap-4 lg:grid-cols-2">
+                {membershipRangeCards.map((range) => {
+                  const membership = range.membership;
+                  const completed = range.memberships.reduce(
+                    (sum, item) =>
+                      sum +
+                      Number(item.completedWashes ?? item.usedWashes ?? 0),
+                    0,
+                  );
+                  const scheduled = range.memberships.reduce(
+                    (sum, item) => sum + Number(item.reservedWashes ?? 0),
+                    0,
+                  );
+                  const amount = range.memberships.reduce(
+                    (sum, item) => sum + Number(item.totalAmount || 0),
+                    0,
+                  );
 
-                <TableBody>
-                  {filteredMemberships.length === 0 ? (
-                    <TableRow>
-                      <TableCell
-                        colSpan={13}
-                        className="h-24 text-center text-muted-foreground"
-                      >
-                        No customer memberships found.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    filteredMemberships.map((membership) => (
-                      <TableRow key={membership._id}>
-                        <TableCell className="font-medium">
-                          {getSocietyName(membership)}
-                        </TableCell>
-
-                        <TableCell>{getFlatName(membership)}</TableCell>
-
-                        <TableCell>{getCarName(membership)}</TableCell>
-
-                        <TableCell>{getPlanName(membership)}</TableCell>
-                        <TableCell>{getOfferName(membership)}</TableCell>
-
-                        <TableCell className="whitespace-nowrap">{formatDate(membership.startDate)}</TableCell>
-                        <TableCell className="whitespace-nowrap">{formatDate(membership.endDate)}</TableCell>
-                        <TableCell>{membership.completedWashes ?? membership.usedWashes ?? 0}</TableCell>
-                        <TableCell>{membership.reservedWashes ?? 0}</TableCell>
-
-                        <TableCell className="font-semibold">
-                          ₹
-                          {Number(membership.totalAmount || 0).toLocaleString(
-                            "en-IN"
-                          )}
-                        </TableCell>
-
-                        <TableCell>
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${paymentClass(
-                              membership.paymentStatus
-                            )}`}
-                          >
-                            {membership.paymentStatus}
-                          </span>
-                        </TableCell>
-
-                        <TableCell>
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${statusClass(
-                              membership.status
-                            )}`}
-                          >
-                            {membership.status}
-                          </span>
-                        </TableCell>
-
-                        <TableCell>
-                          <div className="flex justify-end gap-1">
-                            <SupportWriteAction>
-                            {membership.paymentStatus !== "Paid" &&
-                              membership.status === "Pending" && (
+                  return (
+                    <Card key={`${range.key}-${range.startDate}`} className="border-slate-200 shadow-sm">
+                      <CardContent className="p-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-slate-900">{getPlanName(membership)}</p>
+                            <p className="mt-1 text-xs text-slate-500">{getOfferName(membership)}</p>
+                          </div>
+                          <SupportWriteAction>
+                            <div className="flex shrink-0 gap-1">
+                              {membership.paymentStatus !== "Paid" && membership.status === "Pending" ? (
                                 <IconActionButton
                                   label="Record Cash / UPI"
                                   disabled={offlinePaymentState.isLoading}
@@ -784,31 +788,44 @@ const Membership: React.FC = () => {
                                     setOfflinePaymentOpen(true);
                                   }}
                                 ><CreditCard className="h-4 w-4" /></IconActionButton>
-                              )}
-                            <IconActionButton
-                              label="View Customer Membership"
-                              onClick={() => openViewForm(membership)}
-                            ><Eye className="h-4 w-4" /></IconActionButton>
+                              ) : null}
+                              <IconActionButton label="View Customer Membership" onClick={() => openViewForm(membership)}><Eye className="h-4 w-4" /></IconActionButton>
+                              <IconActionButton label="Edit Customer Membership" onClick={() => openEditForm(membership)}><Pencil className="h-4 w-4" /></IconActionButton>
+                              <RequestSoftDeleteAction targetType="membership" targetId={membership._id} recordLabel={`Membership ${membership._id}`} />
+                            </div>
+                          </SupportWriteAction>
+                        </div>
 
-                            <IconActionButton
-                              label="Edit Customer Membership"
-                              onClick={() => openEditForm(membership)}
-                            ><Pencil className="h-4 w-4" /></IconActionButton>
+                        <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3">
+                          <div><p className="text-xs text-slate-500">Society</p><p className="mt-1 text-sm font-medium">{getSocietyName(membership)}</p></div>
+                          <div><p className="text-xs text-slate-500">Flat</p><p className="mt-1 text-sm font-medium">{getFlatName(membership)}</p></div>
+                          <div className="col-span-2"><p className="text-xs text-slate-500">Car</p><p className="mt-1 text-sm font-medium">{getCarName(membership)}</p></div>
+                        </div>
 
-                            <RequestSoftDeleteAction
-                              targetType="membership"
-                              targetId={membership._id}
-                              recordLabel={`Membership ${membership._id}`}
-                            />
-                            </SupportWriteAction>
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-3">
+                          <div>
+                            <p className="text-xs text-slate-500">Validity range</p>
+                            <p className="mt-1 text-sm font-semibold text-slate-900">
+                              {formatDate(range.startDate)} — {formatDate(range.endDate)}
+                            </p>
                           </div>
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </div>
+                          <div className="text-right">
+                            <p className="text-xs text-slate-500">Amount</p>
+                            <p className="mt-1 text-sm font-semibold">₹{amount.toLocaleString("en-IN")}</p>
+                          </div>
+                        </div>
+
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${paymentClass(membership.paymentStatus)}`}>{membership.paymentStatus}</span>
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusClass(membership.status)}`}>{membership.status}</span>
+                          <span className="text-xs text-slate-500">{completed} completed · {scheduled} scheduled</span>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            )
           )}
 
           {isFetching && !isLoading && (

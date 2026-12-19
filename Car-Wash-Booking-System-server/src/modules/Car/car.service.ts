@@ -110,12 +110,6 @@ const ensureSocietyAndFlat = async (
     throw new Error("Flat not found in selected Society");
   }
 
-  if (
-    role === "CUSTOMER" &&
-    flat.verificationStatus !== "VERIFIED"
-  ) {
-    throw new Error("Selected Flat is not verified by admin yet");
-  }
 };
 
 const populateCar = (query: any) =>

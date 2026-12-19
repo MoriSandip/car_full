@@ -1,6 +1,7 @@
 import mongoose, { Types } from "mongoose";
 import AppError from "../../app/errors/AppError";
 import Booking from "../Booking/booking.model";
+import { BookingService } from "../Booking/booking.service";
 import { Attendance } from "../Attendance/attendance.model";
 import { Worker } from "./worker.model";
 import { User } from "../Auth/auth.model";
@@ -137,7 +138,15 @@ const notifyLeaveEvent = async (
 
 const createLeaveRequest = async (
   workerId: string,
-  payload: { startDate: string; endDate: string; leaveType: "Paid" | "Unpaid"; halfDay?: boolean; reason: string },
+  payload: {
+    startDate: string;
+    endDate: string;
+    leaveType: "Paid" | "Unpaid";
+    halfDay?: boolean;
+    reason: string;
+    requestType?: "Leave" | "TaskPause";
+    bookingId?: string;
+  },
 ) => {
   const start = parseDate(payload.startDate);
   const end = parseDate(payload.endDate);
@@ -154,6 +163,21 @@ const createLeaveRequest = async (
   }
   if (payload.halfDay && payload.startDate !== payload.endDate) {
     throw new AppError(400, "Half-day leave can only be requested for one day.");
+  }
+  if (payload.requestType === "TaskPause") {
+    if (!payload.bookingId || !Types.ObjectId.isValid(payload.bookingId)) {
+      throw new AppError(400, "A task pause request requires a valid booking ID.");
+    }
+    const booking = await Booking.findOne({
+      _id: payload.bookingId,
+      workerId: new Types.ObjectId(workerId),
+      isDeleted: false,
+    }).select("_id bookingDate");
+    if (!booking) {
+      throw new AppError(404, "Assigned task not found.");
+    }
+    payload.startDate = booking.bookingDate.toISOString().slice(0, 10);
+    payload.endDate = payload.startDate;
   }
   const overlap = await LeaveRequest.exists({
     workerId,
@@ -186,6 +210,7 @@ const listLeaves = async (
     .where(statusFilter ? { status: statusFilter } : {})
     .populate("workerId", "name email phone")
     .populate("reviewedBy", "name")
+    .populate("bookingId", "bookingDate bookingTime serviceNameSnapshot societyId flatId carId")
     .sort({ createdAt: -1 })
     .lean();
   if (workerId) return leaves;
@@ -252,7 +277,13 @@ const listLeaves = async (
 const reviewLeave = async (
   leaveId: string,
   adminId: string,
-  payload: { decision: "Approved" | "Rejected"; leaveType?: "Paid" | "Unpaid"; reviewNote?: string; reassignments?: TReassignment[] },
+  payload: {
+    decision: "Approved" | "Rejected";
+    leaveType?: "Paid" | "Unpaid";
+    reviewNote?: string;
+    reassignments?: TReassignment[];
+    reschedules?: Array<{bookingId: string; bookingDate: string; bookingTime: string}>;
+  },
 ) => {
   if (!Types.ObjectId.isValid(leaveId) || !Types.ObjectId.isValid(adminId)) {
     throw new AppError(400, "Invalid leave or administrator ID.");
@@ -278,12 +309,36 @@ const reviewLeave = async (
       status: { $in: ["Pending", "Confirmed", "InProgress"] },
       isDeleted: false,
     }).select("_id bookingDate workerId");
+    if (leave.requestType === "TaskPause" && (payload.reschedules ?? []).length) {
+      const rescheduleIds = payload.reschedules!.map((item) => item.bookingId);
+      if (new Set(rescheduleIds).size !== rescheduleIds.length) {
+        throw new AppError(400, "A task can only be rescheduled once.");
+      }
+      for (const reschedule of payload.reschedules!) {
+        if (!bookings.some((booking) => String(booking._id) === reschedule.bookingId)) {
+          throw new AppError(400, "Reschedule includes a task outside this pause request.");
+        }
+        await BookingService.updateBooking(
+          reschedule.bookingId,
+          {
+            bookingDate: reschedule.bookingDate,
+            bookingTime: reschedule.bookingTime,
+            remarks: "Rescheduled by administrator after worker task pause request.",
+          },
+          undefined,
+          adminId,
+        );
+      }
+    }
     const assignments = payload.reassignments ?? [];
     const assignmentMap = new Map(assignments.map((item) => [item.bookingId, item.workerId]));
     if (new Set(assignments.map((item) => item.bookingId)).size !== assignments.length) {
       throw new AppError(400, "A booking can only have one replacement assignment.");
     }
-    if (bookings.some((booking) => !assignmentMap.has(String(booking._id)))) {
+    if (
+      !(payload.reschedules ?? []).length &&
+      bookings.some((booking) => !assignmentMap.has(String(booking._id)))
+    ) {
       throw new AppError(400, "Reassign every active booking on the leave dates before approval.");
     }
     if (assignments.some((item) => !bookings.some((booking) => String(booking._id) === item.bookingId))) {
