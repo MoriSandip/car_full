@@ -45,50 +45,42 @@ const ApiRequestUi = () => {
 
   if (mode === 'loading') {
     return (
-      <Modal
-        visible
-        transparent
-        animationType={reduceMotion ? 'none' : 'fade'}
-        statusBarTranslucent
-        onRequestClose={() => undefined}
+      <View
+        pointerEvents="auto"
+        accessibilityViewIsModal
+        style={styles.loadingOverlay}
       >
-        <View accessibilityViewIsModal style={styles.loadingOverlay}>
+        <View
+          style={[
+            styles.loaderCard,
+            {backgroundColor: palette.surface},
+          ]}
+          accessibilityRole="progressbar"
+          accessibilityLabel="Request in progress"
+        >
           <View
             style={[
-              styles.loaderCard,
-              {backgroundColor: palette.surface},
+              styles.loaderIcon,
+              {backgroundColor: palette.paleBlue},
             ]}
-            accessibilityRole="progressbar"
-            accessibilityLabel="Request in progress"
           >
-            <View
-              style={[
-                styles.loaderIcon,
-                {backgroundColor: palette.paleBlue},
-              ]}
-            >
-              <Feather name="droplet" size={22} color={palette.primary} />
-            </View>
-            <MotionAwareActivityIndicator
-              size="small"
-              color={palette.primary}
-              accessibilityLabel="Request in progress"
-            />
-            <View style={styles.loaderCopy}>
-              <Text
-                style={[styles.loaderTitle, {color: palette.ink}]}
-              >
-                CarWash
-              </Text>
-              <Text
-                style={[styles.loaderText, {color: palette.muted}]}
-              >
-                {translateText(language, 'Please wait...')}
-              </Text>
-            </View>
+            <Feather name="droplet" size={22} color={palette.primary} />
+          </View>
+          <MotionAwareActivityIndicator
+            size="small"
+            color={palette.primary}
+            accessibilityLabel="Request in progress"
+          />
+          <View style={styles.loaderCopy}>
+            <Text style={[styles.loaderTitle, {color: palette.ink}]}>
+              CarWash
+            </Text>
+            <Text style={[styles.loaderText, {color: palette.muted}]}>
+              {translateText(language, 'Please wait...')}
+            </Text>
           </View>
         </View>
-      </Modal>
+      </View>
     );
   }
 
@@ -237,8 +229,10 @@ const ApiRequestUi = () => {
 const styles = StyleSheet.create({
   loadingOverlay: {
     ...StyleSheet.absoluteFill,
+    alignItems: 'center',
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(15, 23, 42, 0.42)',
+    paddingBottom: 12,
+    backgroundColor: 'rgba(15, 23, 42, 0.24)',
   },
   outcomeOverlay: {
     ...StyleSheet.absoluteFill,
@@ -315,15 +309,14 @@ const styles = StyleSheet.create({
   cancelText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
   confirmText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
   loaderCard: {
-    width: '100%',
-    minHeight: 92,
+    width: '92%',
+    minHeight: 64,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 18,
     paddingVertical: 16,
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
+    borderRadius: 12,
     backgroundColor: '#FFFFFF',
   },
   loaderIcon: {

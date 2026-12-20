@@ -40,6 +40,7 @@ import {
   MAX_IMAGE_UPLOAD_DATA_URL_LENGTH,
   photoPickerOptions,
 } from '../../utils/mobile-image';
+import MotionAwareActivityIndicator from '../../components/mobile/motion-aware-activity-indicator';
 
 const errorMessage = (error: unknown) => {
   const value = error as { data?: { message?: string }; message?: string };
@@ -397,6 +398,10 @@ const WorkerAttendanceScreen = () => {
                 accessibilityLabel={
                   verifyingLocation ? 'Verifying location' : 'Verify location'
                 }
+                accessibilityState={{
+                  disabled: verifyingLocation || mutation.isLoading,
+                  busy: verifyingLocation,
+                }}
                 disabled={verifyingLocation || mutation.isLoading}
                 onPress={verifyLocation}
                 style={[
@@ -404,11 +409,15 @@ const WorkerAttendanceScreen = () => {
                   (verifyingLocation || mutation.isLoading) &&
                     styles.disabledButton,
                 ]}>
-                <Feather
-                  name={verifyingLocation ? 'loader' : 'crosshair'}
-                  size={16}
-                  color={colors.primaryDark}
-                />
+                {verifyingLocation ? (
+                  <MotionAwareActivityIndicator color={colors.primaryDark} />
+                ) : (
+                  <Feather
+                    name="crosshair"
+                    size={16}
+                    color={colors.primaryDark}
+                  />
+                )}
                 <Text style={styles.verifyButtonText}>
                   {verifyingLocation ? 'Checking...' : 'Verify'}
                 </Text>

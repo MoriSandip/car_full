@@ -45,6 +45,8 @@ import {
 } from '../../store/auth.api';
 import { AppRole, setCredentials } from '../../store/auth.slice';
 import { useMobileSettings } from '../../settings/mobile-settings';
+import {useLoadingPress} from '../../components/mobile/use-loading-press';
+import MotionAwareActivityIndicator from '../../components/mobile/motion-aware-activity-indicator';
 
 const readError = (error: unknown) => {
   const response = error as {
@@ -355,6 +357,16 @@ const AuthScreen = ({
       setError(readError(requestError));
     }
   };
+  const resendLoginAction = useLoadingPress(
+    handleResendLoginOtp,
+    resendLoginOtpState.isLoading,
+    isOtpLoading || loginResendSeconds > 0,
+  );
+  const resendPasswordAction = useLoadingPress(
+    handleResendPasswordOtp,
+    resendPasswordOtpState.isLoading,
+    isLoading || resetResendSeconds > 0,
+  );
 
   const handleVerifyPasswordOtp = async () => {
     setError('');
@@ -796,14 +808,22 @@ const AuthScreen = ({
                     />
                     <TouchableOpacity
                       accessibilityRole="button"
-                      disabled={isOtpLoading || loginResendSeconds > 0}
-                      onPress={handleResendLoginOtp}
+                      accessibilityState={{
+                        disabled: resendLoginAction.isDisabled,
+                        busy: resendLoginAction.isLoading,
+                      }}
+                      disabled={resendLoginAction.isDisabled}
+                      onPress={resendLoginAction.onPress}
                     >
-                      <Text style={styles.footerLink}>
-                        {loginResendSeconds > 0
-                          ? `Resend code in ${loginResendSeconds}s`
-                          : 'Resend code'}
-                      </Text>
+                      {resendLoginAction.isLoading ? (
+                        <MotionAwareActivityIndicator color={palette.primary} />
+                      ) : (
+                        <Text style={styles.footerLink}>
+                          {loginResendSeconds > 0
+                            ? `Resend code in ${loginResendSeconds}s`
+                            : 'Resend code'}
+                        </Text>
+                      )}
                     </TouchableOpacity>
                   </>
                 )}
@@ -972,14 +992,22 @@ const AuthScreen = ({
               {codeSent && !resetToken ? (
                 <TouchableOpacity
                   accessibilityRole="button"
-                  disabled={isLoading || resetResendSeconds > 0}
-                  onPress={handleResendPasswordOtp}
+                  accessibilityState={{
+                    disabled: resendPasswordAction.isDisabled,
+                    busy: resendPasswordAction.isLoading,
+                  }}
+                  disabled={resendPasswordAction.isDisabled}
+                  onPress={resendPasswordAction.onPress}
                 >
-                  <Text style={styles.footerLink}>
-                    {resetResendSeconds > 0
-                      ? `Resend code in ${resetResendSeconds}s`
-                      : 'Resend code'}
-                  </Text>
+                  {resendPasswordAction.isLoading ? (
+                    <MotionAwareActivityIndicator color={palette.primary} />
+                  ) : (
+                    <Text style={styles.footerLink}>
+                      {resetResendSeconds > 0
+                        ? `Resend code in ${resetResendSeconds}s`
+                        : 'Resend code'}
+                    </Text>
+                  )}
                 </TouchableOpacity>
               ) : null}
             </View>

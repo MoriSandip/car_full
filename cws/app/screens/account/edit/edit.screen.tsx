@@ -11,17 +11,29 @@ import Feather from 'react-native-vector-icons/Feather';
 import { scale } from '../../../theme/scale';
 import { colors } from '../../../theme/colors';
 import { useEdit } from './edit.hook';
+import {useLoadingPress} from '../../../components/mobile/use-loading-press';
+import MotionAwareActivityIndicator from '../../../components/mobile/motion-aware-activity-indicator';
 
 const EditScreen = () => {
   const styles = createStyles();
   const { person } = assets;
   const { photo, selectImage, clearImage } = useEdit();
+  const selectImageAction = useLoadingPress(() => selectImage());
   const source = photo?.uri ? { uri: photo?.uri } : person;
   return (
     <View style={styles.container}>
       <HeaderComponent title="Edit Profile" hasBack />
       <ScrollView style={styles.main}>
-        <TouchableOpacity onPress={selectImage} style={styles.profileContainer}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityState={{
+            disabled: selectImageAction.isDisabled,
+            busy: selectImageAction.isLoading,
+          }}
+          disabled={selectImageAction.isDisabled}
+          onPress={selectImageAction.onPress}
+          style={styles.profileContainer}
+        >
           <RemoteImage
             source={source}
             style={styles.profileImage}
@@ -36,7 +48,11 @@ const EditScreen = () => {
             }
           />
           <View style={styles.editContainer}>
-            <Feather name="edit-3" size={scale(12)} color={colors.gray} />
+            {selectImageAction.isLoading ? (
+              <MotionAwareActivityIndicator color={colors.gray} />
+            ) : (
+              <Feather name="edit-3" size={scale(12)} color={colors.gray} />
+            )}
           </View>
           {renderMarginBottom(6)}
           <Text style={styles.title}>John Doe</Text>

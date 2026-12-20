@@ -95,7 +95,7 @@ describe('API request progress UI', () => {
     });
   });
 
-  it('shows a custom blocking loader while a request is pending', () => {
+  it('shows a dimmed bottom request overlay while a request is pending', () => {
     const finishRequest = beginApiRequest();
     let renderer: ReturnType<typeof ReactTestRenderer.create> | undefined;
 
@@ -103,12 +103,23 @@ describe('API request progress UI', () => {
       renderer = ReactTestRenderer.create(<ApiRequestUi />);
     });
 
-    expect(renderer?.root.findAllByType(Modal)).toHaveLength(1);
-    expect(renderer?.root.findByType(Modal).props.transparent).toBe(true);
-    expect(renderer?.root.findByType(Modal).props.visible).toBe(true);
+    expect(renderer?.root.findAllByType(Modal)).toHaveLength(0);
     expect(
       renderer?.root.findByProps({ accessibilityRole: 'progressbar' }),
     ).toBeDefined();
+    const loadingOverlay = renderer?.root.findByProps({
+      pointerEvents: 'auto',
+    });
+    expect(loadingOverlay).toBeDefined();
+    const loadingOverlayStyle = StyleSheet.flatten(
+      loadingOverlay?.props.style,
+    );
+    expect(
+      loadingOverlayStyle.justifyContent,
+    ).toBe('flex-end');
+    expect(loadingOverlayStyle.backgroundColor).toBe(
+      'rgba(15, 23, 42, 0.24)',
+    );
 
     ReactTestRenderer.act(() => {
       renderer?.unmount();

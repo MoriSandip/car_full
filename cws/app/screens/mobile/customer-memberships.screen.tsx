@@ -43,6 +43,8 @@ import {
 import {useGetMyCompanyFeaturesQuery} from '../../store/company.api';
 import { Membership, MembershipPlan, RelatedEntity } from '../../store/types';
 import { savePendingStripePayment } from '../../store/pending-payment';
+import {useLoadingPress} from '../../components/mobile/use-loading-press';
+import MotionAwareActivityIndicator from '../../components/mobile/motion-aware-activity-indicator';
 
 const idOf = (value: RelatedEntity | undefined) =>
   typeof value === 'string' ? value : value?._id ?? '';
@@ -247,6 +249,7 @@ const CustomerMembershipsScreen = () => {
       setError('Referral code could not be shared.');
     }
   };
+  const shareReferralAction = useLoadingPress(shareReferralCode);
 
   return (
     <Page
@@ -341,11 +344,26 @@ const CustomerMembershipsScreen = () => {
         ) : null}
         <TouchableOpacity
           accessibilityRole="button"
-          disabled={!referralQuery.data?.data?.code}
-          onPress={shareReferralCode}
+          accessibilityState={{
+            disabled:
+              shareReferralAction.isDisabled ||
+              !referralQuery.data?.data?.code,
+            busy: shareReferralAction.isLoading,
+          }}
+          disabled={
+            shareReferralAction.isDisabled ||
+            !referralQuery.data?.data?.code
+          }
+          onPress={shareReferralAction.onPress}
           style={styles.referralShareButton}>
-          <Feather name="share-2" size={15} color={colors.white} />
-          <Text style={styles.referralShareText}>Share referral code</Text>
+          {shareReferralAction.isLoading ? (
+            <MotionAwareActivityIndicator color={colors.white} />
+          ) : (
+            <>
+              <Feather name="share-2" size={15} color={colors.white} />
+              <Text style={styles.referralShareText}>Share referral code</Text>
+            </>
+          )}
         </TouchableOpacity>
       </Card>
       {!purchaseVisible && error ? (

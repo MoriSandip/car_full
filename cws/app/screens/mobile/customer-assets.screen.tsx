@@ -57,6 +57,8 @@ import {
   useUpdateCustomerCarMutation,
   useUpdateCustomerFlatMutation,
 } from '../../store/customer.api';
+import {useLoadingPress} from '../../components/mobile/use-loading-press';
+import MotionAwareActivityIndicator from '../../components/mobile/motion-aware-activity-indicator';
 import { Car, Flat, RelatedEntity, Society } from '../../store/types';
 import { useAppSelector } from '../../store/hooks';
 import { StackScreenProps } from '@react-navigation/stack';
@@ -2038,25 +2040,38 @@ const IconAction = ({
   onPress: () => void;
   disabled?: boolean;
   danger?: boolean;
-}) => (
-  <TouchableOpacity
-    accessibilityRole="button"
-    accessibilityLabel={label}
-    disabled={disabled}
-    onPress={onPress}
-    style={[
-      styles.iconAction,
-      danger && styles.iconActionDanger,
-      disabled && styles.iconActionDisabled,
-    ]}
-  >
-    <Feather
-      name={icon}
-      size={17}
-      color={danger ? colors.danger : colors.primary}
-    />
-  </TouchableOpacity>
-);
+}) => {
+  const action = useLoadingPress(onPress, false, disabled);
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{
+        disabled: action.isDisabled,
+        busy: action.isLoading,
+      }}
+      disabled={action.isDisabled}
+      onPress={action.onPress}
+      style={[
+        styles.iconAction,
+        danger && styles.iconActionDanger,
+        action.isDisabled && styles.iconActionDisabled,
+      ]}
+    >
+      {action.isLoading ? (
+        <MotionAwareActivityIndicator
+          color={danger ? colors.danger : colors.primary}
+        />
+      ) : (
+        <Feather
+          name={icon}
+          size={17}
+          color={danger ? colors.danger : colors.primary}
+        />
+      )}
+    </TouchableOpacity>
+  );
+};
 
 const label = (value: RelatedEntity) => {
   if (typeof value === 'string') return 'Registered location';

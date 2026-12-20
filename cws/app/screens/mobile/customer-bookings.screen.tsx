@@ -18,6 +18,7 @@ import {
   SearchFilterBar,
   TextField,
 } from '../../components/mobile/ui';
+import MotionAwareActivityIndicator from '../../components/mobile/motion-aware-activity-indicator';
 import {
   useCancelMonthlyBookingReminderMutation,
   useCreateMonthlyBookingReminderMutation,
@@ -62,6 +63,9 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
     useState<Booking | null>(null);
   const [monthlyReminderEndDate, setMonthlyReminderEndDate] = useState('');
   const [monthlyReminderError, setMonthlyReminderError] = useState('');
+  const [stoppingReminderId, setStoppingReminderId] = useState<string | null>(
+    null,
+  );
   const [monthlyReminderEndDateError, setMonthlyReminderEndDateError] =
     useState('');
   useEffect(() => {
@@ -81,7 +85,8 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
   const remindersQuery = useGetMyMonthlyBookingRemindersQuery();
   const [createMonthlyReminder, createReminderState] =
     useCreateMonthlyBookingReminderMutation();
-  const [cancelMonthlyReminder] = useCancelMonthlyBookingReminderMutation();
+  const [cancelMonthlyReminder, cancelReminderState] =
+    useCancelMonthlyBookingReminderMutation();
   const reminders = useMemo(
     () => remindersQuery.data?.data ?? [],
     [remindersQuery.data?.data],
@@ -174,6 +179,7 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
   };
   const stopMonthlyReminder = async (id: string) => {
     setMonthlyReminderError('');
+    setStoppingReminderId(id);
     try {
       await cancelMonthlyReminder(id).unwrap();
     } catch (error) {
@@ -181,6 +187,8 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
       setMonthlyReminderError(
         response.data?.message || 'Unable to stop monthly reminders.',
       );
+    } finally {
+      setStoppingReminderId(null);
     }
   };
 
@@ -290,10 +298,22 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
                   </View>
                   <TouchableOpacity
                     accessibilityRole="button"
+                    accessibilityState={{
+                      disabled: cancelReminderState.isLoading,
+                      busy:
+                        stoppingReminderId === reminder._id &&
+                        cancelReminderState.isLoading,
+                    }}
+                    disabled={cancelReminderState.isLoading}
                     onPress={() => stopMonthlyReminder(reminder._id)}
                     style={styles.stopReminderButton}
                   >
-                    <Text style={styles.stopReminderText}>Stop</Text>
+                    {stoppingReminderId === reminder._id &&
+                    cancelReminderState.isLoading ? (
+                      <MotionAwareActivityIndicator color={colors.danger} />
+                    ) : (
+                      <Text style={styles.stopReminderText}>Stop</Text>
+                    )}
                   </TouchableOpacity>
                 </View>
               </ListItemEntrance>

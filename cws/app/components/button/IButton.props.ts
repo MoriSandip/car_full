@@ -7,4 +7,6 @@ export interface IButtonProps {
   buttonStyles?: ViewStyle;
   textStyles?: TextStyle;
   component?: JSX.Element;
+  loading?: boolean;
+  disabled?: boolean;
 }

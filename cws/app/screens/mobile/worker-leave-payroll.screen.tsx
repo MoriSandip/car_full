@@ -20,6 +20,7 @@ import {
   SegmentedTabs,
   TextField,
 } from '../../components/mobile/ui';
+import MotionAwareActivityIndicator from '../../components/mobile/motion-aware-activity-indicator';
 import {
   useCancelLeaveMutation,
   useGetMyLeavesQuery,
@@ -72,6 +73,7 @@ const WorkerLeavePayrollScreen = ({
     useState<LeaveStatusFilter>(status);
   const [search, setSearch] = useState('');
   const [filterVisible, setFilterVisible] = useState(false);
+  const [cancelingLeaveId, setCancelingLeaveId] = useState<string | null>(null);
   const leavesQuery = useGetMyLeavesQuery();
   const [requestLeave, requestState] = useRequestLeaveMutation();
   const [cancelLeave, cancelState] = useCancelLeaveMutation();
@@ -145,10 +147,13 @@ const WorkerLeavePayrollScreen = ({
 
   const cancel = async (id: string) => {
     setError('');
+    setCancelingLeaveId(id);
     try {
       await cancelLeave(id).unwrap();
     } catch (requestError) {
       setError(errorText(requestError));
+    } finally {
+      setCancelingLeaveId(null);
     }
   };
 
@@ -255,14 +260,33 @@ const WorkerLeavePayrollScreen = ({
                 <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityLabel={`Cancel leave request for ${leave.startDate}`}
+                  accessibilityState={{
+                    disabled: cancelState.isLoading,
+                    busy:
+                      cancelState.isLoading &&
+                      cancelingLeaveId === leave._id,
+                  }}
                   disabled={cancelState.isLoading}
                   onPress={() => cancel(leave._id)}
                   style={[
                     styles.cancelButton,
                     cancelState.isLoading && styles.disabled,
                   ]}>
-                  <Feather name="x-circle" size={16} color={colors.danger} />
-                  <Text style={styles.cancelButtonText}>Cancel request</Text>
+                  {cancelState.isLoading &&
+                  cancelingLeaveId === leave._id ? (
+                    <MotionAwareActivityIndicator color={colors.danger} />
+                  ) : (
+                    <>
+                      <Feather
+                        name="x-circle"
+                        size={16}
+                        color={colors.danger}
+                      />
+                      <Text style={styles.cancelButtonText}>
+                        Cancel request
+                      </Text>
+                    </>
+                  )}
                 </TouchableOpacity>
               ) : null}
             </Card>

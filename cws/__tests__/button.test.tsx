@@ -35,4 +35,55 @@ describe('action buttons', () => {
 
     ReactTestRenderer.act(() => renderer?.unmount());
   });
+
+  it('shows loading and ignores repeat taps until an async action settles', async () => {
+    let finishAction: (() => void) | undefined;
+    const pendingAction = new Promise<void>(resolve => {
+      finishAction = resolve;
+    });
+    const onPress = jest.fn(() => pendingAction);
+    let renderer: ReactTestRenderer.ReactTestRenderer | undefined;
+
+    ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(
+        <Button text="Continue" onPress={onPress} />,
+      );
+    });
+
+    const button = renderer?.root.findByProps({
+      accessibilityRole: 'button',
+    });
+    ReactTestRenderer.act(() => {
+      button?.props.onPress({});
+    });
+
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(button?.props.accessibilityState).toEqual({
+      disabled: true,
+      busy: true,
+    });
+    expect(
+      renderer?.root.findByProps({
+        accessibilityRole: 'progressbar',
+        accessibilityLabel: 'Loading',
+      }),
+    ).toBeDefined();
+
+    ReactTestRenderer.act(() => {
+      button?.props.onPress({});
+    });
+    expect(onPress).toHaveBeenCalledTimes(1);
+
+    await ReactTestRenderer.act(async () => {
+      finishAction?.();
+      await pendingAction;
+      await Promise.resolve();
+    });
+    expect(button?.props.accessibilityState).toEqual({
+      disabled: false,
+      busy: false,
+    });
+
+    ReactTestRenderer.act(() => renderer?.unmount());
+  });
 });

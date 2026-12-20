@@ -26,6 +26,7 @@ import {
   SegmentedTabs,
   TextField,
 } from '../../components/mobile/ui';
+import MotionAwareActivityIndicator from '../../components/mobile/motion-aware-activity-indicator';
 import {
   useCreateCashReceiptLinkMutation,
   useGetMyPaymentTransactionsQuery,
@@ -315,12 +316,22 @@ const PaymentRow = ({
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Download cash receipt PDF"
+            accessibilityState={{
+              disabled: receiptDisabled,
+              busy: receiptDisabled,
+            }}
             disabled={receiptDisabled}
             onPress={() => onReceipt(booking._id)}
             style={[styles.receiptButton, receiptDisabled && styles.disabled]}
           >
-            <Feather name="download" size={15} color={colors.white} />
-            <Text style={styles.receiptText}>Download receipt</Text>
+            {receiptDisabled ? (
+              <MotionAwareActivityIndicator color={colors.white} />
+            ) : (
+              <>
+                <Feather name="download" size={15} color={colors.white} />
+                <Text style={styles.receiptText}>Download receipt</Text>
+              </>
+            )}
           </TouchableOpacity>
         ) : null}
       </Card>

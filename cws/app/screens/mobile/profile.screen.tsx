@@ -28,6 +28,8 @@ import {NavigationProp, useNavigation} from '@react-navigation/native';
 import {NavigatorParamList} from '../../navigators/navigation-route';
 import {useLogoutMutation} from '../../store/auth.api';
 import {requestApiConfirmation} from '../../store/request-ui';
+import {useLoadingPress} from '../../components/mobile/use-loading-press';
+import MotionAwareActivityIndicator from '../../components/mobile/motion-aware-activity-indicator';
 
 const ProfileScreen = () => {
   const navigation =
@@ -438,46 +440,59 @@ const ProfileActionRow = ({
   danger?: boolean;
   disabled?: boolean;
   divider?: boolean;
-}) => (
-  <TouchableOpacity
-    accessibilityRole="button"
-    accessibilityLabel={title}
-    onPress={onPress}
-    disabled={disabled}
-    activeOpacity={0.78}
-    style={[
-      styles.profileActionRow,
-      divider && styles.profileActionDivider,
-      disabled && styles.buttonDisabled,
-    ]}>
-    <View
+}) => {
+  const action = useLoadingPress(onPress, false, disabled);
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{
+        disabled: action.isDisabled,
+        busy: action.isLoading,
+      }}
+      onPress={action.onPress}
+      disabled={action.isDisabled}
+      activeOpacity={0.78}
       style={[
-        styles.actionIcon,
-        {backgroundColor: danger ? colors.dangerSoft : colors.paleBlue},
+        styles.profileActionRow,
+        divider && styles.profileActionDivider,
+        action.isDisabled && styles.buttonDisabled,
       ]}>
-      <Feather
-        name={icon}
-        size={18}
-        color={danger ? colors.danger : colors.primary}
-      />
-    </View>
-    <View style={styles.actionCopy}>
-      <Text
+      <View
         style={[
-          styles.actionTitle,
-          danger && styles.actionTitleDanger,
+          styles.actionIcon,
+          {backgroundColor: danger ? colors.dangerSoft : colors.paleBlue},
         ]}>
-        {title}
-      </Text>
-      <Text style={styles.actionDescription}>{description}</Text>
-    </View>
-    <Feather
-      name="chevron-right"
-      size={18}
-      color={danger ? colors.danger : colors.muted}
-    />
-  </TouchableOpacity>
-);
+        <Feather
+          name={icon}
+          size={18}
+          color={danger ? colors.danger : colors.primary}
+        />
+      </View>
+      <View style={styles.actionCopy}>
+        <Text
+          style={[
+            styles.actionTitle,
+            danger && styles.actionTitleDanger,
+          ]}>
+          {title}
+        </Text>
+        <Text style={styles.actionDescription}>{description}</Text>
+      </View>
+      {action.isLoading ? (
+        <MotionAwareActivityIndicator
+          color={danger ? colors.danger : colors.muted}
+        />
+      ) : (
+        <Feather
+          name="chevron-right"
+          size={18}
+          color={danger ? colors.danger : colors.muted}
+        />
+      )}
+    </TouchableOpacity>
+  );
+};
 
 const styles = StyleSheet.create({
   page: {paddingTop: 16, gap: 18},

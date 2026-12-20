@@ -45,6 +45,7 @@ import { translateText } from '../../settings/translations';
 import {useMobilePalette} from '../../theme/mobile-theme';
 import {motion, useReducedMotion} from './motion';
 import MotionAwareActivityIndicator from './motion-aware-activity-indicator';
+import {useLoadingPress} from './use-loading-press';
 
 const palette = mobileTheme.colors;
 const spacing = mobileTheme.spacing;
@@ -1484,17 +1485,20 @@ export const ActionButton = ({
   title,
   onPress,
   disabled,
+  loading = false,
   variant = 'primary',
   style,
 }: {
   title: string;
   onPress: TouchableOpacityProps['onPress'];
   disabled?: boolean;
+  loading?: boolean;
   variant?: 'primary' | 'secondary' | 'danger';
   style?: StyleProp<ViewStyle>;
 }) => {
   const { palette: themePalette, language } = useMobileSettings();
   const reduceMotion = useReducedMotion();
+  const action = useLoadingPress(onPress, loading, disabled);
   const scale = React.useRef(new Animated.Value(1)).current;
   React.useEffect(() => () => scale.stopAnimation(), [scale]);
   const animateScale = (toValue: number) => {
@@ -1512,8 +1516,12 @@ export const ActionButton = ({
   return (
   <AnimatedTouchableOpacity
     accessibilityRole="button"
-    onPress={onPress}
-    disabled={disabled}
+    accessibilityState={{
+      disabled: action.isDisabled,
+      busy: action.isLoading,
+    }}
+    onPress={action.onPress}
+    disabled={action.isDisabled}
     activeOpacity={0.82}
     onPressIn={() => animateScale(0.98)}
     onPressOut={() => animateScale(1)}
@@ -1531,20 +1539,24 @@ export const ActionButton = ({
         styles.buttonDanger,
         { backgroundColor: themePalette.danger },
       ],
-      disabled && styles.buttonDisabled,
+      action.isDisabled && styles.buttonDisabled,
       {transform: [{scale}]},
       style,
       styles.actionButtonBlack,
     ]}
   >
-    <Text
-      style={[
-        styles.buttonText,
-        styles.actionButtonTextWhite,
-      ]}
-    >
-      {translateText(language, title)}
-    </Text>
+    {action.isLoading ? (
+      <View style={styles.actionLoadingContent}>
+        <MotionAwareActivityIndicator color={themePalette.white} />
+        <Text style={[styles.buttonText, styles.actionButtonTextWhite]}>
+          {translateText(language, title)}
+        </Text>
+      </View>
+    ) : (
+      <Text style={[styles.buttonText, styles.actionButtonTextWhite]}>
+        {translateText(language, title)}
+      </Text>
+    )}
   </AnimatedTouchableOpacity>
   );
 };
@@ -1553,17 +1565,20 @@ export const UploadActionButton = ({
   title,
   onPress,
   disabled,
+  loading = false,
   variant = 'primary',
   style,
 }: {
   title: string;
   onPress: TouchableOpacityProps['onPress'];
   disabled?: boolean;
+  loading?: boolean;
   variant?: 'primary' | 'secondary' | 'danger';
   style?: StyleProp<ViewStyle>;
 }) => {
   const { palette: themePalette, language } = useMobileSettings();
   const reduceMotion = useReducedMotion();
+  const action = useLoadingPress(onPress, loading, disabled);
   const scale = React.useRef(new Animated.Value(1)).current;
 
   React.useEffect(() => () => scale.stopAnimation(), [scale]);
@@ -1585,8 +1600,12 @@ export const UploadActionButton = ({
   return (
     <AnimatedTouchableOpacity
       accessibilityRole="button"
-      onPress={onPress}
-      disabled={disabled}
+      accessibilityState={{
+        disabled: action.isDisabled,
+        busy: action.isLoading,
+      }}
+      onPress={action.onPress}
+      disabled={action.isDisabled}
       activeOpacity={0.82}
       onPressIn={() => animateScale(0.98)}
       onPressOut={() => animateScale(1)}
@@ -1598,16 +1617,16 @@ export const UploadActionButton = ({
           borderColor: themePalette.primary,
           borderRadius: 6,
         },
-        disabled && styles.buttonDisabled,
+        action.isDisabled && styles.buttonDisabled,
         { transform: [{ scale }] },
         style,
       ]}
     >
-      <Feather
-        name="upload"
-        size={18}
-        color={themePalette.primary}
-      />
+      {action.isLoading ? (
+        <MotionAwareActivityIndicator color={themePalette.primary} />
+      ) : (
+        <Feather name="upload" size={18} color={themePalette.primary} />
+      )}
       <Text
         style={[
           styles.buttonText,
@@ -1625,6 +1644,7 @@ export const IconActionButton = ({
   icon,
   onPress,
   disabled = false,
+  loading = false,
   variant = 'secondary',
   style,
 }: {
@@ -1632,10 +1652,12 @@ export const IconActionButton = ({
   icon: React.ComponentProps<typeof Feather>['name'];
   onPress: TouchableOpacityProps['onPress'];
   disabled?: boolean;
+  loading?: boolean;
   variant?: 'primary' | 'secondary' | 'danger';
   style?: StyleProp<ViewStyle>;
 }) => {
   const {palette: themePalette, language} = useMobileSettings();
+  const action = useLoadingPress(onPress, loading, disabled);
   const iconColor =
     variant === 'danger' ? themePalette.danger : themePalette.primaryDark;
   const buttonColors =
@@ -1657,19 +1679,26 @@ export const IconActionButton = ({
     <TouchableOpacity
       accessibilityRole="button"
       accessibilityLabel={translateText(language, accessibilityLabel)}
-      accessibilityState={{disabled}}
-      disabled={disabled}
-      onPress={onPress}
+      accessibilityState={{
+        disabled: action.isDisabled,
+        busy: action.isLoading,
+      }}
+      disabled={action.isDisabled}
+      onPress={action.onPress}
       activeOpacity={0.76}
       hitSlop={6}
       style={[
         styles.iconActionButton,
         buttonColors,
-        disabled && styles.iconActionButtonDisabled,
+        action.isDisabled && styles.iconActionButtonDisabled,
         style,
       ]}
     >
-      <Feather name={icon} size={19} color={iconColor} />
+      {action.isLoading ? (
+        <MotionAwareActivityIndicator color={iconColor} />
+      ) : (
+        <Feather name={icon} size={19} color={iconColor} />
+      )}
     </TouchableOpacity>
   );
 };
@@ -2364,6 +2393,16 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     color: palette.primary,
   },
+  page: {
+    flexGrow: 1,
+    padding: spacing.lg,
+    paddingBottom: 120,
+    gap: spacing.md,
+  },
+  pageCompact: {
+    paddingHorizontal: spacing.md,
+  },
+  pageHeader: { width: '100%', gap: spacing.md },
   avatar: {
     width: 40,
     height: 40,
@@ -2379,16 +2418,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: palette.primaryDark,
   },
-  page: {
-    flexGrow: 1,
-    padding: spacing.lg,
-    paddingBottom: 120,
-    gap: spacing.md,
-  },
-  pageCompact: {
-    paddingHorizontal: spacing.md,
-  },
-  pageHeader: { width: '100%', gap: spacing.md },
   titleBlock: { gap: spacing.xs, marginBottom: spacing.xs },
   title: {
     fontSize: typography.display,
@@ -2546,6 +2575,12 @@ const styles = StyleSheet.create({
   buttonDanger: { backgroundColor: palette.danger },
   buttonDisabled: { opacity: 0.5 },
   buttonText: { color: palette.surface, fontSize: 16, fontWeight: '800' },
+  actionLoadingContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
   message: {
     padding: 10,
     borderRadius: radius.md,

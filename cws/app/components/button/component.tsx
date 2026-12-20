@@ -3,6 +3,8 @@ import {Animated, TouchableOpacity, Text} from 'react-native';
 import {createStyles} from './button.styles';
 import {IButtonProps} from './IButton.props';
 import {motion, useReducedMotion} from '../mobile/motion';
+import MotionAwareActivityIndicator from '../mobile/motion-aware-activity-indicator';
+import {useLoadingPress} from '../mobile/use-loading-press';
 
 const AnimatedTouchableOpacity =
   Animated.createAnimatedComponent(TouchableOpacity);
@@ -13,9 +15,12 @@ const Button = ({
   buttonStyles,
   onPress,
   component,
+  loading = false,
+  disabled = false,
 }: IButtonProps) => {
   const styles = createStyles();
   const reduceMotion = useReducedMotion();
+  const action = useLoadingPress(onPress, loading, disabled);
   const scale = useRef(new Animated.Value(1)).current;
   useEffect(() => () => scale.stopAnimation(), [scale]);
   const animateScale = (toValue: number) => {
@@ -30,7 +35,12 @@ const Button = ({
   return (
     <AnimatedTouchableOpacity
       accessibilityRole="button"
-      onPress={onPress}
+      accessibilityState={{
+        disabled: action.isDisabled,
+        busy: action.isLoading,
+      }}
+      onPress={action.onPress}
+      disabled={action.isDisabled}
       activeOpacity={1}
       onPressIn={() => animateScale(0.98)}
       onPressOut={() => animateScale(1)}
@@ -41,7 +51,11 @@ const Button = ({
         styles.containerBlack,
       ]}
     >
-      {component}
+      {action.isLoading ? (
+        <MotionAwareActivityIndicator color="#FFFFFF" />
+      ) : (
+        component
+      )}
       <Text style={[styles.text, textStyles, styles.textWhite]}>{text}</Text>
     </AnimatedTouchableOpacity>
   );

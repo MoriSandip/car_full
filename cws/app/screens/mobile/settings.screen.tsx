@@ -11,6 +11,8 @@ import { useMobileSettings } from '../../settings/mobile-settings';
 import { requestApiConfirmation } from '../../store/request-ui';
 import { useLogoutMutation } from '../../store/auth.api';
 import { logout } from '../../store/store';
+import {useLoadingPress} from '../../components/mobile/use-loading-press';
+import MotionAwareActivityIndicator from '../../components/mobile/motion-aware-activity-indicator';
 
 const SettingsScreen = () => {
   const {
@@ -32,6 +34,7 @@ const SettingsScreen = () => {
       await logout();
     }
   };
+  const logoutAction = useLoadingPress(handleLogout);
 
   return (
     <Page contentStyle={styles.page}>
@@ -159,14 +162,23 @@ const SettingsScreen = () => {
         </View>
         <TouchableOpacity
           accessibilityRole="button"
-          onPress={handleLogout}
+          accessibilityState={{
+            disabled: logoutAction.isDisabled,
+            busy: logoutAction.isLoading,
+          }}
+          disabled={logoutAction.isDisabled}
+          onPress={logoutAction.onPress}
           activeOpacity={0.8}
           style={styles.signOut}
         >
           <Text style={styles.signOutText}>
             {t('signOut')}
           </Text>
-          <Feather name="chevron-right" size={18} color="#FFFFFF" />
+          {logoutAction.isLoading ? (
+            <MotionAwareActivityIndicator color="#FFFFFF" />
+          ) : (
+            <Feather name="chevron-right" size={18} color="#FFFFFF" />
+          )}
         </TouchableOpacity>
       </Card>
     </Page>
