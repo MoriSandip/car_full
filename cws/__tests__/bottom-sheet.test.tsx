@@ -45,6 +45,10 @@ describe('BottomSheet keyboard handling', () => {
           style.borderTopRightRadius === 12,
       ),
     ).toBe(true);
+    const backdrop = renderer?.root.findByProps({
+      accessibilityLabel: 'Close bottom sheet',
+    });
+    expect(StyleSheet.flatten(backdrop?.props.style).opacity).toBeDefined();
     expect(dismissKeyboard).not.toHaveBeenCalled();
 
     ReactTestRenderer.act(() => {

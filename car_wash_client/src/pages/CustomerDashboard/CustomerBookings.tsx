@@ -506,9 +506,16 @@ const CustomerBookings = ({
     null,
   );
   const [historyCarId, setHistoryCarId] = useState("all");
+  const [historyPaymentType, setHistoryPaymentType] = useState<
+    "All" | "Individual" | "Membership"
+  >(bookingMode ?? "All");
   const [monthlyReminderBooking, setMonthlyReminderBooking] =
     useState<CustomerBooking | null>(null);
   const [monthlyReminderEndDate, setMonthlyReminderEndDate] = useState("");
+
+  useEffect(() => {
+    setHistoryPaymentType(bookingMode ?? "All");
+  }, [bookingMode]);
 
   useEffect(() => {
     if (openBookingOnLoad) {
@@ -535,12 +542,21 @@ const CustomerBookings = ({
   }, [bookingMode, canLoadMemberships, companyFeatures]);
 
   const {
-    data: bookingsResponse,
+    currentData: bookingsResponse,
     isLoading: bookingsLoading,
     isFetching: bookingsFetching,
     isError: bookingsError,
     refetch: refetchBookings,
-  } = useGetBookingsQuery({ page: 1, limit: 100 }, { pollingInterval: 30_000 });
+  } = useGetBookingsQuery(
+    {
+      page: 1,
+      limit: 100,
+      ...(historyPaymentType === "All"
+        ? {}
+        : { paymentType: historyPaymentType }),
+    },
+    { pollingInterval: 30_000 },
+  );
   const [startCheckout, checkoutState] =
     useStartStripeBookingCheckoutMutation();
   const [createReceiptLink, receiptState] = useCreateCashReceiptLinkMutation();
@@ -1366,6 +1382,48 @@ const CustomerBookings = ({
                 </Select>
               </div>
             </CollapsibleFilterPanel>
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-foreground">
+                Wash type report
+              </p>
+              <div
+                aria-label="Wash type report"
+                className="flex flex-wrap gap-2"
+                role="tablist"
+              >
+                <Button
+                  type="button"
+                  role="tab"
+                  aria-selected={historyPaymentType === "All"}
+                  variant={historyPaymentType === "All" ? "default" : "outline"}
+                  onClick={() => setHistoryPaymentType("All")}
+                >
+                  All washes
+                </Button>
+                <Button
+                  type="button"
+                  role="tab"
+                  aria-selected={historyPaymentType === "Individual"}
+                  variant={
+                    historyPaymentType === "Individual" ? "default" : "outline"
+                  }
+                  onClick={() => setHistoryPaymentType("Individual")}
+                >
+                  Single wash
+                </Button>
+                <Button
+                  type="button"
+                  role="tab"
+                  aria-selected={historyPaymentType === "Membership"}
+                  variant={
+                    historyPaymentType === "Membership" ? "default" : "outline"
+                  }
+                  onClick={() => setHistoryPaymentType("Membership")}
+                >
+                  Membership wash
+                </Button>
+              </div>
+            </div>
             {selectedHistoryCar ? (
               <div className="grid gap-3 rounded-xl border border-border/70 bg-muted/30 p-4 text-sm sm:grid-cols-4">
                 <p>
@@ -1408,7 +1466,7 @@ const CustomerBookings = ({
               </div>
             ) : null}
           </div>
-          {bookingsLoading ? (
+          {bookingsLoading || (bookingsFetching && bookings.length === 0) ? (
             <p className="py-10 text-center text-sm text-muted-foreground">
               Loading your bookings…
             </p>
@@ -1416,10 +1474,20 @@ const CustomerBookings = ({
             <div className="flex flex-col items-center py-10 text-center">
               <CalendarDays className="h-10 w-10 text-primary/40" />
               <h2 className="mt-3 font-semibold text-foreground">
-                No bookings yet
+                {historyPaymentType === "All"
+                  ? "No bookings yet"
+                  : historyPaymentType === "Individual"
+                    ? "No single wash bookings yet"
+                    : "No membership wash bookings yet"}
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Schedule your first car wash to see it here.
+                {historyPaymentType === "All"
+                  ? "Schedule your first car wash to see it here."
+                  : `There are no ${
+                      historyPaymentType === "Individual"
+                        ? "single wash"
+                        : "membership wash"
+                    } bookings to show.`}
               </p>
               <Button
                 className="mt-4"

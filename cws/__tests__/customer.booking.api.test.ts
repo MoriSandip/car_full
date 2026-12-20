@@ -56,7 +56,7 @@ describe('customer booking API', () => {
     unsubscribeConfirmation();
   });
 
-  it('loads history from the customer-only mounted route', async () => {
+  it('loads customer booking history filtered by wash type', async () => {
     fetchMock.mockResolvedValueOnce(
       new Response(
         JSON.stringify({
@@ -71,13 +71,18 @@ describe('customer booking API', () => {
     );
 
     const request = store.dispatch(
-      customerApi.endpoints.getMyBookings.initiate(),
+      customerApi.endpoints.getMyBookings.initiate({
+        page: 1,
+        limit: 20,
+        paymentType: 'Membership',
+      }),
     );
     const result = await request.unwrap();
     request.unsubscribe();
 
     const fetchRequest = fetchMock.mock.calls[0][0] as Request;
     expect(fetchRequest.url).toContain('/api/v1/bookings/mine');
+    expect(fetchRequest.url).toContain('paymentType=Membership');
     expect(fetchRequest.headers.get('authorization')).toBe(
       'Bearer customer-test-token',
     );

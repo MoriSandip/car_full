@@ -1,5 +1,6 @@
 import React, { useEffect, useSyncExternalStore } from 'react';
 import {
+  Animated,
   Modal,
   TouchableOpacity,
   StyleSheet,
@@ -16,7 +17,7 @@ import { useMobileSettings } from '../../settings/mobile-settings';
 import { translateText } from '../../settings/translations';
 import Feather from 'react-native-vector-icons/Feather';
 import MotionAwareActivityIndicator from './motion-aware-activity-indicator';
-import {useReducedMotion} from './motion';
+import {motion, useReducedMotion} from './motion';
 
 const ApiRequestUi = () => {
   const {palette, language} = useMobileSettings();
@@ -34,6 +35,8 @@ const ApiRequestUi = () => {
     : outcome
     ? 'outcome'
     : 'hidden';
+  const loadingProgress = React.useRef(new Animated.Value(0)).current;
+  const outcomeProgress = React.useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (!outcome) return;
@@ -41,14 +44,56 @@ const ApiRequestUi = () => {
     return () => clearTimeout(timer);
   }, [outcome]);
 
+  useEffect(() => {
+    loadingProgress.stopAnimation();
+    if (mode !== 'loading') {
+      loadingProgress.setValue(0);
+      return;
+    }
+    if (reduceMotion) {
+      loadingProgress.setValue(1);
+      return;
+    }
+    loadingProgress.setValue(0);
+    const animation = Animated.timing(loadingProgress, {
+      toValue: 1,
+      duration: motion.duration.component,
+      easing: motion.easing.enter,
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [loadingProgress, mode, reduceMotion]);
+
+  useEffect(() => {
+    outcomeProgress.stopAnimation();
+    if (mode !== 'outcome' || !outcome) {
+      outcomeProgress.setValue(0);
+      return;
+    }
+    if (reduceMotion) {
+      outcomeProgress.setValue(1);
+      return;
+    }
+    outcomeProgress.setValue(0);
+    const animation = Animated.timing(outcomeProgress, {
+      toValue: 1,
+      duration: motion.duration.component,
+      easing: motion.easing.enter,
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [mode, outcome, outcomeProgress, reduceMotion]);
+
   if (mode === 'hidden') return null;
 
   if (mode === 'loading') {
     return (
-      <View
+      <Animated.View
         pointerEvents="auto"
         accessibilityViewIsModal
-        style={styles.loadingOverlay}
+        style={[styles.loadingOverlay, {opacity: loadingProgress}]}
       >
         <View
           style={[
@@ -80,13 +125,29 @@ const ApiRequestUi = () => {
             </Text>
           </View>
         </View>
-      </View>
+      </Animated.View>
     );
   }
 
   if (mode === 'outcome') {
     return (
-      <View pointerEvents="box-none" style={styles.outcomeOverlay}>
+      <Animated.View
+        pointerEvents="box-none"
+        style={[
+          styles.outcomeOverlay,
+          {
+            opacity: outcomeProgress,
+            transform: [
+              {
+                translateY: outcomeProgress.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [-8, 0],
+                }),
+              },
+            ],
+          },
+        ]}
+      >
         <View
           style={[
             styles.outcomeToast,
@@ -136,7 +197,7 @@ const ApiRequestUi = () => {
             </Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </Animated.View>
     );
   }
 

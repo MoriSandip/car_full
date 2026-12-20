@@ -4,6 +4,7 @@ import {Animated, View} from 'react-native';
 import {
   AppShimmer,
   ListItemEntrance,
+  SegmentedTabs,
 } from '../app/components/mobile/ui';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
@@ -88,5 +89,58 @@ describe('shared motion performance', () => {
       renderer?.unmount();
     });
     timing.mockRestore();
+  });
+
+  it('uses native spring feedback when segmented tabs change', () => {
+    const spring = jest.spyOn(Animated, 'spring');
+    const onChange = jest.fn();
+    let renderer: ReturnType<typeof ReactTestRenderer.create> | undefined;
+
+    ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(
+        <SegmentedTabs
+          tabs={[
+            {value: 'prepare', label: 'Prepare'},
+            {value: 'work', label: 'Work'},
+          ]}
+          active="prepare"
+          onChange={onChange}
+        />,
+      );
+    });
+    expect(spring).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({useNativeDriver: true}),
+    );
+
+    const workTab = renderer?.root.findAll(
+      node =>
+        node.props.accessibilityRole === 'tab' &&
+        node.props.accessibilityState?.selected === false,
+    )[0];
+    ReactTestRenderer.act(() => {
+      workTab?.props.onPress();
+    });
+    expect(onChange).toHaveBeenCalledWith('work');
+
+    const springCallsBeforeSelection = spring.mock.calls.length;
+    ReactTestRenderer.act(() => {
+      renderer?.update(
+        <SegmentedTabs
+          tabs={[
+            {value: 'prepare', label: 'Prepare'},
+            {value: 'work', label: 'Work'},
+          ]}
+          active="work"
+          onChange={onChange}
+        />,
+      );
+    });
+    expect(spring.mock.calls.length).toBeGreaterThan(
+      springCallsBeforeSelection,
+    );
+
+    ReactTestRenderer.act(() => renderer?.unmount());
+    spring.mockRestore();
   });
 });

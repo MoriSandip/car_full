@@ -24,6 +24,7 @@ import NetInfo, { useNetInfo } from '@react-native-community/netinfo';
 import { BottomSheet } from '../bottomSheet/BottomSheet';
 import {
   NavigationProp,
+  useIsFocused,
   useNavigation,
   useRoute,
 } from '@react-navigation/native';
@@ -114,40 +115,92 @@ export const SegmentedTabs = ({
       {tabs.map(tab => {
         const selected = tab.value === active;
         return (
-          <TouchableOpacity
+          <SegmentedTab
             key={tab.value}
-            accessibilityRole="tab"
-            accessibilityState={{selected}}
+            tab={tab}
+            selected={selected}
+            palette={themePalette}
             onPress={() => onChange(tab.value)}
-            activeOpacity={0.82}
-            style={[
-              styles.segmentedTab,
-              selected && [
-                styles.segmentedTabActive,
-                {backgroundColor: themePalette.primary},
-              ],
-            ]}
-          >
-            {tab.icon ? (
-              <Feather
-                name={tab.icon as any}
-                size={14}
-                color={selected ? themePalette.white : themePalette.muted}
-              />
-            ) : null}
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.segmentedTabText,
-                {color: selected ? themePalette.white : themePalette.ink},
-              ]}
-            >
-              {tab.label}
-            </Text>
-          </TouchableOpacity>
+          />
         );
       })}
     </View>
+  );
+};
+
+const SegmentedTab = ({
+  tab,
+  selected,
+  palette: themePalette,
+  onPress,
+}: {
+  tab: {value: string; label: string; icon?: string};
+  selected: boolean;
+  palette: ReturnType<typeof useMobileSettings>['palette'];
+  onPress: () => void;
+}) => {
+  const reduceMotion = useReducedMotion();
+  const selection = React.useRef(new Animated.Value(selected ? 1 : 0)).current;
+
+  React.useEffect(() => {
+    selection.stopAnimation();
+    if (reduceMotion) {
+      selection.setValue(selected ? 1 : 0);
+      return;
+    }
+    const animation = Animated.spring(selection, {
+      toValue: selected ? 1 : 0,
+      ...motion.spring.tab,
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [reduceMotion, selected, selection]);
+
+  return (
+    <Animated.View
+      style={{
+        transform: [
+          {
+            scale: selection.interpolate({
+              inputRange: [0, 1],
+              outputRange: [0.985, 1],
+            }),
+          },
+        ],
+      }}
+    >
+      <TouchableOpacity
+        accessibilityRole="tab"
+        accessibilityState={{selected}}
+        onPress={onPress}
+        activeOpacity={0.82}
+        style={[
+          styles.segmentedTab,
+          selected && [
+            styles.segmentedTabActive,
+            {backgroundColor: themePalette.primary},
+          ],
+        ]}
+      >
+        {tab.icon ? (
+          <Feather
+            name={tab.icon as any}
+            size={14}
+            color={selected ? themePalette.white : themePalette.muted}
+          />
+        ) : null}
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.segmentedTabText,
+            {color: selected ? themePalette.white : themePalette.ink},
+          ]}
+        >
+          {tab.label}
+        </Text>
+      </TouchableOpacity>
+    </Animated.View>
   );
 };
 
@@ -993,9 +1046,12 @@ const PageLayout = <T,>({
 }: PageProps<T>) => {
   const openDrawer = React.useContext(DrawerContext);
   const route = useRoute();
+  const isFocused = useIsFocused();
   const reduceMotion = useReducedMotion();
   const shouldAnimateEntrance = tabScreenNames.has(route.name);
-  const entrance = React.useRef(new Animated.Value(0)).current;
+  const entrance = React.useRef(
+    new Animated.Value(reduceMotion || !shouldAnimateEntrance ? 1 : 0),
+  ).current;
   const user = useAppSelector(state => state.auth.user);
   const { palette: themePalette, language } = useMobileSettings();
   const { isConnected } = useNetInfo();
@@ -1034,6 +1090,10 @@ const PageLayout = <T,>({
       entrance.setValue(1);
       return;
     }
+    if (!isFocused) {
+      entrance.stopAnimation();
+      return;
+    }
     entrance.setValue(0);
     const animation = Animated.timing(entrance, {
       toValue: 1,
@@ -1043,7 +1103,7 @@ const PageLayout = <T,>({
     });
     animation.start();
     return () => animation.stop();
-  }, [entrance, reduceMotion, route.name, shouldAnimateEntrance]);
+  }, [entrance, isFocused, reduceMotion, route.name, shouldAnimateEntrance]);
 
   const pageContent =
     isConnected === false ? (
@@ -1210,6 +1270,12 @@ const PageLayout = <T,>({
                   translateY: entrance.interpolate({
                     inputRange: [0, 1],
                     outputRange: [reduceMotion ? 0 : 7, 0],
+                  }),
+                },
+                {
+                  scale: entrance.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [reduceMotion ? 1 : 0.99, 1],
                   }),
                 },
               ],
@@ -1658,6 +1724,21 @@ export const IconActionButton = ({
 }) => {
   const {palette: themePalette, language} = useMobileSettings();
   const action = useLoadingPress(onPress, loading, disabled);
+  const reduceMotion = useReducedMotion();
+  const scale = React.useRef(new Animated.Value(1)).current;
+  React.useEffect(() => () => scale.stopAnimation(), [scale]);
+  const animateScale = (toValue: number) => {
+    if (reduceMotion || action.isDisabled) {
+      scale.setValue(1);
+      return;
+    }
+    scale.stopAnimation();
+    Animated.spring(scale, {
+      toValue,
+      ...motion.spring.press,
+      useNativeDriver: true,
+    }).start();
+  };
   const iconColor =
     variant === 'danger' ? themePalette.danger : themePalette.primaryDark;
   const buttonColors =
@@ -1676,7 +1757,7 @@ export const IconActionButton = ({
           borderColor: themePalette.border,
         };
   return (
-    <TouchableOpacity
+    <AnimatedTouchableOpacity
       accessibilityRole="button"
       accessibilityLabel={translateText(language, accessibilityLabel)}
       accessibilityState={{
@@ -1685,12 +1766,15 @@ export const IconActionButton = ({
       }}
       disabled={action.isDisabled}
       onPress={action.onPress}
-      activeOpacity={0.76}
+      activeOpacity={1}
+      onPressIn={() => animateScale(0.96)}
+      onPressOut={() => animateScale(1)}
       hitSlop={6}
       style={[
         styles.iconActionButton,
         buttonColors,
         action.isDisabled && styles.iconActionButtonDisabled,
+        {transform: [{scale}]},
         style,
       ]}
     >
@@ -1699,7 +1783,7 @@ export const IconActionButton = ({
       ) : (
         <Feather name={icon} size={19} color={iconColor} />
       )}
-    </TouchableOpacity>
+    </AnimatedTouchableOpacity>
   );
 };
 

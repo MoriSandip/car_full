@@ -16,6 +16,7 @@ import {
   ListItemEntrance,
   Page,
   SearchFilterBar,
+  SegmentedTabs,
   TextField,
 } from '../../components/mobile/ui';
 import MotionAwareActivityIndicator from '../../components/mobile/motion-aware-activity-indicator';
@@ -47,9 +48,21 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
   const { data: featureResponse } = useGetMyCompanyFeaturesQuery();
   const canLoadSocietyData = featureResponse?.data.features.societies === true;
   const [page, setPage] = useState(1);
+  const [bookingType, setBookingType] = useState<
+    'all' | 'Individual' | 'Membership'
+  >('all');
   const [bookings, setBookings] = useState<Booking[]>([]);
-  const { data, isLoading, isFetching, isError, refetch } =
-    useGetMyBookingsQuery({ page, limit: 20 });
+  const {
+    currentData: data,
+    isLoading,
+    isFetching,
+    isError,
+    refetch,
+  } = useGetMyBookingsQuery({
+    page,
+    limit: 20,
+    ...(bookingType === 'all' ? {} : {paymentType: bookingType}),
+  });
   const carsQuery = useGetMyCarsQuery(undefined, {
     skip: !canLoadSocietyData,
   });
@@ -82,6 +95,12 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
           ],
     );
   }, [data?.data, page]);
+  const selectBookingType = (type: 'all' | 'Individual' | 'Membership') => {
+    if (type === bookingType) return;
+    setBookingType(type);
+    setPage(1);
+    setBookings([]);
+  };
   const remindersQuery = useGetMyMonthlyBookingRemindersQuery();
   const [createMonthlyReminder, createReminderState] =
     useCreateMonthlyBookingReminderMutation();
@@ -206,7 +225,13 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
       isError={isError}
       errorMessage="Could not load your bookings. Please retry."
       emptyTitle={
-        bookings.length === 0 ? 'No bookings yet' : 'No matching bookings'
+        bookings.length === 0
+          ? bookingType === 'all'
+            ? 'No bookings yet'
+            : bookingType === 'Individual'
+              ? 'No single wash bookings yet'
+              : 'No membership wash bookings yet'
+          : 'No matching bookings'
       }
       emptyMessage={
         bookings.length === 0
@@ -262,10 +287,29 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
         onChangeText={setSearch}
         placeholder="Search bookings"
         filterAccessibilityLabel={`Filter bookings, currently ${activeCarLabel}`}
-        hasActiveFilters={selectedCarId !== 'all'}
+        hasActiveFilters={
+          selectedCarId !== 'all' || bookingType !== 'all'
+        }
         onFilterPress={() => {
           setDraftCarId(selectedCarId);
           setFilterVisible(true);
+        }}
+      />
+      <SegmentedTabs
+        active={bookingType}
+        tabs={[
+          {value: 'all', label: 'All washes', icon: 'list'},
+          {value: 'Individual', label: 'Single wash', icon: 'droplet'},
+          {value: 'Membership', label: 'Membership', icon: 'award'},
+        ]}
+        onChange={value => {
+          if (
+            value === 'all' ||
+            value === 'Individual' ||
+            value === 'Membership'
+          ) {
+            selectBookingType(value);
+          }
         }}
       />
       <Card style={styles.reminderCard}>

@@ -10,6 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
 import Feather from 'react-native-vector-icons/Feather';
 import { useMobileSettings } from '../../settings/mobile-settings';
+import {motion, useReducedMotion} from '../../components/mobile/motion';
 
 const slides = [
   {
@@ -34,26 +35,36 @@ const slides = [
 
 const OnboardingScreen = ({ onComplete }: { onComplete: () => void }) => {
   const { palette, t } = useMobileSettings();
+  const reduceMotion = useReducedMotion();
   const [index, setIndex] = useState(0);
   const fade = useRef(new Animated.Value(0)).current;
   const translate = useRef(new Animated.Value(18)).current;
 
   useEffect(() => {
+    if (reduceMotion) {
+      fade.setValue(1);
+      translate.setValue(0);
+      return;
+    }
     fade.setValue(0);
     translate.setValue(18);
-    Animated.parallel([
+    const animation = Animated.parallel([
       Animated.timing(fade, {
         toValue: 1,
-        duration: 420,
+        duration: motion.duration.screen,
+        easing: motion.easing.enter,
         useNativeDriver: true,
       }),
       Animated.timing(translate, {
         toValue: 0,
-        duration: 420,
+        duration: motion.duration.screen,
+        easing: motion.easing.enter,
         useNativeDriver: true,
       }),
-    ]).start();
-  }, [fade, index, translate]);
+    ]);
+    animation.start();
+    return () => animation.stop();
+  }, [fade, index, reduceMotion, translate]);
 
   const slide = slides[index];
 

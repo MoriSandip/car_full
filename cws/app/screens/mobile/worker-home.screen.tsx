@@ -6,6 +6,7 @@ import {
   Card,
   colors,
   DetailsSheet,
+  ListItemEntrance,
   ListItemTouchableOpacity,
   Page,
   SegmentedTabs,
@@ -187,30 +188,38 @@ const WorkerHomeScreen = ({navigation}: Props) => {
             <Text style={styles.sectionCaption}>AT A GLANCE</Text>
           </View>
           <View style={styles.stats}>
-            <Stat
-              title="Assigned jobs"
-              count={dashboard.assignedBookings}
-              icon="briefcase"
-              tint="teal"
-            />
-            <Stat
-              title="Pending"
-              count={dashboard.pendingJobs}
-              icon="clock"
-              tint="orange"
-            />
-            <Stat
-              title="Today"
-              count={dashboard.todayJobs}
-              icon="calendar"
-              tint="blue"
-            />
-            <Stat
-              title="Completed"
-              count={dashboard.completedJobs}
-              icon="check-circle"
-              tint="green"
-            />
+            <ListItemEntrance index={0} style={styles.statEntrance}>
+              <Stat
+                title="Assigned jobs"
+                count={dashboard.assignedBookings}
+                icon="briefcase"
+                tint="teal"
+              />
+            </ListItemEntrance>
+            <ListItemEntrance index={1} style={styles.statEntrance}>
+              <Stat
+                title="Pending"
+                count={dashboard.pendingJobs}
+                icon="clock"
+                tint="orange"
+              />
+            </ListItemEntrance>
+            <ListItemEntrance index={2} style={styles.statEntrance}>
+              <Stat
+                title="Today"
+                count={dashboard.todayJobs}
+                icon="calendar"
+                tint="blue"
+              />
+            </ListItemEntrance>
+            <ListItemEntrance index={3} style={styles.statEntrance}>
+              <Stat
+                title="Completed"
+                count={dashboard.completedJobs}
+                icon="check-circle"
+                tint="green"
+              />
+            </ListItemEntrance>
           </View>
         </>
       ) : null}
@@ -563,8 +572,9 @@ const styles = StyleSheet.create({
     color: colors.muted,
   },
   stats: {flexDirection: 'row', flexWrap: 'wrap', gap: 10},
+  statEntrance: {width: '48%'},
   stat: {
-    width: '48%',
+    width: '100%',
     minHeight: 88,
     justifyContent: 'space-between',
     padding: 10,

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Linking,
   Modal,
@@ -21,6 +21,7 @@ import {
   SegmentedTabs,
   TextField,
 } from '../../components/mobile/ui';
+import {BottomSheet} from '../../components/bottomSheet/BottomSheet';
 import {
   useCreateCustomerBookingsBatchMutation,
   useGetAvailableSlotsQuery,
@@ -73,7 +74,8 @@ const errorText = (error: unknown) => {
 };
 
 const CustomerBookingScreen = ({ navigation, route }: Props) => {
-  const bookingMode = route.params?.mode;
+  const routeBookingMode = route.params?.mode;
+  const [bookingMode, setBookingMode] = useState(routeBookingMode);
   const { data: featureResponse } = useGetMyCompanyFeaturesQuery();
   const canLoadSocietyData = featureResponse?.data.features.societies === true;
   const canLoadMembershipData =
@@ -109,6 +111,14 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
   const [bookingStep, setBookingStep] = useState<
     'details' | 'schedule' | 'payment'
   >('details');
+  const bookingFormScrollRef = useRef<ScrollView>(null);
+
+  useEffect(() => {
+    setBookingMode(routeBookingMode);
+    if (routeBookingMode) {
+      setSelectedBookingMode(routeBookingMode);
+    }
+  }, [routeBookingMode]);
 
   useEffect(() => {
     if (bookingMode) {
@@ -121,6 +131,31 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
     }
   }, [bookingMode]);
 
+  const closeBookingForm = () => {
+    if (isSubmitting) return;
+    setBookingMode(undefined);
+    setCarId('');
+    setServiceId('');
+    setPaymentType('Individual');
+    setPaymentMethod('Stripe');
+    setMembershipId('');
+    const currentMonth = new Date();
+    setMonth(
+      new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1),
+    );
+    setStartDate('');
+    setEndDate('');
+    setSchedulingPreference('Any');
+    setPreferredTimeStart('');
+    setPreferredTimeEnd('');
+    setEntryInstructions('');
+    setError('');
+    setFieldErrors({});
+    setSuccess('');
+    setBookingStep('details');
+    navigation.setParams({mode: undefined});
+  };
+
   useEffect(() => {
     if (
       !canLoadMembershipData &&
@@ -131,6 +166,10 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
       setMembershipId('');
     }
   }, [bookingMode, canLoadMembershipData, paymentType]);
+
+  useEffect(() => {
+    bookingFormScrollRef.current?.scrollTo({y: 0, animated: true});
+  }, [bookingStep]);
 
   const carsQuery = useGetMyCarsQuery(undefined, {
     skip: !bookingMode || !canLoadSocietyData,
@@ -448,8 +487,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
     setIsSubmitting(false);
   };
 
-  if (!bookingMode) {
-    return (
+  const bookingSelector = (
       <Page>
         <View style={styles.bookingIntro}>
           <View style={styles.introIcon}>
@@ -579,23 +617,50 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
               ? 'Continue with membership'
               : 'Continue with single wash'
           }
-          onPress={() =>
-            navigation.navigate('CustomerBooking', {
-              mode: selectedBookingMode,
-            })
-          }
+          onPress={() => {
+            setPaymentType(selectedBookingMode);
+            setBookingStep('details');
+            setBookingMode(selectedBookingMode);
+          }}
         />
       </Page>
-    );
-  }
+  );
 
   return (
-    <Page>
-      <ActionButton
-        title="All booking options"
-        variant="secondary"
-        onPress={() => navigation.navigate('CustomerBooking', {})}
-      />
+    <>
+      {bookingSelector}
+      {bookingMode ? (
+        <BottomSheet
+          visible
+          setVisible={visible => {
+            if (!visible) closeBookingForm();
+          }}>
+          <View style={styles.bookingSheet}>
+            <View style={styles.bookingSheetHeader}>
+              <Text style={styles.bookingSheetTitle}>
+                {bookingMode === 'Membership'
+                  ? 'Membership wash booking'
+                  : 'Single wash booking'}
+              </Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Close booking form"
+                accessibilityState={{disabled: isSubmitting}}
+                disabled={isSubmitting}
+                onPress={closeBookingForm}
+                style={styles.bookingSheetClose}>
+                <Feather name="x" size={20} color={colors.ink} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView
+              ref={bookingFormScrollRef}
+              style={styles.bookingSheetScroll}
+              contentContainerStyle={styles.bookingSheetContent}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="none"
+              nestedScrollEnabled
+              automaticallyAdjustKeyboardInsets
+              showsVerticalScrollIndicator={false}>
       <View style={styles.bookingIntro}>
         <View style={styles.introIcon}>
           <Feather name="droplet" size={22} color={colors.white} />
@@ -615,17 +680,25 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
           </Text>
         </View>
       </View>
-      <SegmentedTabs
-        active={bookingStep}
-        tabs={[
-          {value: 'details', label: 'Details', icon: 'truck'},
-          {value: 'schedule', label: 'Schedule', icon: 'calendar'},
-          {value: 'payment', label: 'Payment', icon: 'credit-card'},
-        ]}
-        onChange={value =>
-          setBookingStep(value as 'details' | 'schedule' | 'payment')
-        }
-      />
+      <View style={styles.bookingStepTabs}>
+        <SegmentedTabs
+          active={bookingStep}
+          tabs={[
+            {value: 'details', label: 'Details', icon: 'truck'},
+            {value: 'schedule', label: 'Schedule', icon: 'calendar'},
+            {value: 'payment', label: 'Payment', icon: 'credit-card'},
+          ]}
+          onChange={value => {
+            if (
+              value === 'details' ||
+              value === 'schedule' ||
+              value === 'payment'
+            ) {
+              setBookingStep(value);
+            }
+          }}
+        />
+      </View>
       {servicesQuery.isLoading || carsQuery.isLoading ? (
         <LoadingSkeleton rows={3} />
       ) : servicesQuery.isError || carsQuery.isError ? (
@@ -754,7 +827,6 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
           />
         ) : null}
       </View>
-
         </>
       ) : null}
       {bookingStep === 'schedule' ? (
@@ -1216,14 +1288,33 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
       {success ? <InfoMessage text={success} variant="success" /> : null}
       <ActionButton
         title={
-          bookingState.isLoading || isSubmitting
-            ? 'Booking selected dates...'
-            : 'Confirm range booking'
+          bookingStep === 'details'
+            ? 'Continue to schedule'
+            : bookingStep === 'schedule'
+              ? 'Continue to payment'
+              : bookingState.isLoading || isSubmitting
+                ? 'Booking selected dates...'
+                : 'Confirm range booking'
         }
-        onPress={handleBook}
-        disabled={bookingState.isLoading || isSubmitting}
+        onPress={() => {
+          if (bookingStep === 'details') {
+            setBookingStep('schedule');
+          } else if (bookingStep === 'schedule') {
+            setBookingStep('payment');
+          } else {
+            handleBook();
+          }
+        }}
+        disabled={
+          bookingStep === 'payment' &&
+          (bookingState.isLoading || isSubmitting)
+        }
       />
-    </Page>
+            </ScrollView>
+          </View>
+        </BottomSheet>
+      ) : null}
+    </>
   );
 };
 
@@ -1409,6 +1500,46 @@ const SummaryRow = ({
 );
 
 const styles = StyleSheet.create({
+  bookingSheet: {
+    maxHeight: '98%',
+    paddingTop: 8,
+    backgroundColor: colors.white,
+  },
+  bookingSheetScroll: {
+    flexShrink: 1,
+  },
+  bookingSheetContent: {
+    width: '100%',
+    gap: 14,
+    paddingHorizontal: 18,
+    paddingBottom: 28,
+  },
+  bookingSheetHeader: {
+    minHeight: 50,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 18,
+  },
+  bookingSheetTitle: {
+    flex: 1,
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.ink,
+  },
+  bookingSheetClose: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+    backgroundColor: colors.paleBlue,
+  },
+  bookingStepTabs: {
+    width: '100%',
+    alignSelf: 'stretch',
+  },
   section: {
     gap: 10,
     padding: 14,
@@ -1479,6 +1610,7 @@ const styles = StyleSheet.create({
     color: colors.muted,
   },
   bookingModeTabs: {
+    width: '100%',
     flexDirection: 'row',
     gap: 8,
     padding: 6,

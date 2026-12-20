@@ -426,7 +426,11 @@ export const customerApi = api.injectEndpoints({
     }),
     getMyBookings: builder.query<
       ListEnvelope<Booking>,
-      { page?: number; limit?: number } | void
+      {
+        page?: number;
+        limit?: number;
+        paymentType?: 'Individual' | 'Membership';
+      } | void
     >({
       query: params => ({
         url: '/bookings/mine',

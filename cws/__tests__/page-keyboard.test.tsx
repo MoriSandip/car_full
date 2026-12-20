@@ -17,6 +17,7 @@ import {
 import {mobileTheme} from '../app/theme/mobile-theme';
 
 jest.mock('@react-navigation/native', () => ({
+  useIsFocused: () => true,
   useNavigation: () => ({ navigate: jest.fn() }),
   useRoute: () => ({ name: 'AuthScreen' }),
 }));

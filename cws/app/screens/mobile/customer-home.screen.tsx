@@ -25,6 +25,7 @@ import {
   IconActionButton,
   InfoMessage,
   LoadingMessage,
+  ListItemEntrance,
   ListItemTouchableOpacity,
   Page,
   SegmentedTabs,
@@ -191,55 +192,63 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
         <Text style={styles.sectionCaption}>ALL TIME</Text>
       </View>
       <View style={styles.stats}>
-        <StatTile
-          icon="calendar"
-          label="Bookings"
-          value={
-            bookingsQuery.isLoading
-              ? '—'
-              : bookingsQuery.isError
-              ? '!'
-              : String(bookings.length)
-          }
-          tint="teal"
-        />
-        <StatTile
-          icon="clock"
-          label="Pending"
-          value={
-            bookingsQuery.isLoading
-              ? '—'
-              : bookingsQuery.isError
-              ? '!'
-              : String(pendingBookings)
-          }
-          tint="orange"
-        />
-        <StatTile
-          icon="check-circle"
-          label="Completed"
-          value={
-            bookingsQuery.isLoading
-              ? '—'
-              : bookingsQuery.isError
-              ? '!'
-              : String(completedBookings)
-          }
-          tint="green"
-        />
-        {canLoadSocietyData && (
+        <ListItemEntrance index={0} style={styles.statEntrance}>
           <StatTile
-            icon="truck"
-            label="My cars"
+            icon="calendar"
+            label="Bookings"
             value={
-              carsQuery.isLoading
+              bookingsQuery.isLoading
                 ? '—'
-                : carsQuery.isError
+                : bookingsQuery.isError
                 ? '!'
-                : String(carsQuery.data?.data.length ?? 0)
+                : String(bookings.length)
             }
-            tint="blue"
+            tint="teal"
           />
+        </ListItemEntrance>
+        <ListItemEntrance index={1} style={styles.statEntrance}>
+          <StatTile
+            icon="clock"
+            label="Pending"
+            value={
+              bookingsQuery.isLoading
+                ? '—'
+                : bookingsQuery.isError
+                ? '!'
+                : String(pendingBookings)
+            }
+            tint="orange"
+          />
+        </ListItemEntrance>
+        <ListItemEntrance index={2} style={styles.statEntrance}>
+          <StatTile
+            icon="check-circle"
+            label="Completed"
+            value={
+              bookingsQuery.isLoading
+                ? '—'
+                : bookingsQuery.isError
+                ? '!'
+                : String(completedBookings)
+            }
+            tint="green"
+          />
+        </ListItemEntrance>
+        {canLoadSocietyData && (
+          <ListItemEntrance index={3} style={styles.statEntrance}>
+            <StatTile
+              icon="truck"
+              label="My cars"
+              value={
+                carsQuery.isLoading
+                  ? '—'
+                  : carsQuery.isError
+                  ? '!'
+                  : String(carsQuery.data?.data.length ?? 0)
+              }
+              tint="blue"
+            />
+          </ListItemEntrance>
         )}
       </View>
 
@@ -1535,8 +1544,9 @@ const styles = StyleSheet.create({
     color: colors.muted,
   },
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  statEntrance: {width: '48%'},
   statTile: {
-    width: '48%',
+    width: '100%',
     minHeight: 88,
     justifyContent: 'space-between',
     padding: 10,
