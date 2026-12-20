@@ -48,10 +48,7 @@ export const resolveImageUrl = (value: unknown): string => {
         /^\/api\/v\d+(?=\/uploads\/images(?:\/|$))/i,
         "",
       );
-      const isLocalHost = ["localhost", "127.0.0.1", "10.0.2.2"].includes(
-        url.hostname,
-      );
-      if (isLocalHost && imagePath.startsWith("/uploads/images/")) {
+      if (imagePath.startsWith("/uploads/images/")) {
         const pathWithSuffix = `${imagePath}${url.search}${url.hash}`;
         if (apiOrigin) return new URL(pathWithSuffix, apiOrigin).toString();
         const apiPath = API_BASE_URL.startsWith("/")

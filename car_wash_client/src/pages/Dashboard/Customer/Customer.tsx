@@ -17,6 +17,7 @@ import { SupportWriteAction } from "@/components/layout/SupportModeContext";
 import RequestSoftDeleteAction from "@/components/layout/RequestSoftDeleteAction";
 import { Input } from "@/components/ui/input";
 import ListPagination from "@/components/ListPagination";
+import ListImage from "@/components/ListImage";
 import SortableTableHead from "@/components/SortableTableHead";
 import IconActionButton from "@/components/IconActionButton";
 import useServerTable from "@/components/useServerTable";
@@ -361,6 +362,7 @@ const CustomerManagement: React.FC = () => {
               <Table className="min-w-[1000px]">
                 <TableHeader>
                   <TableRow>
+                    <TableHead>Image</TableHead>
                     <SortableTableHead label="Name" sortKey="name" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                     <SortableTableHead label="Email" sortKey="email" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                     <SortableTableHead label="Phone" sortKey="phone" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
@@ -374,7 +376,7 @@ const CustomerManagement: React.FC = () => {
                   {filteredCustomers.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={7}
+                        colSpan={8}
                         className="h-24 text-center text-muted-foreground"
                       >
                         No customers found.
@@ -383,6 +385,13 @@ const CustomerManagement: React.FC = () => {
                   ) : (
                     filteredCustomers.map((customer) => (
                       <TableRow key={customer._id}>
+                        <TableCell>
+                          <ListImage
+                            source={customer.imageUrl}
+                            alt={`${customer.name} profile`}
+                            className="h-10 w-10 rounded-full"
+                          />
+                        </TableCell>
                         <TableCell className="font-medium">{customer.name}</TableCell>
                         <TableCell>{customer.email}</TableCell>
                         <TableCell>{customer.phone}</TableCell>

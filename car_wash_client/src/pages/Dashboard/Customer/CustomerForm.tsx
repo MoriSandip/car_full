@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import ImagePreview from "@/components/ImagePreview";
 import {
   Select,
   SelectContent,
@@ -207,6 +208,24 @@ const CustomerForm: React.FC<TCustomerFormProps> = ({
           />
         </div>
       </div>
+
+      {mode !== "add" ? (
+        <div className="space-y-2">
+          <Label>Customer photo</Label>
+          <div className="flex items-center gap-3">
+            <ImagePreview
+              src={initialData?.imageUrl}
+              alt={`${initialData?.name || "Customer"} profile`}
+              className="h-20 w-20 rounded-full object-cover"
+            />
+            <p className="text-sm text-muted-foreground">
+              {initialData?.imageUrl
+                ? "Uploaded customer profile image"
+                : "No customer image uploaded"}
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       {error && (
         <p role="alert" className="text-sm font-medium text-red-600">
