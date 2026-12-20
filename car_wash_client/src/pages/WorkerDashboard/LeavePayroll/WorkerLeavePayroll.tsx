@@ -15,6 +15,7 @@ const money = (value: number) =>
 export default function WorkerLeavePayroll() {
   const location = useLocation();
   const navigate = useNavigate();
+  const isPauseTasksPage = location.pathname === "/worker/pause-tasks";
   const activeSection = location.pathname.endsWith("/payslips")
     ? "payslips"
     : "leave";
@@ -30,6 +31,9 @@ export default function WorkerLeavePayroll() {
   const leavesQuery = useGetMyLeavesQuery(undefined, {
     skip: activeSection === "payslips",
   });
+  const pauseTasks = (leavesQuery.data ?? []).filter(
+    (leave) => leave.requestType === "TaskPause",
+  );
   const payrollQuery = useGetMyPayrollQuery(undefined, {
     skip: activeSection !== "payslips",
   });
@@ -83,15 +87,80 @@ export default function WorkerLeavePayroll() {
     <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
       <header>
         <h1 className="text-2xl font-bold text-slate-900">
-          {activeSection === "payslips" ? "My Payslips" : "Leave Requests"}
+          {isPauseTasksPage
+            ? "Pause Task Requests"
+            : activeSection === "payslips"
+              ? "My Payslips"
+              : "Leave Requests"}
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          {activeSection === "payslips"
-            ? "Review and print your available payroll payslips."
-            : "Request single- or multi-day leave and track approval status."}
+          {isPauseTasksPage
+            ? "Track task pause requests and the administrator’s reassignment or rescheduling decision."
+            : activeSection === "payslips"
+              ? "Review and print your available payroll payslips."
+              : "Request single- or multi-day leave and track approval status."}
         </p>
       </header>
       {activeSection === "leave" && error ? <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{error}</p> : null}
+      {isPauseTasksPage ? (
+        <section className="space-y-3 rounded-xl border bg-card p-5 shadow-sm">
+          <div>
+            <h2 className="text-lg font-semibold">My pause task requests</h2>
+            <p className="text-sm text-muted-foreground">
+              Requests remain here after Admin reviews them.
+            </p>
+          </div>
+          {leavesQuery.isLoading ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              Loading pause task requests…
+            </p>
+          ) : null}
+          {leavesQuery.isError ? (
+            <p role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
+              Could not load pause task requests.
+            </p>
+          ) : null}
+          {pauseTasks.map((task) => {
+            const booking =
+              task.bookingId && typeof task.bookingId === "object"
+                ? task.bookingId
+                : undefined;
+            return (
+              <article
+                key={task._id}
+                className="flex flex-wrap items-start justify-between gap-3 rounded-lg border p-4"
+              >
+                <div>
+                  <p className="font-medium">
+                    {booking?.serviceNameSnapshot || "Paused task"}
+                  </p>
+                  <p className="text-sm text-slate-600">
+                    {booking
+                      ? `${booking.bookingDate.slice(0, 10)} · ${booking.bookingTime}`
+                      : task.startDate}
+                  </p>
+                  <p className="mt-1 text-sm">{task.reason}</p>
+                  {task.reviewNote ? (
+                    <p className="mt-1 text-sm text-slate-500">
+                      Admin: {task.reviewNote}
+                    </p>
+                  ) : null}
+                </div>
+                <span className="rounded-full bg-muted px-3 py-1 text-xs font-semibold">
+                  {task.status}
+                </span>
+              </article>
+            );
+          })}
+          {!leavesQuery.isLoading &&
+          !leavesQuery.isError &&
+          !pauseTasks.length ? (
+            <p className="text-sm text-muted-foreground">
+              No pause task requests yet.
+            </p>
+          ) : null}
+        </section>
+      ) : (
       <Tabs
         value={activeSection}
         onValueChange={(value) =>
@@ -169,6 +238,7 @@ export default function WorkerLeavePayroll() {
       </section>
         </TabsContent>
       </Tabs>
+      )}
       <style>{`@media print { body * { visibility: hidden !important; } .payslip-card.print-active, .payslip-card.print-active * { visibility: visible !important; } .payslip-card.print-active { position: absolute; inset: 0 auto auto 0; width: 100%; border: 0; } }`}</style>
     </main>
   );

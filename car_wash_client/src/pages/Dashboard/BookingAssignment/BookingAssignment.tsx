@@ -155,6 +155,12 @@ const statusClass = (status: string) => {
   }
 };
 
+type TPendingAssignment = {
+  booking: TAssignmentBooking;
+  reason: string;
+  workerId: string;
+};
+
 const BookingAssignment: React.FC = () => {
   const [selectedMonth, setSelectedMonth] = useState(() =>
     startOfMonth(new Date())
@@ -173,6 +179,7 @@ const BookingAssignment: React.FC = () => {
   const [selectedWorkers, setSelectedWorkers] = useState<
     Record<string, string>
   >({});
+  const [pendingTasks, setPendingTasks] = useState<TPendingAssignment[]>([]);
   const [actionError, setActionError] = useState("");
   const [actionSuccess, setActionSuccess] = useState("");
   const monthStart = startOfMonth(selectedMonth);
@@ -319,16 +326,76 @@ const BookingAssignment: React.FC = () => {
     }
     setActionError("");
     setActionSuccess("");
-    try {
-      for (const booking of eligible) {
+    let assignedCount = 0;
+    const failures: TPendingAssignment[] = [];
+    for (const booking of eligible) {
+      try {
         await assignWorker({ bookingId: booking._id, workerId }).unwrap();
+        assignedCount += 1;
+      } catch (error) {
+        failures.push({
+          booking,
+          reason: getErrorMessage(error),
+          workerId,
+        });
       }
-      setActionSuccess(
-        `Worker assigned to ${eligible.length} task${eligible.length === 1 ? "" : "s"} in this date range.`,
+    }
+    const assignedIds = new Set(
+      eligible
+        .filter((booking) => !failures.some((failure) => failure.booking._id === booking._id))
+        .map((booking) => booking._id),
+    );
+    setPendingTasks((previous) => {
+      const tasksById = new Map(
+        previous
+          .filter((task) => !assignedIds.has(task.booking._id))
+          .map((task) => [task.booking._id, task]),
       );
+      failures.forEach((failure) =>
+        tasksById.set(failure.booking._id, failure),
+      );
+      return [...tasksById.values()];
+    });
+    setActionSuccess(
+      assignedCount
+        ? `Worker assigned to ${assignedCount} task${assignedCount === 1 ? "" : "s"}.`
+        : "",
+    );
+    setActionError(
+      failures.length
+        ? `${failures.length} task${failures.length === 1 ? "" : "s"} could not be assigned. Review Pending Tasks below.`
+        : "",
+    );
+    await refetchBookings();
+  };
+
+  const handleAssignPendingTask = async (
+    pendingTask: TPendingAssignment,
+    workerId: string,
+  ) => {
+    if (!workerId) return;
+    setActionError("");
+    setActionSuccess("");
+    try {
+      await assignWorker({
+        bookingId: pendingTask.booking._id,
+        workerId,
+      }).unwrap();
+      setPendingTasks((previous) =>
+        previous.filter((task) => task.booking._id !== pendingTask.booking._id),
+      );
+      setActionSuccess("Pending task assigned successfully.");
       await refetchBookings();
     } catch (error) {
-      setActionError(getErrorMessage(error));
+      const reason = getErrorMessage(error);
+      setPendingTasks((previous) =>
+        previous.map((task) =>
+          task.booking._id === pendingTask.booking._id
+            ? { ...task, reason, workerId }
+            : task,
+        ),
+      );
+      setActionError(reason);
     }
   };
 
@@ -766,6 +833,101 @@ const BookingAssignment: React.FC = () => {
             ) : null}
             </>
           )}
+
+          {pendingTasks.length ? (
+            <section aria-labelledby="pending-tasks-heading" className="space-y-3">
+              <div>
+                <h2 id="pending-tasks-heading" className="text-lg font-semibold">
+                  Pending Tasks
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  These tasks still need a worker. Assign them individually without affecting successful assignments.
+                </p>
+              </div>
+              <div className="grid gap-3 lg:grid-cols-2">
+                {pendingTasks.map((task) => {
+                  const societyId = getId(task.booking.societyId);
+                  const societyWorkers = activeWorkers.filter((worker) =>
+                    worker.societyIds?.some(
+                      (society) => getId(society) === societyId,
+                    ),
+                  );
+                  const pendingWorkerId =
+                    selectedWorkers[`pending-${task.booking._id}`] || "";
+
+                  return (
+                    <Card
+                      key={task.booking._id}
+                      className="border-amber-200 bg-amber-50/40"
+                    >
+                      <CardContent className="space-y-3 p-4">
+                        <div>
+                          <p className="text-sm font-semibold">
+                            {task.booking.serviceNameSnapshot || "Wash task"} ·{" "}
+                            {formatDate(task.booking.bookingDate)}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {getSocietyName(task.booking)} ·{" "}
+                            {getFlatName(task.booking)} ·{" "}
+                            {task.booking.bookingTime || "—"}
+                          </p>
+                          <p className="mt-2 text-sm text-red-700">
+                            {task.reason}
+                          </p>
+                        </div>
+                        {societyWorkers.length ? (
+                          <div className="flex gap-2">
+                            <Select
+                              value={pendingWorkerId}
+                              onValueChange={(workerId) =>
+                                setSelectedWorkers((previous) => ({
+                                  ...previous,
+                                  [`pending-${task.booking._id}`]: workerId,
+                                }))
+                              }
+                            >
+                              <SelectTrigger className="min-w-0 flex-1">
+                                <SelectValue placeholder="Choose another worker" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {societyWorkers.map((worker) => (
+                                  <SelectItem key={worker._id} value={worker._id}>
+                                    {worker.name || worker.email || worker._id}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <SupportWriteAction>
+                              <IconActionButton
+                                label="Assign pending task"
+                                disabled={!pendingWorkerId || isAssigning}
+                                onClick={() =>
+                                  void handleAssignPendingTask(
+                                    task,
+                                    pendingWorkerId,
+                                  )
+                                }
+                              >
+                                {isAssigning ? (
+                                  <RefreshCw className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <UserRoundCheck className="h-4 w-4" />
+                                )}
+                              </IconActionButton>
+                            </SupportWriteAction>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-amber-700">
+                            No active worker is assigned to this society.
+                          </p>
+                        )}
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
 
           <ListPagination
             page={page}

@@ -21,6 +21,7 @@ const routeFeatures: Partial<Record<string, (keyof CompanyFeatures)[]>> = {
   WorkerAttendanceReport: ['workers', 'attendance'],
   WorkerCashTransactions: ['workers', 'payments'],
   WorkerLeavePayroll: ['workers', 'leaveManagement'],
+  WorkerPauseTasks: ['workers', 'leaveManagement'],
   WorkerPayslips: ['workers', 'leaveManagement'],
 };
 

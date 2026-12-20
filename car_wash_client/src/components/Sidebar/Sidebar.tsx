@@ -204,6 +204,11 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
         icon: ClipboardCheck,
       },
       {
+        title: "Pause Task Requests",
+        href: "/dashboard/pause-tasks",
+        icon: CalendarClock,
+      },
+      {
         title: "Payroll",
         href: "/dashboard/leave-payroll/payroll",
         icon: Wallet,

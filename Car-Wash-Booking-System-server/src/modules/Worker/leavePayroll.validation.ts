@@ -37,6 +37,7 @@ export const leaveIdValidation = z.object({
 export const leaveListQueryValidation = z.object({
   query: z.object({
     status: z.enum(["Pending", "Reviewed"]).optional(),
+    requestType: z.enum(["Leave", "TaskPause"]).optional(),
     page: z.coerce.number().int().min(1).optional(),
     limit: z.coerce.number().int().min(1).max(100).optional(),
     sortBy: z

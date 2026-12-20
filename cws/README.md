@@ -1,3 +1,75 @@
+Task: 
+Worker is not available for this booking. Check approved leave and overlapping bookings. --- ye error aata hai.... 
+
+
+task :
+Worker is not available for this booking. Check approved leave and overlapping bookings.
+
+agr leave approved hai/overlapping bookings. hai to us days ka ek list collect kro.... or usi page me bottom me pending task assigend kr ke list create kro taki ... admin wo peding days me kisi or worker ko task assigned kr skega... jis se bulk assigned break nhi hoga
+
+task :
+worker ne pause ka request bheja ... fir us din wo us task pr worked nhi kr skta... jab tak admin us ko same task dubaara reassigend na kre
+
+Task: 
+Worker or admin side "Pasue task" ka list report hoga
+
+Task :
+Worker side
+Task done ho gya hai... to fir "Progress" tab me
+"prepare" / "Wrok" tabbed nhi chaiye... direct "timeline" ka data hi "Progrees" me show ho... if task already done... otherwise jo "prepare" / "Work" or "timeline" tabbed hai wo wesa hi aayega
+
+Task:
+--Job details & Progress 
+--Assignments Details
+-- Booking details & work timeline
+
+ - ye sabhi bottomsheet modal ka height fixed kr dena hai...
+
+Task
+Varify location me agr kuch error aata hai to wo error - cutom error bottomsheet modal me show kro
+
+Task :
+Jab bhi tab or screen me se navigate ho tab ... states ki value clear ho jani chhahiye
+
+Task :
+Disabled button or action button icon - gray color me chahiye
+
+Task
+Leave request's list me issue hai...
+
+Task
+Apply leave me date picker chahiye.. abhi date ke liye input hai,
+
+Task:
+Notificaiton ke tapped pr ... jo bhi data hai.. us perticullar screen me redirect krna hai... agr navigation required lagta hai to..
+
+Task.
+Customer ne worker ki service pr jo feedback or ratting diya wo worker bhi dekh skta hai..
+
+Task:
+My attendace : worker side two tab diye hai , wo muje nhi chhiye.. dono ko main screen me hi chahiye....
+
+Task:
+Mobile me.. customer side "Society management" ka title rename kr ke "Cars" kr do... or jo submenu aa rhe hai wo bhi removed kr do... main screen me "Society" / "Flat" / "Cars" tabbed direct load hoge
+
+Task: 
+"Use my current location" button ko icon action button me replaced kro
+
+Task
+Payment ka inovoice pdf download kr skta hai.. 
+
+Task:
+customer hai wo app se membership booked hi nhi kr skta.. fixed krna hai...
+
+Task :
+customer jab membership/booking krta hai tab 1 month select kiya date range se to abhi single single day ke liye single single time api called ho rha hai... api single time date range start/end date lekr ek hi baar called hona chahiye....
+
+Task:
+Date range start/end date jis jis page or flow me hai or same single sinlge time api called ho rha hai to usko sabhi page me fixed kro...
+
+Task
+
+
 This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
 
 # Car wash mobile app

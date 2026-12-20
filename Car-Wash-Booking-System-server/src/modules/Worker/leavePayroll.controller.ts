@@ -12,8 +12,12 @@ const getListOptions = (req: Request) => {
   let status: "Pending" | "Reviewed" | undefined;
   if (req.query.status === "Pending") status = "Pending";
   else if (req.query.status === "Reviewed") status = "Reviewed";
+  let requestType: "Leave" | "TaskPause" | undefined;
+  if (req.query.requestType === "Leave") requestType = "Leave";
+  else if (req.query.requestType === "TaskPause") requestType = "TaskPause";
   return {
     status,
+    requestType,
     page: req.query.page ? Number(req.query.page) : undefined,
     limit: req.query.limit ? Number(req.query.limit) : undefined,
     sortBy: req.query.sortBy ? String(req.query.sortBy) : undefined,

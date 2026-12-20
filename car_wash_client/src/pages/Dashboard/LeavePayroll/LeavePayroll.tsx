@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BadgeCheck, CircleDollarSign, Printer, Save } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import IconActionButton from "@/components/IconActionButton";
@@ -53,6 +53,7 @@ export default function LeavePayroll() {
   const payrollTable = useServerTable("periodStart");
   const location = useLocation();
   const navigate = useNavigate();
+  const isPauseTaskPage = location.pathname.endsWith("/pause-tasks");
   const activeSection = location.pathname.endsWith("/payroll")
     ? "payroll"
     : "leave";
@@ -71,15 +72,22 @@ export default function LeavePayroll() {
     Record<string, PayrollAdjustment>
   >({});
   const [reviewTypes, setReviewTypes] = useState<Record<string, "Paid" | "Unpaid">>({});
-  const pendingLeavesQuery = useGetAdminPendingLeavesQuery(undefined, {
+  useEffect(() => {
+    leaveTable.setPage(1);
+  }, [location.pathname, leaveTable.setPage]);
+  const pendingLeavesQuery = useGetAdminPendingLeavesQuery(
+    isPauseTaskPage ? { requestType: "TaskPause" } : undefined,
+    {
     skip: activeSection === "payroll",
-  });
+    },
+  );
   const leaveHistoryQuery = useGetAdminLeaveHistoryQuery(
     {
       page: leaveTable.page,
       limit: leaveTable.pageSize,
       sortBy: leaveTable.sortBy,
       sortOrder: leaveTable.sortOrder,
+      ...(isPauseTaskPage ? { requestType: "TaskPause" as const } : {}),
     },
     { skip: activeSection === "payroll" },
   );
@@ -246,12 +254,18 @@ export default function LeavePayroll() {
     <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
       <header>
         <h1 className="text-2xl font-bold text-slate-900">
-          {activeSection === "payroll" ? "Payroll" : "Leave Requests"}
+          {isPauseTaskPage
+            ? "Pause Task Requests"
+            : activeSection === "payroll"
+              ? "Payroll"
+              : "Leave Requests"}
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          {activeSection === "payroll"
-            ? "Generate payroll, review adjustments, and record worker payouts."
-            : "Review leave requests and reassign affected bookings before approval."}
+          {isPauseTaskPage
+            ? "Review worker pause requests and reassign or reschedule the affected customer tasks."
+            : activeSection === "payroll"
+              ? "Generate payroll, review adjustments, and record worker payouts."
+              : "Review leave requests and reassign affected bookings before approval."}
         </p>
       </header>
 
@@ -262,16 +276,24 @@ export default function LeavePayroll() {
         }
         className="space-y-4"
       >
-        <TabsList className="grid h-auto w-full max-w-sm grid-cols-2">
-          <TabsTrigger value="leave">Leave Requests</TabsTrigger>
-          <TabsTrigger value="payroll">Payroll</TabsTrigger>
-        </TabsList>
+        {!isPauseTaskPage ? (
+          <TabsList className="grid h-auto w-full max-w-sm grid-cols-2">
+            <TabsTrigger value="leave">Leave Requests</TabsTrigger>
+            <TabsTrigger value="payroll">Payroll</TabsTrigger>
+          </TabsList>
+        ) : null}
 
         <TabsContent value="leave" className="space-y-4">
       <section className="space-y-4 rounded-xl border bg-card p-5 shadow-sm">
         <div>
-          <h2 className="text-lg font-semibold">Leave approvals</h2>
-          <p className="text-sm text-slate-500">Approved leave is reflected in payroll. All active bookings during leave must be reassigned.</p>
+          <h2 className="text-lg font-semibold">
+            {isPauseTaskPage ? "Pause task requests" : "Leave approvals"}
+          </h2>
+          <p className="text-sm text-slate-500">
+            {isPauseTaskPage
+              ? "Assign each paused task to another active worker or reschedule it for the customer."
+              : "Approved leave is reflected in payroll. All active bookings during leave must be reassigned."}
+          </p>
         </div>
         {leaveError ? <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{leaveError}</p> : null}
         {pendingLeavesQuery.isLoading ? <p role="status" className="text-sm text-muted-foreground">Loading leave requests…</p> : null}
@@ -426,42 +448,84 @@ export default function LeavePayroll() {
           </article>
         ))}
         <div className="border-t pt-4">
-          <h3 className="mb-3 font-semibold">Recent requests</h3>
+          <h3 className="mb-3 font-semibold">
+            {isPauseTaskPage ? "Reviewed pause task requests" : "Recent requests"}
+          </h3>
             {leaveHistoryQuery.isLoading ? (
               <p role="status" className="py-4 text-sm text-muted-foreground">Loading reviewed requests…</p>
             ) : leaveHistoryQuery.isError ? (
-              <p role="alert" className="py-4 text-sm text-destructive">Could not load reviewed leave requests.</p>
+              <p role="alert" className="py-4 text-sm text-destructive">
+                Could not load {isPauseTaskPage ? "reviewed pause task" : "reviewed leave"} requests.
+              </p>
             ) : (
               <>
                 <div className="overflow-x-auto">
                   <Table className="w-full min-w-max">
                     <TableHeader>
                       <TableRow>
-                        <SortableTableHead label="Worker" sortKey="workerName" activeSortKey={leaveTable.sortBy} sortDirection={leaveTable.sortOrder} onSort={leaveTable.sortByColumn} />
-                        <SortableTableHead label="Start date" sortKey="startDate" activeSortKey={leaveTable.sortBy} sortDirection={leaveTable.sortOrder} onSort={leaveTable.sortByColumn} />
-                        <SortableTableHead label="End date" sortKey="endDate" activeSortKey={leaveTable.sortBy} sortDirection={leaveTable.sortOrder} onSort={leaveTable.sortByColumn} />
-                        <SortableTableHead label="Type" sortKey="leaveType" activeSortKey={leaveTable.sortBy} sortDirection={leaveTable.sortOrder} onSort={leaveTable.sortByColumn} />
-                        <SortableTableHead label="Half day" sortKey="halfDay" activeSortKey={leaveTable.sortBy} sortDirection={leaveTable.sortOrder} onSort={leaveTable.sortByColumn} />
-                        <SortableTableHead label="Status" sortKey="status" activeSortKey={leaveTable.sortBy} sortDirection={leaveTable.sortOrder} onSort={leaveTable.sortByColumn} />
-                        <SortableTableHead label="Review note" sortKey="reviewNote" activeSortKey={leaveTable.sortBy} sortDirection={leaveTable.sortOrder} onSort={leaveTable.sortByColumn} />
+                        {isPauseTaskPage ? (
+                          <>
+                            <SortableTableHead label="Worker" sortKey="workerName" activeSortKey={leaveTable.sortBy} sortDirection={leaveTable.sortOrder} onSort={leaveTable.sortByColumn} />
+                            <TableHead>Task</TableHead>
+                            <SortableTableHead label="Date" sortKey="startDate" activeSortKey={leaveTable.sortBy} sortDirection={leaveTable.sortOrder} onSort={leaveTable.sortByColumn} />
+                            <TableHead>Reason</TableHead>
+                            <SortableTableHead label="Status" sortKey="status" activeSortKey={leaveTable.sortBy} sortDirection={leaveTable.sortOrder} onSort={leaveTable.sortByColumn} />
+                            <SortableTableHead label="Review note" sortKey="reviewNote" activeSortKey={leaveTable.sortBy} sortDirection={leaveTable.sortOrder} onSort={leaveTable.sortByColumn} />
+                          </>
+                        ) : (
+                          <>
+                            <SortableTableHead label="Worker" sortKey="workerName" activeSortKey={leaveTable.sortBy} sortDirection={leaveTable.sortOrder} onSort={leaveTable.sortByColumn} />
+                            <SortableTableHead label="Start date" sortKey="startDate" activeSortKey={leaveTable.sortBy} sortDirection={leaveTable.sortOrder} onSort={leaveTable.sortByColumn} />
+                            <SortableTableHead label="End date" sortKey="endDate" activeSortKey={leaveTable.sortBy} sortDirection={leaveTable.sortOrder} onSort={leaveTable.sortByColumn} />
+                            <SortableTableHead label="Type" sortKey="leaveType" activeSortKey={leaveTable.sortBy} sortDirection={leaveTable.sortOrder} onSort={leaveTable.sortByColumn} />
+                            <SortableTableHead label="Half day" sortKey="halfDay" activeSortKey={leaveTable.sortBy} sortDirection={leaveTable.sortOrder} onSort={leaveTable.sortByColumn} />
+                            <SortableTableHead label="Status" sortKey="status" activeSortKey={leaveTable.sortBy} sortDirection={leaveTable.sortOrder} onSort={leaveTable.sortByColumn} />
+                            <SortableTableHead label="Review note" sortKey="reviewNote" activeSortKey={leaveTable.sortBy} sortDirection={leaveTable.sortOrder} onSort={leaveTable.sortByColumn} />
+                          </>
+                        )}
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {reviewedLeaves.map((leave) => (
                         <TableRow key={leave._id}>
-                          <TableCell>{relatedName(leave.workerId)}</TableCell>
-                          <TableCell>{leave.startDate}</TableCell>
-                          <TableCell>{leave.endDate}</TableCell>
-                          <TableCell>{leave.leaveType}</TableCell>
-                          <TableCell>{leave.halfDay ? "Yes" : "No"}</TableCell>
-                          <TableCell>{leave.status}</TableCell>
-                          <TableCell>{leave.reviewNote || "—"}</TableCell>
+                          {isPauseTaskPage ? (
+                            <>
+                              <TableCell>{relatedName(leave.workerId)}</TableCell>
+                              <TableCell>
+                                {leave.bookingId &&
+                                typeof leave.bookingId === "object"
+                                  ? leave.bookingId.serviceNameSnapshot
+                                  : "Task"}
+                              </TableCell>
+                              <TableCell>
+                                {leave.bookingId &&
+                                typeof leave.bookingId === "object"
+                                  ? `${leave.bookingId.bookingDate.slice(0, 10)} ${leave.bookingId.bookingTime}`
+                                  : leave.startDate}
+                              </TableCell>
+                              <TableCell>{leave.reason}</TableCell>
+                              <TableCell>{leave.status}</TableCell>
+                              <TableCell>{leave.reviewNote || "—"}</TableCell>
+                            </>
+                          ) : (
+                            <>
+                              <TableCell>{relatedName(leave.workerId)}</TableCell>
+                              <TableCell>{leave.startDate}</TableCell>
+                              <TableCell>{leave.endDate}</TableCell>
+                              <TableCell>{leave.leaveType}</TableCell>
+                              <TableCell>{leave.halfDay ? "Yes" : "No"}</TableCell>
+                              <TableCell>{leave.status}</TableCell>
+                              <TableCell>{leave.reviewNote || "—"}</TableCell>
+                            </>
+                          )}
                         </TableRow>
                       ))}
                       {!reviewedLeaves.length ? (
                         <TableRow>
-                          <TableCell className="text-center text-muted-foreground" colSpan={7}>
-                            No reviewed leave requests yet.
+                          <TableCell className="text-center text-muted-foreground" colSpan={isPauseTaskPage ? 6 : 7}>
+                            {isPauseTaskPage
+                              ? "No reviewed pause task requests yet."
+                              : "No reviewed leave requests yet."}
                           </TableCell>
                         </TableRow>
                       ) : null}
@@ -474,7 +538,7 @@ export default function LeavePayroll() {
                   totalItems={leaveHistoryQuery.data?.meta.total ?? 0}
                   pageSize={leaveTable.pageSize}
                   isLoading={leaveHistoryQuery.isFetching}
-                  itemLabel="reviewed leave requests"
+                  itemLabel={isPauseTaskPage ? "reviewed pause task requests" : "reviewed leave requests"}
                   onPageChange={leaveTable.setPage}
                 />
               </>

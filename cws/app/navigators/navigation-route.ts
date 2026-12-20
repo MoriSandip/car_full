@@ -58,6 +58,7 @@ export type NavigatorParamList = {
   ['WorkerProfile']: undefined;
   ['WorkerCompany']: undefined;
   ['WorkerLeavePayroll']: undefined;
+  ['WorkerPauseTasks']: undefined;
   ['WorkerPayslips']: undefined;
   ['Settings']: undefined;
 };

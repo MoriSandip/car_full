@@ -318,6 +318,10 @@ const routes = createBrowserRouter([
         element: <LeavePayroll />,
       },
       {
+        path: "dashboard/pause-tasks",
+        element: <LeavePayroll />,
+      },
+      {
         path: "dashboard/leave-payroll/payroll",
         element: <LeavePayroll />,
       },
@@ -378,6 +382,10 @@ const routes = createBrowserRouter([
       },
       {
         path: "/worker/leave-payroll",
+        element: <WorkerLeavePayroll />,
+      },
+      {
+        path: "/worker/pause-tasks",
         element: <WorkerLeavePayroll />,
       },
       {

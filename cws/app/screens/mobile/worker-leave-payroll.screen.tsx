@@ -44,7 +44,11 @@ const errorText = (error: unknown) => {
   return value.data?.message || value.message || 'Request could not be completed.';
 };
 
-const WorkerLeavePayrollScreen = () => {
+const WorkerLeavePayrollScreen = ({
+  pauseTasksOnly = false,
+}: {
+  pauseTasksOnly?: boolean;
+}) => {
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
     2,
@@ -71,7 +75,10 @@ const WorkerLeavePayrollScreen = () => {
   const leavesQuery = useGetMyLeavesQuery();
   const [requestLeave, requestState] = useRequestLeaveMutation();
   const [cancelLeave, cancelState] = useCancelLeaveMutation();
-  const leaves = leavesQuery.data?.data ?? EMPTY_LEAVES;
+  const allLeaves = leavesQuery.data?.data ?? EMPTY_LEAVES;
+  const leaves = pauseTasksOnly
+    ? allLeaves.filter(leave => leave.requestType === 'TaskPause')
+    : allLeaves;
   const visibleLeaves = useMemo(() => {
     const term = search.trim().toLowerCase();
     return leaves.filter(leave => {
@@ -84,6 +91,12 @@ const WorkerLeavePayrollScreen = () => {
         leave.status,
         leave.reason,
         leave.reviewNote,
+        leave.bookingId && typeof leave.bookingId === 'object'
+          ? leave.bookingId.serviceNameSnapshot
+          : '',
+        leave.bookingId && typeof leave.bookingId === 'object'
+          ? leave.bookingId.bookingTime
+          : '',
       ]
         .filter(Boolean)
         .join(' ')
@@ -154,14 +167,22 @@ const WorkerLeavePayrollScreen = () => {
         isLoading={leavesQuery.isLoading}
         isFetching={leavesQuery.isFetching}
         isError={leavesQuery.isError}
-        errorMessage="Leave requests could not be loaded."
+        errorMessage={
+          pauseTasksOnly
+            ? 'Pause task requests could not be loaded.'
+            : 'Leave requests could not be loaded.'
+        }
         emptyTitle={
-          leaves.length
+          pauseTasksOnly
+            ? 'No pause task requests yet'
+            : leaves.length
             ? 'No matching leave requests'
             : 'No leave requests yet'
         }
         emptyMessage={
-          leaves.length
+          pauseTasksOnly
+            ? 'Task pause requests and administrator decisions will appear here.'
+            : leaves.length
             ? 'Try another search or leave status.'
             : 'Your leave requests and approval updates will appear here.'
         }
@@ -171,9 +192,14 @@ const WorkerLeavePayrollScreen = () => {
           ) : undefined
         }
         listKeyExtractor={leave => leave._id}
-        renderListItem={({item: leave, index}) => (
-          <ListItemEntrance index={index}>
-            <Card style={styles.leaveCard}>
+        renderListItem={({item: leave, index}) => {
+          const booking =
+            leave.bookingId && typeof leave.bookingId === 'object'
+              ? leave.bookingId
+              : undefined;
+          return (
+            <ListItemEntrance index={index}>
+              <Card style={styles.leaveCard}>
               <View style={styles.leaveCardHeader}>
                 <View style={styles.dateIcon}>
                   <Feather
@@ -184,12 +210,18 @@ const WorkerLeavePayrollScreen = () => {
                 </View>
                 <View style={styles.leavePeriod}>
                   <Text style={styles.leaveDate}>
-                    {leave.startDate === leave.endDate
+                    {pauseTasksOnly
+                      ? booking?.serviceNameSnapshot || 'Paused task'
+                      : leave.startDate === leave.endDate
                       ? leave.startDate
                       : `${leave.startDate} – ${leave.endDate}`}
                   </Text>
                   <Text style={styles.leaveMeta}>
-                    {leave.leaveType} · {leave.halfDay ? 'Half day' : 'Full day'}
+                    {pauseTasksOnly
+                      ? booking
+                        ? `${booking.bookingDate.slice(0, 10)} · ${booking.bookingTime}`
+                        : leave.startDate
+                      : `${leave.leaveType} · ${leave.halfDay ? 'Half day' : 'Full day'}`}
                   </Text>
                 </View>
                 <Text
@@ -235,7 +267,8 @@ const WorkerLeavePayrollScreen = () => {
               ) : null}
             </Card>
           </ListItemEntrance>
-        )}
+          );
+        }}
         refreshControl={
           <RefreshControl
             refreshing={leavesQuery.isFetching}
@@ -249,22 +282,26 @@ const WorkerLeavePayrollScreen = () => {
         {error && !requestFormVisible ? (
           <InfoMessage text={error} variant="error" />
         ) : null}
-        <SegmentedTabs
-          active={activeView}
-          tabs={[
-            {value: 'overview', label: 'Overview', icon: 'calendar'},
-            {value: 'history', label: 'My requests', icon: 'list'},
-          ]}
-          onChange={value => setActiveView(value as 'overview' | 'history')}
-        />
-        {activeView === 'overview' ? (
+        {!pauseTasksOnly ? (
+          <SegmentedTabs
+            active={activeView}
+            tabs={[
+              {value: 'overview', label: 'Overview', icon: 'calendar'},
+              {value: 'history', label: 'My requests', icon: 'list'},
+            ]}
+            onChange={value => setActiveView(value as 'overview' | 'history')}
+          />
+        ) : null}
+        {activeView === 'overview' && !pauseTasksOnly ? (
           <>
         <Card style={styles.summaryCard}>
           <View style={styles.summaryIcon}>
             <Feather name="calendar" size={18} color={colors.primary} />
           </View>
           <View style={styles.summaryCopy}>
-            <Text style={styles.summaryLabel}>Leave requests</Text>
+            <Text style={styles.summaryLabel}>
+              {pauseTasksOnly ? 'Pause task requests' : 'Leave requests'}
+            </Text>
             <Text style={styles.summaryCount}>{leaves.length}</Text>
           </View>
           <View style={styles.summaryDivider} />
@@ -281,14 +318,16 @@ const WorkerLeavePayrollScreen = () => {
         ) : (
           <>
         <View style={styles.listHeading}>
-          <Text style={styles.listTitle}>My leave requests</Text>
+          <Text style={styles.listTitle}>
+            {pauseTasksOnly ? 'My pause task requests' : 'My leave requests'}
+          </Text>
           <Text style={styles.listCount}>{visibleLeaves.length}</Text>
         </View>
         <SearchFilterBar
           value={search}
           onChangeText={setSearch}
-          placeholder="Search leave requests"
-          filterAccessibilityLabel={`Filter leave requests, currently ${
+          placeholder={pauseTasksOnly ? 'Search pause requests' : 'Search leave requests'}
+          filterAccessibilityLabel={`Filter ${pauseTasksOnly ? 'pause task' : 'leave'} requests, currently ${
             leaveStatusOptions.find(option => option.value === status)?.label
           }`}
           hasActiveFilters={status !== 'All'}
@@ -308,12 +347,12 @@ const WorkerLeavePayrollScreen = () => {
         <FilterBottomSheet
           visible={filterVisible}
           setVisible={setFilterVisible}
-          title="Filter leave requests"
+          title={pauseTasksOnly ? 'Filter pause task requests' : 'Filter leave requests'}
           subtitle="Choose which approval statuses to show"
           groups={[
             {
               key: 'status',
-              title: 'Leave status',
+              title: pauseTasksOnly ? 'Pause request status' : 'Leave status',
               value: draftStatus,
               defaultValue: 'All',
               options: leaveStatusOptions,
@@ -331,6 +370,8 @@ const WorkerLeavePayrollScreen = () => {
         )}
       </Page>
 
+      {!pauseTasksOnly ? (
+        <>
       <TouchableOpacity
         accessibilityRole="button"
         accessibilityLabel="Apply for leave"
@@ -480,6 +521,8 @@ const WorkerLeavePayrollScreen = () => {
           </ScrollView>
         </View>
       </BottomSheet>
+        </>
+      ) : null}
     </>
   );
 };

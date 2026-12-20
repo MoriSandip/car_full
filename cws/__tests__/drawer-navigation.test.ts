@@ -50,6 +50,7 @@ describe('drawer route selection', () => {
       'WorkerAttendanceReport',
       'WorkerCashTransactions',
       'WorkerLeavePayroll',
+      'WorkerPauseTasks',
       'WorkerPayslips',
       'WorkerCompany',
       'NotificationScreen',

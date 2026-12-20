@@ -734,8 +734,16 @@ updateWorkerBookingEta: builder.mutation<
       transformResponse: unwrap,
       providesTags: ["Leave"],
     }),
-    getAdminPendingLeaves: builder.query<WorkerLeaveRequest[], void>({
-      query: () => ({ url: "/workers/leaves", params: { status: "Pending" } }),
+    getAdminPendingLeaves: builder.query<
+      WorkerLeaveRequest[],
+      { requestType?: "Leave" | "TaskPause" } | void
+    >({
+      query: (params) => ({
+        url: "/workers/leaves",
+        params: params
+          ? { ...params, status: "Pending" }
+          : { status: "Pending" },
+      }),
       transformResponse: unwrap,
       providesTags: ["Leave"],
     }),
@@ -746,6 +754,7 @@ updateWorkerBookingEta: builder.mutation<
         limit: number;
         sortBy: string;
         sortOrder: "asc" | "desc";
+        requestType?: "Leave" | "TaskPause";
       }
     >({
       query: (params) => ({

@@ -309,6 +309,11 @@ const workerDrawerItems: DrawerItem[] = [
     icon: 'dollar-sign',
   },
   {label: 'Leave', route: 'WorkerLeavePayroll', icon: 'calendar'},
+  {
+    label: 'Pause task requests',
+    route: 'WorkerPauseTasks',
+    icon: 'pause-circle',
+  },
   {label: 'Payslips', route: 'WorkerPayslips', icon: 'file-text'},
   {label: 'Company', route: 'WorkerCompany', icon: 'briefcase'},
   {label: 'Notifications', route: 'NotificationScreen', icon: 'bell'},
@@ -376,6 +381,7 @@ const screenTitles: Record<string, string> = {
   WorkerProfile: 'Profile',
   WorkerCompany: 'Company',
   WorkerLeavePayroll: 'Leave',
+  WorkerPauseTasks: 'Pause task requests',
   WorkerPayslips: 'Payslips',
 };
 const tabScreenNames = new Set([
@@ -480,6 +486,7 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
       | 'WorkerCashTransactions'
       | 'WorkerProfile'
       | 'WorkerLeavePayroll'
+      | 'WorkerPauseTasks'
       | 'WorkerPayslips'
       | 'WorkerCompany'
       | 'NotificationScreen',
@@ -639,6 +646,9 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
         break;
       case 'WorkerLeavePayroll':
         resetWorkerStack('WorkerLeavePayroll');
+        break;
+      case 'WorkerPauseTasks':
+        resetWorkerStack('WorkerPauseTasks');
         break;
       case 'WorkerPayslips':
         resetWorkerStack('WorkerPayslips');

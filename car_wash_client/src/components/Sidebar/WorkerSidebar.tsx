@@ -80,6 +80,11 @@ const navGroups = [
         icon: CalendarClock,
       },
       {
+        title: "Pause Task Requests",
+        href: "/worker/pause-tasks",
+        icon: CalendarClock,
+      },
+      {
         title: "Payslips",
         href: "/worker/leave-payroll/payslips",
         icon: Wallet,
@@ -157,6 +162,9 @@ const WorkerSidebar: React.FC = () => {
       return currentPath === targetPath;
     }
     if (targetPath === "/worker/leave-payroll") {
+      return currentPath === targetPath;
+    }
+    if (targetPath === "/worker/pause-tasks") {
       return currentPath === targetPath;
     }
 

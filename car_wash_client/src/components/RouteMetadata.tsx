@@ -122,6 +122,10 @@ const routeMetadata: Record<string, { title: string; description: string }> = {
     title: "Leave Requests | Ultimate Car Wash",
     description: "Review and manage worker leave requests.",
   },
+  "/dashboard/pause-tasks": {
+    title: "Pause Task Requests | Ultimate Car Wash",
+    description: "Review worker pause requests and reassign or reschedule tasks.",
+  },
   "/dashboard/leave-payroll/payroll": {
     title: "Worker Payroll | Ultimate Car Wash",
     description: "Generate payroll and manage worker payslips.",
@@ -229,6 +233,10 @@ const routeMetadata: Record<string, { title: string; description: string }> = {
   "/worker/leave-payroll": {
     title: "Leave Requests | Ultimate Car Wash",
     description: "Request leave and track your leave approvals.",
+  },
+  "/worker/pause-tasks": {
+    title: "Pause Task Requests | Ultimate Car Wash",
+    description: "Track your task pause requests and administrator decisions.",
   },
   "/worker/leave-payroll/payslips": {
     title: "My Payslips | Ultimate Car Wash",

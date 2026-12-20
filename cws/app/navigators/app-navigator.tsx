@@ -395,6 +395,12 @@ const WorkerFlow = ({features}: {features: CompanyFeatures}) => {
     )}
     {features.workers && (
       <Stack.Screen
+        name="WorkerPauseTasks"
+        children={() => <WorkerLeavePayrollScreen pauseTasksOnly />}
+      />
+    )}
+    {features.workers && (
+      <Stack.Screen
         name="WorkerPayslips"
         component={WorkerPayslipsScreen}
       />

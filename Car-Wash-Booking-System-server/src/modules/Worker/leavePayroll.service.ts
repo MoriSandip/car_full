@@ -19,6 +19,7 @@ import {
 type TReassignment = { bookingId: string; workerId: string };
 type TLeaveListOptions = {
   status?: "Pending" | "Reviewed";
+  requestType?: "Leave" | "TaskPause";
   page?: number;
   limit?: number;
   sortBy?: string;
@@ -206,7 +207,10 @@ const listLeaves = async (
       : options?.status === "Reviewed"
         ? { $in: ["Approved", "Rejected", "Cancelled"] }
         : undefined;
-  const leaves = await LeaveRequest.find({ workerId: { $in: workerIds } })
+  const leaves = await LeaveRequest.find({
+    workerId: { $in: workerIds },
+    ...(options?.requestType ? { requestType: options.requestType } : {}),
+  })
     .where(statusFilter ? { status: statusFilter } : {})
     .populate("workerId", "name email phone")
     .populate("reviewedBy", "name")

@@ -27,6 +27,7 @@ import { currentTenantContext, runWithTenantContext } from '../../app/tenancy/te
 import { ImageUploadService } from '../Upload/imageUpload.service';
 import { BookingService } from '../Booking/booking.service';
 import { isWorkerArrivalOverdue } from '../Booking/bookingAssignment.utils';
+import { LeaveRequest } from './leaveRequest.model';
 
 const getIndiaDateKey = (date: Date) => {
   const parts = new Intl.DateTimeFormat('en-IN', {
@@ -1102,6 +1103,24 @@ const updateAssignedBookingWork = async (
   }
   const now = new Date();
   const currentStatus = booking.workStatus || "NotStarted";
+  if (action !== "stop") {
+    const unresolvedPause = await LeaveRequest.exists({
+      workerId: new Types.ObjectId(workerId),
+      bookingId: booking._id,
+      requestType: "TaskPause",
+      status: { $in: ["Pending", "Approved"] },
+      isDeleted: false,
+      ...(booking.assignedAt
+        ? { createdAt: { $gt: booking.assignedAt } }
+        : {}),
+    });
+    if (unresolvedPause) {
+      throw new AppError(
+        409,
+        "This task is paused until an administrator reassigns it to you.",
+      );
+    }
+  }
   if (action === 'done') {
     const storedHash = booking.completionOtpHash;
     const expiresAt = booking.completionOtpExpiresAt;

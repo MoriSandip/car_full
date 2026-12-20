@@ -28,6 +28,7 @@ const routeFeatures: Array<[string, CompanyFeatureKey[]]> = [
   ["/dashboard/attendance", ["attendance"]],
   ["/dashboard/leave-payroll", ["workers"]],
   ["/dashboard/leave-payroll", ["leaveManagement"]],
+  ["/dashboard/pause-tasks", ["workers", "leaveManagement"]],
   ["/dashboard/leave-payroll/payroll", ["workers", "payroll"]],
   ["/dashboard/inventory", ["inventory"]],
   ["/dashboard/offers", ["offers"]],
@@ -59,6 +60,7 @@ const routeFeatures: Array<[string, CompanyFeatureKey[]]> = [
   ["/bookings", ["workers", "bookings"]],
   ["/worker/attendance", ["workers", "attendance"]],
   ["/worker/leave-payroll", ["workers", "leaveManagement"]],
+  ["/worker/pause-tasks", ["workers", "leaveManagement"]],
   ["/worker/cash-transactions", ["workers", "payments"]],
 ];
 
