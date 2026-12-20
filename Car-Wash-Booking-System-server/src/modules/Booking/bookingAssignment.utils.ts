@@ -25,8 +25,47 @@ export type TMonthlyWorkerAssignment = {
   bookingTime: string;
 };
 
+export type TDateRange = {
+  startDate: string;
+  endDate: string;
+};
+
 export const WORKER_ASSIGNMENT_RESPONSE_WINDOW_MS = 10 * 60 * 1000;
 export const WORKER_ARRIVAL_GRACE_PERIOD_MS = 15 * 60 * 1000;
+
+const minutesFromClock = (time: string) => {
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return null;
+  const [hours, minutes] = time.split(':').map(Number);
+  return hours * 60 + minutes;
+};
+
+export const filterBookingTimesToWindow = (
+  times: string[],
+  preferredStart: string,
+  preferredEnd: string,
+  durationMinutes: number,
+) => {
+  const start = minutesFromClock(preferredStart);
+  const end = minutesFromClock(preferredEnd);
+  if (
+    start === null ||
+    end === null ||
+    start >= end ||
+    !Number.isInteger(durationMinutes) ||
+    durationMinutes < 1
+  ) {
+    return [];
+  }
+
+  return times.filter((time) => {
+    const bookingStart = minutesFromClock(time);
+    return (
+      bookingStart !== null &&
+      bookingStart >= start &&
+      bookingStart + durationMinutes <= end
+    );
+  });
+};
 
 export const isWorkerArrivalOverdue = (scheduledAt: Date, now: Date) =>
   scheduledAt.getTime() + WORKER_ARRIVAL_GRACE_PERIOD_MS <= now.getTime();
@@ -64,6 +103,14 @@ export const getInclusiveUtcDateKeys = (startDate: Date, endDate: Date) => {
   }
   return dateKeys;
 };
+
+export const isDateWithinRanges = (
+  dateKey: string,
+  ranges: TDateRange[],
+) =>
+  ranges.some(
+    ({ startDate, endDate }) => startDate <= dateKey && dateKey <= endDate,
+  );
 
 export const selectLeastLoadedWorker = <T extends WorkerCandidate>(
   workers: T[],

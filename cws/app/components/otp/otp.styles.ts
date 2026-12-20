@@ -12,8 +12,8 @@ export const createStyles = () =>
       columnGap: scale(12),
     },
     input: {
-      width: scale(55),
-      height: scale(55),
+      width: scale(56),
+      height: scale(56),
       backgroundColor: colors.white,
       borderWidth: 1,
       borderColor: colors.btnBorder,

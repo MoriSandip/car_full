@@ -11,10 +11,31 @@ export type TAssignmentWorker = {
   societyIds?: Array<string | { _id?: string }>;
 };
 
+export type TAssignmentWorkerAvailability = TAssignmentWorker & {
+  isAvailable: boolean;
+  availabilityStatus: string;
+  tasks: {
+    bookingId: string;
+    bookingTime: string;
+    serviceNameSnapshot: string;
+    status: string;
+  }[];
+};
+
 export type TAssignmentBooking = {
   _id: string;
   bookingDate: string;
   bookingTime: string;
+  schedulingPreference?: "Any" | "Window" | "Fixed";
+  preferredTimeStart?: string;
+  preferredTimeEnd?: string;
+  scheduleOffer?: {
+    proposedBookingDate: string;
+    proposedBookingTime: string;
+    reason: string;
+    expiresAt: string;
+    status: "Pending" | "Accepting" | "Accepted" | "Declined" | "Expired";
+  };
   serviceNameSnapshot: string;
   servicePriceSnapshot: number;
   amountPayable: number;
@@ -23,10 +44,13 @@ export type TAssignmentBooking = {
   serviceRecoveryHistory?: { reason: string }[];
   paymentStatus: string;
   status: string;
+  customerId?: any;
   workerId?: TAssignmentWorker | string | null;
   membershipId?: string | {
     _id?: string;
     workerId?: TAssignmentWorker | string | null;
+    startDate?: string;
+    endDate?: string;
   };
   carId?: any;
   flatId?: any;
@@ -129,6 +153,21 @@ export const bookingAssignmentApi = baseApi.injectEndpoints({
       providesTags: ["Worker"],
     }),
 
+    getBookingWorkerRoster: builder.query<
+      TAssignmentWorkerAvailability[],
+      string
+    >({
+      query: (bookingId) => ({
+        url: `/bookings/${bookingId}/worker-roster`,
+        method: "GET",
+      }),
+      transformResponse: (response: unknown) =>
+        getArray<TAssignmentWorkerAvailability>(response),
+      providesTags: (_result, _error, bookingId) => [
+        { type: "Booking", id: bookingId },
+      ],
+    }),
+
     assignWorkerToBooking: builder.mutation<
       any,
       { bookingId: string; workerId: string }
@@ -139,6 +178,66 @@ export const bookingAssignmentApi = baseApi.injectEndpoints({
         body: { workerId },
       }),
       invalidatesTags: ["Booking"],
+    }),
+    assignWorkerToMembershipRange: builder.mutation<
+      {
+        data: {
+          assignedCount: number;
+          pauseRequestCount: number;
+          unassignedCount: number;
+          unassignedDates: string[];
+        };
+      },
+      {
+        membershipId: string;
+        workerId: string;
+        startDate: string;
+        endDate: string;
+      }
+    >({
+      query: ({ membershipId, ...body }) => ({
+        url: `/bookings/memberships/${membershipId}/assign-worker`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: ["Booking"],
+    }),
+    assignWorkerToBookingRange: builder.mutation<
+      {
+        data: {
+          assignedCount: number;
+          pauseRequestCount: number;
+          failedCount: number;
+          failedBookings: Array<{ bookingId: string; reason: string }>;
+        };
+      },
+      {
+        bookingIds: string[];
+        workerId: string;
+        startDate: string;
+        endDate: string;
+      }
+    >({
+      query: (body) => ({
+        url: "/bookings/assign-worker/range",
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: ["Booking"],
+    }),
+    createBookingScheduleOffer: builder.mutation<
+      any,
+      {
+        bookingId: string;
+        body: { bookingDate: string; bookingTime: string; reason: string };
+      }
+    >({
+      query: ({ bookingId, body }) => ({
+        url: `/bookings/${bookingId}/schedule-offer`,
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["Booking", "BookingNew"],
     }),
 
     autoAssignUnassignedBookings: builder.mutation<
@@ -159,6 +258,10 @@ export const {
   useGetBookingsForAssignmentQuery,
   useLazyGetBookingsForAssignmentQuery,
   useGetWorkersForAssignmentQuery,
+  useGetBookingWorkerRosterQuery,
   useAssignWorkerToBookingMutation,
+  useAssignWorkerToMembershipRangeMutation,
+  useAssignWorkerToBookingRangeMutation,
+  useCreateBookingScheduleOfferMutation,
   useAutoAssignUnassignedBookingsMutation,
 } = bookingAssignmentApi;

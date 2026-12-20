@@ -44,6 +44,32 @@ const getLeaves = catchAsync(async (req, res) => {
   sendResponse(res, { statusCode: httpStatus.OK, success: true, message: "Leave requests retrieved.", data });
 });
 
+const getPauseTaskWorkerRoster = catchAsync(async (req, res) => {
+  const data = await LeavePayrollServices.getPauseTaskWorkerRoster(
+    req.params.id,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: "Available replacement workers retrieved.",
+    data,
+  });
+});
+
+const reassignApprovedPauseTask = catchAsync(async (req, res) => {
+  const data = await LeavePayrollServices.reassignApprovedPauseTask(
+    req.params.id,
+    currentAdminId(req),
+    req.body.workerId,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: "Task assigned to the replacement worker.",
+    data,
+  });
+});
+
 const cancelLeave = catchAsync(async (req, res) => {
   const data = await LeavePayrollServices.cancelLeave(currentWorkerId(req), req.params.id);
   sendResponse(res, { statusCode: httpStatus.OK, success: true, message: "Leave request cancelled.", data });
@@ -79,6 +105,8 @@ const updatePayroll = catchAsync(async (req, res) => {
 export const LeavePayrollControllers = {
   createLeave,
   getLeaves,
+  getPauseTaskWorkerRoster,
+  reassignApprovedPauseTask,
   cancelLeave,
   reviewLeave,
   generatePayroll,

@@ -1,6 +1,6 @@
-import {useColorScheme} from 'react-native';
-import {useContext} from 'react';
-import {MobilePaletteContext} from './mobile-palette-context';
+import { useColorScheme } from 'react-native';
+import { useContext } from 'react';
+import { MobilePaletteContext } from './mobile-palette-context';
 
 const lightColors = {
   isDark: false,
@@ -64,26 +64,38 @@ export const mobileColors = lightColors;
 export const mobileDarkColors = darkColors;
 export const mobilePalette = lightColors;
 export const mobileSpacing = {
+  xxs: 2,
   xs: 4,
   sm: 8,
   md: 12,
   lg: 16,
   xl: 20,
-  xxl: 28,
-  xxxl: 36,
+  xxl: 24,
+  xxxl: 32,
 };
 export const mobileRadius = {
-  sm: 10,
+  xs: 4,
+  sm: 8,
   md: 12,
-  lg: 14,
-  xl: 16,
-  pill: 999,
+  lg: 16,
+  xl: 20,
+  pill: 1000,
+};
+export const mobileTypography = {
+  caption: 10,
+  body: 14,
+  bodyEmphasis: 16,
+  title: 18,
+  heading: 20,
+  display: 24,
+  hero: 32,
 };
 export const mobileTheme = {
   colors: mobileColors,
   darkColors: mobileDarkColors,
   spacing: mobileSpacing,
   radius: mobileRadius,
+  typography: mobileTypography,
 };
 
 export const useMobilePalette = (): MobilePalette => {

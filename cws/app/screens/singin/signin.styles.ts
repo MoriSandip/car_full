@@ -31,14 +31,14 @@ export const createStyles = () =>
     logoContainer: {
       width: scale(42),
       height: scale(42),
-      borderRadius: scale(13),
+      borderRadius: scale(14),
       backgroundColor: '#111827',
       alignItems: 'center',
       justifyContent: 'center',
     },
 
     logoText: {
-      marginLeft: scale(11),
+      marginLeft: scale(12),
       fontSize: FontSize.FONT_24Px,
       fontFamily: typography.bold,
       color: '#111827',
@@ -60,9 +60,9 @@ export const createStyles = () =>
     },
 
     welcomeSubtitle: {
-      marginTop: scale(9),
+      marginTop: scale(10),
       fontSize: FontSize.FONT_14Px,
-      lineHeight: scale(21),
+      lineHeight: scale(22),
       fontFamily: typography.regular,
       color: '#6B7280',
       maxWidth: '90%',
@@ -81,7 +81,7 @@ export const createStyles = () =>
       fontSize: FontSize.FONT_12Px,
       fontFamily: typography.semiBold,
       color: '#374151',
-      marginBottom: scale(7),
+      marginBottom: scale(8),
       textTransform: 'none',
     },
 
@@ -89,14 +89,14 @@ export const createStyles = () =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      marginTop: scale(17),
+      marginTop: scale(18),
     },
 
     forgotPassword: {
       fontSize: FontSize.FONT_12Px,
       fontFamily: typography.semiBold,
       color: '#2563EB',
-      marginBottom: scale(7),
+      marginBottom: scale(8),
     },
 
     /* ---------------- REMEMBER ---------------- */
@@ -118,7 +118,7 @@ export const createStyles = () =>
 
     loginButton: {
       marginTop: scale(22),
-      borderRadius: scale(13),
+      borderRadius: scale(14),
       minHeight: scale(50),
       backgroundColor: '#111827',
     },
@@ -131,7 +131,7 @@ export const createStyles = () =>
 
     signupButton: {
       marginTop: scale(10),
-      borderRadius: scale(13),
+      borderRadius: scale(14),
       minHeight: scale(50),
       backgroundColor: '#FFFFFF',
       borderWidth: 1,
@@ -139,7 +139,7 @@ export const createStyles = () =>
     },
 
     signupButtonText: {
-      fontSize: FontSize.FONT_15Px,
+      fontSize: FontSize.FONT_16Px,
       fontFamily: typography.semiBold,
       color: '#111827',
     },
@@ -155,13 +155,13 @@ export const createStyles = () =>
 
     divider: {
       flex: 1,
-      height: 1,
+      height: 2,
       backgroundColor: '#E5E7EB',
     },
 
     dividerText: {
       marginHorizontal: scale(12),
-      fontSize: scale(9),
+      fontSize: scale(10),
       fontFamily: typography.semiBold,
       color: '#9CA3AF',
       letterSpacing: 0.6,
@@ -177,7 +177,7 @@ export const createStyles = () =>
     socialButton: {
       flex: 1,
       minHeight: scale(48),
-      borderRadius: scale(13),
+      borderRadius: scale(14),
       backgroundColor: '#FFFFFF',
       borderWidth: 1,
       borderColor: '#E5E7EB',
@@ -189,7 +189,7 @@ export const createStyles = () =>
 
     socialText: {
       marginLeft: scale(8),
-      fontSize: FontSize.FONT_13Px,
+      fontSize: FontSize.FONT_14Px,
       fontFamily: typography.semiBold,
       color: '#111827',
     },

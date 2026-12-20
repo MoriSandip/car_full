@@ -105,12 +105,12 @@ export const createStyles = () =>
     },
     orText: {
       fontSize: FontSize.FONT_12Px,
-      width: scale(15),
+      width: scale(16),
       fontFamily: typography.regular,
       color: colors.placeholder,
     },
     orBorder: {
-      height: 1,
+      height: 2,
       flex: 1,
       backgroundColor: colors.divider,
       marginVertical: scale(18),

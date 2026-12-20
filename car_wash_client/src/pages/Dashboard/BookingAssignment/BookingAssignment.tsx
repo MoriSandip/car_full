@@ -39,7 +39,11 @@ import { addMonths, endOfMonth, format, startOfMonth } from "date-fns";
 import {
   TAssignmentBooking,
   useAssignWorkerToBookingMutation,
+  useAssignWorkerToBookingRangeMutation,
+  useAssignWorkerToMembershipRangeMutation,
+  useGetBookingWorkerRosterQuery,
   useAutoAssignUnassignedBookingsMutation,
+  useCreateBookingScheduleOfferMutation,
   useGetBookingsForAssignmentQuery,
   useLazyGetBookingsForAssignmentQuery,
   useGetWorkersForAssignmentQuery,
@@ -75,6 +79,16 @@ const getWorkerName = (worker: any) => {
   }
 
   return worker.name || worker.email || "Assigned Worker";
+};
+
+const getRequestedAvailability = (booking: TAssignmentBooking) => {
+  if (booking.schedulingPreference === "Window") {
+    return `Window ${booking.preferredTimeStart}–${booking.preferredTimeEnd}`;
+  }
+  if (booking.schedulingPreference === "Fixed") {
+    return `Fixed ${booking.preferredTimeStart || booking.bookingTime}`;
+  }
+  return "Any operating time";
 };
 
 const getCarName = (booking: TAssignmentBooking) => {
@@ -161,6 +175,91 @@ type TPendingAssignment = {
   workerId: string;
 };
 
+type TAvailableTaskWorkerAssignmentProps = {
+  bookingId: string;
+  selectedWorkerId: string;
+  isBusy: boolean;
+  onWorkerChange: (workerId: string) => void;
+  onAssign: () => void;
+};
+
+const AvailableTaskWorkerAssignment: React.FC<
+  TAvailableTaskWorkerAssignmentProps
+> = ({ bookingId, selectedWorkerId, isBusy, onWorkerChange, onAssign }) => {
+  const {
+    data: roster = [],
+    isLoading,
+    isError,
+    refetch,
+  } = useGetBookingWorkerRosterQuery(bookingId);
+  const availableWorkers = roster.filter((worker) => worker.isAvailable);
+  const selectedWorkerIsAvailable = availableWorkers.some(
+    (worker) => worker._id === selectedWorkerId,
+  );
+
+  if (isLoading) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        Checking worker availability for this task...
+      </p>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs text-red-600">
+          Could not check worker availability.
+        </p>
+        <Button type="button" variant="outline" size="sm" onClick={() => refetch()}>
+          Retry
+        </Button>
+      </div>
+    );
+  }
+
+  if (!availableWorkers.length) {
+    return (
+      <p className="text-xs text-amber-700">
+        No worker is available for this booking date and time.
+      </p>
+    );
+  }
+
+  return (
+    <div className="flex gap-2">
+      <Select
+        value={selectedWorkerIsAvailable ? selectedWorkerId : ""}
+        onValueChange={onWorkerChange}
+      >
+        <SelectTrigger className="min-w-0 flex-1">
+          <SelectValue placeholder="Choose an available worker" />
+        </SelectTrigger>
+        <SelectContent>
+          {availableWorkers.map((worker) => (
+            <SelectItem key={worker._id} value={worker._id}>
+              {worker.name || worker.email || worker._id}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <SupportWriteAction>
+        <IconActionButton
+          label="Assign pending task"
+          disabled={!selectedWorkerIsAvailable || isBusy}
+          onClick={onAssign}
+        >
+          {isBusy ? (
+            <RefreshCw className="h-4 w-4 animate-spin" />
+          ) : (
+            <UserRoundCheck className="h-4 w-4" />
+          )}
+        </IconActionButton>
+      </SupportWriteAction>
+    </div>
+  );
+};
+
 const BookingAssignment: React.FC = () => {
   const [selectedMonth, setSelectedMonth] = useState(() =>
     startOfMonth(new Date())
@@ -180,6 +279,9 @@ const BookingAssignment: React.FC = () => {
     Record<string, string>
   >({});
   const [pendingTasks, setPendingTasks] = useState<TPendingAssignment[]>([]);
+  const [scheduleOfferInputs, setScheduleOfferInputs] = useState<
+    Record<string, { bookingDate: string; bookingTime: string; reason: string }>
+  >({});
   const [actionError, setActionError] = useState("");
   const [actionSuccess, setActionSuccess] = useState("");
   const monthStart = startOfMonth(selectedMonth);
@@ -209,6 +311,12 @@ const BookingAssignment: React.FC = () => {
 
   const [assignWorker, { isLoading: isAssigning }] =
     useAssignWorkerToBookingMutation();
+  const [assignMembershipRange, { isLoading: isAssigningMembership }] =
+    useAssignWorkerToMembershipRangeMutation();
+  const [assignBookingRange, { isLoading: isAssigningRange }] =
+    useAssignWorkerToBookingRangeMutation();
+  const [createScheduleOffer, { isLoading: isOfferingSchedule }] =
+    useCreateBookingScheduleOfferMutation();
 
   const [autoAssignBookings, { isLoading: isAutoAssigning }] =
     useAutoAssignUnassignedBookingsMutation();
@@ -243,20 +351,58 @@ const BookingAssignment: React.FC = () => {
     () => bookings,
     [bookings]
   );
+  const coverageTasks = useMemo(() => {
+    const tasksById = new Map<string, TPendingAssignment>();
+    selectedDayBookings
+      .filter(
+        (booking) =>
+          !getId(booking.workerId) &&
+          ["Pending", "Confirmed"].includes(booking.status),
+      )
+      .forEach((booking) => {
+        tasksById.set(booking._id, {
+          booking,
+          reason: "No worker is assigned to this booking yet.",
+          workerId: "",
+        });
+      });
+    pendingTasks.forEach((task) => {
+        const currentBooking = selectedDayBookings.find(
+          (booking) => booking._id === task.booking._id,
+        );
+        if (currentBooking && !getId(currentBooking.workerId)) {
+          tasksById.set(task.booking._id, { ...task, booking: currentBooking });
+        }
+    });
+    return [...tasksById.values()].sort(
+      (left, right) =>
+        left.booking.bookingDate.localeCompare(right.booking.bookingDate) ||
+        left.booking.bookingTime.localeCompare(right.booking.bookingTime) ||
+        left.booking._id.localeCompare(right.booking._id),
+    );
+  }, [pendingTasks, selectedDayBookings]);
   const assignmentRangeCards = useMemo(() => {
     const sorted = [...selectedDayBookings].sort((left, right) => {
       const leftKey = [
         getId(left.societyId),
         getId(left.flatId),
         getId(left.carId),
+        getId(left.membershipId),
         left.serviceNameSnapshot || "",
+        left.schedulingPreference || "Any",
+        left.preferredTimeStart || "",
+        left.preferredTimeEnd || "",
         left.bookingTime || "",
       ].join("|");
       const rightKey = [
         getId(right.societyId),
         getId(right.flatId),
         getId(right.carId),
+        getId(right.membershipId),
         right.serviceNameSnapshot || "",
+        right.schedulingPreference || "Any",
+        right.preferredTimeStart || "",
+        right.preferredTimeEnd || "",
         right.bookingTime || "",
       ].join("|");
       if (leftKey !== rightKey) return leftKey.localeCompare(rightKey);
@@ -273,15 +419,22 @@ const BookingAssignment: React.FC = () => {
     const cards: AssignmentRange[] = [];
 
     sorted.forEach((booking) => {
-      const key = [
-        getId(booking.societyId),
-        getId(booking.flatId),
-        getId(booking.carId),
-        booking.serviceNameSnapshot || "",
-        booking.bookingTime || "",
-      ].join("|");
+      const membershipId = getId(booking.membershipId);
+      const key = membershipId
+        ? `membership:${membershipId}`
+        : [
+            getId(booking.societyId),
+            getId(booking.flatId),
+            getId(booking.carId),
+            booking.serviceNameSnapshot || "",
+            booking.schedulingPreference || "Any",
+            booking.preferredTimeStart || "",
+            booking.preferredTimeEnd || "",
+            booking.bookingTime || "",
+          ].join("|");
       const card = cards.find((item) => {
         if (item.key !== key) return false;
+        if (membershipId) return true;
         const end = new Date(`${item.endDate}T00:00:00Z`);
         end.setUTCDate(end.getUTCDate() + 1);
         return end.toISOString().slice(0, 10) === booking.bookingDate.slice(0, 10);
@@ -295,7 +448,9 @@ const BookingAssignment: React.FC = () => {
           booking,
         });
       } else {
-        card.endDate = booking.bookingDate.slice(0, 10);
+        const bookingDate = booking.bookingDate.slice(0, 10);
+        if (bookingDate < card.startDate) card.startDate = bookingDate;
+        if (bookingDate > card.endDate) card.endDate = bookingDate;
         card.bookings.push(booking);
       }
     });
@@ -326,46 +481,97 @@ const BookingAssignment: React.FC = () => {
     }
     setActionError("");
     setActionSuccess("");
-    let assignedCount = 0;
-    const failures: TPendingAssignment[] = [];
-    for (const booking of eligible) {
-      try {
-        await assignWorker({ bookingId: booking._id, workerId }).unwrap();
-        assignedCount += 1;
-      } catch (error) {
-        failures.push({
-          booking,
-          reason: getErrorMessage(error),
-          workerId,
-        });
+
+    const membershipIds = [
+      ...new Set(eligible.map((booking) => getId(booking.membershipId)).filter(Boolean)),
+    ];
+    if (membershipIds.length === 1) {
+      const membership = eligible.find(
+        (booking) => getId(booking.membershipId) === membershipIds[0],
+      )?.membershipId;
+      const eligibleDates = eligible
+        .map((booking) => booking.bookingDate.slice(0, 10))
+        .sort();
+      const membershipStartDate =
+        typeof membership === "object" && membership?.startDate
+          ? membership.startDate.slice(0, 10)
+          : eligibleDates[0];
+      const membershipEndDate =
+        typeof membership === "object" && membership?.endDate
+          ? membership.endDate.slice(0, 10)
+          : eligibleDates[eligibleDates.length - 1];
+      if (!membershipStartDate || !membershipEndDate) {
+        setActionError("Membership dates are unavailable. Refresh and retry.");
+        return;
       }
+      try {
+        const result = await assignMembershipRange({
+          membershipId: membershipIds[0],
+          workerId,
+          startDate: membershipStartDate,
+          endDate: membershipEndDate,
+        }).unwrap();
+        const bulkResult = result.data;
+        const uncoveredCount = Math.max(
+          0,
+          bulkResult.unassignedCount,
+        );
+        setPendingTasks((previous) =>
+          previous.filter(
+            (task) =>
+              !eligible.some((booking) => booking._id === task.booking._id),
+          ),
+        );
+        setActionSuccess(
+          `Worker assigned to ${bulkResult.assignedCount} task${bulkResult.assignedCount === 1 ? "" : "s"}. ${bulkResult.pauseRequestCount} task${bulkResult.pauseRequestCount === 1 ? "" : "s"} on approved leave dates sent to Pause Task Requests.`,
+        );
+        setActionError(
+          uncoveredCount
+            ? `${uncoveredCount} task${uncoveredCount === 1 ? "" : "s"} still need worker coverage because no matching shift or free time was available.`
+            : "",
+        );
+      } catch (error) {
+        setActionError(getErrorMessage(error));
+      }
+      await refetchBookings();
+      return;
     }
-    const assignedIds = new Set(
-      eligible
-        .filter((booking) => !failures.some((failure) => failure.booking._id === booking._id))
-        .map((booking) => booking._id),
-    );
-    setPendingTasks((previous) => {
-      const tasksById = new Map(
-        previous
-          .filter((task) => !assignedIds.has(task.booking._id))
-          .map((task) => [task.booking._id, task]),
+
+    const rangeDates = eligible
+      .map((booking) => booking.bookingDate.slice(0, 10))
+      .sort();
+    try {
+      const result = await assignBookingRange({
+        bookingIds: eligible.map((booking) => booking._id),
+        workerId,
+        startDate: rangeDates[0],
+        endDate: rangeDates[rangeDates.length - 1],
+      }).unwrap();
+      const failures = result.data.failedBookings;
+      const bookingsById = new Map(
+        eligible.map((booking) => [booking._id, booking]),
       );
-      failures.forEach((failure) =>
-        tasksById.set(failure.booking._id, failure),
+      setPendingTasks((previous) => [
+        ...previous.filter(
+          (task) =>
+            !eligible.some((booking) => booking._id === task.booking._id),
+        ),
+        ...failures.flatMap((failure) => {
+          const booking = bookingsById.get(failure.bookingId);
+          return booking ? [{ booking, reason: failure.reason, workerId }] : [];
+        }),
+      ]);
+      setActionSuccess(
+        `Worker assigned to ${result.data.assignedCount} task${result.data.assignedCount === 1 ? "" : "s"}. ${result.data.pauseRequestCount} task${result.data.pauseRequestCount === 1 ? "" : "s"} sent to Pause Task Requests. ${result.data.failedCount} task${result.data.failedCount === 1 ? "" : "s"} need review.`,
       );
-      return [...tasksById.values()];
-    });
-    setActionSuccess(
-      assignedCount
-        ? `Worker assigned to ${assignedCount} task${assignedCount === 1 ? "" : "s"}.`
-        : "",
-    );
-    setActionError(
-      failures.length
-        ? `${failures.length} task${failures.length === 1 ? "" : "s"} could not be assigned. Review Pending Tasks below.`
-        : "",
-    );
+      setActionError(
+        failures.length
+          ? `${failures.length} task${failures.length === 1 ? "" : "s"} need review. ${failures[0].reason}`
+          : "",
+      );
+    } catch (error) {
+      setActionError(getErrorMessage(error));
+    }
     await refetchBookings();
   };
 
@@ -397,6 +603,47 @@ const BookingAssignment: React.FC = () => {
       );
       setActionError(reason);
     }
+  };
+
+  const handleOfferAlternativeTime = async (booking: TAssignmentBooking) => {
+    const offer = scheduleOfferInputs[booking._id];
+    if (!offer?.bookingDate || !offer.bookingTime || !offer.reason?.trim()) {
+      setActionError("Enter an alternative date, time, and reason.");
+      setActionSuccess("");
+      return;
+    }
+    setActionError("");
+    setActionSuccess("");
+    try {
+      await createScheduleOffer({
+        bookingId: booking._id,
+        body: {
+          bookingDate: offer.bookingDate,
+          bookingTime: offer.bookingTime,
+          reason: offer.reason.trim(),
+        },
+      }).unwrap();
+      setActionSuccess("Alternative time sent to the customer for approval.");
+      await refetchBookings();
+    } catch (error) {
+      setActionError(getErrorMessage(error));
+    }
+  };
+
+  const updateScheduleOfferInput = (
+    bookingId: string,
+    field: "bookingDate" | "bookingTime" | "reason",
+    value: string,
+  ) => {
+    setScheduleOfferInputs((previous) => ({
+      ...previous,
+      [bookingId]: {
+        bookingDate: previous[bookingId]?.bookingDate ?? "",
+        bookingTime: previous[bookingId]?.bookingTime ?? "",
+        reason: previous[bookingId]?.reason ?? "",
+        [field]: value,
+      },
+    }));
   };
 
   const handleRefresh = () => {
@@ -464,6 +711,7 @@ const BookingAssignment: React.FC = () => {
       "Service",
       "Booking Date",
       "Booking Time",
+      "Requested Availability",
       "Amount",
       "Payment Status",
       "Booking Status",
@@ -478,6 +726,7 @@ const BookingAssignment: React.FC = () => {
       booking.serviceNameSnapshot,
       formatDate(booking.bookingDate),
       booking.bookingTime,
+      getRequestedAvailability(booking),
       booking.amountPayable ?? 0,
       booking.paymentStatus,
       booking.status,
@@ -516,7 +765,8 @@ const BookingAssignment: React.FC = () => {
           <p className="text-sm text-muted-foreground">
             Bookings are assigned to an available active worker in the same
             society. Complimentary membership services require an experienced
-            worker, and each worker can cover only one society per day.
+            worker; assignments also respect shifts, leave, service duration,
+            existing work, and inter-society travel time.
           </p>
         </div>
 
@@ -749,6 +999,23 @@ const BookingAssignment: React.FC = () => {
                     ),
                   );
                   const assignedWorker = getWorkerName(range.booking.workerId);
+                  const membership =
+                    typeof range.booking.membershipId === "object"
+                      ? range.booking.membershipId
+                      : undefined;
+                  const hasMembershipDates =
+                    Boolean(membership?.startDate && membership?.endDate);
+                  const assignableRangeBookings = range.bookings.filter(
+                    (booking) =>
+                      !["InProgress", "Completed", "Cancelled"].includes(
+                        booking.status,
+                      ),
+                  );
+                  const pendingAssignmentCount = assignableRangeBookings.filter(
+                    (booking) => !getId(booking.workerId),
+                  ).length;
+                  const assignedRangeCount =
+                    assignableRangeBookings.length - pendingAssignmentCount;
                   const rangeKey = `range-${range.key}-${range.startDate}`;
                   const selectedWorkerId =
                     selectedWorkers[rangeKey] ||
@@ -778,6 +1045,25 @@ const BookingAssignment: React.FC = () => {
                           <p className="mt-2 text-sm text-slate-700">
                             {range.booking.bookingTime || "—"} · {range.bookings.length} task{range.bookings.length === 1 ? "" : "s"}
                           </p>
+                          <p className="mt-2 text-xs font-medium text-slate-700">
+                            {pendingAssignmentCount} pending to assign · {assignedRangeCount} assigned · {range.bookings.length} total in this range
+                          </p>
+                          {hasMembershipDates ? (
+                            <>
+                              <p className="mt-2 text-xs text-slate-500">
+                                Full membership: {formatDate(membership?.startDate)} — {formatDate(membership?.endDate)}
+                              </p>
+                              <p className="mt-1 text-xs text-slate-600">
+                                Assigning applies to all upcoming tasks in this membership, including dates outside this month.
+                              </p>
+                            </>
+                          ) : null}
+                          {range.booking.schedulingPreference &&
+                          range.booking.schedulingPreference !== "Any" ? (
+                            <p className="mt-1 text-xs text-slate-600">
+                              Customer availability: {getRequestedAvailability(range.booking)}
+                            </p>
+                          ) : null}
                         </div>
                         <div className="mt-4 space-y-2">
                           <p className="text-xs text-slate-500">
@@ -807,13 +1093,17 @@ const BookingAssignment: React.FC = () => {
                               </Select>
                               <SupportWriteAction>
                                 <IconActionButton
-                                  label={`Assign worker to ${range.bookings.length} tasks`}
-                                  disabled={!selectedWorkerId || isAssigning}
+                                  label={
+                                    hasMembershipDates
+                                      ? "Assign worker to full membership schedule"
+                                      : `Assign worker to ${range.bookings.length} tasks`
+                                  }
+                                  disabled={!selectedWorkerId || isAssigning || isAssigningMembership || isAssigningRange}
                                   onClick={() =>
                                     void handleAssignRange(range.bookings, selectedWorkerId)
                                   }
                                 >
-                                  {isAssigning ? (
+                                  {isAssigning || isAssigningMembership || isAssigningRange ? (
                                     <RefreshCw className="h-4 w-4 animate-spin" />
                                   ) : (
                                     <UserRoundCheck className="h-4 w-4" />
@@ -834,24 +1124,20 @@ const BookingAssignment: React.FC = () => {
             </>
           )}
 
-          {pendingTasks.length ? (
+          {coverageTasks.length ? (
             <section aria-labelledby="pending-tasks-heading" className="space-y-3">
               <div>
                 <h2 id="pending-tasks-heading" className="text-lg font-semibold">
-                  Pending Tasks
+                  Worker coverage required
                 </h2>
                 <p className="text-sm text-muted-foreground">
-                  These tasks still need a worker. Assign them individually without affecting successful assignments.
+                  These active bookings need staffing. Assign a worker, or
+                  ask the customer to approve a different time; the current
+                  booking remains unchanged unless they accept.
                 </p>
               </div>
               <div className="grid gap-3 lg:grid-cols-2">
-                {pendingTasks.map((task) => {
-                  const societyId = getId(task.booking.societyId);
-                  const societyWorkers = activeWorkers.filter((worker) =>
-                    worker.societyIds?.some(
-                      (society) => getId(society) === societyId,
-                    ),
-                  );
+                {coverageTasks.map((task) => {
                   const pendingWorkerId =
                     selectedWorkers[`pending-${task.booking._id}`] || "";
 
@@ -871,55 +1157,128 @@ const BookingAssignment: React.FC = () => {
                             {getFlatName(task.booking)} ·{" "}
                             {task.booking.bookingTime || "—"}
                           </p>
+                          {task.booking.schedulingPreference &&
+                          task.booking.schedulingPreference !== "Any" ? (
+                            <p className="mt-1 text-xs text-slate-600">
+                              Customer availability: {getRequestedAvailability(task.booking)}
+                            </p>
+                          ) : null}
                           <p className="mt-2 text-sm text-red-700">
                             {task.reason}
                           </p>
                         </div>
-                        {societyWorkers.length ? (
-                          <div className="flex gap-2">
-                            <Select
-                              value={pendingWorkerId}
-                              onValueChange={(workerId) =>
-                                setSelectedWorkers((previous) => ({
-                                  ...previous,
-                                  [`pending-${task.booking._id}`]: workerId,
-                                }))
-                              }
-                            >
-                              <SelectTrigger className="min-w-0 flex-1">
-                                <SelectValue placeholder="Choose another worker" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {societyWorkers.map((worker) => (
-                                  <SelectItem key={worker._id} value={worker._id}>
-                                    {worker.name || worker.email || worker._id}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            <SupportWriteAction>
-                              <IconActionButton
-                                label="Assign pending task"
-                                disabled={!pendingWorkerId || isAssigning}
-                                onClick={() =>
-                                  void handleAssignPendingTask(
-                                    task,
-                                    pendingWorkerId,
+                        <AvailableTaskWorkerAssignment
+                          bookingId={task.booking._id}
+                          selectedWorkerId={pendingWorkerId}
+                          isBusy={
+                            isAssigning ||
+                            isAssigningMembership ||
+                            isAssigningRange
+                          }
+                          onWorkerChange={(workerId) =>
+                            setSelectedWorkers((previous) => ({
+                              ...previous,
+                              [`pending-${task.booking._id}`]: workerId,
+                            }))
+                          }
+                          onAssign={() =>
+                            void handleAssignPendingTask(
+                              task,
+                              pendingWorkerId,
+                            )
+                          }
+                        />
+                        {task.booking.scheduleOffer?.status === "Pending" &&
+                        new Date(
+                          task.booking.scheduleOffer.expiresAt,
+                        ).getTime() > Date.now() ? (
+                          <p className="rounded-md border border-blue-200 bg-blue-50 p-2 text-xs text-blue-800">
+                            Alternative time offered for{" "}
+                            {formatDate(
+                              task.booking.scheduleOffer.proposedBookingDate,
+                            )}{" "}
+                            at {task.booking.scheduleOffer.proposedBookingTime};
+                            awaiting customer approval.
+                          </p>
+                        ) : (
+                          <div className="space-y-2 rounded-md border border-slate-200 bg-white p-3">
+                            {task.booking.scheduleOffer?.status ===
+                              "Pending" && (
+                              <p className="text-xs text-amber-700">
+                                The previous alternative-time offer expired. You
+                                can send a new one.
+                              </p>
+                            )}
+                            <p className="text-xs font-medium text-slate-700">
+                              If staffing is unavailable, request approval to
+                              change the time.
+                            </p>
+                            <div className="grid gap-2 sm:grid-cols-2">
+                              <Input
+                                aria-label="Alternative booking date"
+                                type="date"
+                                value={
+                                  scheduleOfferInputs[task.booking._id]
+                                    ?.bookingDate ?? ""
+                                }
+                                onChange={(event) =>
+                                  updateScheduleOfferInput(
+                                    task.booking._id,
+                                    "bookingDate",
+                                    event.target.value,
                                   )
                                 }
+                              />
+                              <Input
+                                aria-label="Alternative booking time"
+                                type="time"
+                                value={
+                                  scheduleOfferInputs[task.booking._id]
+                                    ?.bookingTime ?? ""
+                                }
+                                onChange={(event) =>
+                                  updateScheduleOfferInput(
+                                    task.booking._id,
+                                    "bookingTime",
+                                    event.target.value,
+                                  )
+                                }
+                              />
+                            </div>
+                            <Input
+                              aria-label="Reason for alternative time"
+                              placeholder="Reason to share with customer"
+                              maxLength={500}
+                              value={
+                                scheduleOfferInputs[task.booking._id]?.reason ??
+                                ""
+                              }
+                              onChange={(event) =>
+                                updateScheduleOfferInput(
+                                  task.booking._id,
+                                  "reason",
+                                  event.target.value,
+                                )
+                              }
+                            />
+                            <SupportWriteAction>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={
+                                  isOfferingSchedule ||
+                                  !getId(task.booking.customerId)
+                                }
+                                onClick={() =>
+                                  void handleOfferAlternativeTime(task.booking)
+                                }
                               >
-                                {isAssigning ? (
-                                  <RefreshCw className="h-4 w-4 animate-spin" />
-                                ) : (
-                                  <UserRoundCheck className="h-4 w-4" />
-                                )}
-                              </IconActionButton>
+                                {isOfferingSchedule
+                                  ? "Sending offer…"
+                                  : "Ask customer to approve"}
+                              </Button>
                             </SupportWriteAction>
                           </div>
-                        ) : (
-                          <p className="text-xs text-amber-700">
-                            No active worker is assigned to this society.
-                          </p>
                         )}
                       </CardContent>
                     </Card>

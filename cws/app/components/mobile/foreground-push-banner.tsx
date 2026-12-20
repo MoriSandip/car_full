@@ -71,7 +71,7 @@ const styles = StyleSheet.create({
   },
   body: {
     color: mobileTheme.colors.muted,
-    fontSize: 13,
+    fontSize: 14,
     marginTop: 4,
   },
 });

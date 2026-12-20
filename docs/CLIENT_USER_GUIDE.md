@@ -79,16 +79,17 @@ Customer ke liye membership/booking options uske selected car ki society aur us 
 1. `Book a Wash` kholein.
 2. Verified car aur available active service select karein.
 3. Individual payment ya eligible active membership choose karein.
-4. Date aur time select karein. Aaj ka guzra hua time ya past ka time allowed nahi hai.
+4. Date/date range select karein, phir car ki availability batayein: `Any operating time`, `Flexible time window`, ya `Fixed start time`. Flexible window mein wash usi window ke andar complete hona chahiye. Fixed time worker na milne par automatically move nahi hoga.
 5. Individual payment ke liye screen par diye gaye payment options mein se chun kar booking submit karein.
-6. `My Bookings` mein booking status aur payment status check karein. Payment complete karne ke liye booking par dikhne wale available action ko use karein.
+6. `My Bookings` mein booking status aur payment status check karein. Worker capacity kam hone par valid booking reject nahi hoti; team worker arrange karti hai. `Any operating time` ya flexible window mein available worker ke hisaab se time set ho sakta hai. Fixed time ko system khud nahi badlega.
 
-Booking service availability, worker/shift coverage, company plan limits, aur membership ki validity/wash balance se prabhavit ho sakti hai. Multiple dates ke booking request mein past ya unavailable dates reject/skip ho sakti hain; har date ka result check karein.
+Booking society service hours/closures, company plan limits, aur membership ki validity/wash balance se prabhavit ho sakti hai. Worker shift ya capacity issue aane par admin assignment screen mein staffing required booking dekhega. Multiple dates ke request mein har date ka result check karein. Time window tabhi accept hogi jab usmein selected service duration fit ho.
 
 ### Booking ko follow karein
 
 - `My Bookings` se upcoming aur previous bookings dekhein.
 - Allowed booking par `Reschedule` ya `Cancel` action use karein. Cancelled ya completed bookings ko aam taur par reschedule nahi kiya ja sakta.
+- Agar team ko requested time ke bahar reschedule karna zaroori ho, `My Bookings` mein alternative date/time aur reason review karein. Aap accept karenge tabhi booking badlegi; decline karne par current schedule unchanged rahega. Offer proposed/original service time tak valid rehta hai.
 - `Cleaning Status` se wash progress dekhein.
 - Wash complete hone ke baad available ho to rating/review submit karein.
 - Monthly booking reminder sirf reminder hai; yeh booking reserve nahi karta aur payment nahi leta.

@@ -1,5 +1,5 @@
-
 import { StyleSheet } from 'react-native';
+import { mobileTheme } from '../../theme/mobile-theme';
 
 const styles = StyleSheet.create({
   keyboardAvoiding: {
@@ -13,8 +13,8 @@ const styles = StyleSheet.create({
   sheet: {
     width: '100%',
     maxHeight: '88%',
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
+    borderTopLeftRadius: mobileTheme.radius.md,
+    borderTopRightRadius: mobileTheme.radius.md,
     overflow: 'hidden',
     backgroundColor: '#FFFFFF',
   },

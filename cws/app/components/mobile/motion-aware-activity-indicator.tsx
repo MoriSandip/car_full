@@ -54,7 +54,7 @@ const styles = StyleSheet.create({
   },
   staticIndicator: {
     borderWidth: 2,
-    borderRadius: 999,
+    borderRadius: 1000,
     opacity: 0.7,
   },
 });

@@ -112,6 +112,34 @@ describe('customer booking API', () => {
     expect(result.data[0]._id).toBe('slot-1');
   });
 
+  it('submits the customer response to an alternative schedule offer', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: { _id: 'booking-1', scheduleOffer: { status: 'Accepted' } },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+
+    await store
+      .dispatch(
+        customerApi.endpoints.respondToBookingScheduleOffer.initiate({
+          id: 'booking-1',
+          decision: 'accept',
+        }),
+      )
+      .unwrap();
+
+    const fetchRequest = fetchMock.mock.calls[0][0] as Request;
+    expect(fetchRequest.url).toContain(
+      '/api/v1/bookings/booking-1/schedule-offer/response',
+    );
+    expect(fetchRequest.method).toBe('PATCH');
+    await expect(fetchRequest.json()).resolves.toEqual({decision: 'accept'});
+  });
+
   it('does not block the app while a screen data query is pending', async () => {
     let resolveFetch: ((response: Response) => void) | undefined;
     fetchMock.mockImplementationOnce(
@@ -340,6 +368,43 @@ describe('customer booking API', () => {
     const fetchRequest = fetchMock.mock.calls[0][0] as Request;
     expect(fetchRequest.url).toContain('/api/v1/bookings/batch');
     expect(await fetchRequest.clone().json()).toEqual({bookings});
+  });
+
+  it('submits a flexible availability window without forcing a booking time', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {created: [], failures: []},
+        }),
+        {status: 200, headers: {'content-type': 'application/json'}},
+      ),
+    );
+
+    const booking: CustomerBookingPayload = {
+      societyId: '507f1f77bcf86cd799439011',
+      flatId: '507f1f77bcf86cd799439012',
+      carId: '507f1f77bcf86cd799439013',
+      serviceId: '507f1f77bcf86cd799439014',
+      bookingDate: '2026-11-01',
+      schedulingPreference: 'Window',
+      preferredTimeStart: '07:00',
+      preferredTimeEnd: '10:00',
+      paymentType: 'Individual',
+    };
+
+    await store
+      .dispatch(
+        customerApi.endpoints.createCustomerBookingsBatch.initiate({
+          bookings: [booking],
+        }),
+      )
+      .unwrap();
+
+    const fetchRequest = fetchMock.mock.calls[0][0] as Request;
+    expect(await fetchRequest.clone().json()).toEqual({
+      bookings: [booking],
+    });
   });
 
   it('posts cash as the payment method for an individual booking', async () => {

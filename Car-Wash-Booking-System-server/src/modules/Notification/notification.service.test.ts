@@ -47,6 +47,18 @@ test('admin changes notify both affected booking parties', () => {
       ['CUSTOMER', 'WORKER'],
     );
   }
+  assert.deepEqual(
+    getBookingNotificationRoles('booking.schedule_offer_created', 'ADMIN'),
+    ['CUSTOMER'],
+  );
+  assert.deepEqual(
+    getBookingNotificationRoles('booking.schedule_offer_accepted', 'CUSTOMER'),
+    ['ADMIN'],
+  );
+  assert.deepEqual(
+    getBookingNotificationRoles('booking.schedule_offer_declined', 'CUSTOMER'),
+    ['ADMIN'],
+  );
 });
 
 test('unknown actions produce no recipients', () => {

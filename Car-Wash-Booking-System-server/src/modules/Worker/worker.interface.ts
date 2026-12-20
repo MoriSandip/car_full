@@ -20,6 +20,8 @@ export type TWorker = {
   isExperienced?: boolean;
   monthlySalary?: number;
   lastActiveAt?: Date | null;
+  assignmentLockToken?: string;
+  assignmentLockUntil?: Date;
   createdAt?: Date;
   updatedAt?: Date;
 };

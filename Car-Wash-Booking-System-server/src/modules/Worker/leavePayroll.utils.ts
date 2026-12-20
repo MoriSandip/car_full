@@ -121,3 +121,11 @@ export const buildPayrollListFilter = (
   ...(workerView ? { status: { $in: ["Approved", "Paid"] } } : {}),
 });
 
+export const buildTaskPauseBookingFilter = (
+  bookingId: Types.ObjectId | string | null | undefined,
+) => ({
+  _id: bookingId ?? null,
+  status: { $in: ["Pending", "Confirmed", "InProgress"] },
+  isDeleted: { $ne: true },
+});
+

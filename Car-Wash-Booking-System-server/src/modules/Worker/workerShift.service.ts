@@ -63,6 +63,7 @@ const ensureShiftTarget = async (input: TShiftInput) => {
   }
   const approvedLeave = await LeaveRequest.exists({
     workerId: worker._id,
+    requestType: { $ne: "TaskPause" },
     status: "Approved",
     startDate: { $lte: input.shiftDate },
     endDate: { $gte: input.shiftDate },

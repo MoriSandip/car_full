@@ -69,7 +69,7 @@ export const createStyles = () =>
       columnGap: scale(8),
     },
     price: {
-      fontSize: FontSize.FONT_11Px,
+      fontSize: FontSize.FONT_12Px,
       color: colors.black,
     },
     flex: {
@@ -87,8 +87,8 @@ export const createStyles = () =>
     filterView: {
       flex: 0.97,
       backgroundColor: colors.white,
-      borderTopRightRadius: scale(15),
-      borderTopLeftRadius: scale(15),
+      borderTopRightRadius: scale(16),
+      borderTopLeftRadius: scale(16),
     },
     header: {
       flexDirection: 'row',

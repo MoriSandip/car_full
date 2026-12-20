@@ -44,6 +44,26 @@ export interface IServiceRecoveryRecord {
   membershipExtendedUntil?: Date | null;
 }
 
+export type TScheduleOfferStatus =
+  | 'Pending'
+  | 'Accepting'
+  | 'Accepted'
+  | 'Declined'
+  | 'Expired';
+
+export interface IScheduleOffer {
+  originalBookingDate: Date;
+  originalBookingTime: string;
+  proposedBookingDate: Date;
+  proposedBookingTime: string;
+  reason: string;
+  offeredBy: Types.ObjectId | string;
+  offeredAt: Date;
+  expiresAt: Date;
+  status: TScheduleOfferStatus;
+  respondedAt?: Date | null;
+}
+
 export type TWorkStatus = 'NotStarted' | 'Working' | 'Paused' | 'Completed';
 
 export type TBookingStatus =
@@ -81,6 +101,10 @@ export interface IBooking {
 
   bookingDate: Date;
   bookingTime: string;
+  schedulingPreference?: 'Any' | 'Window' | 'Fixed';
+  preferredTimeStart?: string;
+  preferredTimeEnd?: string;
+  scheduleOffer?: IScheduleOffer;
 
   paymentType: TBookingPaymentType;
   bookingKind?: TBookingKind;

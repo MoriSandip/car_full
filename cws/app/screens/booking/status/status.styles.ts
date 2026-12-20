@@ -15,8 +15,8 @@ export const createStyles = () =>
       paddingHorizontal: scale(18),
     },
     successImage: {
-      height: scale(125),
-      width: scale(125),
+      height: scale(126),
+      width: scale(126),
     },
     title: {
       fontSize: FontSize.FONT_16Px,

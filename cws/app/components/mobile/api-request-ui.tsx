@@ -269,7 +269,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: '#F1F4F6',
   },
-  dismissText: { fontSize: 11, fontWeight: '700', color: '#34495A' },
+  dismissText: { fontSize: 12, fontWeight: '700', color: '#34495A' },
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -297,8 +297,8 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: '#F1F4F6',
   },
-  title: { fontSize: 19, fontWeight: '800', color: '#102334' },
-  message: { fontSize: 15, lineHeight: 22, color: '#607386' },
+  title: { fontSize: 20, fontWeight: '800', color: '#102334' },
+  message: { fontSize: 16, lineHeight: 22, color: '#607386' },
   actions: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
@@ -333,11 +333,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 12,
   },
-  loaderCopy: { flex: 1, gap: 3 },
-  loaderTitle: { fontSize: 15, fontWeight: '800', color: '#102334' },
+  loaderCopy: { flex: 1, gap: 4 },
+  loaderTitle: { fontSize: 16, fontWeight: '800', color: '#102334' },
   successTitle: { color: '#13795B' },
   errorTitle: { color: '#B42318' },
-  loaderText: { fontSize: 13, fontWeight: '700', color: '#34495A' },
+  loaderText: { fontSize: 14, fontWeight: '700', color: '#34495A' },
 });
 
 export default ApiRequestUi;

@@ -21,7 +21,7 @@ export const createStyles = (isDark = false) =>
       paddingHorizontal: scale(12),
     },
     input: {
-      fontSize: FontSize.FONT_13Px,
+      fontSize: FontSize.FONT_14Px,
       color: isDark ? '#F2F4F7' : colors.black,
       fontFamily: typography.regular,
       paddingVertical: scale(12),

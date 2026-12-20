@@ -7,6 +7,10 @@ import { BookingController } from "./booking.controller";
 import {
   autoAssignBookingsValidationSchema,
   assignWorkerValidationSchema,
+  assignMembershipWorkerRangeValidationSchema,
+  assignWorkerRangeValidationSchema,
+  bookingWorkerRosterValidationSchema,
+  createBookingScheduleOfferValidationSchema,
   bookingReviewValidationSchema,
   customerCompletionCodeValidationSchema,
   customerSatisfactionValidationSchema,
@@ -19,6 +23,7 @@ import {
   grantMembershipWashRecoveryValidationSchema,
   updateBookingStatusValidationSchema,
   updateBookingValidationSchema,
+  respondToBookingScheduleOfferValidationSchema,
 } from "./booking.validation";
 
 const route = express.Router();
@@ -57,6 +62,13 @@ route.get(
 route.get("/", auth(USER_ROLE.admin, "CUSTOMER"), BookingController.list);
 
 route.get("/:id", auth(USER_ROLE.admin, "CUSTOMER"), BookingController.getOne);
+
+route.get(
+  "/:id/worker-roster",
+  auth(USER_ROLE.admin),
+  validateRequest(bookingWorkerRosterValidationSchema),
+  BookingController.getReplacementWorkerRoster,
+);
 
 route.post(
   "/auto-assign",
@@ -97,6 +109,20 @@ route.post(
 );
 
 // PATCH — Admin only
+route.patch(
+  "/:id/schedule-offer/response",
+  auth("CUSTOMER"),
+  validateRequest(respondToBookingScheduleOfferValidationSchema),
+  BookingController.respondToScheduleOffer,
+);
+
+route.post(
+  "/:id/schedule-offer",
+  auth(USER_ROLE.admin),
+  validateRequest(createBookingScheduleOfferValidationSchema),
+  BookingController.createScheduleOffer,
+);
+
 route.patch(
   "/:id/status",
   auth(USER_ROLE.admin),
@@ -151,6 +177,20 @@ route.put(
 route.delete("/:id", auth(USER_ROLE.admin), BookingController.remove);
 
 // PATCH — Assign worker to booking (Admin only)
+route.patch(
+  "/assign-worker/range",
+  auth(USER_ROLE.admin),
+  validateRequest(assignWorkerRangeValidationSchema),
+  BookingController.assignWorkerToBookingRange,
+);
+
+route.patch(
+  "/memberships/:membershipId/assign-worker",
+  auth(USER_ROLE.admin),
+  validateRequest(assignMembershipWorkerRangeValidationSchema),
+  BookingController.assignWorkerToMembershipBookings,
+);
+
 route.patch(
   "/:id/assign-worker",
   auth(USER_ROLE.admin),

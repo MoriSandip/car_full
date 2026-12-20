@@ -34,6 +34,11 @@ export const leaveIdValidation = z.object({
   params: z.object({ id: objectId }),
 });
 
+export const reassignPauseTaskValidation = z.object({
+  params: z.object({ id: objectId }),
+  body: z.object({ workerId: objectId }),
+});
+
 export const leaveListQueryValidation = z.object({
   query: z.object({
     status: z.enum(["Pending", "Reviewed"]).optional(),

@@ -236,7 +236,13 @@ export type WorkerLeaveRequest = {
     halfDay: boolean;
     reason: string;
     requestType?: "Leave" | "TaskPause";
-    bookingId?: string | { _id: string; bookingDate: string; bookingTime: string; serviceNameSnapshot: string };
+    bookingId?: string | {
+      _id: string;
+      bookingDate: string;
+      bookingTime: string;
+      serviceNameSnapshot: string;
+      workerId?: string | { _id: string; name: string } | null;
+    };
     status: "Pending" | "Approved" | "Rejected" | "Cancelled";
     reviewNote?: string;
     affectedBookings?: {
@@ -247,6 +253,24 @@ export type WorkerLeaveRequest = {
       societyId?: string | { name?: string };
       carId?: string | { registrationNumber?: string };
     }[];
+};
+
+export type PauseTaskWorkerRosterEntry = {
+  _id: string;
+  name: string;
+  isAvailable: boolean;
+  availabilityStatus: string;
+  tasks: {
+    bookingId: string;
+    bookingTime: string;
+    serviceNameSnapshot: string;
+    status: string;
+  }[];
+};
+
+export type PauseTaskAssignmentResult = {
+  bookingId: string;
+  workerId: string;
 };
 
 export type WorkerPayroll = {
@@ -764,6 +788,26 @@ updateWorkerBookingEta: builder.mutation<
       transformResponse: unwrap,
       providesTags: ["Leave"],
     }),
+    getPauseTaskWorkerRoster: builder.query<
+      PauseTaskWorkerRosterEntry[],
+      string
+    >({
+      query: (id) => ({ url: `/workers/leaves/${id}/available-workers` }),
+      transformResponse: unwrap,
+      providesTags: ["Leave", "Worker"],
+    }),
+    reassignApprovedPauseTask: builder.mutation<
+      PauseTaskAssignmentResult,
+      { id: string; workerId: string }
+    >({
+      query: ({ id, ...body }) => ({
+        url: `/workers/leaves/${id}/reassign`,
+        method: "PATCH",
+        body,
+      }),
+      transformResponse: unwrap,
+      invalidatesTags: ["Leave", "Worker"],
+    }),
     reviewLeave: builder.mutation<
       WorkerLeaveRequest,
       { id: string; decision: "Approved" | "Rejected"; leaveType: "Paid" | "Unpaid"; reviewNote?: string; reassignments: { bookingId: string; workerId: string }[]; reschedules?: { bookingId: string; bookingDate: string; bookingTime: string }[] }
@@ -854,6 +898,8 @@ export const {
   useGetAdminLeavesQuery,
   useGetAdminPendingLeavesQuery,
   useGetAdminLeaveHistoryQuery,
+  useGetPauseTaskWorkerRosterQuery,
+  useReassignApprovedPauseTaskMutation,
   useReviewLeaveMutation,
   useGetMyPayrollQuery,
   useGetPayrollQuery,

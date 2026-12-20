@@ -35,7 +35,7 @@ export const createStyles = () =>
       justifyContent: 'center',
     },
     line: {
-      height: scale(1),
+      height: scale(2),
       width: '80%',
       backgroundColor: colors.black,
       top: '50%',

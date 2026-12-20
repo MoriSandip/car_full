@@ -417,7 +417,7 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
   },
-  reminderDetails: {flex: 1, gap: 3},
+  reminderDetails: {flex: 1, gap: 4},
   stopReminderButton: {
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -449,12 +449,12 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     color: colors.ink,
   },
-  activeFilters: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  activeFilterLabel: { fontSize: 11, fontWeight: '600', color: colors.muted },
+  activeFilters: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  activeFilterLabel: { fontSize: 12, fontWeight: '600', color: colors.muted },
   activeFilterChip: {
     maxWidth: '80%',
-    paddingHorizontal: 9,
-    paddingVertical: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: 10,
     backgroundColor: colors.paleBlue,
   },
@@ -464,7 +464,7 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
   },
   emptyTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
-  emptyCopy: { fontSize: 13, lineHeight: 19, color: colors.muted },
+  emptyCopy: { fontSize: 14, lineHeight: 20, color: colors.muted },
   emptyCard: { alignItems: 'flex-start', gap: 12, borderRadius: 8, padding: 12 },
   emptyIcon: {
     width: 46,
@@ -479,12 +479,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 9,
-    paddingHorizontal: 15,
+    gap: 10,
+    paddingHorizontal: 16,
     borderRadius: 8,
     backgroundColor: '#000000',
   },
-  emptyActionText: { fontSize: 13, fontWeight: '800', color: colors.white },
+  emptyActionText: { fontSize: 14, fontWeight: '800', color: colors.white },
 });
 
 export default CustomerBookingsScreen;

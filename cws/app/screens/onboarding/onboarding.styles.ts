@@ -48,7 +48,7 @@ export const createStyles = () =>
       marginBottom: scale(42),
     },
     infoText: {
-      fontSize: FontSize.FONT_13Px,
+      fontSize: FontSize.FONT_14Px,
       color: colors.white,
       fontFamily: typography.regular,
     },

@@ -41,6 +41,18 @@ export type BookingNew = {
   membershipId?: BookingReference;
   bookingDate: string;
   bookingTime: string;
+  schedulingPreference?: "Any" | "Window" | "Fixed";
+  preferredTimeStart?: string;
+  preferredTimeEnd?: string;
+  scheduleOffer?: {
+    originalBookingDate: string;
+    originalBookingTime: string;
+    proposedBookingDate: string;
+    proposedBookingTime: string;
+    reason: string;
+    expiresAt: string;
+    status: "Pending" | "Accepting" | "Accepted" | "Declined" | "Expired";
+  };
   paymentType: "Membership" | "Individual";
   bookingKind?: "Standard" | "Complimentary";
   serviceNameSnapshot: string;
@@ -117,6 +129,9 @@ export type BookingPayload = {
   membershipId?: string;
   bookingDate: string;
   bookingTime?: string;
+  schedulingPreference?: "Any" | "Window" | "Fixed";
+  preferredTimeStart?: string;
+  preferredTimeEnd?: string;
   paymentType: "Membership" | "Individual";
   paymentMethod?: "Stripe" | "Cash" | "UPI";
   remarks?: string;
@@ -319,6 +334,17 @@ export const bookingNewApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["BookingNew", "Slot"],
     }),
+    respondToBookingScheduleOffer: builder.mutation<
+      { data: BookingNew },
+      { id: string; decision: "accept" | "decline" }
+    >({
+      query: ({ id, decision }) => ({
+        url: `/bookings/${id}/schedule-offer/response`,
+        method: "PATCH",
+        body: { decision },
+      }),
+      invalidatesTags: ["BookingNew", "Booking"],
+    }),
 
     submitBookingReview: builder.mutation<
       { data: BookingNew },
@@ -445,6 +471,7 @@ export const {
   useCreateComplimentaryBookingMutation,
   useGrantMembershipWashRecoveryMutation,
   useUpdateBookingMutation,
+  useRespondToBookingScheduleOfferMutation,
   useSubmitBookingReviewMutation,
   useRequestBookingCompletionCodeMutation,
   useSubmitBookingSatisfactionMutation,

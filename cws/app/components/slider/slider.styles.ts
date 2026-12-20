@@ -6,7 +6,7 @@ export const createStyles = () =>
     dot: {
       width: 10,
       height: 10,
-      borderRadius: 5,
-      marginHorizontal: 5,
+      borderRadius: 6,
+      marginHorizontal: 6,
     },
   });

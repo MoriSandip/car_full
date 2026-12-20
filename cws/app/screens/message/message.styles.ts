@@ -46,7 +46,7 @@ export const createStyles = (isHighlighted?: boolean) =>
       rowGap: scale(4),
     },
     name: {
-      fontSize: FontSize.FONT_15Px,
+      fontSize: FontSize.FONT_16Px,
       fontFamily: typography.bold,
       color: colors.black,
     },

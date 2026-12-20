@@ -60,6 +60,18 @@ const bookingEventCopy: Record<
     title: 'Booking rescheduled',
     body: service => `The schedule for ${service} has changed.`,
   },
+  'booking.schedule_offer_created': {
+    title: 'Action needed: alternative booking time',
+    body: service => `Please review an alternative time for your ${service} booking.`,
+  },
+  'booking.schedule_offer_accepted': {
+    title: 'Customer accepted new booking time',
+    body: service => `The customer accepted the proposed time for ${service}.`,
+  },
+  'booking.schedule_offer_declined': {
+    title: 'Customer declined new booking time',
+    body: service => `The customer declined the proposed time for ${service}.`,
+  },
   'booking.assigned': {
     title: 'New booking assigned',
     body: service => `You have been assigned a ${service} booking.`,
@@ -136,6 +148,15 @@ export const bookingNotificationRecipientMatrix: Record<
     CUSTOMER: ['WORKER', 'ADMIN'],
     ADMIN: ['CUSTOMER', 'WORKER'],
     SYSTEM: ['CUSTOMER', 'WORKER', 'ADMIN'],
+  },
+  'booking.schedule_offer_created': {
+    ADMIN: ['CUSTOMER'],
+  },
+  'booking.schedule_offer_accepted': {
+    CUSTOMER: ['ADMIN'],
+  },
+  'booking.schedule_offer_declined': {
+    CUSTOMER: ['ADMIN'],
   },
   'booking.assigned': {
     ADMIN: ['CUSTOMER', 'WORKER'],

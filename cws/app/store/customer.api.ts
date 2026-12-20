@@ -221,6 +221,9 @@ export type CustomerBookingPayload = {
   slotId?: string;
   bookingDate: string;
   bookingTime?: string;
+  schedulingPreference?: 'Any' | 'Window' | 'Fixed';
+  preferredTimeStart?: string;
+  preferredTimeEnd?: string;
   paymentType: 'Individual' | 'Membership';
   paymentMethod?: 'Stripe' | 'Cash';
   membershipId?: string;
@@ -629,6 +632,17 @@ export const customerApi = api.injectEndpoints({
       }),
       invalidatesTags: ['Bookings', 'Slots'],
     }),
+    respondToBookingScheduleOffer: builder.mutation<
+      ApiEnvelope<Booking>,
+      { id: string; decision: 'accept' | 'decline' }
+    >({
+      query: ({ id, decision }) => ({
+        url: `/bookings/${id}/schedule-offer/response`,
+        method: 'PATCH',
+        body: { decision },
+      }),
+      invalidatesTags: ['Bookings', 'Slots'],
+    }),
     submitBookingReview: builder.mutation<
       ApiEnvelope<Booking>,
       { id: string; rating: number; review?: string }
@@ -805,6 +819,7 @@ export const {
   useCancelMonthlyBookingReminderMutation,
   useCreateCashReceiptLinkMutation,
   useUpdateCustomerBookingMutation,
+  useRespondToBookingScheduleOfferMutation,
   useSubmitBookingReviewMutation,
   useRequestBookingCompletionCodeMutation,
   useSubmitBookingSatisfactionMutation,

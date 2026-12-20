@@ -190,6 +190,42 @@ const update = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+const createScheduleOffer = catchAsync(async (req: Request, res: Response) => {
+  const adminId = String(
+    req.user?.userId ?? req.user?._id ?? req.user?.id ?? req.user?.sub ?? '',
+  );
+  const result = await BookingService.createBookingScheduleOffer(
+    req.params.id,
+    adminId,
+    req.body,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Alternative schedule offered to the customer.',
+    data: result,
+  });
+});
+
+const respondToScheduleOffer = catchAsync(
+  async (req: Request, res: Response) => {
+    const result = await BookingService.respondToBookingScheduleOffer(
+      req.params.id,
+      String(req.user?.sub ?? ''),
+      req.body.decision,
+    );
+    sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message:
+        req.body.decision === 'accept'
+          ? 'Alternative schedule accepted.'
+          : 'Alternative schedule declined.',
+      data: result,
+    });
+  },
+);
+
 const submitReview = catchAsync(async (req: Request, res: Response) => {
   if (req.user?.role !== "CUSTOMER") {
     throw new Error("Only customers can review bookings");
@@ -393,6 +429,20 @@ const assignWorker = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+const getReplacementWorkerRoster = catchAsync(
+  async (req: Request, res: Response) => {
+    const data = await BookingService.getReplacementWorkerRoster(
+      req.params.id,
+    );
+    sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: "Worker availability retrieved.",
+      data,
+    });
+  },
+);
+
 const assignWorkerToMembershipBookings = catchAsync(
   async (req: Request, res: Response) => {
     const adminId = req.user?.userId ?? req.user?._id ?? req.user?.id;
@@ -409,13 +459,45 @@ const assignWorkerToMembershipBookings = catchAsync(
     const result = await BookingService.assignWorkerToMembershipBookings(
       req.params.membershipId,
       req.body.workerId,
+      req.body.startDate,
+      req.body.endDate,
       String(adminId),
     );
 
     sendResponse(res, {
       statusCode: httpStatus.OK,
       success: true,
-      message: `${result.assignedCount} upcoming membership wash(es) assigned successfully`,
+      message: `${result.assignedCount} membership wash(es) assigned; ${result.pauseRequestCount} sent to Pause Task Requests; ${result.unassignedCount} still need worker coverage`,
+      data: result,
+    });
+  },
+);
+
+const assignWorkerToBookingRange = catchAsync(
+  async (req: Request, res: Response) => {
+    const adminId = req.user?.userId ?? req.user?._id ?? req.user?.id;
+
+    if (!adminId) {
+      return sendResponse(res, {
+        statusCode: httpStatus.UNAUTHORIZED,
+        success: false,
+        message: "Authenticated admin ID not found",
+        data: null,
+      });
+    }
+
+    const result = await BookingService.assignWorkerToBookingRange(
+      req.body.bookingIds,
+      req.body.workerId,
+      req.body.startDate,
+      req.body.endDate,
+      String(adminId),
+    );
+
+    sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: `${result.assignedCount} booking(s) assigned; ${result.pauseRequestCount} sent to Pause Task Requests; ${result.failedCount} failed`,
       data: result,
     });
   },
@@ -459,6 +541,8 @@ export const BookingController = {
   stats,
   getOne,
   update,
+  createScheduleOffer,
+  respondToScheduleOffer,
   submitReview,
   requestCustomerCompletionCode,
   submitCustomerSatisfaction,
@@ -470,6 +554,8 @@ export const BookingController = {
   reviewCustomerNoShow,
   remove,
   assignWorker,
+  getReplacementWorkerRoster,
+  assignWorkerToBookingRange,
   assignWorkerToMembershipBookings,
   unassignWorkerFromMembershipBookings,
   unassignWorker,

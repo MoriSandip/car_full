@@ -20,10 +20,13 @@ import {
   useGeneratePayrollMutation,
   useGetAdminLeaveHistoryQuery,
   useGetAdminPendingLeavesQuery,
+  useGetPauseTaskWorkerRosterQuery,
   useGetPayrollQuery,
   useGetWorkersQuery,
+  useReassignApprovedPauseTaskMutation,
   useReviewLeaveMutation,
   useUpdatePayrollMutation,
+  type PauseTaskWorkerRosterEntry,
   type WorkerLeaveRequest,
 } from "@/redux/features/worker/workerApi";
 
@@ -41,12 +44,226 @@ const relatedName = (
     ? value
     : value?.name ?? value?.registrationNumber ?? "—";
 
+const getTaskPauseAssignment = (leave: WorkerLeaveRequest) => {
+  const booking =
+    leave.bookingId && typeof leave.bookingId === "object"
+      ? leave.bookingId
+      : undefined;
+  const assignedWorker = booking?.workerId;
+  const requestedWorkerId =
+    typeof leave.workerId === "string"
+      ? leave.workerId
+      : leave.workerId._id;
+  const assignedWorkerId =
+    typeof assignedWorker === "string"
+      ? assignedWorker
+      : assignedWorker?._id;
+  const reassigned =
+    leave.status === "Approved" &&
+    Boolean(assignedWorkerId) &&
+    assignedWorkerId !== requestedWorkerId;
+
+  return {
+    reassigned,
+    currentAssignedWorkerId: assignedWorkerId,
+    replacementWorkerName: reassigned
+      ? typeof assignedWorker === "object" && assignedWorker
+        ? assignedWorker.name
+        : "Assigned worker"
+      : undefined,
+  };
+};
+
 type PayrollAdjustment = {
   incentiveAmount: string;
   incentiveNote: string;
   additionalDeductionAmount: string;
   deductionNote: string;
 };
+
+function PauseTaskWorkerRosterCards({
+  bookingDate,
+  workers,
+  selectedWorkerId,
+  onSelect,
+}: {
+  bookingDate: string;
+  workers: PauseTaskWorkerRosterEntry[];
+  selectedWorkerId: string;
+  onSelect: (workerId: string) => void;
+}) {
+  if (!workers.length) {
+    return (
+      <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+        No active workers are assigned to this society.
+      </div>
+    );
+  }
+  return (
+    <details open className="rounded-md border bg-background p-3">
+      <summary className="cursor-pointer text-sm font-medium">
+        Society worker schedule · {bookingDate.slice(0, 10)} · {workers.length} workers
+      </summary>
+      <div className="mt-3 grid max-h-80 gap-2 overflow-y-auto sm:grid-cols-2">
+        {workers.map((worker) => (
+          <article
+            key={worker._id}
+            className={`rounded-md border p-3 ${
+              selectedWorkerId === worker._id
+                ? "border-primary bg-primary/5"
+                : "bg-card"
+            }`}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="font-medium">{worker.name}</p>
+                <span
+                  className={`mt-1 inline-flex rounded-full px-2 py-1 text-xs font-medium ${
+                    worker.isAvailable
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-amber-100 text-amber-800"
+                  }`}
+                >
+                  {worker.availabilityStatus}
+                </span>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant={selectedWorkerId === worker._id ? "default" : "outline"}
+                disabled={!worker.isAvailable}
+                onClick={() => onSelect(worker._id)}
+              >
+                {selectedWorkerId === worker._id ? "Selected" : "Select"}
+              </Button>
+            </div>
+            {worker.tasks.length ? (
+              <ul className="mt-2 space-y-1 border-t pt-2 text-xs text-muted-foreground">
+                {worker.tasks.map((task) => (
+                  <li key={task.bookingId}>
+                    {task.bookingTime} · {task.serviceNameSnapshot}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 border-t pt-2 text-xs text-muted-foreground">
+                No other assigned tasks in this society today.
+              </p>
+            )}
+          </article>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+function PauseTaskHistoryAssignment({
+  leaveId,
+  currentWorkerId,
+  bookingDate,
+}: {
+  leaveId: string;
+  currentWorkerId?: string;
+  bookingDate: string;
+}) {
+  const workersQuery = useGetPauseTaskWorkerRosterQuery(leaveId);
+  const [reassign, reassignState] = useReassignApprovedPauseTaskMutation();
+  const [selectedWorkerId, setSelectedWorkerId] = useState("");
+  const [feedback, setFeedback] = useState("");
+  const [error, setError] = useState("");
+
+  const assignWorker = async () => {
+    if (!selectedWorkerId) return;
+    setError("");
+    setFeedback("");
+    try {
+      await reassign({ id: leaveId, workerId: selectedWorkerId }).unwrap();
+      setFeedback("Replacement assigned.");
+      setSelectedWorkerId("");
+    } catch (cause) {
+      const response = cause as { data?: { message?: string } };
+      setError(response.data?.message || "Replacement worker could not be assigned.");
+    }
+  };
+
+  if (workersQuery.isLoading) {
+    return <p role="status" className="text-sm text-muted-foreground">Loading available workers…</p>;
+  }
+  if (workersQuery.isError) {
+    return <p role="alert" className="text-sm text-destructive">Society worker schedules could not be loaded.</p>;
+  }
+  const roster = workersQuery.data ?? [];
+  const selectedWorkerIsAvailable = roster.some(
+    (worker) => worker._id === selectedWorkerId && worker.isAvailable,
+  );
+  return (
+    <div className="grid min-w-64 gap-2">
+      <PauseTaskWorkerRosterCards
+        bookingDate={bookingDate}
+        workers={roster}
+        selectedWorkerId={selectedWorkerId}
+        onSelect={(workerId) => {
+          setSelectedWorkerId(workerId);
+          setError("");
+          setFeedback("");
+        }}
+      />
+      {roster.some((worker) => worker.isAvailable) ? (
+        <SupportWriteAction>
+          <Button
+            type="button"
+            size="sm"
+            disabled={!selectedWorkerIsAvailable || reassignState.isLoading}
+            onClick={() => void assignWorker()}
+          >
+            {reassignState.isLoading
+              ? "Assigning…"
+              : currentWorkerId
+                ? "Reassign worker"
+                : "Assign worker"}
+          </Button>
+        </SupportWriteAction>
+      ) : null}
+      {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
+      {feedback ? <p role="status" className="text-xs text-emerald-700">{feedback}</p> : null}
+    </div>
+  );
+}
+
+function PauseTaskReplacementWorkerSelect({
+  leaveId,
+  value,
+  onChange,
+  bookingDate,
+  bookingTime,
+}: {
+  leaveId: string;
+  value: string;
+  onChange: (workerId: string) => void;
+  bookingDate: string;
+  bookingTime: string;
+}) {
+  const workersQuery = useGetPauseTaskWorkerRosterQuery(leaveId);
+  if (workersQuery.isLoading) {
+    return <p role="status" className="text-sm text-muted-foreground">Finding available workers…</p>;
+  }
+  if (workersQuery.isError) {
+    return <p role="alert" className="text-sm text-destructive">Society worker schedules could not be loaded.</p>;
+  }
+  return (
+    <div className="grid gap-2">
+      <p className="text-sm font-medium">
+        Worker schedule for {bookingDate.slice(0, 10)} · {bookingTime}
+      </p>
+      <PauseTaskWorkerRosterCards
+        bookingDate={bookingDate}
+        workers={workersQuery.data ?? []}
+        selectedWorkerId={value}
+        onSelect={onChange}
+      />
+    </div>
+  );
+}
 
 export default function LeavePayroll() {
   const leaveTable = useServerTable("startDate");
@@ -101,7 +318,7 @@ export default function LeavePayroll() {
   });
   const workersQuery = useGetWorkersQuery(
     { status: "ACTIVE", limit: 1000 },
-    { skip: activeSection === "payroll" },
+    { skip: activeSection === "payroll" || isPauseTaskPage },
   );
   const [reviewLeave, reviewState] = useReviewLeaveMutation();
   const [generatePayroll, generateState] = useGeneratePayrollMutation();
@@ -262,7 +479,7 @@ export default function LeavePayroll() {
         </h1>
         <p className="mt-1 text-sm text-slate-600">
           {isPauseTaskPage
-            ? "Review worker pause requests and reassign or reschedule the affected customer tasks."
+            ? "Review task-specific pause requests and assign an available worker for the same customer booking."
             : activeSection === "payroll"
               ? "Generate payroll, review adjustments, and record worker payouts."
               : "Review leave requests and reassign affected bookings before approval."}
@@ -291,39 +508,42 @@ export default function LeavePayroll() {
           </h2>
           <p className="text-sm text-slate-500">
             {isPauseTaskPage
-              ? "Assign each paused task to another active worker or reschedule it for the customer."
+              ? "Assign each paused booking to a worker who can cover its society, shift, and scheduled time."
               : "Approved leave is reflected in payroll. All active bookings during leave must be reassigned."}
           </p>
         </div>
         {leaveError ? <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{leaveError}</p> : null}
-        {pendingLeavesQuery.isLoading ? <p role="status" className="text-sm text-muted-foreground">Loading leave requests…</p> : null}
-        {pendingLeavesQuery.isError ? <p role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">Could not load leave requests.</p> : null}
-        {!pendingLeaves.length && !pendingLeavesQuery.isLoading && !pendingLeavesQuery.isError ? <p className="rounded-md bg-muted/50 p-3 text-sm text-muted-foreground">No pending leave requests.</p> : null}
+        {pendingLeavesQuery.isLoading ? <p role="status" className="text-sm text-muted-foreground">Loading {isPauseTaskPage ? "pause task" : "leave"} requests…</p> : null}
+        {pendingLeavesQuery.isError ? <p role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">Could not load {isPauseTaskPage ? "pause task" : "leave"} requests.</p> : null}
+        {!pendingLeaves.length && !pendingLeavesQuery.isLoading && !pendingLeavesQuery.isError ? <p className="rounded-md bg-muted/50 p-3 text-sm text-muted-foreground">No pending {isPauseTaskPage ? "pause task" : "leave"} requests.</p> : null}
         {pendingLeaves.map((leave) => (
           <article key={leave._id} className="space-y-4 rounded-lg border p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h3 className="font-semibold">{relatedName(leave.workerId)}</h3>
                 <p className="text-sm text-slate-600">
-                  {leave.startDate} – {leave.endDate}
-                  {leave.halfDay ? " · Half day" : " · Full day"} · {leave.leaveType} leave
+                  {leave.requestType === "TaskPause"
+                    ? `${leave.startDate} · Task pause`
+                    : `${leave.startDate} – ${leave.endDate}${leave.halfDay ? " · Half day" : " · Full day"} · ${leave.leaveType} leave`}
                 </p>
                 <p className="mt-1 text-sm">{leave.reason}</p>
               </div>
-              <label className="grid max-w-xs gap-1 text-sm font-medium">
-                Approved leave treatment
-                <select
-                  value={reviewTypes[leave._id] ?? leave.leaveType}
-                  onChange={(event) => setReviewTypes((old) => ({
-                    ...old,
-                    [leave._id]: event.target.value as "Paid" | "Unpaid",
-                  }))}
-                  className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-                >
-                  <option value="Paid">Paid leave</option>
-                  <option value="Unpaid">Unpaid leave</option>
-                </select>
-              </label>
+              {leave.requestType !== "TaskPause" ? (
+                <label className="grid max-w-xs gap-1 text-sm font-medium">
+                  Approved leave treatment
+                  <select
+                    value={reviewTypes[leave._id] ?? leave.leaveType}
+                    onChange={(event) => setReviewTypes((old) => ({
+                      ...old,
+                      [leave._id]: event.target.value as "Paid" | "Unpaid",
+                    }))}
+                    className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+                  >
+                    <option value="Paid">Paid leave</option>
+                    <option value="Unpaid">Unpaid leave</option>
+                  </select>
+                </label>
+              ) : null}
               <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">Pending</span>
             </div>
             {(leave.affectedBookings ?? []).length ? (
@@ -353,12 +573,13 @@ export default function LeavePayroll() {
                     </Button>
                   </div>
                 ) : null}
-                {workersQuery.isError ? (
+                {leave.requestType !== "TaskPause" && workersQuery.isError ? (
                   <p role="alert" className="text-sm text-destructive">
                     Active replacement workers could not be loaded.
                   </p>
                 ) : null}
-                {!workersQuery.isLoading &&
+                {leave.requestType !== "TaskPause" &&
+                !workersQuery.isLoading &&
                 !workersQuery.isError &&
                 !workersQuery.data?.data.length ? (
                   <p className="text-sm text-muted-foreground">
@@ -410,6 +631,19 @@ export default function LeavePayroll() {
                           }
                         />
                       </div>
+                    ) : leave.requestType === "TaskPause" ? (
+                      <PauseTaskReplacementWorkerSelect
+                        leaveId={leave._id}
+                        value={replacementWorkers[booking._id] ?? ""}
+                        onChange={(workerId) =>
+                          setReplacementWorkers((old) => ({
+                            ...old,
+                            [booking._id]: workerId,
+                          }))
+                        }
+                        bookingDate={booking.bookingDate}
+                        bookingTime={booking.bookingTime}
+                      />
                     ) : (
                       <select
                         aria-label={`Replacement worker for ${booking.bookingDate}`}
@@ -426,7 +660,7 @@ export default function LeavePayroll() {
                   </div>
                 ))}
               </div>
-            ) : <p className="border-t pt-3 text-sm text-emerald-700">No active bookings conflict with this leave.</p>}
+            ) : <p className="border-t pt-3 text-sm text-emerald-700">{leave.requestType === "TaskPause" ? "This task is no longer active; no replacement assignment is needed." : "No active bookings conflict with this leave."}</p>}
             <div className="flex justify-end gap-2 border-t pt-3">
               <SupportWriteAction>
               <Button type="button" variant="outline" size="sm" disabled={reviewState.isLoading} onClick={() => void decideLeave(leave, "Rejected")}>Reject</Button>
@@ -435,13 +669,18 @@ export default function LeavePayroll() {
                 size="sm"
                 disabled={
                   reviewState.isLoading ||
-                  workersQuery.isLoading ||
-                  (workersQuery.isError &&
+                  (leave.requestType !== "TaskPause" && workersQuery.isLoading) ||
+                  (leave.requestType !== "TaskPause" &&
+                    workersQuery.isError &&
                     (leave.affectedBookings ?? []).length > 0)
                 }
                 onClick={() => void decideLeave(leave, "Approved")}
               >
-                Approve & reassign
+                {leave.requestType === "TaskPause"
+                  ? taskResolution[leave._id] === "Reschedule"
+                    ? "Approve & reschedule"
+                    : "Approve & assign replacement"
+                  : "Approve & reassign"}
               </Button>
               </SupportWriteAction>
             </div>
@@ -468,9 +707,11 @@ export default function LeavePayroll() {
                             <SortableTableHead label="Worker" sortKey="workerName" activeSortKey={leaveTable.sortBy} sortDirection={leaveTable.sortOrder} onSort={leaveTable.sortByColumn} />
                             <TableHead>Task</TableHead>
                             <SortableTableHead label="Date" sortKey="startDate" activeSortKey={leaveTable.sortBy} sortDirection={leaveTable.sortOrder} onSort={leaveTable.sortByColumn} />
+                            <TableHead>Replacement worker</TableHead>
                             <TableHead>Reason</TableHead>
                             <SortableTableHead label="Status" sortKey="status" activeSortKey={leaveTable.sortBy} sortDirection={leaveTable.sortOrder} onSort={leaveTable.sortByColumn} />
                             <SortableTableHead label="Review note" sortKey="reviewNote" activeSortKey={leaveTable.sortBy} sortDirection={leaveTable.sortOrder} onSort={leaveTable.sortByColumn} />
+                            <TableHead>Action</TableHead>
                           </>
                         ) : (
                           <>
@@ -486,7 +727,9 @@ export default function LeavePayroll() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {reviewedLeaves.map((leave) => (
+                      {reviewedLeaves.map((leave) => {
+                        const assignment = getTaskPauseAssignment(leave);
+                        return (
                         <TableRow key={leave._id}>
                           {isPauseTaskPage ? (
                             <>
@@ -503,9 +746,45 @@ export default function LeavePayroll() {
                                   ? `${leave.bookingId.bookingDate.slice(0, 10)} ${leave.bookingId.bookingTime}`
                                   : leave.startDate}
                               </TableCell>
+                              <TableCell>
+                                {assignment.replacementWorkerName ? (
+                                  <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs font-medium text-emerald-800">
+                                    {assignment.replacementWorkerName}
+                                  </span>
+                                ) : leave.status === "Approved" ? (
+                                  "Not reassigned"
+                                ) : (
+                                  "—"
+                                )}
+                              </TableCell>
                               <TableCell>{leave.reason}</TableCell>
-                              <TableCell>{leave.status}</TableCell>
+                              <TableCell>
+                                {assignment.reassigned ? (
+                                  <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-800">
+                                    Approved · Reassigned
+                                  </span>
+                                ) : leave.status}
+                              </TableCell>
                               <TableCell>{leave.reviewNote || "—"}</TableCell>
+                              <TableCell>
+                                {leave.status === "Approved" &&
+                                (leave.affectedBookings ?? []).length > 0 ? (
+                                  <PauseTaskHistoryAssignment
+                                    leaveId={leave._id}
+                                    currentWorkerId={assignment.currentAssignedWorkerId}
+                                    bookingDate={
+                                      leave.bookingId &&
+                                      typeof leave.bookingId === "object"
+                                        ? leave.bookingId.bookingDate
+                                        : leave.startDate
+                                    }
+                                  />
+                                ) : leave.status === "Approved" ? (
+                                  "Task no longer active"
+                                ) : (
+                                  "—"
+                                )}
+                              </TableCell>
                             </>
                           ) : (
                             <>
@@ -519,10 +798,11 @@ export default function LeavePayroll() {
                             </>
                           )}
                         </TableRow>
-                      ))}
+                        );
+                      })}
                       {!reviewedLeaves.length ? (
                         <TableRow>
-                          <TableCell className="text-center text-muted-foreground" colSpan={isPauseTaskPage ? 6 : 7}>
+                          <TableCell className="text-center text-muted-foreground" colSpan={isPauseTaskPage ? 8 : 7}>
                             {isPauseTaskPage
                               ? "No reviewed pause task requests yet."
                               : "No reviewed leave requests yet."}

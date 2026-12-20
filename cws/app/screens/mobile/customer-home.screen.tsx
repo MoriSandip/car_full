@@ -43,6 +43,7 @@ import {
   useRequestBookingCompletionCodeMutation,
   useSubmitBookingSatisfactionMutation,
   useUpdateCustomerBookingMutation,
+  useRespondToBookingScheduleOfferMutation,
 } from '../../store/customer.api';
 import { useAppSelector } from '../../store/hooks';
 import { useGetMyCompanyFeaturesQuery } from '../../store/company.api';
@@ -360,6 +361,8 @@ export const BookingPreview = ({
   const [createReceiptLink, receiptState] = useCreateCashReceiptLinkMutation();
   const [payWithWallet, walletPaymentState] = usePayBookingWithWalletMutation();
   const [updateBooking, updateState] = useUpdateCustomerBookingMutation();
+  const [respondToScheduleOffer, scheduleOfferState] =
+    useRespondToBookingScheduleOfferMutation();
   const [submitReview, reviewState] = useSubmitBookingReviewMutation();
   const [requestCompletionCode, completionCodeState] =
     useRequestBookingCompletionCodeMutation();
@@ -375,6 +378,13 @@ export const BookingPreview = ({
       : booking.societyId?._id ?? '';
   const car = typeof booking.carId === 'string' ? null : booking.carId;
   const worker = typeof booking.workerId === 'string' ? null : booking.workerId;
+  const hasAssignedWorker = Boolean(booking.workerId);
+  const requestedAvailability =
+    booking.schedulingPreference === 'Window'
+      ? `Available ${booking.preferredTimeStart}–${booking.preferredTimeEnd}`
+      : booking.schedulingPreference === 'Fixed'
+      ? `Fixed time ${booking.preferredTimeStart || booking.bookingTime}`
+      : '';
   const carLabel = car
     ? [car.registrationNumber, car.make, car.model].filter(Boolean).join(' ')
     : 'Car details unavailable';
@@ -420,6 +430,13 @@ export const BookingPreview = ({
   ].includes(booking.status);
   const canSetReminder = Boolean(
     onMonthlyReminder && booking.status !== 'Cancelled',
+  );
+  const scheduleOffer =
+    booking.scheduleOffer?.status === 'Pending'
+      ? booking.scheduleOffer
+      : undefined;
+  const canRespondToScheduleOffer = Boolean(
+    scheduleOffer && new Date(scheduleOffer.expiresAt).getTime() > Date.now(),
   );
   const availabilityRange = singleDayAvailabilityRange(rescheduleDate);
   const slotsQuery = useGetAvailableSlotsQuery(
@@ -508,6 +525,21 @@ export const BookingPreview = ({
         (error as { data?: { message?: string } }).data?.message ||
           'Could not reschedule this booking.',
       );
+    }
+  };
+  const respondToScheduleOfferChoice = async (
+    decision: 'accept' | 'decline',
+  ) => {
+    try {
+      await respondToScheduleOffer({id: booking._id, decision}).unwrap();
+      Alert.alert(
+        decision === 'accept' ? 'New time confirmed' : 'Offer declined',
+        decision === 'accept'
+          ? 'Your booking has been updated to the approved time.'
+          : 'Your original booking schedule remains unchanged.',
+      );
+    } catch (error) {
+      Alert.alert('Schedule offer unavailable', errorMessage(error));
     }
   };
   const saveReview = async () => {
@@ -614,8 +646,17 @@ export const BookingPreview = ({
                 day: 'numeric',
                 month: 'short',
               })}{' '}
-              · {booking.bookingTime}
+              · {hasAssignedWorker
+                ? booking.bookingTime
+                : booking.schedulingPreference === 'Fixed'
+                ? booking.preferredTimeStart || booking.bookingTime
+                : 'Final time after worker assignment'}
             </Text>
+            {requestedAvailability ? (
+              <Text style={styles.bookingPaymentStatus} numberOfLines={1}>
+                {requestedAvailability}
+              </Text>
+            ) : null}
           </View>
         </View>
         <View style={styles.bookingCardFooter}>
@@ -707,6 +748,25 @@ export const BookingPreview = ({
           <Feather name="clock" size={13} color={colors.muted} />
           <Text style={styles.timezoneText}>Times shown in India time</Text>
         </View>
+        {!hasAssignedWorker &&
+        !['Completed', 'Cancelled'].includes(booking.status) ? (
+          <InfoMessage text="We have received your booking and our team is arranging a worker. For a flexible request, the final start time will stay within your selected availability; we will ask before moving it outside that preference." />
+        ) : null}
+        {requestedAvailability ? (
+          <InfoMessage text={`Requested availability: ${requestedAvailability}.`} />
+        ) : null}
+        {scheduleOffer ? (
+          <InfoMessage
+            text={`The team proposes ${new Date(
+              scheduleOffer.proposedBookingDate,
+            ).toLocaleDateString('en-IN', {
+              timeZone: 'Asia/Kolkata',
+              weekday: 'short',
+              day: 'numeric',
+              month: 'short',
+            })} at ${scheduleOffer.proposedBookingTime}. ${scheduleOffer.reason} Your current schedule stays unchanged until you accept.`}
+          />
+        ) : null}
         <SegmentedTabs
           active={detailTab}
           tabs={[
@@ -720,6 +780,29 @@ export const BookingPreview = ({
         />
         {detailTab === 'overview' ? (
           <>
+        {scheduleOffer && canRespondToScheduleOffer ? (
+          <View style={styles.bookingDetailsSection}>
+            <Text style={styles.bookingDetailsHeading}>
+              Approve the proposed time?
+            </Text>
+            <View style={styles.bookingDetailActions}>
+              <ActionButton
+                title="Accept new time"
+                onPress={() => void respondToScheduleOfferChoice('accept')}
+                disabled={scheduleOfferState.isLoading}
+              />
+              <ActionButton
+                title="Keep current time"
+                variant="secondary"
+                onPress={() => void respondToScheduleOfferChoice('decline')}
+                disabled={scheduleOfferState.isLoading}
+              />
+            </View>
+          </View>
+        ) : null}
+        {scheduleOffer && !canRespondToScheduleOffer ? (
+          <InfoMessage text="This alternative-time offer expired. Your original booking schedule remains unchanged." />
+        ) : null}
         <View style={styles.bookingDetailsSection}>
           <View style={styles.bookingSectionHeading}>
             <Feather name="credit-card" size={16} color={colors.primary} />
@@ -1385,18 +1468,18 @@ const styles = StyleSheet.create({
     borderRadius: 88,
     backgroundColor: 'rgba(255,255,255,0.07)',
   },
-  heroEyebrow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  heroEyebrow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   heroEyebrowText: {
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: '900',
     letterSpacing: 1.1,
     color: '#B5E4E2',
   },
-  heroTitle: { fontSize: 23, fontWeight: '800', color: colors.white },
+  heroTitle: { fontSize: 24, fontWeight: '800', color: colors.white },
   heroSubtitle: {
     marginTop: -4,
     fontSize: 12,
-    lineHeight: 17,
+    lineHeight: 18,
     color: 'rgba(255,255,255,0.78)',
   },
   bookButton: {
@@ -1406,8 +1489,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 10,
     marginTop: 6,
-    paddingHorizontal: 15,
-    borderRadius: 15,
+    paddingHorizontal: 16,
+    borderRadius: 16,
     backgroundColor: colors.white,
   },
   bookButtonText: {
@@ -1422,7 +1505,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingHorizontal: 13,
+    paddingHorizontal: 14,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 16,
@@ -1437,8 +1520,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
-  assetsCopy: { flex: 1, gap: 3 },
-  assetsTitle: { fontSize: 13, fontWeight: '800', color: colors.ink },
+  assetsCopy: { flex: 1, gap: 4 },
+  assetsTitle: { fontSize: 14, fontWeight: '800', color: colors.ink },
   assetsSubtitle: { fontSize: 10, color: colors.muted },
   sectionHeading: {
     flexDirection: 'row',
@@ -1446,7 +1529,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   sectionCaption: {
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.9,
     color: colors.muted,
@@ -1465,24 +1548,24 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   statIcon: {
-    width: 29,
-    height: 29,
+    width: 30,
+    height: 30,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 11,
+    borderRadius: 12,
   },
   statNumber: { fontSize: 20, fontWeight: '900', color: colors.ink },
-  statLabel: { fontSize: 11, fontWeight: '600', color: colors.muted },
+  statLabel: { fontSize: 12, fontWeight: '600', color: colors.muted },
   heading: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: 2,
   },
-  upcomingHeading: { gap: 3 },
+  upcomingHeading: { gap: 4 },
   sectionTitle: { fontSize: 18, fontWeight: '800', color: colors.ink },
-  viewAllButton: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  link: { fontSize: 13, fontWeight: '700', color: colors.primary },
+  viewAllButton: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  link: { fontSize: 14, fontWeight: '700', color: colors.primary },
   emptyCard: { alignItems: 'flex-start', borderRadius: 12 },
   emptyIcon: {
     width: 42,
@@ -1496,27 +1579,27 @@ const styles = StyleSheet.create({
     gap: 0,
     overflow: 'hidden',
     padding: 0,
-    borderRadius: 17,
+    borderRadius: 18,
     borderColor: colors.border,
   },
-  bookingSummary: {gap: 13, padding: 15},
+  bookingSummary: {gap: 14, padding: 16},
   bookingCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   bookingServiceIcon: {
     width: 46,
     height: 46,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 15,
+    borderRadius: 16,
     backgroundColor: colors.primarySoft,
   },
   bookingServiceCopy: { flex: 1, minWidth: 0, gap: 4 },
-  bookingCar: { fontSize: 11, color: colors.muted },
+  bookingCar: { fontSize: 12, color: colors.muted },
   statusBadge: {
     maxWidth: 100,
     flexShrink: 1,
-    paddingHorizontal: 9,
+    paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: 1000,
   },
   statusBadgeComplete: { backgroundColor: '#E8F5EE' },
   statusBadgeCancelled: { backgroundColor: '#FDECEA' },
@@ -1527,7 +1610,7 @@ const styles = StyleSheet.create({
   statusTextCancelled: { color: colors.danger },
   statusTextActive: { color: '#526BC4' },
   statusTextUpcoming: { color: colors.primaryDark },
-  bookingMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  bookingMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   bookingMetaIcon: {
     width: 30,
     height: 30,
@@ -1538,7 +1621,7 @@ const styles = StyleSheet.create({
   },
   bookingMetaCopy: { flex: 1, minWidth: 0, gap: 2 },
   bookingMetaLabel: {
-    fontSize: 8,
+    fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.7,
     color: colors.muted,
@@ -1550,13 +1633,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
     paddingHorizontal: 14,
-    paddingVertical: 11,
+    paddingVertical: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
     backgroundColor: colors.surfaceMuted,
   },
   bookingAmountGroup: { flex: 1, minWidth: 0, gap: 2 },
-  bookingAmount: { fontSize: 15, fontWeight: '900', color: colors.primaryDark },
+  bookingAmount: { fontSize: 16, fontWeight: '900', color: colors.primaryDark },
   bookingPaymentStatus: {
     fontSize: 10,
     fontWeight: '600',
@@ -1573,11 +1656,11 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceMuted,
   },
   manageLinkText: { fontSize: 12, fontWeight: '700', color: colors.primary },
-  cardTitle: { fontSize: 15, fontWeight: '700', color: colors.ink, flex: 1 },
+  cardTitle: { fontSize: 16, fontWeight: '700', color: colors.ink, flex: 1 },
   bookingWorkStatus: {
     flexShrink: 1,
     textAlign: 'right',
-    paddingHorizontal: 9,
+    paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 10,
     backgroundColor: '#F1F6F7',
@@ -1585,10 +1668,10 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: colors.primaryDark,
   },
-  emptyTitle: { fontSize: 15, fontWeight: '700', color: colors.ink },
-  emptyAction: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  emptyActionText: { fontSize: 13, fontWeight: '800', color: colors.primary },
-  body: { fontSize: 13, lineHeight: 19, color: colors.muted },
+  emptyTitle: { fontSize: 16, fontWeight: '700', color: colors.ink },
+  emptyAction: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  emptyActionText: { fontSize: 14, fontWeight: '800', color: colors.primary },
+  body: { fontSize: 14, lineHeight: 20, color: colors.muted },
   reschedulePanel: {
     gap: 16,
     paddingHorizontal: 18,
@@ -1606,7 +1689,7 @@ const styles = StyleSheet.create({
   },
   rescheduleHandleContainer: {
     alignItems: 'center',
-    paddingTop: 3,
+    paddingTop: 4,
     paddingBottom: 8,
   },
   rescheduleHandle: {
@@ -1621,7 +1704,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
     paddingHorizontal: 18,
-    paddingBottom: 15,
+    paddingBottom: 16,
   },
   rescheduleHeaderCopy: { flex: 1, gap: 4 },
   rescheduleEyebrow: {
@@ -1636,13 +1719,13 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
     color: colors.primary,
   },
-  rescheduleSubtitle: { fontSize: 12, lineHeight: 17, color: colors.muted },
+  rescheduleSubtitle: { fontSize: 12, lineHeight: 18, color: colors.muted },
   rescheduleDateCard: {
     minHeight: 80,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    padding: 13,
+    padding: 14,
     borderWidth: 1,
     borderColor: colors.borderStrong,
     borderRadius: 16,
@@ -1657,9 +1740,9 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: colors.white,
   },
-  rescheduleDateCopy: { flex: 1, gap: 5 },
+  rescheduleDateCopy: { flex: 1, gap: 6 },
   rescheduleDateLabel: {
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.7,
     color: colors.muted,
@@ -1674,22 +1757,22 @@ const styles = StyleSheet.create({
   },
   rescheduleSlotsHeadingCopy: { flex: 1, gap: 4 },
   rescheduleSectionTitle: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '800',
     color: colors.ink,
   },
-  rescheduleSectionHint: { fontSize: 11, lineHeight: 16, color: colors.muted },
+  rescheduleSectionHint: { fontSize: 12, lineHeight: 16, color: colors.muted },
   rescheduleSlotCount: {
     minWidth: 28,
     height: 28,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 7,
+    paddingHorizontal: 8,
     borderRadius: 12,
     backgroundColor: '#E8F4F4',
   },
   rescheduleSlotCountText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
     color: colors.primaryDark,
   },
@@ -1735,17 +1818,17 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   rescheduleSlotIconSelected: { backgroundColor: '#DFF1EF' },
-  rescheduleSlotCopy: { flex: 1, minWidth: 0, gap: 3 },
+  rescheduleSlotCopy: { flex: 1, minWidth: 0, gap: 4 },
   rescheduleSlotTime: { fontSize: 12, fontWeight: '800', color: colors.ink },
   rescheduleSlotTimeSelected: { color: colors.primaryDark },
-  rescheduleSlotEnd: { fontSize: 9, color: colors.muted },
+  rescheduleSlotEnd: { fontSize: 10, color: colors.muted },
   rescheduleEmpty: {
     alignItems: 'center',
     gap: 6,
     padding: 18,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 15,
+    borderRadius: 16,
     backgroundColor: colors.surface,
   },
   rescheduleEmptyIcon: {
@@ -1757,10 +1840,10 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: colors.white,
   },
-  rescheduleEmptyTitle: { fontSize: 13, fontWeight: '800', color: colors.ink },
+  rescheduleEmptyTitle: { fontSize: 14, fontWeight: '800', color: colors.ink },
   rescheduleEmptyText: {
     textAlign: 'center',
-    fontSize: 11,
+    fontSize: 12,
     lineHeight: 16,
     color: colors.muted,
   },
@@ -1792,7 +1875,7 @@ const styles = StyleSheet.create({
     color: colors.muted,
     fontSize: 12,
   },
-  checklistDone: { fontSize: 13, fontWeight: '700', color: colors.success },
+  checklistDone: { fontSize: 14, fontWeight: '700', color: colors.success },
   ratingRow: { flexDirection: 'row', gap: 6 },
   ratingStar: { fontSize: 28, color: colors.primary },
   reviewForm: {
@@ -1841,12 +1924,12 @@ const styles = StyleSheet.create({
     height: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 15,
+    borderRadius: 16,
     backgroundColor: colors.white,
   },
   bookingDetailHeroCopy: { flex: 1, minWidth: 0, gap: 4 },
   bookingDetailHeroTitle: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '900',
     color: colors.ink,
   },
@@ -1860,7 +1943,7 @@ const styles = StyleSheet.create({
   timezoneText: { fontSize: 10, color: colors.muted },
   bookingDetailsSection: {
     gap: 12,
-    padding: 15,
+    padding: 16,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 16,
@@ -1871,7 +1954,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 10,
-    paddingVertical: 9,
+    paddingVertical: 10,
     borderRadius: 12,
     backgroundColor: colors.primarySoft,
   },
@@ -1893,7 +1976,7 @@ const styles = StyleSheet.create({
   workerAvatar: {
     width: 48,
     height: 48,
-    borderRadius: 15,
+    borderRadius: 16,
     backgroundColor: colors.canvas,
   },
   workerAvatarPlaceholder: {
@@ -1903,8 +1986,8 @@ const styles = StyleSheet.create({
   },
   workerName: { fontSize: 14, fontWeight: '700', color: colors.ink },
   timelineEntry: {
-    gap: 5,
-    padding: 11,
+    gap: 6,
+    padding: 12,
     borderWidth: 1,
     borderColor: '#E1E9EE',
     borderRadius: 12,

@@ -38,7 +38,7 @@ export const createStyles = () =>
     starsContainer: {
       flexDirection: 'row',
       alignItems: 'center',
-      columnGap: scale(3),
+      columnGap: scale(4),
       marginTop: scale(8),
       marginBottom: scale(8),
     },

@@ -3,6 +3,7 @@ import test from "node:test";
 import { Types } from "mongoose";
 import {
   buildPayrollListFilter,
+  buildTaskPauseBookingFilter,
   calculatePayrollAdjustmentTotals,
   calculatePayrollAmounts,
 } from "./leavePayroll.utils";
@@ -87,4 +88,15 @@ test("worker payslips exclude drafts while admin payroll lists include them", ()
     status: { $in: ["Approved", "Paid"] },
   });
   assert.deepEqual(adminFilter, { workerId: { $in: [workerId] } });
+});
+
+test("task pause affects only its requested booking, not all tasks that day", () => {
+  const bookingId = new Types.ObjectId();
+
+  assert.deepEqual(buildTaskPauseBookingFilter(bookingId), {
+    _id: bookingId,
+    status: { $in: ["Pending", "Confirmed", "InProgress"] },
+    isDeleted: { $ne: true },
+  });
+  assert.equal(buildTaskPauseBookingFilter(null)._id, null);
 });

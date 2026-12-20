@@ -13,6 +13,7 @@ import {
   buildPayrollListFilter,
   calculatePayrollAdjustmentTotals,
   calculatePayrollAmounts,
+  buildTaskPauseBookingFilter,
   roundPayrollMoney,
 } from "./leavePayroll.utils";
 
@@ -102,11 +103,17 @@ const dispatchLeaveEvent = async (
     }
   }
 
-  const copy = {
+  const leaveCopy = {
     "leave.requested": ["Worker leave request", "A worker submitted a leave request."],
     "leave.reviewed": ["Leave request reviewed", `Your leave request was ${leave.status.toLowerCase()}.`],
     "leave.cancelled": ["Leave request cancelled", "A worker cancelled a pending leave request."],
-  }[action];
+  } as const;
+  const taskPauseCopy = {
+    "leave.requested": ["Worker task pause request", "A worker requested temporary coverage for an assigned customer task."],
+    "leave.reviewed": ["Task pause request reviewed", `Your task pause request was ${leave.status.toLowerCase()}.`],
+    "leave.cancelled": ["Task pause request cancelled", "A worker cancelled a pending task pause request."],
+  } as const;
+  const copy = (leave.requestType === "TaskPause" ? taskPauseCopy : leaveCopy)[action];
   await NotificationService.notifyUsers(
     {
       eventKey: `${leave._id}:${action}:${leave.updatedAt?.getTime() || Date.now()}`,
@@ -182,11 +189,28 @@ const createLeaveRequest = async (
   }
   const overlap = await LeaveRequest.exists({
     workerId,
+    ...(payload.requestType === "TaskPause"
+      ? {
+          requestType: "TaskPause",
+          bookingId: payload.bookingId,
+        }
+      : { requestType: { $ne: "TaskPause" } }),
     status: { $in: ["Pending", "Approved"] },
-    startDate: { $lte: payload.endDate },
-    endDate: { $gte: payload.startDate },
+    ...(payload.requestType === "TaskPause"
+      ? {}
+      : {
+          startDate: { $lte: payload.endDate },
+          endDate: { $gte: payload.startDate },
+        }),
   });
-  if (overlap) throw new AppError(409, "A pending or approved leave already overlaps these dates.");
+  if (overlap) {
+    throw new AppError(
+      409,
+      payload.requestType === "TaskPause"
+        ? "A pending or approved pause request already exists for this task."
+        : "A pending or approved leave already overlaps these dates.",
+    );
+  }
   const leave = await LeaveRequest.create({
     ...payload,
     workerId,
@@ -214,7 +238,11 @@ const listLeaves = async (
     .where(statusFilter ? { status: statusFilter } : {})
     .populate("workerId", "name email phone")
     .populate("reviewedBy", "name")
-    .populate("bookingId", "bookingDate bookingTime serviceNameSnapshot societyId flatId carId")
+    .populate(
+      "bookingId",
+      "bookingDate bookingTime serviceNameSnapshot societyId flatId carId workerId",
+    )
+    .populate("bookingId.workerId", "name")
     .sort({ createdAt: -1 })
     .lean();
   if (workerId) return leaves;
@@ -252,12 +280,24 @@ const listLeaves = async (
         "_id" in leave.workerId
           ? String(leave.workerId._id)
           : String(leave.workerId);
-      const bookings = await Booking.find({
-        workerId: assignedWorkerId,
-        bookingDate: { $gte: start, $lt: endExclusive },
-        status: { $in: ["Pending", "Confirmed", "InProgress"] },
-        isDeleted: false,
-      })
+      const populatedBookingId =
+        leave.bookingId &&
+        typeof leave.bookingId === "object" &&
+        "_id" in leave.bookingId
+          ? String(leave.bookingId._id)
+          : leave.bookingId
+            ? String(leave.bookingId)
+            : null;
+      const bookingFilter =
+        leave.requestType === "TaskPause"
+          ? buildTaskPauseBookingFilter(populatedBookingId)
+          : {
+              workerId: assignedWorkerId,
+              bookingDate: { $gte: start, $lt: endExclusive },
+              status: { $in: ["Pending", "Confirmed", "InProgress"] },
+              isDeleted: false,
+            };
+      const bookings = await Booking.find(bookingFilter)
         .select("_id bookingDate bookingTime status serviceNameSnapshot societyId flatId carId")
         .populate("societyId", "name")
         .populate("flatId", "flatNumber block")
@@ -276,6 +316,66 @@ const listLeaves = async (
       totalPages: Math.ceil(leaves.length / limit),
     },
   };
+};
+
+const getPauseTaskWorkerRoster = async (leaveId: string) => {
+  if (!Types.ObjectId.isValid(leaveId)) {
+    throw new AppError(400, "Invalid pause request ID.");
+  }
+  const leave = await LeaveRequest.findOne({
+    _id: leaveId,
+    requestType: "TaskPause",
+    status: { $in: ["Pending", "Approved"] },
+  }).select("bookingId workerId");
+  if (!leave?.bookingId) {
+    throw new AppError(404, "Task pause request not found.");
+  }
+  return BookingService.getReplacementWorkerRoster(
+    String(leave.bookingId),
+    String(leave.workerId),
+  );
+};
+
+const reassignApprovedPauseTask = async (
+  leaveId: string,
+  adminId: string,
+  workerId: string,
+) => {
+  if (
+    !Types.ObjectId.isValid(leaveId) ||
+    !Types.ObjectId.isValid(adminId) ||
+    !Types.ObjectId.isValid(workerId)
+  ) {
+    throw new AppError(400, "Invalid pause request, administrator, or worker ID.");
+  }
+  const leave = await LeaveRequest.findOne({
+    _id: leaveId,
+    requestType: "TaskPause",
+    status: "Approved",
+  });
+  if (!leave?.bookingId) {
+    throw new AppError(404, "Approved task pause request not found.");
+  }
+  const sourceWorker = await Worker.findOne({
+    _id: leave.workerId,
+    ...(currentTenantContext()?.societyIds
+      ? { societyIds: { $in: currentTenantContext()?.societyIds } }
+      : {}),
+  }).select("_id");
+  if (!sourceWorker) {
+    throw new AppError(404, "Approved task pause request not found.");
+  }
+  const assignment = await BookingService.assignTaskPauseReplacement(
+    String(leave.bookingId),
+    String(leave.workerId),
+    workerId,
+    adminId,
+  );
+  await NotificationService.notifyBookingAssigned(assignment.bookingId, {
+    id: adminId,
+    role: "ADMIN",
+  });
+  return assignment;
 };
 
 const reviewLeave = async (
@@ -307,12 +407,16 @@ const reviewLeave = async (
   if (payload.decision === "Approved") {
     const start = parseDate(leave.startDate);
     const endExclusive = addDays(parseDate(leave.endDate), 1);
-    const bookings = await Booking.find({
-      workerId: leave.workerId,
-      bookingDate: { $gte: start, $lt: endExclusive },
-      status: { $in: ["Pending", "Confirmed", "InProgress"] },
-      isDeleted: false,
-    }).select("_id bookingDate workerId");
+    const bookings = await Booking.find(
+      leave.requestType === "TaskPause"
+        ? buildTaskPauseBookingFilter(leave.bookingId)
+        : {
+            workerId: leave.workerId,
+            bookingDate: { $gte: start, $lt: endExclusive },
+            status: { $in: ["Pending", "Confirmed", "InProgress"] },
+            isDeleted: false,
+          },
+    ).select("_id bookingDate workerId societyId");
     if (leave.requestType === "TaskPause" && (payload.reschedules ?? []).length) {
       const rescheduleIds = payload.reschedules!.map((item) => item.bookingId);
       if (new Set(rescheduleIds).size !== rescheduleIds.length) {
@@ -376,6 +480,7 @@ const reviewLeave = async (
       const dateKey = booking.bookingDate.toISOString().slice(0, 10);
       const conflictingLeave = await LeaveRequest.exists({
         workerId: assignment.workerId,
+        requestType: { $ne: "TaskPause" },
         status: "Approved",
         startDate: { $lte: dateKey },
         endDate: { $gte: dateKey },
@@ -383,26 +488,37 @@ const reviewLeave = async (
       if (conflictingLeave) throw new AppError(409, "A replacement worker is on approved leave for an assigned booking date.");
     }
     if (assignments.length) {
-      const results = await Promise.all(
-        assignments.map(({ bookingId, workerId }) =>
-          Booking.updateOne(
-            {
-              _id: new Types.ObjectId(bookingId),
-              workerId: leave.workerId,
-              status: { $in: ["Pending", "Confirmed", "InProgress"] },
-            },
-            {
-              $set: {
-                workerId: new Types.ObjectId(workerId),
-                assignedAt: new Date(),
-                assignedBy: new Types.ObjectId(adminId),
+      if (leave.requestType === "TaskPause") {
+        for (const assignment of assignments) {
+          await BookingService.assignTaskPauseReplacement(
+            assignment.bookingId,
+            String(leave.workerId),
+            assignment.workerId,
+            adminId,
+          );
+        }
+      } else {
+        const results = await Promise.all(
+          assignments.map(({ bookingId, workerId }) =>
+            Booking.updateOne(
+              {
+                _id: new Types.ObjectId(bookingId),
+                workerId: leave.workerId,
+                status: { $in: ["Pending", "Confirmed", "InProgress"] },
               },
-            },
+              {
+                $set: {
+                  workerId: new Types.ObjectId(workerId),
+                  assignedAt: new Date(),
+                  assignedBy: new Types.ObjectId(adminId),
+                },
+              },
+            ),
           ),
-        ),
-      );
-      if (results.some((result) => result.matchedCount !== 1)) {
-        throw new AppError(409, "One or more bookings changed while leave approval was being processed. Review and retry.");
+        );
+        if (results.some((result) => result.matchedCount !== 1)) {
+          throw new AppError(409, "One or more bookings changed while leave approval was being processed. Review and retry.");
+        }
       }
       reassignedBookingIds.push(...assignments.map(({ bookingId }) => bookingId));
     }
@@ -410,7 +526,9 @@ const reviewLeave = async (
 
   leave.status = payload.decision;
   if (payload.decision === "Approved") {
-    leave.leaveType = payload.leaveType ?? leave.leaveType;
+    if (leave.requestType !== "TaskPause") {
+      leave.leaveType = payload.leaveType ?? leave.leaveType;
+    }
   }
   leave.reviewedBy = new Types.ObjectId(adminId);
   leave.reviewedAt = new Date();
@@ -453,6 +571,7 @@ const calculatePayroll = async (
     Attendance.find({ workerId: worker._id, dateKey: { $gte: periodStart, $lte: periodEnd } }).lean(),
     LeaveRequest.find({
       workerId: worker._id,
+      requestType: { $ne: "TaskPause" },
       status: "Approved",
       startDate: { $lte: periodEnd },
       endDate: { $gte: periodStart },
@@ -662,6 +781,8 @@ const updatePayroll = async (
 export const LeavePayrollServices = {
   createLeaveRequest,
   listLeaves,
+  getPauseTaskWorkerRoster,
+  reassignApprovedPauseTask,
   reviewLeave,
   cancelLeave,
   generatePayroll,

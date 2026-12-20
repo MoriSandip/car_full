@@ -184,7 +184,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 12,
   },
-  sectionCopy: { flex: 1, gap: 3 },
+  sectionCopy: { flex: 1, gap: 4 },
   sectionTitle: { fontSize: 16, fontWeight: '800' },
   sectionSubtitle: { fontSize: 12, lineHeight: 18 },
   optionRow: { flexDirection: 'row', gap: 10 },

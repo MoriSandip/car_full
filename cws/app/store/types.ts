@@ -107,6 +107,18 @@ export type Booking = {
   slotId?: RelatedEntity;
   bookingDate: string;
   bookingTime: string;
+  schedulingPreference?: 'Any' | 'Window' | 'Fixed';
+  preferredTimeStart?: string;
+  preferredTimeEnd?: string;
+  scheduleOffer?: {
+    originalBookingDate: string;
+    originalBookingTime: string;
+    proposedBookingDate: string;
+    proposedBookingTime: string;
+    reason: string;
+    expiresAt: string;
+    status: 'Pending' | 'Accepting' | 'Accepted' | 'Declined' | 'Expired';
+  };
   serviceNameSnapshot: string;
   servicePriceSnapshot: number;
   amountPayable: number;

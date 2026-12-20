@@ -96,6 +96,11 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
   });
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [schedulingPreference, setSchedulingPreference] = useState<
+    'Any' | 'Window' | 'Fixed'
+  >('Any');
+  const [preferredTimeStart, setPreferredTimeStart] = useState('');
+  const [preferredTimeEnd, setPreferredTimeEnd] = useState('');
   const [entryInstructions, setEntryInstructions] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -280,6 +285,21 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
       errors.membershipId =
         'This membership has no daily wash service configured. Contact support.';
     }
+    if (
+      schedulingPreference === 'Fixed' &&
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(preferredTimeStart)
+    ) {
+      errors.timePreference = 'Enter a fixed time in HH:mm format.';
+    }
+    if (
+      schedulingPreference === 'Window' &&
+      (!/^([01]\d|2[0-3]):[0-5]\d$/.test(preferredTimeStart) ||
+        !/^([01]\d|2[0-3]):[0-5]\d$/.test(preferredTimeEnd) ||
+        preferredTimeStart >= preferredTimeEnd)
+    ) {
+      errors.timePreference =
+        'Enter a valid availability window with an end after its start.';
+    }
     if (dateRange.length > 31) {
       errors.endDate = 'Choose a date range of at most 31 days.';
     }
@@ -322,6 +342,16 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
           carId: selectedCar._id,
           serviceId: bookingServiceId,
           bookingDate: date,
+          schedulingPreference,
+          ...(schedulingPreference !== 'Any'
+            ? {preferredTimeStart}
+            : {}),
+          ...(schedulingPreference === 'Window'
+            ? {preferredTimeEnd}
+            : {}),
+          ...(schedulingPreference === 'Fixed'
+            ? {bookingTime: preferredTimeStart}
+            : {}),
           paymentType,
           ...(paymentType === 'Individual' ? { paymentMethod } : {}),
           ...(paymentType === 'Membership' && selectedMembership
@@ -409,6 +439,9 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
       );
       setStartDate('');
       setEndDate('');
+      setSchedulingPreference('Any');
+      setPreferredTimeStart('');
+      setPreferredTimeEnd('');
       setEntryInstructions('');
       setFieldErrors({});
     }
@@ -577,8 +610,8 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
               : 'Book a single wash'}
           </Text>
           <Text style={styles.introDescription}>
-            Choose the dates that suit you. Your service time will be scheduled
-            automatically.
+            Choose your dates and tell us when your car is available. Flexible
+            times are matched to worker capacity.
           </Text>
         </View>
       </View>
@@ -892,7 +925,86 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
       </View>
 
       <View style={styles.section}>
-        <StepHeading step="04" title="Service schedule" />
+        <StepHeading step="04" title="Car availability" />
+        <SelectField
+          label="When is your car available?"
+          placeholder="Choose a time preference"
+          icon="clock"
+          value={schedulingPreference}
+          options={[
+            {value: 'Any', label: 'Any operating time'},
+            {value: 'Window', label: 'Flexible time window'},
+            {value: 'Fixed', label: 'Fixed start time'},
+          ]}
+          onChange={value => {
+            setSchedulingPreference(value as 'Any' | 'Window' | 'Fixed');
+            setPreferredTimeStart('');
+            setPreferredTimeEnd('');
+            setFieldErrors(previous => {
+              const next = {...previous};
+              delete next.timePreference;
+              return next;
+            });
+          }}
+        />
+        {schedulingPreference !== 'Any' ? (
+          <TextField
+            label={
+              schedulingPreference === 'Fixed'
+                ? 'Service time (HH:mm)'
+                : 'Available from (HH:mm)'
+            }
+            accessibilityLabel={
+              schedulingPreference === 'Fixed'
+                ? 'Fixed service time'
+                : 'Availability window start time'
+            }
+            placeholder="07:00"
+            value={preferredTimeStart}
+            onChangeText={value => {
+              setPreferredTimeStart(value);
+              setFieldErrors(previous => {
+                const next = {...previous};
+                delete next.timePreference;
+                return next;
+              });
+            }}
+            keyboardType="numbers-and-punctuation"
+            maxLength={5}
+          />
+        ) : null}
+        {schedulingPreference === 'Window' ? (
+          <TextField
+            label="Available until (HH:mm)"
+            accessibilityLabel="Availability window end time"
+            placeholder="10:00"
+            value={preferredTimeEnd}
+            onChangeText={value => {
+              setPreferredTimeEnd(value);
+              setFieldErrors(previous => {
+                const next = {...previous};
+                delete next.timePreference;
+                return next;
+              });
+            }}
+            keyboardType="numbers-and-punctuation"
+            maxLength={5}
+          />
+        ) : null}
+        <FormFieldError message={fieldErrors.timePreference} />
+        <InfoMessage
+          text={
+            schedulingPreference === 'Window'
+              ? 'The wash will start within this window and finish before it ends, subject to worker availability.'
+              : schedulingPreference === 'Fixed'
+              ? 'A fixed-time request will not be moved automatically. If no worker is available, admin coordination is required.'
+              : 'The system will choose a time that fits society hours and available worker capacity.'
+          }
+        />
+      </View>
+
+      <View style={styles.section}>
+        <StepHeading step="05" title="Service schedule" />
         {operationsNotice ? <InfoMessage text={operationsNotice} /> : null}
         {!startDate ? (
           <InfoMessage text="Select a start and end date. The service time is scheduled within the operating hours configured for your society." />
@@ -935,7 +1047,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
                     </Text>
                   ) : (
                     <Text style={styles.noSlots}>
-                      We’ll assign an available worker from your society.
+                      We’ll match an available worker to your requested time.
                     </Text>
                   )}
                 </View>
@@ -952,7 +1064,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
       </View>
 
       <View style={styles.section}>
-        <StepHeading step="05" title="Entry and parking instructions" />
+        <StepHeading step="06" title="Entry and parking instructions" />
         <Text>
           Add gate/security instructions, parking access details, or other
           information the worker needs to find your vehicle.
@@ -972,7 +1084,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
         <>
       <View style={styles.section}>
         <StepHeading
-          step="06"
+          step="07"
           title={
             bookingMode === 'Membership'
               ? 'Membership wash'
@@ -1031,7 +1143,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
         <FormFieldError message={fieldErrors.membershipId} />
         {paymentType === 'Individual' ? (
           <>
-            <StepHeading step="07" title="Payment method" />
+            <StepHeading step="08" title="Payment method" />
             <SelectField
               label="How would you like to pay?"
               placeholder="Choose a payment method"
@@ -1316,7 +1428,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     backgroundColor: colors.paleBlue,
     color: colors.primary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '900',
   },
   bookingIntro: {
@@ -1335,19 +1447,19 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: 'rgba(255,255,255,0.16)',
   },
-  introCopy: { flex: 1, gap: 3 },
+  introCopy: { flex: 1, gap: 4 },
   introEyebrow: {
     color: 'rgba(255,255,255,0.7)',
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: '800',
     letterSpacing: 1,
   },
-  introTitle: { color: colors.white, fontSize: 17, fontWeight: '800' },
+  introTitle: { color: colors.white, fontSize: 18, fontWeight: '800' },
   introDescription: {
     marginTop: 2,
     color: 'rgba(255,255,255,0.8)',
     fontSize: 12,
-    lineHeight: 17,
+    lineHeight: 18,
   },
   bookingModeHeading: {
     flexDirection: 'row',
@@ -1356,12 +1468,12 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   bookingModeHeadingTitle: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '800',
     color: colors.ink,
   },
   bookingModeHeadingStep: {
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.6,
     color: colors.muted,
@@ -1369,14 +1481,14 @@ const styles = StyleSheet.create({
   bookingModeTabs: {
     flexDirection: 'row',
     gap: 8,
-    padding: 5,
+    padding: 6,
     borderRadius: 18,
     backgroundColor: colors.canvas,
   },
   bookingModeTab: {
     flex: 1,
     minHeight: 126,
-    gap: 9,
+    gap: 10,
     padding: 12,
     borderWidth: 1,
     borderColor: 'transparent',
@@ -1420,13 +1532,13 @@ const styles = StyleSheet.create({
   },
   bookingModeHintText: {
     flex: 1,
-    fontSize: 11,
+    fontSize: 12,
     lineHeight: 16,
     color: colors.muted,
   },
-  selectField: { gap: 7 },
+  selectField: { gap: 8 },
   selectLabel: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '700',
     color: colors.ink,
   },
@@ -1436,7 +1548,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingVertical: 10,
     borderWidth: 1.5,
     borderColor: '#D5E0E7',
     borderRadius: 12,
@@ -1453,10 +1565,10 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
-  selectCopy: { flex: 1, gap: 3 },
+  selectCopy: { flex: 1, gap: 4 },
   selectValue: { fontSize: 14, fontWeight: '700', color: colors.ink },
   selectPlaceholder: { fontWeight: '600', color: colors.muted },
-  selectDescription: { fontSize: 11, color: colors.muted },
+  selectDescription: { fontSize: 12, color: colors.muted },
   selectArrow: {
     width: 32,
     height: 32,
@@ -1494,8 +1606,8 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
   },
   selectSheetHeading: { flex: 1, gap: 4 },
-  selectSheetTitle: { fontSize: 19, fontWeight: '800', color: colors.ink },
-  selectSheetSubtitle: { fontSize: 13, color: colors.muted },
+  selectSheetTitle: { fontSize: 20, fontWeight: '800', color: colors.ink },
+  selectSheetSubtitle: { fontSize: 14, color: colors.muted },
   selectClose: {
     width: 38,
     height: 38,
@@ -1505,14 +1617,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.canvas,
   },
   selectOptions: { marginTop: 12 },
-  selectOptionsContent: { gap: 9, paddingBottom: 4 },
+  selectOptionsContent: { gap: 10, paddingBottom: 4 },
   selectOption: {
     minHeight: 66,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 14,
-    paddingVertical: 11,
+    paddingVertical: 12,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 12,
@@ -1526,7 +1638,7 @@ const styles = StyleSheet.create({
   selectOptionTitle: { fontSize: 14, fontWeight: '700', color: colors.ink },
   selectOptionDescription: {
     fontSize: 12,
-    lineHeight: 17,
+    lineHeight: 18,
     color: colors.muted,
   },
   fieldLabelRow: {
@@ -1541,7 +1653,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.9,
     color: colors.muted,
   },
-  fieldHint: { fontSize: 11, fontWeight: '700', color: colors.primary },
+  fieldHint: { fontSize: 12, fontWeight: '700', color: colors.primary },
   stepHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1563,7 +1675,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: colors.canvas,
   },
-  monthTitle: { fontSize: 17, fontWeight: '800', color: colors.ink },
+  monthTitle: { fontSize: 18, fontWeight: '800', color: colors.ink },
   calendarGrid: { flexDirection: 'row', flexWrap: 'wrap' },
   weekday: {
     width: '14.2857%',
@@ -1601,15 +1713,15 @@ const styles = StyleSheet.create({
   dayTextDisabled: { color: colors.muted },
   availableDot: {
     position: 'absolute',
-    width: 5,
-    height: 5,
-    borderRadius: 3,
+    width: 6,
+    height: 6,
+    borderRadius: 4,
     backgroundColor: '#18A477',
     bottom: 3,
   },
   legend: {
     paddingTop: 4,
-    fontSize: 11,
+    fontSize: 12,
     lineHeight: 16,
     color: colors.muted,
     textAlign: 'center',
@@ -1618,9 +1730,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 7,
+    gap: 8,
     padding: 10,
-    borderRadius: 11,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
   rangeLabelText: {
@@ -1704,10 +1816,10 @@ const styles = StyleSheet.create({
     height: 34,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 11,
+    borderRadius: 12,
     backgroundColor: colors.paleBlue,
   },
-  summaryTitle: { fontSize: 15, fontWeight: '800', color: colors.ink },
+  summaryTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
   summaryRow: {
     minHeight: 42,
     flexDirection: 'row',

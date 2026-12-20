@@ -2,11 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   customerAvailabilityValidationSchema,
+  assignMembershipWorkerRangeValidationSchema,
+  assignWorkerRangeValidationSchema,
+  bookingWorkerRosterValidationSchema,
   createBookingValidationSchema,
   createBookingsBatchValidationSchema,
   createComplimentaryBookingValidationSchema,
   customerNoShowReviewValidationSchema,
+  createBookingScheduleOfferValidationSchema,
   grantMembershipWashRecoveryValidationSchema,
+  respondToBookingScheduleOfferValidationSchema,
 } from './booking.validation';
 import { normalizeBatchBookingDate } from './bookingBatch.utils';
 
@@ -51,6 +56,77 @@ test('accepts a customer-selected booking time without an admin-created slot', (
   assert.equal(parsed.body.slotId, undefined);
 });
 
+test('validates bulk worker assignment date ranges', () => {
+  const parsed = assignMembershipWorkerRangeValidationSchema.parse({
+    params: { membershipId: individualBooking.societyId },
+    body: {
+      workerId: individualBooking.carId,
+      startDate: '2030-07-12',
+      endDate: '2030-08-30',
+    },
+  });
+  assert.equal(parsed.body.startDate, '2030-07-12');
+  assert.throws(() =>
+    assignMembershipWorkerRangeValidationSchema.parse({
+      params: { membershipId: individualBooking.societyId },
+      body: {
+        workerId: individualBooking.carId,
+        startDate: '2030-08-30',
+        endDate: '2030-07-12',
+      },
+    }),
+  );
+  assert.equal(
+    assignMembershipWorkerRangeValidationSchema.safeParse({
+      params: { membershipId: individualBooking.societyId },
+      body: {
+        workerId: individualBooking.carId,
+        startDate: '2030-02-30',
+        endDate: '2030-03-01',
+      },
+    }).success,
+    false,
+  );
+});
+
+test('validates a single request containing a booking ID range batch', () => {
+  const parsed = assignWorkerRangeValidationSchema.parse({
+    body: {
+      bookingIds: [individualBooking.carId, individualBooking.serviceId],
+      workerId: individualBooking.flatId,
+      startDate: '2030-07-12',
+      endDate: '2030-08-30',
+    },
+  });
+  assert.equal(parsed.body.bookingIds.length, 2);
+  assert.equal(
+    assignWorkerRangeValidationSchema.safeParse({
+      body: {
+        bookingIds: [individualBooking.carId, individualBooking.carId],
+        workerId: individualBooking.flatId,
+        startDate: '2030-07-12',
+        endDate: '2030-08-30',
+      },
+    }).success,
+    false,
+  );
+});
+
+test('validates booking IDs before looking up worker availability', () => {
+  assert.equal(
+    bookingWorkerRosterValidationSchema.safeParse({
+      params: { id: individualBooking.carId },
+    }).success,
+    true,
+  );
+  assert.equal(
+    bookingWorkerRosterValidationSchema.safeParse({
+      params: { id: 'not-an-object-id' },
+    }).success,
+    false,
+  );
+});
+
 test('accepts date-only customer booking requests', () => {
   const { bookingTime: _bookingTime, ...dateOnlyBooking } = individualBooking;
   const parsed = createBookingValidationSchema.parse({
@@ -59,6 +135,55 @@ test('accepts date-only customer booking requests', () => {
 
   assert.equal(parsed.body.bookingTime, undefined);
   assert.equal(parsed.body.slotId, undefined);
+});
+
+test('validates flexible booking windows and fixed-time preferences', () => {
+  const flexible = createBookingValidationSchema.parse({
+    body: {
+      ...individualBooking,
+      bookingTime: undefined,
+      schedulingPreference: 'Window',
+      preferredTimeStart: '07:00',
+      preferredTimeEnd: '10:00',
+    },
+  });
+  assert.equal(flexible.body.schedulingPreference, 'Window');
+  assert.equal(flexible.body.preferredTimeStart, '07:00');
+  assert.equal(flexible.body.preferredTimeEnd, '10:00');
+
+  const fixed = createBookingValidationSchema.parse({
+    body: {
+      ...individualBooking,
+      schedulingPreference: 'Fixed',
+      preferredTimeStart: '13:45',
+    },
+  });
+  assert.equal(fixed.body.schedulingPreference, 'Fixed');
+  assert.equal(fixed.body.preferredTimeStart, '13:45');
+
+  assert.equal(
+    createBookingValidationSchema.safeParse({
+      body: {
+        ...individualBooking,
+        bookingTime: undefined,
+        schedulingPreference: 'Window',
+        preferredTimeStart: '10:00',
+        preferredTimeEnd: '07:00',
+      },
+    }).success,
+    false,
+  );
+  assert.equal(
+    createBookingValidationSchema.safeParse({
+      body: {
+        ...individualBooking,
+        bookingTime: undefined,
+        schedulingPreference: 'Window',
+        preferredTimeStart: '07:00',
+      },
+    }).success,
+    false,
+  );
 });
 
 test('customer no-show review requires a decision and investigation note', () => {
@@ -166,4 +291,42 @@ test('normalizes serialized booking dates used by batch requests', () => {
 
   assert.equal(date.toISOString(), '2030-07-12T00:00:00.000Z');
   assert.equal(dateKey, '2030-07-12');
+});
+
+test('validates admin schedule offers and customer responses', () => {
+  const params = { id: '507f1f77bcf86cd799439011' };
+  const offer = createBookingScheduleOfferValidationSchema.parse({
+    params,
+    body: {
+      bookingDate: '2030-07-14',
+      bookingTime: '10:30',
+      reason: 'Worker coverage is unavailable at the requested time.',
+    },
+  });
+  assert.equal(offer.body.bookingTime, '10:30');
+  assert.equal(
+    createBookingScheduleOfferValidationSchema.safeParse({
+      params,
+      body: {
+        bookingDate: '2030-07-14',
+        bookingTime: '25:30',
+        reason: 'Worker unavailable',
+      },
+    }).success,
+    false,
+  );
+  assert.equal(
+    respondToBookingScheduleOfferValidationSchema.safeParse({
+      params,
+      body: { decision: 'accept' },
+    }).success,
+    true,
+  );
+  assert.equal(
+    respondToBookingScheduleOfferValidationSchema.safeParse({
+      params,
+      body: { decision: 'maybe' },
+    }).success,
+    false,
+  );
 });

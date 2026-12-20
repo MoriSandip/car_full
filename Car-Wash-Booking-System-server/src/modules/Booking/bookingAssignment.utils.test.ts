@@ -4,10 +4,35 @@ import {
   getWorkerAssignmentResponseDeadline,
   hasWorkerAssignmentResponseExpired,
   getInclusiveUtcDateKeys,
+  isDateWithinRanges,
   isWorkerArrivalOverdue,
+  filterBookingTimesToWindow,
   selectLeastLoadedWorker,
   selectMonthlyWorkerAssignments,
 } from './bookingAssignment.utils';
+
+test('keeps only service start times that fit entirely in the preferred window', () => {
+  assert.deepEqual(
+    filterBookingTimesToWindow(
+      ['06:40', '07:00', '07:20', '09:40', '10:00'],
+      '07:00',
+      '10:00',
+      20,
+    ),
+    ['07:00', '07:20', '09:40'],
+  );
+});
+
+test('rejects invalid or reversed preferred windows', () => {
+  assert.deepEqual(
+    filterBookingTimesToWindow(['07:00'], '10:00', '07:00', 20),
+    [],
+  );
+  assert.deepEqual(
+    filterBookingTimesToWindow(['07:00'], 'invalid', '10:00', 20),
+    [],
+  );
+});
 
 test('marks worker arrival overdue only after the 15-minute grace period', () => {
   const scheduledAt = new Date('2026-03-01T10:00:00.000Z');
@@ -62,6 +87,14 @@ test('creates every UTC calendar day in the monthly membership period', () => {
   assert.equal(dateKeys.length, 29);
   assert.equal(dateKeys[0], '2024-02-01');
   assert.equal(dateKeys[28], '2024-02-29');
+});
+
+test('matches booking dates against inclusive approved leave ranges', () => {
+  const approvedLeave = [{ startDate: '2026-12-19', endDate: '2026-12-20' }];
+
+  assert.equal(isDateWithinRanges('2026-12-19', approvedLeave), true);
+  assert.equal(isDateWithinRanges('2026-12-20', approvedLeave), true);
+  assert.equal(isDateWithinRanges('2026-12-21', approvedLeave), false);
 });
 
 test('selects the least-loaded worker from the society-assigned candidates', () => {

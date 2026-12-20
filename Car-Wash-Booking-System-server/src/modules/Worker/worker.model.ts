@@ -80,6 +80,14 @@ const workerSchema = new Schema<TWorker, IWorkerModel>(
       type: Date,
       default: null,
     },
+    assignmentLockToken: {
+      type: String,
+      select: false,
+    },
+    assignmentLockUntil: {
+      type: Date,
+      select: false,
+    },
   },
   {
     timestamps: true,

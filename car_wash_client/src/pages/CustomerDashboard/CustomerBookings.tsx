@@ -45,6 +45,7 @@ import {
   useGetCustomerAvailableSlotsQuery,
   useGetBookingsQuery,
   useUpdateBookingMutation,
+  useRespondToBookingScheduleOfferMutation,
   useSubmitBookingReviewMutation,
   useRequestBookingCompletionCodeMutation,
   useSubmitBookingSatisfactionMutation,
@@ -108,6 +109,9 @@ type BookingForm = {
   serviceId: string;
   paymentType: "Individual" | "Membership";
   paymentMethod: "Stripe" | "Cash" | "UPI";
+  schedulingPreference: "Any" | "Window" | "Fixed";
+  preferredTimeStart: string;
+  preferredTimeEnd: string;
   membershipId: string;
   startDate: string;
   endDate: string;
@@ -119,6 +123,9 @@ const emptyForm: BookingForm = {
   serviceId: "",
   paymentType: "Individual",
   paymentMethod: "Stripe",
+  schedulingPreference: "Any",
+  preferredTimeStart: "",
+  preferredTimeEnd: "",
   membershipId: "",
   startDate: "",
   endDate: "",
@@ -162,6 +169,16 @@ const idOf = (value: unknown): string => {
   if (!value || typeof value !== "object") return "";
   const record = value as { _id?: string; id?: string };
   return record._id || record.id || "";
+};
+
+const requestedAvailabilityLabel = (booking: BookingNew) => {
+  if (booking.schedulingPreference === "Window") {
+    return `Available ${booking.preferredTimeStart}–${booking.preferredTimeEnd}`;
+  }
+  if (booking.schedulingPreference === "Fixed") {
+    return `Fixed time ${booking.preferredTimeStart || booking.bookingTime}`;
+  }
+  return "Any operating time";
 };
 
 const getMembershipWashServiceId = (membership?: TMembership) => {
@@ -546,6 +563,8 @@ const CustomerBookings = ({
   const [createBookingsBatch, createBatchState] =
     useCreateBookingsBatchMutation();
   const [updateBooking, updateBookingState] = useUpdateBookingMutation();
+  const [respondToScheduleOfferMutation, scheduleOfferState] =
+    useRespondToBookingScheduleOfferMutation();
   const {
     data: monthlyRemindersResponse,
     isError: monthlyRemindersError,
@@ -654,6 +673,29 @@ const CustomerBookings = ({
     } catch (error) {
       const response = error as { data?: { message?: string } };
       toast.error(response.data?.message || "Unable to reschedule booking.");
+    }
+  };
+
+  const respondToScheduleOffer = async (
+    bookingId: string,
+    decision: "accept" | "decline",
+  ) => {
+    try {
+      await respondToScheduleOfferMutation({
+        id: bookingId,
+        decision,
+      }).unwrap();
+      toast.success(
+        decision === "accept"
+          ? "Alternative time accepted; your booking is updated."
+          : "Offer declined; your current schedule remains unchanged.",
+      );
+      await refetchBookings();
+    } catch (error) {
+      const response = error as { data?: { message?: string } };
+      toast.error(
+        response.data?.message || "Unable to respond to the schedule offer.",
+      );
     }
   };
 
@@ -929,6 +971,22 @@ const CustomerBookings = ({
       setFormError("Choose a valid date range.");
       return;
     }
+    if (
+      form.schedulingPreference === "Fixed" &&
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(form.preferredTimeStart)
+    ) {
+      setFormError("Choose a valid fixed service time.");
+      return;
+    }
+    if (
+      form.schedulingPreference === "Window" &&
+      (!/^([01]\d|2[0-3]):[0-5]\d$/.test(form.preferredTimeStart) ||
+        !/^([01]\d|2[0-3]):[0-5]\d$/.test(form.preferredTimeEnd) ||
+        form.preferredTimeStart >= form.preferredTimeEnd)
+    ) {
+      setFormError("Choose a valid availability window with an end after its start.");
+      return;
+    }
     if (isMembershipFlow && !selectedMembership) {
       setFormError(
         "Choose an eligible purchased membership for this car and date range.",
@@ -962,6 +1020,16 @@ const CustomerBookings = ({
         carId: selectedCar._id,
         serviceId: bookingServiceId,
         bookingDate: date,
+        schedulingPreference: form.schedulingPreference,
+        ...(form.schedulingPreference !== "Any"
+          ? { preferredTimeStart: form.preferredTimeStart }
+          : {}),
+        ...(form.schedulingPreference === "Window"
+          ? { preferredTimeEnd: form.preferredTimeEnd }
+          : {}),
+        ...(form.schedulingPreference === "Fixed"
+          ? { bookingTime: form.preferredTimeStart }
+          : {}),
         paymentType: form.paymentType,
         ...(form.paymentType === "Individual"
           ? { paymentMethod: form.paymentMethod }
@@ -1397,8 +1465,34 @@ const CustomerBookings = ({
                           {formatDate(booking.bookingDate)}
                         </div>
                         <div className="mt-1 text-xs text-muted-foreground">
-                          {booking.bookingTime}
+                          {idOf(booking.workerId)
+                            ? booking.bookingTime
+                            : booking.schedulingPreference === "Fixed"
+                              ? booking.preferredTimeStart || booking.bookingTime
+                              : "Final time after worker assignment"}
                         </div>
+                        {booking.schedulingPreference &&
+                        booking.schedulingPreference !== "Any" ? (
+                          <div className="mt-1 text-xs text-muted-foreground">
+                            {requestedAvailabilityLabel(booking)}
+                          </div>
+                        ) : null}
+                        {booking.scheduleOffer?.status === "Pending" ? (
+                          <div className="mt-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
+                            <span className="font-semibold">
+                              Alternative offered:
+                            </span>{" "}
+                            {formatDate(
+                              booking.scheduleOffer.proposedBookingDate,
+                            )}{" "}
+                            at {booking.scheduleOffer.proposedBookingTime}.{" "}
+                            {booking.scheduleOffer.reason}{" "}
+                            {Date.parse(booking.scheduleOffer.expiresAt) <=
+                            Date.now()
+                              ? "This offer expired; your current schedule remains unchanged."
+                              : "Your current schedule remains unchanged until you respond."}
+                          </div>
+                        ) : null}
                       </TableCell>
                       <TableCell className="min-w-[220px]">
                         <div className="flex flex-wrap items-center gap-2 font-medium">
@@ -1510,6 +1604,37 @@ const CustomerBookings = ({
                           >
                             Details
                           </Button>
+                          {booking.scheduleOffer?.status === "Pending" &&
+                          Date.parse(booking.scheduleOffer.expiresAt) >
+                            Date.now() ? (
+                            <>
+                              <Button
+                                size="sm"
+                                disabled={scheduleOfferState.isLoading}
+                                onClick={() =>
+                                  void respondToScheduleOffer(
+                                    booking._id,
+                                    "accept",
+                                  )
+                                }
+                              >
+                                Accept time
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={scheduleOfferState.isLoading}
+                                onClick={() =>
+                                  void respondToScheduleOffer(
+                                    booking._id,
+                                    "decline",
+                                  )
+                                }
+                              >
+                                Keep current
+                              </Button>
+                            </>
+                          ) : null}
                           {booking.status !== "Cancelled" &&
                             !monthlyReminders.some(
                               (reminder) =>
@@ -1691,8 +1816,26 @@ const CustomerBookings = ({
                   ],
                   [
                     "Scheduled",
-                    `${formatDate(detailBooking.bookingDate)} · ${detailBooking.bookingTime}`,
+                    `${formatDate(detailBooking.bookingDate)} · ${
+                      idOf(detailBooking.workerId)
+                        ? detailBooking.bookingTime
+                        : detailBooking.schedulingPreference === "Fixed"
+                          ? detailBooking.preferredTimeStart ||
+                            detailBooking.bookingTime
+                          : "Final time after worker assignment"
+                    }`,
                   ],
+                  ...(detailBooking.schedulingPreference &&
+                  detailBooking.schedulingPreference !== "Any"
+                    ? [[
+                        "Requested availability",
+                        requestedAvailabilityLabel(detailBooking),
+                      ]]
+                    : []),
+                  ...(!idOf(detailBooking.workerId) &&
+                  !["Completed", "Cancelled"].includes(detailBooking.status)
+                    ? [["Worker assignment", "Pending"]]
+                    : []),
                   ["Vehicle", labelOf(detailBooking.carId)],
                   [
                     "Location",
@@ -2051,8 +2194,8 @@ const CustomerBookings = ({
               </DialogTitle>
               <DialogDescription>
                 {bookingMode === "Membership"
-                  ? "Choose an eligible purchased membership and the dates you want washed."
-                  : "Choose the service and dates for a one-time paid wash. Your service time will be scheduled automatically."}
+                  ? "Choose an eligible membership, service dates, and when your car is available."
+                  : "Choose a service, dates, and when your car is available. Flexible times are matched to worker capacity; fixed requests are not moved automatically."}
               </DialogDescription>
             </DialogHeader>
 
@@ -2358,6 +2501,86 @@ const CustomerBookings = ({
                   />
                 </div>
               </div>
+              <div className="space-y-3 rounded-lg border p-3">
+                <div className="space-y-1">
+                  <Label htmlFor="booking-scheduling-preference">
+                    When is your car available?
+                  </Label>
+                  <Select
+                    value={form.schedulingPreference}
+                    onValueChange={(value: "Any" | "Window" | "Fixed") =>
+                      setForm((current) => ({
+                        ...current,
+                        schedulingPreference: value,
+                      }))
+                    }
+                  >
+                    <SelectTrigger id="booking-scheduling-preference">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Any">
+                        Any time during operating hours
+                      </SelectItem>
+                      <SelectItem value="Window">
+                        Flexible availability window
+                      </SelectItem>
+                      <SelectItem value="Fixed">Fixed start time</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {form.schedulingPreference !== "Any" ? (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="booking-preferred-time-start">
+                        {form.schedulingPreference === "Fixed"
+                          ? "Service time *"
+                          : "Available from *"}
+                      </Label>
+                      <input
+                        id="booking-preferred-time-start"
+                        type="time"
+                        required
+                        value={form.preferredTimeStart}
+                        onChange={(event) =>
+                          setForm((current) => ({
+                            ...current,
+                            preferredTimeStart: event.target.value,
+                          }))
+                        }
+                        className="h-10 w-full rounded-md border bg-background px-3"
+                      />
+                    </div>
+                    {form.schedulingPreference === "Window" ? (
+                      <div className="space-y-2">
+                        <Label htmlFor="booking-preferred-time-end">
+                          Available until *
+                        </Label>
+                        <input
+                          id="booking-preferred-time-end"
+                          type="time"
+                          required
+                          value={form.preferredTimeEnd}
+                          onChange={(event) =>
+                            setForm((current) => ({
+                              ...current,
+                              preferredTimeEnd: event.target.value,
+                            }))
+                          }
+                          className="h-10 w-full rounded-md border bg-background px-3"
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+                <p className="text-xs text-slate-600">
+                  {form.schedulingPreference === "Window"
+                    ? "The wash will start within this window and finish before it ends, subject to worker availability."
+                    : form.schedulingPreference === "Fixed"
+                      ? "A fixed-time request will not be moved automatically. If no worker is available, admin coordination is required."
+                      : "The system will choose a time that fits operating hours and available worker capacity."}
+                </p>
+              </div>
               {availableSlotsQuery.isError ? (
                 <p className="text-xs text-red-700" role="alert">
                   Service availability could not be loaded. Retry before
@@ -2378,8 +2601,8 @@ const CustomerBookings = ({
               !availableSlotsQuery.isError &&
               rangeDates.length > 0 ? (
                 <p className="text-xs text-slate-600" role="status">
-                  {bookableDates.length} date(s) have operating hours; service
-                  times are scheduled automatically within that window.
+                  {bookableDates.length} date(s) have operating hours. The
+                  service time will follow your preference and worker availability.
                 </p>
               ) : null}
             </section>

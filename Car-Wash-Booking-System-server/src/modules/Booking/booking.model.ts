@@ -87,6 +87,52 @@ const bookingSchema = new Schema<IBooking>(
       required: true,
       match: /^([01]\d|2[0-3]):[0-5]\d$/,
     },
+    schedulingPreference: {
+      type: String,
+      enum: ['Any', 'Window', 'Fixed'],
+    },
+    preferredTimeStart: {
+      type: String,
+      match: /^([01]\d|2[0-3]):[0-5]\d$/,
+    },
+    preferredTimeEnd: {
+      type: String,
+      match: /^([01]\d|2[0-3]):[0-5]\d$/,
+    },
+    scheduleOffer: {
+      type: new Schema(
+        {
+          originalBookingDate: { type: Date, required: true },
+          originalBookingTime: {
+            type: String,
+            required: true,
+            match: /^([01]\d|2[0-3]):[0-5]\d$/,
+          },
+          proposedBookingDate: { type: Date, required: true },
+          proposedBookingTime: {
+            type: String,
+            required: true,
+            match: /^([01]\d|2[0-3]):[0-5]\d$/,
+          },
+          reason: { type: String, trim: true, maxlength: 500, required: true },
+          offeredBy: {
+            type: Schema.Types.ObjectId,
+            ref: 'User',
+            required: true,
+          },
+          offeredAt: { type: Date, required: true },
+          expiresAt: { type: Date, required: true },
+          status: {
+            type: String,
+            enum: ['Pending', 'Accepting', 'Accepted', 'Declined', 'Expired'],
+            required: true,
+          },
+          respondedAt: { type: Date, default: null },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
 
     paymentType: {
       type: String,

@@ -28,11 +28,11 @@ export const createStyles = (theme: MobilePalette, unRead = false) =>
     },
     headerText: {
       flex: 1,
-      gap: scale(3),
+      gap: scale(4),
     },
     title: {
       color: theme.ink,
-      fontSize: scale(23),
+      fontSize: scale(24),
       fontWeight: '800',
       letterSpacing: -0.5,
     },
@@ -48,7 +48,7 @@ export const createStyles = (theme: MobilePalette, unRead = false) =>
     },
     unreadCountText: {
       color: theme.primaryDark,
-      fontSize: scale(11),
+      fontSize: scale(12),
       fontWeight: '700',
     },
     main: {
@@ -58,11 +58,11 @@ export const createStyles = (theme: MobilePalette, unRead = false) =>
       alignSelf: 'flex-end',
       flexDirection: 'row',
       alignItems: 'center',
-      gap: scale(7),
+      gap: scale(8),
       marginHorizontal: scale(18),
       marginBottom: scale(10),
       paddingHorizontal: scale(12),
-      paddingVertical: scale(9),
+      paddingVertical: scale(10),
       borderRadius: scale(12),
       backgroundColor: theme.primarySoft,
     },
@@ -106,8 +106,8 @@ export const createStyles = (theme: MobilePalette, unRead = false) =>
     },
     emptyMessage: {
       color: theme.muted,
-      fontSize: scale(13),
-      lineHeight: scale(19),
+      fontSize: scale(14),
+      lineHeight: scale(20),
       textAlign: 'center',
     },
     listFooter: {
@@ -139,7 +139,7 @@ export const createStyles = (theme: MobilePalette, unRead = false) =>
     textContainer: {
       flex: 1,
       flexShrink: 1,
-      gap: scale(5),
+      gap: scale(6),
     },
     iconContainer: {
       height: scale(44),

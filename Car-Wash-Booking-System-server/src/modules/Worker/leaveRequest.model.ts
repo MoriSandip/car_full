@@ -33,7 +33,7 @@ const leaveRequestSchema = new Schema<TLeaveRequest>(
       default: "Leave",
       index: true,
     },
-    bookingId: { type: Schema.Types.ObjectId, ref: "Booking", default: null },
+    bookingId: { type: Schema.Types.ObjectId, ref: "NewBooking", default: null },
     status: { type: String, enum: ["Pending", "Approved", "Rejected", "Cancelled"], default: "Pending", index: true },
     reviewedBy: { type: Schema.Types.ObjectId, ref: "User" },
     reviewedAt: Date,

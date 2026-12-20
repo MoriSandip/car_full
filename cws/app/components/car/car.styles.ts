@@ -50,7 +50,7 @@ export const createStyles = () =>
       columnGap: scale(8),
     },
     price: {
-      fontSize: FontSize.FONT_11Px,
+      fontSize: FontSize.FONT_12Px,
       color: colors.black,
     },
     carBackground: {

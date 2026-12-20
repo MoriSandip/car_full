@@ -63,7 +63,7 @@ export const createStyles = () =>
     inputContainer: {
       flex: 1,
       marginTop: 0,
-      height: scale(45),
+      height: scale(46),
       paddingVertical: 0,
     },
     text: {

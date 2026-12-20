@@ -24,6 +24,7 @@ import {
   leaveIdValidation,
   payrollListQueryValidation,
   reviewLeaveValidation,
+  reassignPauseTaskValidation,
   updatePayrollValidation,
 } from './leavePayroll.validation';
 
@@ -170,6 +171,18 @@ router.get(
   auth('admin'),
   validateRequest(leaveListQueryValidation),
   LeavePayrollControllers.getLeaves,
+);
+router.get(
+  '/leaves/:id/available-workers',
+  auth('admin'),
+  validateRequest(leaveIdValidation),
+  LeavePayrollControllers.getPauseTaskWorkerRoster,
+);
+router.patch(
+  '/leaves/:id/reassign',
+  auth('admin'),
+  validateRequest(reassignPauseTaskValidation),
+  LeavePayrollControllers.reassignApprovedPauseTask,
 );
 router.patch(
   '/leaves/:id/review',

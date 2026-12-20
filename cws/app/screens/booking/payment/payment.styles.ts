@@ -37,7 +37,7 @@ export const createStyles = () =>
       paddingHorizontal: scale(14),
     },
     selectPaymentText: {
-      fontSize: FontSize.FONT_13Px,
+      fontSize: FontSize.FONT_14Px,
       color: colors.placeholder,
       fontFamily: typography.regular,
       paddingVertical: scale(12),
@@ -68,7 +68,7 @@ export const createStyles = () =>
       paddingVertical: scale(12),
     },
     paymentText: {
-      fontSize: FontSize.FONT_15Px,
+      fontSize: FontSize.FONT_16Px,
       color: colors.placeholder,
       fontFamily: typography.regular,
       paddingVertical: scale(12),
@@ -100,7 +100,7 @@ export const createStyles = () =>
       color: colors.placeholder,
     },
     orBorder: {
-      height: 1,
+      height: 2,
       flex: 1,
       backgroundColor: colors.divider,
       marginVertical: scale(18),
