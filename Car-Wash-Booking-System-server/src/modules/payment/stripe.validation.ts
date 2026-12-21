@@ -13,6 +13,23 @@ export const bookingCheckoutValidationSchema = z.object({
   body: z.object({ bookingId: objectId }),
 });
 
+export const bookingBatchCheckoutValidationSchema = z.object({
+  body: z.object({
+    bookingIds: z
+      .array(objectId)
+      .min(1)
+      .max(31)
+      .superRefine((bookingIds, context) => {
+        if (new Set(bookingIds).size !== bookingIds.length) {
+          context.addIssue({
+            code: 'custom',
+            message: 'Booking IDs must be unique.',
+          });
+        }
+      }),
+  }),
+});
+
 export const bookingReceiptValidationSchema = z.object({
   params: z.object({ bookingId: objectId }),
 });

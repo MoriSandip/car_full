@@ -3,6 +3,7 @@ import test from "node:test";
 import { Types } from "mongoose";
 import Booking from "../Booking/booking.model";
 import { NotificationService } from "../Notification/notification.service";
+import { BookingCheckoutBatch } from "./bookingCheckoutBatch.model";
 import { PaymentTransaction } from "./paymentTransaction.model";
 import { StripePaymentService } from "./stripe.service";
 import { WalletService } from "./wallet.service";
@@ -28,6 +29,110 @@ test("refund amount calculations support partial and final refunds", () => {
     () => StripePaymentService.calculateRefundAmounts(100, 80, 21),
     /Refund amount must be greater than zero/,
   );
+});
+
+test("range checkout validation rejects empty, duplicate, and oversized booking sets", async () => {
+  const bookingId = String(new Types.ObjectId());
+  const customerId = String(new Types.ObjectId());
+  await assert.rejects(
+    StripePaymentService.createBookingsCheckout(customerId, []),
+    /Invalid booking IDs for range checkout/,
+  );
+  await assert.rejects(
+    StripePaymentService.createBookingsCheckout(customerId, [bookingId, bookingId]),
+    /Invalid booking IDs for range checkout/,
+  );
+  await assert.rejects(
+    StripePaymentService.createBookingsCheckout(
+      customerId,
+      Array.from({length: 32}, () => String(new Types.ObjectId())),
+    ),
+    /Invalid booking IDs for range checkout/,
+  );
+});
+
+test("a paid range checkout confirms every booking once", async (t) => {
+  const batchId = new Types.ObjectId();
+  const customerId = new Types.ObjectId();
+  const bookingIds = [new Types.ObjectId(), new Types.ObjectId()];
+  const bookings = bookingIds.map((bookingId, index) => ({
+    _id: bookingId,
+    customerId,
+    amountPayable: (index + 1) * 25,
+    status: "Scheduled",
+    paymentStatus: "Pending",
+    paymentReference: undefined,
+  }));
+  const transactions = bookings.map((booking, index) => ({
+    _id: new Types.ObjectId(),
+    bookingId: booking._id,
+    bookingCheckoutBatchId: batchId,
+    customerId,
+    amount: (index + 1) * 25,
+    status: "Pending",
+    save: async function () {
+      this.status = "Paid";
+    },
+  }));
+  const batch = {
+    _id: batchId,
+    customerId,
+    bookingIds,
+    amount: 75,
+    currency: "inr",
+    checkoutMethod: "Stripe",
+    status: "Pending",
+    save: async function () {},
+  };
+  let bookingUpdates = 0;
+  let rewards = 0;
+  let bookingNotifications = 0;
+
+  t.mock.method(BookingCheckoutBatch, "findOne", async () => batch as never);
+  t.mock.method(PaymentTransaction, "find", () => ({
+    select: async () => transactions,
+  }) as never);
+  t.mock.method(Booking, "find", async () => bookings as never);
+  t.mock.method(
+    Booking,
+    "findOneAndUpdate",
+    async (filter: { _id: Types.ObjectId }, update: Record<string, unknown>) => {
+      bookingUpdates += 1;
+      const booking = bookings.find(
+        candidate => String(candidate._id) === String(filter._id),
+      );
+      if (!booking) return null;
+      Object.assign(booking, (update.$set as Record<string, unknown>) ?? {});
+      return booking;
+    },
+  );
+  t.mock.method(WalletService, "applyPaymentRewards", async () => {
+    rewards += 1;
+  });
+  t.mock.method(NotificationService, "sendCustomerNotification", async () => {});
+  t.mock.method(NotificationService, "notifyBookingEvent", async () => {
+    bookingNotifications += 1;
+  });
+
+  const session = {
+    id: "cs_test_range",
+    payment_status: "paid",
+    currency: "inr",
+    amount_total: 7500,
+    payment_intent: "pi_test_range",
+    metadata: {
+      bookingCheckoutBatchId: String(batchId),
+      customerId: String(customerId),
+    },
+  };
+  await StripePaymentService.applyPaidCheckoutSession(session as never);
+  await StripePaymentService.applyPaidCheckoutSession(session as never);
+
+  assert.equal(batch.status, "Paid");
+  assert.equal(bookingUpdates, 2);
+  assert.equal(rewards, 2);
+  assert.equal(bookingNotifications, 2);
+  assert.ok(bookings.every(booking => booking.paymentReference === session.id));
 });
 
 const createRechargeFixture = () => {
@@ -177,6 +282,11 @@ test("full Stripe wallet top-up refunds reverse the wallet credit once", async (
   };
 
   t.mock.method(
+    BookingCheckoutBatch,
+    "findOne",
+    async () => null,
+  );
+  t.mock.method(
     PaymentTransaction,
     "findOne",
     async () => transaction as never,
@@ -230,6 +340,11 @@ test("Stripe partial refund webhooks reconcile the cumulative refunded amount", 
   };
   let updateFilter: Record<string, unknown> | undefined;
   let update: Record<string, unknown> | undefined;
+  t.mock.method(
+    BookingCheckoutBatch,
+    "findOne",
+    async () => null,
+  );
   t.mock.method(
     PaymentTransaction,
     "findOne",

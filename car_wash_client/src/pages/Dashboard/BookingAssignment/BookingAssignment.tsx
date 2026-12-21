@@ -191,8 +191,18 @@ const AvailableTaskWorkerAssignment: React.FC<
     isLoading,
     isError,
     refetch,
-  } = useGetBookingWorkerRosterQuery(bookingId);
+  } = useGetBookingWorkerRosterQuery({ bookingId });
+  const {
+    data: crossSocietyRoster = [],
+    isLoading: isCrossSocietyLoading,
+  } = useGetBookingWorkerRosterQuery(
+    { bookingId, crossSociety: true },
+    { skip: false },
+  );
   const availableWorkers = roster.filter((worker) => worker.isAvailable);
+  const crossSocietyWorkers = crossSocietyRoster.filter(
+    (worker) => worker.isAvailable,
+  );
   const selectedWorkerIsAvailable = availableWorkers.some(
     (worker) => worker._id === selectedWorkerId,
   );
@@ -220,9 +230,66 @@ const AvailableTaskWorkerAssignment: React.FC<
 
   if (!availableWorkers.length) {
     return (
-      <p className="text-xs text-amber-700">
-        No worker is available for this booking date and time.
-      </p>
+      <div className="space-y-2">
+        <p className="text-xs text-amber-700">
+          No worker is available in this society for this booking date and time.
+        </p>
+        {isCrossSocietyLoading ? (
+          <p className="text-xs text-muted-foreground">
+            Checking workers in other societies...
+          </p>
+        ) : crossSocietyWorkers.length ? (
+          <div className="rounded-md border border-blue-200 bg-blue-50 p-2">
+            <p className="mb-2 text-xs font-medium text-blue-900">
+              Available workers in other societies
+            </p>
+            <div className="flex gap-2">
+              <Select
+                value={
+                  crossSocietyWorkers.some(
+                    (worker) => worker._id === selectedWorkerId,
+                  )
+                    ? selectedWorkerId
+                    : ""
+                }
+                onValueChange={onWorkerChange}
+              >
+                <SelectTrigger className="min-w-0 flex-1">
+                  <SelectValue placeholder="Choose another-society worker" />
+                </SelectTrigger>
+                <SelectContent>
+                  {crossSocietyWorkers.map((worker) => (
+                    <SelectItem key={worker._id} value={worker._id}>
+                      {worker.name || worker.email || worker._id}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <SupportWriteAction>
+                <IconActionButton
+                  label="Assign worker from another society"
+                  disabled={
+                    !crossSocietyWorkers.some(
+                      (worker) => worker._id === selectedWorkerId,
+                    ) || isBusy
+                  }
+                  onClick={onAssign}
+                >
+                  {isBusy ? (
+                    <RefreshCw className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <UserRoundCheck className="h-4 w-4" />
+                  )}
+                </IconActionButton>
+              </SupportWriteAction>
+            </div>
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            No available worker was found in other societies.
+          </p>
+        )}
+      </div>
     );
   }
 

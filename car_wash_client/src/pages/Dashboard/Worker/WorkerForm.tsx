@@ -1,5 +1,14 @@
 
 import React, { useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 import {
   type TWorker,
@@ -55,10 +64,27 @@ const getErrorMessage = (error: unknown) => {
     data?: { message?: string };
     message?: string;
   };
+
   return value.data?.message ||
   value.message ||
   "Unable to save worker. Please try again.";
 };
+
+const normalizeIds = (ids: unknown[] | undefined) =>
+  (ids ?? [])
+    .map((id) =>
+      typeof id === "string"
+        ? id
+        : id && typeof id === "object"
+          ? String(
+              ("_id" in id && (id as {_id?: unknown})._id) ||
+                ("id" in id && (id as {id?: unknown}).id) ||
+                ("$oid" in id && (id as {$oid?: unknown}).$oid) ||
+                "",
+            )
+          : "",
+    )
+    .filter(Boolean);
 
 const WorkerForm: React.FC<TWorkerFormProps> = ({
   initialData,
@@ -73,10 +99,19 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
     ...defaultForm,
   });
   const [error, setError] = useState("");
+  const [alertOpen, setAlertOpen] = useState(false);
   const [salaryText, setSalaryText] = useState(
     String(defaultForm.monthlySalary ?? ""),
   );
   const [profileImage, setProfileImage] = useState<File | null>(null);
+  const [societySelectValue, setSocietySelectValue] = useState("");
+  const [assignedSocietyIds, setAssignedSocietyIds] = useState<string[]>([]);
+  const workerCodePrefix =
+    form.name.trim().replace(/[^a-z0-9]/gi, "").slice(0, 3).toUpperCase().padEnd(3, "X");
+  const workerCodePreview =
+    workerCodePrefix.length === 3
+      ? `${workerCodePrefix}${new Date().getFullYear()}****`
+      : "";
   const [profilePreview, setProfilePreview] = useState("");
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const profileImageInputRef = useRef<HTMLInputElement>(null);
@@ -96,17 +131,21 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
   useEffect(() => {
     if (!initialData) {
       setForm({ ...defaultForm });
+      setAssignedSocietyIds([]);
       setSalaryText(String(defaultForm.monthlySalary ?? ""));
       setError("");
       setProfileImage(null);
       return;
     }
 
+    const societyIds = normalizeIds(initialData.societyIds as unknown[] | undefined);
+    setAssignedSocietyIds(societyIds);
     setForm({
       name: initialData.name || "",
+      // workerCode is generated and maintained by the backend.
       email: initialData.email || "",
       phone: initialData.phone || "",
-      societyIds: initialData.societyIds || [],
+      societyIds,
       password: "",
       status: initialData.status || "ACTIVE",
       address: initialData.address || "",
@@ -130,6 +169,36 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
     }));
   };
 
+  const showError = (message: string) => {
+    setError(message);
+    setAlertOpen(true);
+  };
+
+  const appendSociety = (societyId: string) => {
+    if (!societyId) return;
+    setAssignedSocietyIds((previous) =>
+      previous.includes(societyId) ? previous : [...previous, societyId],
+    );
+    setForm((previous) => ({
+      ...previous,
+      societyIds:
+        previous.societyIds?.includes(societyId)
+          ? previous.societyIds
+          : [...(previous.societyIds ?? []), societyId],
+    }));
+    setSocietySelectValue("");
+  };
+
+  const removeSociety = (societyId: string) => {
+    setAssignedSocietyIds((previous) =>
+      previous.filter((id) => id !== societyId),
+    );
+    setForm((previous) => ({
+      ...previous,
+      societyIds: (previous.societyIds ?? []).filter((id) => id !== societyId),
+    }));
+  };
+
   const handleSubmit = async (
     event: React.FormEvent<HTMLFormElement>,
   ) => {
@@ -139,30 +208,40 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
     const name = form.name.trim();
     const email = form.email.trim().toLowerCase();
     const phone = form.phone.trim();
-    const assignedSocietyIds = form.societyIds || [];
+    const selectedSocietyIds = [
+      ...new Set([
+        ...assignedSocietyIds,
+        ...normalizeIds(form.societyIds as unknown[] | undefined),
+        ...normalizeIds(initialData?.societyIds as unknown[] | undefined),
+      ]),
+    ];
+    if (selectedSocietyIds.length === 0) {
+      showError("Assigned societies is required.");
+      return;
+    }
     const monthlySalary = parsePriceInput(salaryText);
 
-    if (!name || !email || !phone || assignedSocietyIds.length === 0) {
-      setError("Name, email, phone and at least one society are required.");
+    if (!name || !email || !phone || selectedSocietyIds.length === 0) {
+      showError("Name, email, phone and at least one society are required.");
       return;
     }
     if (monthlySalary === null || monthlySalary <= 0) {
-      setError("Enter a valid monthly salary greater than zero.");
+      showError("Enter a valid monthly salary greater than zero.");
       return;
     }
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setError("Please enter a valid email address.");
+      showError("Please enter a valid email address.");
       return;
     }
 
     if (mode === "add" && (form.password || "").length < 8) {
-      setError("Password must be at least 8 characters.");
+      showError("Password must be at least 8 characters.");
       return;
     }
 
     if (mode === "edit" && form.password && form.password.length < 8) {
-      setError("Password must be at least 8 characters.");
+      showError("Password must be at least 8 characters.");
       return;
     }
 
@@ -170,20 +249,13 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
       name,
       email,
       phone,
+      societyIds: selectedSocietyIds,
       status: form.status,
       address: form.address?.trim() || "",
       imageUrl: form.imageUrl || "",
       monthlySalary,
       isExperienced: Boolean(form.isExperienced),
     };
-
-    const initialSocietyIds = initialData?.societyIds ?? [];
-    const societyAssignmentsChanged =
-      initialSocietyIds.length !== assignedSocietyIds.length ||
-      initialSocietyIds.some((id) => !assignedSocietyIds.includes(id));
-    if (mode === "add" || societyAssignmentsChanged) {
-      payload.societyIds = assignedSocietyIds;
-    }
 
     if (mode === "add" || form.password) {
       payload.password = form.password;
@@ -195,7 +267,7 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
           !getSupportedImageMimeType(profileImage) ||
           profileImage.size > MAX_IMAGE_UPLOAD_SIZE_BYTES
         ) {
-          setError("Choose a JPEG, PNG, or WebP profile photo up to 5 MB.");
+          showError("Choose a JPEG, PNG, or WebP profile photo up to 5 MB.");
           return;
         }
         setIsUploadingImage(true);
@@ -212,15 +284,33 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
       }
       await onSubmit(payload);
     } catch (err: unknown) {
-      setError(getErrorMessage(err));
+      showError(getErrorMessage(err));
     } finally {
       setIsUploadingImage(false);
     }
   };
 
   return (
+    <>
     <form onSubmit={handleSubmit} className="space-y-5">
       <div className="form-fields-grid grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="space-y-2 md:col-span-2">
+          <Label htmlFor="worker-code">Worker code</Label>
+          <Input
+            id="worker-code"
+            value={
+              mode === "edit" || mode === "view"
+                ? initialData?.workerCode || ""
+                : workerCodePreview
+            }
+            readOnly
+            placeholder="Enter worker name to generate code preview"
+            className="bg-muted font-semibold"
+          />
+          <p className="text-xs text-muted-foreground">
+            Generated automatically as first 3 name characters + current year + sequence.
+          </p>
+        </div>
         <div className="space-y-2">
           <Label htmlFor="worker-name">Full Name *</Label>
           <Input
@@ -291,36 +381,68 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
 
         <div className="space-y-2 md:col-span-2">
           <Label htmlFor="worker-societies">Assigned societies *</Label>
-          <select
+          <div
             id="worker-societies"
-            multiple
-            size={Math.min(Math.max(societies.length, 2), 5)}
-            value={form.societyIds || []}
-            onChange={(event) =>
-              updateField(
-                "societyIds",
-                Array.from(event.currentTarget.selectedOptions, (option) => option.value),
-              )
-            }
-            disabled={isView || societies.length === 0}
-            required
-            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+            className="flex min-h-10 flex-wrap gap-2 rounded-md border border-input bg-background p-2"
           >
-            {(form.societyIds ?? [])
-              .filter(
-                (id) => !societies.some((society) => society._id === id),
-              )
-              .map((id) => (
-                <option key={id} value={id}>
-                  Assigned society ({id})
-                </option>
-              ))}
-            {societies.map((society) => (
-              <option key={society._id} value={society._id}>
-                {society.name}
-              </option>
-            ))}
-          </select>
+            {assignedSocietyIds.map((societyId) => {
+              const society = societies.find(
+                (option) => option._id === societyId,
+              );
+              return (
+                <span
+                  key={societyId}
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-sm text-primary"
+                >
+                  <span className="truncate">
+                    {society?.name || `Assigned society (${societyId})`}
+                  </span>
+                  {!isView ? (
+                    <button
+                      type="button"
+                      aria-label={`Remove ${society?.name || societyId}`}
+                      className="rounded-full p-0.5 text-primary hover:bg-primary/15"
+                      onClick={() => removeSociety(societyId)}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  ) : null}
+                </span>
+              );
+            })}
+            {assignedSocietyIds.length === 0 ? (
+              <span className="py-0.5 text-sm text-muted-foreground">
+                No societies assigned
+              </span>
+            ) : null}
+          </div>
+          {!isView && societies.length > 0 ? (
+            <Select
+              value={societySelectValue}
+              onValueChange={(societyId) => {
+                appendSociety(societyId);
+              }}
+            >
+              <SelectTrigger
+                aria-label="Add assigned society"
+                onPointerDown={(event) => event.stopPropagation()}
+              >
+                <SelectValue placeholder="Add assigned society" />
+              </SelectTrigger>
+              <SelectContent>
+                {societies
+                  .filter(
+                    (society) =>
+                      !assignedSocietyIds.includes(society._id),
+                  )
+                  .map((society) => (
+                    <SelectItem key={society._id} value={society._id}>
+                      {society.name}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+          ) : null}
           {societiesError ? (
             <p role="alert" className="text-sm text-red-600">
               Society assignments could not be loaded.
@@ -329,11 +451,7 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
             <p className="text-sm text-amber-700">
               No assigned societies are available to assign.
             </p>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              Use Ctrl or Command to select more than one society.
-            </p>
-          )}
+          ) : null}
         </div>
 
         <div className="space-y-2">
@@ -387,7 +505,7 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
                 (!getSupportedImageMimeType(file) ||
                   file.size > MAX_IMAGE_UPLOAD_SIZE_BYTES)
               ) {
-                setError(
+                showError(
                   "Choose a JPEG, PNG, or WebP profile photo up to 5 MB.",
                 );
                 event.target.value = "";
@@ -461,12 +579,6 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
         </div>
       </div>
 
-      {error && (
-        <p role="alert" className="text-sm font-medium text-red-600">
-          {error}
-        </p>
-      )}
-
       <div className="flex justify-end gap-2 border-t pt-4">
         <Button type="button" variant="outline" onClick={onClose}>
           {isView ? "Close" : "Cancel"}
@@ -485,6 +597,20 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
         )}
       </div>
     </form>
+    <Dialog open={alertOpen} onOpenChange={setAlertOpen}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Unable to save worker</DialogTitle>
+          <DialogDescription>{error}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" onClick={() => setAlertOpen(false)}>
+            Close
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 };
 

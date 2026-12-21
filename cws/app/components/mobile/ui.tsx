@@ -159,16 +159,19 @@ const SegmentedTab = ({
 
   return (
     <Animated.View
-      style={{
-        transform: [
-          {
-            scale: selection.interpolate({
-              inputRange: [0, 1],
-              outputRange: [0.985, 1],
-            }),
-          },
-        ],
-      }}
+      style={[
+        styles.segmentedTabWrapper,
+        {
+          transform: [
+            {
+              scale: selection.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0.985, 1],
+              }),
+            },
+          ],
+        },
+      ]}
     >
       <TouchableOpacity
         accessibilityRole="tab"
@@ -336,6 +339,11 @@ export const NoInternetState = () => {
 const customerDrawerItems: DrawerItem[] = [
   {label: 'Home', route: 'CustomerMain', icon: 'home'},
   {label: 'My bookings', route: 'CustomerBookings', icon: 'calendar'},
+  {
+    label: 'Schedule requests',
+    route: 'CustomerScheduleRequests',
+    icon: 'bell',
+  },
   {label: 'Cleaning status', route: 'CustomerStatus', icon: 'activity'},
   {label: 'Memberships', route: 'CustomerMemberships', icon: 'award'},
   {
@@ -422,6 +430,7 @@ const screenTitles: Record<string, string> = {
   CustomerProfile: 'Profile',
   CustomerCompany: 'Company',
   CustomerBookings: 'My bookings',
+  CustomerScheduleRequests: 'Schedule requests',
   CustomerTransactions: 'Payment history',
   CustomerWallet: 'My wallet',
   CustomerSupport: 'Complaints & Support',
@@ -517,6 +526,7 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
   const resetCustomerStack = (
     screenName:
       | 'CustomerBookings'
+      | 'CustomerScheduleRequests'
       | 'CustomerStatus'
       | 'CustomerMemberships'
       | 'CustomerSociety'
@@ -652,6 +662,9 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
         break;
       case 'CustomerBookings':
         resetCustomerStack('CustomerBookings');
+        break;
+      case 'CustomerScheduleRequests':
+        resetCustomerStack('CustomerScheduleRequests');
         break;
       case 'CustomerMemberships':
         resetCustomerStack('CustomerMemberships');
@@ -2855,6 +2868,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 8,
   },
+  segmentedTabWrapper: {flex: 1},
   segmentedTabActive: {
     shadowColor: '#183F49',
     shadowOpacity: 0.14,

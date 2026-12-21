@@ -39,6 +39,7 @@ export type NavigatorParamList = {
   ['CustomerMain']: NavigatorScreenParams<CustomerTabParamList> | undefined;
   ['CustomerBooking']: {mode?: 'Individual' | 'Membership'} | undefined;
   ['CustomerBookings']: undefined;
+  ['CustomerScheduleRequests']: undefined;
   ['CustomerTransactions']: undefined;
   ['CustomerWallet']: undefined;
   ['CustomerStatus']: undefined;

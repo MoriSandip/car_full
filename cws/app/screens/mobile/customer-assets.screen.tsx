@@ -197,7 +197,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
 
   useEffect(() => {
     setSection(routeSection);
-  }, [route.name]);
+  }, [route.name, routeSection]);
 
   useEffect(() => {
     const next = societyQuery.data?.data ?? [];
@@ -748,6 +748,12 @@ const CustomerAssetsScreen = ({ route }: Props) => {
           );
         }
         if (item.type === 'flat') {
+          const hasVerifiedCar =
+            cars.some(
+              car =>
+                car.verificationStatus === 'VERIFIED' &&
+                idOf(car.flatId) === item.value._id,
+            );
           return (
             <FlatCard
               flat={item.value}
@@ -756,9 +762,11 @@ const CustomerAssetsScreen = ({ route }: Props) => {
               onEdit={() => startFlatEdit(item.value)}
               onDelete={() => removeFlat(item.value)}
               busy={flatDeleteMutation.isLoading}
+              canManage={!hasVerifiedCar}
             />
           );
         }
+        const canManageCar = item.value.verificationStatus !== 'VERIFIED';
         return (
           <CarCard
             car={item.value}
@@ -767,6 +775,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
             onEdit={() => startCarEdit(item.value)}
             onDelete={() => removeCar(item.value)}
             busy={carDeleteMutation.isLoading}
+            canManage={canManageCar}
           />
         );
       }}
@@ -1855,6 +1864,7 @@ const FlatCard = ({
   onDelete,
   busy,
   entranceIndex,
+  canManage,
 }: {
   flat: Flat;
   onPress: () => void;
@@ -1862,6 +1872,7 @@ const FlatCard = ({
   onDelete: () => void;
   busy: boolean;
   entranceIndex: number;
+  canManage: boolean;
 }) => (
   <Card style={styles.assetCard}>
     <ListItemTouchableOpacity
@@ -1909,16 +1920,18 @@ const FlatCard = ({
       ) : null}
       <AssetCardFooter />
     </ListItemTouchableOpacity>
-    <View style={styles.assetActions}>
-      <IconAction icon="edit-2" label="Edit flat" onPress={onEdit} />
-      <IconAction
-        icon="trash-2"
-        label="Delete flat"
-        onPress={onDelete}
-        disabled={busy}
-        danger
-      />
-    </View>
+    {canManage ? (
+      <View style={styles.assetActions}>
+        <IconAction icon="edit-2" label="Edit flat" onPress={onEdit} />
+        <IconAction
+          icon="trash-2"
+          label="Delete flat"
+          onPress={onDelete}
+          disabled={busy}
+          danger
+        />
+      </View>
+    ) : null}
   </Card>
 );
 
@@ -1929,6 +1942,7 @@ const CarCard = ({
   onDelete,
   busy,
   entranceIndex,
+  canManage,
 }: {
   car: Car;
   onPress: () => void;
@@ -1936,6 +1950,7 @@ const CarCard = ({
   onDelete: () => void;
   busy: boolean;
   entranceIndex: number;
+  canManage: boolean;
 }) => (
   <Card style={styles.assetCard}>
     <ListItemTouchableOpacity
@@ -1985,16 +2000,18 @@ const CarCard = ({
       ) : null}
       <AssetCardFooter />
     </ListItemTouchableOpacity>
-    <View style={styles.assetActions}>
-      <IconAction icon="edit-2" label="Edit car" onPress={onEdit} />
-      <IconAction
-        icon="trash-2"
-        label="Delete car"
-        onPress={onDelete}
-        disabled={busy}
-        danger
-      />
-    </View>
+    {canManage ? (
+      <View style={styles.assetActions}>
+        <IconAction icon="edit-2" label="Edit car" onPress={onEdit} />
+        <IconAction
+          icon="trash-2"
+          label="Delete car"
+          onPress={onDelete}
+          disabled={busy}
+          danger
+        />
+      </View>
+    ) : null}
   </Card>
 );
 

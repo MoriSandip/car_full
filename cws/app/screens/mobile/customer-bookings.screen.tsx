@@ -6,7 +6,6 @@ import {
 } from 'react-native';
 import {BottomSheet} from '../../components/bottomSheet/BottomSheet';
 import { ThemedText as Text, ThemedView as View, ThemedTouchableOpacity as TouchableOpacity } from '../../components/mobile/themed';
-import Feather from 'react-native-vector-icons/Feather';
 import {
   ActionButton,
   Card,
@@ -17,15 +16,18 @@ import {
   Page,
   SearchFilterBar,
   SegmentedTabs,
-  TextField,
 } from '../../components/mobile/ui';
 import MotionAwareActivityIndicator from '../../components/mobile/motion-aware-activity-indicator';
+import DateTimePicker, {
+  DateType,
+} from 'react-native-ui-datepicker';
 import {
   useCancelMonthlyBookingReminderMutation,
   useCreateMonthlyBookingReminderMutation,
   useGetMyBookingsQuery,
   useGetMyCarsQuery,
   useGetMyMonthlyBookingRemindersQuery,
+  useGetMyScheduleOffersQuery,
   type MonthlyBookingReminder,
 } from '../../store/customer.api';
 import { BookingPreview } from './customer-home.screen';
@@ -34,7 +36,12 @@ import { StackScreenProps } from '@react-navigation/stack';
 import { NavigatorParamList } from '../../navigators/navigation-route';
 import { useGetMyCompanyFeaturesQuery } from '../../store/company.api';
 
-type Props = StackScreenProps<NavigatorParamList, 'CustomerBookings'>;
+type Props = StackScreenProps<
+  NavigatorParamList,
+  'CustomerBookings' | 'CustomerScheduleRequests'
+> & {
+  initialTab?: 'Requests';
+};
 
 const idOf = (value: RelatedEntity) =>
   typeof value === 'string' ? value : value?._id || '';
@@ -44,13 +51,13 @@ const carTitle = (car: Car) =>
     .filter(Boolean)
     .join(' · ') || 'My car';
 
-const CustomerBookingsScreen = ({ navigation }: Props) => {
+const CustomerBookingsScreen = ({ navigation, initialTab }: Props) => {
   const { data: featureResponse } = useGetMyCompanyFeaturesQuery();
   const canLoadSocietyData = featureResponse?.data.features.societies === true;
   const [page, setPage] = useState(1);
   const [bookingType, setBookingType] = useState<
-    'all' | 'Individual' | 'Membership'
-  >('all');
+    'all' | 'Individual' | 'Membership' | 'Requests'
+  >(initialTab ?? 'all');
   const [bookings, setBookings] = useState<Booking[]>([]);
   const {
     currentData: data,
@@ -61,8 +68,11 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
   } = useGetMyBookingsQuery({
     page,
     limit: 20,
-    ...(bookingType === 'all' ? {} : {paymentType: bookingType}),
+    ...(bookingType === 'all' || bookingType === 'Requests'
+      ? {}
+      : {paymentType: bookingType}),
   });
+  const scheduleOffersQuery = useGetMyScheduleOffersQuery();
   const carsQuery = useGetMyCarsQuery(undefined, {
     skip: !canLoadSocietyData,
   });
@@ -81,6 +91,8 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
   );
   const [monthlyReminderEndDateError, setMonthlyReminderEndDateError] =
     useState('');
+  const [monthlyReminderDatePickerVisible, setMonthlyReminderDatePickerVisible] =
+    useState(false);
   useEffect(() => {
     const next = data?.data ?? [];
     setBookings(previous =>
@@ -95,7 +107,9 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
           ],
     );
   }, [data?.data, page]);
-  const selectBookingType = (type: 'all' | 'Individual' | 'Membership') => {
+  const selectBookingType = (
+    type: 'all' | 'Individual' | 'Membership' | 'Requests',
+  ) => {
     if (type === bookingType) return;
     setBookingType(type);
     setPage(1);
@@ -130,8 +144,12 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
   );
   const visibleBookings = useMemo(() => {
     const term = search.trim().toLowerCase();
-    if (!term) return historyBookings;
-    return historyBookings.filter(booking => {
+    const base =
+      bookingType === 'Requests'
+        ? historyBookings.filter(booking => Boolean(booking.scheduleOffer))
+        : historyBookings;
+    if (!term) return base;
+    return base.filter(booking => {
       const car = cars.find(item => item._id === idOf(booking.carId));
       const searchableText = [
         booking.serviceNameSnapshot,
@@ -147,12 +165,13 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
         .toLowerCase();
       return searchableText.includes(term);
     });
-  }, [cars, historyBookings, search]);
+  }, [cars, historyBookings, search, bookingType]);
   const refreshPage = () => {
     setIsPullRefreshing(true);
     setRefreshError(false);
     Promise.all([
       refetch(),
+      scheduleOffersQuery.refetch(),
       ...(canLoadSocietyData ? [carsQuery.refetch()] : []),
       remindersQuery.refetch(),
     ])
@@ -213,24 +232,48 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
 
   return (
     <Page
-      listData={isLoading || isError ? [] : visibleBookings}
-      isLoading={isLoading}
-      isFetching={isFetching}
+      listData={
+        bookingType === 'Requests'
+          ? (scheduleOffersQuery.data?.data ?? []).filter(
+              booking => booking.scheduleOffer?.status === 'Pending',
+            )
+          : isLoading || isError
+            ? []
+            : visibleBookings
+      }
+      isLoading={
+        bookingType === 'Requests'
+          ? scheduleOffersQuery.isLoading
+          : isLoading
+      }
+      isFetching={
+        bookingType === 'Requests'
+          ? scheduleOffersQuery.isFetching
+          : isFetching
+      }
       onEndReached={() => {
         const totalPages = data?.meta?.totalPage ?? 1;
         if (!isFetching && page < totalPages) {
           setPage(current => current + 1);
         }
       }}
-      isError={isError}
-      errorMessage="Could not load your bookings. Please retry."
+      isError={
+        bookingType === 'Requests' ? scheduleOffersQuery.isError : isError
+      }
+      errorMessage={
+        bookingType === 'Requests'
+          ? 'Could not load schedule requests. Please retry.'
+          : 'Could not load your bookings. Please retry.'
+      }
       emptyTitle={
         bookings.length === 0
           ? bookingType === 'all'
             ? 'No bookings yet'
             : bookingType === 'Individual'
               ? 'No single wash bookings yet'
-              : 'No membership wash bookings yet'
+              : bookingType === 'Membership'
+                ? 'No membership wash bookings yet'
+                : 'No schedule requests'
           : 'No matching bookings'
       }
       emptyMessage={
@@ -301,12 +344,14 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
           {value: 'all', label: 'All washes', icon: 'list'},
           {value: 'Individual', label: 'Single wash', icon: 'droplet'},
           {value: 'Membership', label: 'Membership', icon: 'award'},
+          {value: 'Requests', label: 'Requests', icon: 'bell'},
         ]}
         onChange={value => {
           if (
             value === 'all' ||
             value === 'Individual' ||
-            value === 'Membership'
+            value === 'Membership' ||
+            value === 'Requests'
           ) {
             selectBookingType(value);
           }
@@ -421,20 +466,19 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
                 We’ll email you 24 hours before each monthly date to remind you
                 to book. No booking or payment will be created.
               </Text>
-              <TextField
-                accessibilityLabel="Last reminder date"
-                value={monthlyReminderEndDate}
-                onChangeText={value => {
-                  setMonthlyReminderEndDate(value);
-                  setMonthlyReminderEndDateError('');
-                }}
-                placeholder="End date (YYYY-MM-DD)"
-                keyboardType="numbers-and-punctuation"
-                autoCapitalize="none"
-                style={styles.endDateInput}
-                invalid={Boolean(monthlyReminderEndDateError)}
-                error={monthlyReminderEndDateError}
+              <ActionButton
+                title={
+                  monthlyReminderEndDate || 'Choose end date'
+                }
+                variant="secondary"
+                onPress={() => setMonthlyReminderDatePickerVisible(true)}
               />
+              {monthlyReminderEndDateError ? (
+                <InfoMessage
+                  text={monthlyReminderEndDateError}
+                  variant="error"
+                />
+              ) : null}
               {monthlyReminderError ? (
                 <InfoMessage text={monthlyReminderError} variant="error" />
               ) : null}
@@ -456,6 +500,33 @@ const CustomerBookingsScreen = ({ navigation }: Props) => {
                 disabled={createReminderState.isLoading}
               />
             </ScrollView>
+      </BottomSheet>
+      <BottomSheet
+        visible={monthlyReminderDatePickerVisible}
+        setVisible={setMonthlyReminderDatePickerVisible}
+      >
+        <View style={styles.reminderDatePicker}>
+          <DateTimePicker
+            mode="single"
+            date={monthlyReminderEndDate || new Date()}
+            onChange={({date}: {date?: DateType}) => {
+              if (!date) return;
+              const selected = new Date(String(date));
+              const value = `${selected.getFullYear()}-${String(
+                selected.getMonth() + 1,
+              ).padStart(2, '0')}-${String(selected.getDate()).padStart(
+                2,
+                '0',
+              )}`;
+              setMonthlyReminderEndDate(value);
+              setMonthlyReminderEndDateError('');
+            }}
+          />
+          <ActionButton
+            title="Done"
+            onPress={() => setMonthlyReminderDatePickerVisible(false)}
+          />
+        </View>
       </BottomSheet>
       {refreshError ? (
         <InfoMessage
@@ -504,6 +575,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
     flexGrow: 1,
   },
+  reminderDatePicker: {padding: 12},
   modalTitle: {fontSize: 18, fontWeight: '800', color: colors.ink},
   endDateInput: {
     minHeight: 48,

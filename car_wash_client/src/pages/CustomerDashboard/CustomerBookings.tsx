@@ -44,12 +44,14 @@ import {
   useCreateBookingsBatchMutation,
   useGetCustomerAvailableSlotsQuery,
   useGetBookingsQuery,
+  useGetMyScheduleOffersQuery,
   useUpdateBookingMutation,
   useRespondToBookingScheduleOfferMutation,
   useSubmitBookingReviewMutation,
   useRequestBookingCompletionCodeMutation,
   useSubmitBookingSatisfactionMutation,
   useStartStripeBookingCheckoutMutation,
+  useStartStripeBookingsCheckoutMutation,
   useConfirmStripeBookingPaymentMutation,
   useGetMonthlyBookingRemindersQuery,
   useCreateMonthlyBookingReminderMutation,
@@ -480,11 +482,13 @@ const BookingCompletionCode = ({ booking }: { booking: BookingNew }) => {
 type CustomerBookingsProps = {
   openBookingOnLoad?: boolean;
   bookingMode?: "Individual" | "Membership";
+  initialHistoryType?: "Requests";
 };
 
 const CustomerBookings = ({
   openBookingOnLoad = false,
   bookingMode,
+  initialHistoryType,
 }: CustomerBookingsProps) => {
   const { data: companyFeaturesResponse } = useGetMyCompanyFeaturesQuery();
   const companyFeatures = companyFeaturesResponse?.data.features;
@@ -507,8 +511,8 @@ const CustomerBookings = ({
   );
   const [historyCarId, setHistoryCarId] = useState("all");
   const [historyPaymentType, setHistoryPaymentType] = useState<
-    "All" | "Individual" | "Membership"
-  >(bookingMode ?? "All");
+    "All" | "Individual" | "Membership" | "Requests"
+  >(initialHistoryType ?? bookingMode ?? "All");
   const [monthlyReminderBooking, setMonthlyReminderBooking] =
     useState<CustomerBooking | null>(null);
   const [monthlyReminderEndDate, setMonthlyReminderEndDate] = useState("");
@@ -551,14 +555,17 @@ const CustomerBookings = ({
     {
       page: 1,
       limit: 100,
-      ...(historyPaymentType === "All"
+      ...(historyPaymentType === "All" || historyPaymentType === "Requests"
         ? {}
         : { paymentType: historyPaymentType }),
     },
     { pollingInterval: 30_000 },
   );
+  const scheduleOffersQuery = useGetMyScheduleOffersQuery();
   const [startCheckout, checkoutState] =
     useStartStripeBookingCheckoutMutation();
+  const [startBookingsCheckout] =
+    useStartStripeBookingsCheckoutMutation();
   const [createReceiptLink, receiptState] = useCreateCashReceiptLinkMutation();
   const [payWithWallet, walletPaymentState] = usePayBookingWithWalletMutation();
   const [confirmCheckout] = useConfirmStripeBookingPaymentMutation();
@@ -747,8 +754,14 @@ const CustomerBookings = ({
   };
 
   const bookings = useMemo(
-    () => getArray<CustomerBooking>(bookingsResponse),
-    [bookingsResponse],
+    () =>
+      historyPaymentType === "Requests"
+        ? (scheduleOffersQuery.data?.data ?? []).filter(
+            (booking) =>
+              booking.scheduleOffer?.status === "Pending",
+          )
+        : getArray<CustomerBooking>(bookingsResponse),
+    [bookingsResponse, historyPaymentType, scheduleOffersQuery.data],
   );
   const totalBookings = bookingsResponse?.data?.meta?.total ?? bookings.length;
   const verifiedCars = useMemo(
@@ -764,11 +777,16 @@ const CustomerBookings = ({
     [carsResponse],
   );
   const historyBookings = useMemo(
-    () =>
-      historyCarId === "all"
+    () => {
+      const carBookings =
+        historyCarId === "all"
         ? bookings
-        : bookings.filter((booking) => idOf(booking.carId) === historyCarId),
-    [bookings, historyCarId],
+        : bookings.filter((booking) => idOf(booking.carId) === historyCarId);
+      return historyPaymentType === "Requests"
+        ? carBookings.filter((booking) => Boolean(booking.scheduleOffer))
+        : carBookings;
+    },
+    [bookings, historyCarId, historyPaymentType],
   );
   const selectedHistoryCar = customerCars.find(
     (car) => car._id === historyCarId,
@@ -1096,27 +1114,29 @@ const CustomerBookings = ({
     if (form.paymentType === "Membership") refetchMemberships();
 
     if (form.paymentType === "Individual") {
-      for (const booking of createdBookings) {
-        if (
-          booking.amountPayable > 0 &&
-          ["Stripe", "UPI"].includes(form.paymentMethod)
-        ) {
-          try {
-            const checkout = await startCheckout({
-              bookingId: booking._id,
-            }).unwrap();
-            if (checkout.data.alreadyPaid) continue;
+      const payableBookingIds = createdBookings
+        .filter((booking) => booking.amountPayable > 0)
+        .map((booking) => booking._id);
+      if (
+        payableBookingIds.length > 0 &&
+        ["Stripe", "UPI"].includes(form.paymentMethod)
+      ) {
+        try {
+          const checkout = await startBookingsCheckout({
+            bookingIds: payableBookingIds,
+          }).unwrap();
+          if (!checkout.data.alreadyPaid) {
             if (!checkout.data.url) {
               throw new Error("Checkout URL is unavailable.");
             }
             window.open(checkout.data.url, "_blank", "noopener,noreferrer");
-          } catch {
-            failures.push({
-              date: booking.bookingDate.slice(0, 10),
-              message: "Booking created, but checkout could not be opened.",
-              kind: "checkout",
-            });
           }
+        } catch {
+          failures.push({
+            date: createdBookings[0].bookingDate.slice(0, 10),
+            message: "Booking range created, but checkout could not be opened.",
+            kind: "checkout",
+          });
         }
       }
     }
@@ -1146,7 +1166,11 @@ const CustomerBookings = ({
         (failure) => failure.kind === "checkout",
       ).length;
       const failureDetails = failures
-        .map((failure) => `${formatDate(failure.date)}: ${failure.message}`)
+        .map((failure) =>
+          failure.kind === "checkout"
+            ? failure.message
+            : `${formatDate(failure.date)}: ${failure.message}`,
+        )
         .join(" · ");
       const summaryParts = [`Created ${createdBookings.length} booking(s).`];
       if (unavailableDates.length > 0) {
@@ -1422,6 +1446,17 @@ const CustomerBookings = ({
                 >
                   Membership wash
                 </Button>
+                <Button
+                  type="button"
+                  role="tab"
+                  aria-selected={historyPaymentType === "Requests"}
+                  variant={
+                    historyPaymentType === "Requests" ? "default" : "outline"
+                  }
+                  onClick={() => setHistoryPaymentType("Requests")}
+                >
+                  Schedule requests
+                </Button>
               </div>
             </div>
             {selectedHistoryCar ? (
@@ -1478,16 +1513,20 @@ const CustomerBookings = ({
                   ? "No bookings yet"
                   : historyPaymentType === "Individual"
                     ? "No single wash bookings yet"
-                    : "No membership wash bookings yet"}
+                    : historyPaymentType === "Membership"
+                      ? "No membership wash bookings yet"
+                      : "No schedule requests"}
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 {historyPaymentType === "All"
                   ? "Schedule your first car wash to see it here."
-                  : `There are no ${
-                      historyPaymentType === "Individual"
-                        ? "single wash"
-                        : "membership wash"
-                    } bookings to show.`}
+                  : historyPaymentType === "Requests"
+                    ? "When an admin asks you to approve a schedule change, it will appear here."
+                    : `There are no ${
+                        historyPaymentType === "Individual"
+                          ? "single wash"
+                          : "membership wash"
+                      } bookings to show.`}
               </p>
               <Button
                 className="mt-4"

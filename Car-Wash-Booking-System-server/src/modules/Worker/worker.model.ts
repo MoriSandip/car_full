@@ -7,6 +7,14 @@ import { applyTenantScope } from '../../app/tenancy/tenantContext';
 
 const workerSchema = new Schema<TWorker, IWorkerModel>(
   {
+    workerCode: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      unique: true,
+      sparse: true,
+      index: true,
+    },
     name: {
       type: String,
       required: true,

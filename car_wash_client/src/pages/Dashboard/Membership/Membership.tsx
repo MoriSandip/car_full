@@ -362,11 +362,23 @@ const Membership: React.FC = () => {
         getPlanName(membership),
       ].join("|");
 
-      let card = cards.find((item) => {
+      const card = cards.find((item) => {
         const latest = item.memberships[item.memberships.length - 1];
-        const latestNextDay = new Date(`${latest.endDate}T00:00:00Z`);
+        const latestEndDate = String(latest.endDate ?? "").slice(0, 10);
+        const latestNextDay = new Date(`${latestEndDate}T00:00:00Z`);
+        if (
+          !latestEndDate ||
+          Number.isNaN(latestNextDay.getTime())
+        ) {
+          return false;
+        }
         latestNextDay.setUTCDate(latestNextDay.getUTCDate() + 1);
-        const nextDate = latestNextDay.toISOString().slice(0, 10);
+        const nextDate = `${latestNextDay.getUTCFullYear()}-${String(
+          latestNextDay.getUTCMonth() + 1,
+        ).padStart(2, "0")}-${String(latestNextDay.getUTCDate()).padStart(
+          2,
+          "0",
+        )}`;
         return (
           item.key === identity &&
           latest.status === membership.status &&

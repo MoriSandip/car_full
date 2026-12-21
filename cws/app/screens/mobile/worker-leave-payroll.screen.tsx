@@ -15,12 +15,14 @@ import {
   InfoMessage,
   ListItemEntrance,
   Page,
-  PageTitle,
   SearchFilterBar,
   SegmentedTabs,
   TextField,
 } from '../../components/mobile/ui';
 import MotionAwareActivityIndicator from '../../components/mobile/motion-aware-activity-indicator';
+import DateTimePicker, {
+  DateType,
+} from 'react-native-ui-datepicker';
 import {
   useCancelLeaveMutation,
   useGetMyLeavesQuery,
@@ -57,6 +59,9 @@ const WorkerLeavePayrollScreen = ({
   )}-${String(now.getDate()).padStart(2, '0')}`;
   const [startDate, setStartDate] = useState(today);
   const [endDate, setEndDate] = useState(today);
+  const [datePickerField, setDatePickerField] = useState<'start' | 'end' | null>(
+    null,
+  );
   const [leaveType, setLeaveType] = useState<'Paid' | 'Unpaid'>('Paid');
   const [halfDay, setHalfDay] = useState(false);
   const [reason, setReason] = useState('');
@@ -457,32 +462,24 @@ const WorkerLeavePayrollScreen = ({
                 </TouchableOpacity>
               </View>
               {error ? <InfoMessage text={error} variant="error" /> : null}
-              <Text style={styles.label}>From (YYYY-MM-DD)</Text>
-              <TextField
-                label={null}
-                value={startDate}
-                onChangeText={value => {
-                  setStartDate(value);
-                  setFieldErrors(old => ({...old, startDate: ''}));
-                }}
-                placeholder="YYYY-MM-DD"
-                autoCapitalize="none"
-                invalid={Boolean(fieldErrors.startDate)}
-                error={fieldErrors.startDate}
+              <Text style={styles.label}>From</Text>
+              <ActionButton
+                title={startDate || 'Choose start date'}
+                variant="secondary"
+                onPress={() => setDatePickerField('start')}
               />
-              <Text style={styles.label}>To (YYYY-MM-DD)</Text>
-              <TextField
-                label={null}
-                value={endDate}
-                onChangeText={value => {
-                  setEndDate(value);
-                  setFieldErrors(old => ({...old, endDate: ''}));
-                }}
-                placeholder="YYYY-MM-DD"
-                autoCapitalize="none"
-                invalid={Boolean(fieldErrors.endDate)}
-                error={fieldErrors.endDate}
+              {fieldErrors.startDate ? (
+                <Text style={styles.fieldError}>{fieldErrors.startDate}</Text>
+              ) : null}
+              <Text style={styles.label}>To</Text>
+              <ActionButton
+                title={endDate || 'Choose end date'}
+                variant="secondary"
+                onPress={() => setDatePickerField('end')}
               />
+              {fieldErrors.endDate ? (
+                <Text style={styles.fieldError}>{fieldErrors.endDate}</Text>
+              ) : null}
               <Text style={styles.label}>Leave type</Text>
               <View style={styles.choices}>
                 {(['Paid', 'Unpaid'] as const).map(type => (
@@ -543,6 +540,52 @@ const WorkerLeavePayrollScreen = ({
               />
             </Card>
           </ScrollView>
+        </View>
+      </BottomSheet>
+      <BottomSheet
+        visible={datePickerField !== null}
+        setVisible={visible => {
+          if (!visible) setDatePickerField(null);
+        }}
+      >
+        <View style={styles.datePicker}>
+          <DateTimePicker
+            mode="single"
+            date={
+              datePickerField === 'end'
+                ? endDate || startDate
+                : startDate
+            }
+            minDate={
+              datePickerField === 'end' && startDate
+                ? new Date(`${startDate}T00:00:00`)
+                : new Date(`${today}T00:00:00`)
+            }
+            onChange={({date}: {date?: DateType}) => {
+              if (!date) return;
+              const selected = `${new Date(String(date)).getFullYear()}-${String(
+                new Date(String(date)).getMonth() + 1,
+              ).padStart(2, '0')}-${String(
+                new Date(String(date)).getDate(),
+              ).padStart(2, '0')}`;
+              if (datePickerField === 'start') {
+                setStartDate(selected);
+                if (selected > endDate) setEndDate(selected);
+              } else {
+                setEndDate(selected);
+              }
+              setFieldErrors(old => ({
+                ...old,
+                ...(datePickerField === 'start'
+                  ? {startDate: ''}
+                  : {endDate: ''}),
+              }));
+            }}
+          />
+          <ActionButton
+            title="Done"
+            onPress={() => setDatePickerField(null)}
+          />
         </View>
       </BottomSheet>
         </>
@@ -718,6 +761,8 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   choices: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6},
+  datePicker: {padding: 12},
+  fieldError: {color: colors.danger, fontSize: 12, marginTop: 4},
   choice: {
     minHeight: 40,
     alignItems: 'center',

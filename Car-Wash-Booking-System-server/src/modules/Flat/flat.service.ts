@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import Flat from "./flat.model";
 import { Society } from "../Society/society.model";
+import { Car } from "../Car/car.model";
 
 type TFlatPayload = {
   societyId?: string;
@@ -278,6 +279,16 @@ const updateFlat = async (
   if (!flat) {
     throw new Error("Flat not found");
   }
+  if (role === "CUSTOMER") {
+    const verifiedCar = await Car.exists({
+      flatId: flat._id,
+      verificationStatus: "VERIFIED",
+      isDeleted: false,
+    });
+    if (verifiedCar) {
+      throw new Error("Flat cannot be edited after a car in it is verified.");
+    }
+  }
 
   // Do not let editing a flat silently bypass verification.
   const normalized = normalizePayload(payload);
@@ -458,6 +469,25 @@ const deleteFlat = async (
 ) => {
   if (!Types.ObjectId.isValid(id)) {
     throw new Error("Invalid Flat ID");
+  }
+
+  const existingFlat = await Flat.findOne({
+    _id: id,
+    isDeleted: false,
+    ...ownerFilter(userId, role),
+  });
+  if (!existingFlat) {
+    throw new Error("Flat not found");
+  }
+  if (role === "CUSTOMER") {
+    const verifiedCar = await Car.exists({
+      flatId: existingFlat._id,
+      verificationStatus: "VERIFIED",
+      isDeleted: false,
+    });
+    if (verifiedCar) {
+      throw new Error("Flat cannot be deleted after a car in it is verified.");
+    }
   }
 
   const flat = await Flat.findOneAndUpdate(

@@ -511,6 +511,7 @@ const Worker: React.FC = () => {
               <Table className="min-w-[1450px]">
                 <TableHeader>
                   <TableRow>
+                    <TableHead>Worker code</TableHead>
                     <SortableTableHead label="Worker" sortKey="name" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                     <SortableTableHead label="Email" sortKey="email" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                     <SortableTableHead label="Phone" sortKey="phone" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
@@ -530,7 +531,7 @@ const Worker: React.FC = () => {
                   {workers.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={10}
+                        colSpan={11}
                         className="h-24 text-center text-muted-foreground"
                       >
                         No workers found.
@@ -539,6 +540,9 @@ const Worker: React.FC = () => {
                   ) : (
                     workers.map((worker) => (
                       <TableRow key={worker._id}>
+                        <TableCell className="font-mono font-semibold">
+                          {worker.workerCode || "—"}
+                        </TableCell>
                         <TableCell className="font-medium">{worker.name}</TableCell>
 
                         <TableCell>{worker.email}</TableCell>

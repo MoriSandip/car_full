@@ -6,6 +6,7 @@ import { USER_ROLE } from '../Auth/auth.constant';
 import { StripePaymentController } from './stripe.controller';
 import {
   bookingCheckoutValidationSchema,
+  bookingBatchCheckoutValidationSchema,
   bookingReceiptValidationSchema,
   cashCollectionListValidationSchema,
   cashSettlementValidationSchema,
@@ -47,6 +48,12 @@ router.post(
   auth('CUSTOMER'),
   validateRequest(bookingCheckoutValidationSchema),
   StripePaymentController.createBookingCheckout,
+);
+router.post(
+  '/stripe/bookings-checkout',
+  auth('CUSTOMER'),
+  validateRequest(bookingBatchCheckoutValidationSchema),
+  StripePaymentController.createBookingBatchCheckout,
 );
 router.post(
   '/stripe/membership-checkout',

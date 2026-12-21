@@ -85,6 +85,11 @@ const navGroups = [
         href: "/customer/bookings",
         icon: ClipboardList,
       },
+      {
+        title: "Schedule Requests",
+        href: "/customer/schedule-requests",
+        icon: Activity,
+      },
     ],
   },
   {

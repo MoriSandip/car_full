@@ -51,6 +51,11 @@ route.delete(
 route.get("/stats", auth(USER_ROLE.admin), BookingController.stats);
 
 route.get("/mine", auth("CUSTOMER"), BookingController.listMine);
+route.get(
+  "/schedule-offers/mine",
+  auth("CUSTOMER"),
+  BookingController.listScheduleOffersMine,
+);
 
 route.get(
   "/availability",

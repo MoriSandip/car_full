@@ -453,6 +453,10 @@ const routes = createBrowserRouter([
         element: <CustomerBookings />,
       },
       {
+        path: "schedule-requests",
+        element: <CustomerBookings initialHistoryType="Requests" />,
+      },
+      {
         path: "transactions",
         element: <CustomerPaymentHistory />,
       },

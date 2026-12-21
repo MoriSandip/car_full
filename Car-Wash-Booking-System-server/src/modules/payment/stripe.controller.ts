@@ -20,6 +20,21 @@ const createBookingCheckout = catchAsync(async (req: Request, res: Response) => 
   });
 });
 
+const createBookingBatchCheckout = catchAsync(
+  async (req: Request, res: Response) => {
+    const result = await StripePaymentService.createBookingsCheckout(
+      String(req.user.sub),
+      req.body.bookingIds,
+    );
+    sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: 'Stripe booking batch checkout created successfully',
+      data: result,
+    });
+  },
+);
+
 const createMembershipCheckout = catchAsync(
   async (req: Request, res: Response) => {
     const result = await StripePaymentService.createMembershipCheckout(
@@ -324,6 +339,7 @@ const stripeWebhook = catchAsync(async (req: Request, res: Response) => {
 
 export const StripePaymentController = {
   createBookingCheckout,
+  createBookingBatchCheckout,
   createMembershipCheckout,
   createWalletRechargeCheckout,
   getWallet,

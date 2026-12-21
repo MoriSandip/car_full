@@ -46,6 +46,7 @@ import {
   useCreateFlatMutation,
   useUpdateFlatMutation,
 } from "@/redux/features/flat/flatApi";
+import { useGetMyCarsQuery } from "@/redux/features/car/carApi";
 
 import type {
   TFlat,
@@ -274,6 +275,10 @@ const CFlat: React.FC = () => {
     sortBy: table.sortBy,
     sortOrder: table.sortOrder,
   });
+  const { data: carsResponse } = useGetMyCarsQuery({
+    page: 1,
+    limit: 100,
+  });
 
   const [createFlat, { isLoading: isCreating }] =
     useCreateFlatMutation();
@@ -297,6 +302,28 @@ const CFlat: React.FC = () => {
   const flatsTotal = getFlatTotal(flatsResponse, flats.length);
   const flatsAllTotal = getFlatAllTotal(flatsResponse, flats.length);
   const statusCounts = getFlatStatusCounts(flatsResponse, flats);
+  const cars = useMemo(() => {
+    const responseData = carsResponse?.data;
+    if (Array.isArray(responseData)) return responseData;
+    if (responseData && typeof responseData === "object") {
+      if (Array.isArray(responseData.data)) return responseData.data;
+      if (Array.isArray(responseData.result)) return responseData.result;
+      if (Array.isArray(responseData.results)) return responseData.results;
+    }
+    return [];
+  }, [carsResponse]);
+  const entityId = (value: unknown) =>
+    typeof value === "string"
+      ? value
+      : value && typeof value === "object" && "_id" in value
+        ? String((value as { _id?: unknown })._id ?? "")
+        : "";
+  const canManageFlat = (flat: TFlat) =>
+    !cars.some(
+      (car) =>
+        String(car.verificationStatus).toUpperCase() === "VERIFIED"
+        && entityId(car.flatId) === String(flat._id),
+    );
 
   const filteredFlats = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -663,7 +690,7 @@ const CFlat: React.FC = () => {
 
                             {getVerificationStatus(
                               flat.verificationStatus,
-                            ) !== "VERIFIED" && (
+                            ) !== "VERIFIED" && canManageFlat(flat) && (
                               <IconActionButton
                                 label={`Edit flat ${flat.flatNumber}`}
                                 onClick={() => openEditDialog(flat)}

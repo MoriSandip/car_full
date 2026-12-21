@@ -30,6 +30,7 @@ import {
 } from '../Worker/workerShift.utils';
 import { WorkerShift } from '../Worker/workerShift.model';
 import { LeaveRequest } from '../Worker/leaveRequest.model';
+import { currentTenantContext } from '../../app/tenancy/tenantContext';
 import {
   getInclusiveUtcDateKeys,
   isWorkerArrivalOverdue,
@@ -413,11 +414,17 @@ const validateConfiguredCancellationWindow = async (
 };
 
 const getBookingWorkerAvailability = async <
-  T extends { _id: unknown; isExperienced?: boolean; name?: string },
+  T extends {
+    _id: unknown;
+    isExperienced?: boolean;
+    name?: string;
+    societyIds?: unknown[];
+  },
 >(
   booking: HydratedDocument<IBooking>,
   workers: T[],
   session?: ClientSession,
+  crossSociety = false,
 ) => {
   if (!workers.length) return { workers: [], loads: [], roster: [] };
 
@@ -427,9 +434,26 @@ const getBookingWorkerAvailability = async <
   const dayEnd = new Date(dayStart);
   dayEnd.setUTCDate(dayEnd.getUTCDate() + 1);
   const workerIds = workers.map((worker) => worker._id);
+  const crossSocietyIds = crossSociety
+    ? [
+        ...new Set(
+          workers.flatMap((worker) =>
+            (worker.societyIds ?? []).map((societyId) =>
+              typeof societyId === 'object' &&
+              societyId &&
+              '_id' in societyId
+                ? String((societyId as {_id?: unknown})._id)
+                : String(societyId),
+            ),
+          ),
+        ),
+      ]
+    : [];
   const shiftsQuery = WorkerShift.find({
       workerId: { $in: workerIds },
-      societyId: booking.societyId,
+      societyId: crossSociety
+        ? { $in: crossSocietyIds }
+        : booking.societyId,
       shiftDate,
     })
       .select('workerId startTime endTime')
@@ -603,6 +627,7 @@ const getBookingWorkerAvailability = async <
 const getReplacementWorkerRoster = async (
   bookingId: string,
   excludeWorkerId?: string,
+  crossSociety = false,
 ) => {
   if (
     !Types.ObjectId.isValid(bookingId) ||
@@ -617,14 +642,31 @@ const getReplacementWorkerRoster = async (
   });
   if (!booking) throw new AppError(404, 'Active booking not found.');
 
+  const tenantSocietyIds = currentTenantContext()?.societyIds;
   const workers = await Worker.find({
-    societyIds: booking.societyId,
+    ...(crossSociety
+      ? {
+          societyIds: {
+            $nin: [booking.societyId],
+            $exists: true,
+            $ne: [],
+            ...(tenantSocietyIds?.length
+              ? {$in: tenantSocietyIds.map(id => new Types.ObjectId(id))}
+              : {}),
+          },
+        }
+      : {societyIds: booking.societyId}),
     status: 'ACTIVE',
     verificationStatus: { $ne: 'Pending' },
   })
-    .select('_id name isExperienced')
+    .select('_id name isExperienced societyIds')
     .lean();
-  const availability = await getBookingWorkerAvailability(booking, workers);
+  const availability = await getBookingWorkerAvailability(
+    booking,
+    workers,
+    undefined,
+    crossSociety,
+  );
   return availability.roster.map((worker) => {
     if (worker._id === excludeWorkerId) {
       return {
@@ -755,7 +797,11 @@ const assignTaskPauseReplacement = async (
 
 const getAvailableTimeForWorker = async (
   booking: HydratedDocument<IBooking>,
-  worker: { _id: Types.ObjectId; isExperienced?: boolean },
+  worker: {
+    _id: Types.ObjectId;
+    isExperienced?: boolean;
+    societyIds?: Types.ObjectId[];
+  },
   session?: ClientSession,
 ) => {
   const flexible =
@@ -764,9 +810,15 @@ const getAvailableTimeForWorker = async (
   const settings = flexible
     ? await SettingsService.getPublicSettings(String(booking.societyId))
     : null;
+  const isCrossSociety = (worker.societyIds ?? []).every(
+    societyId => String(societyId) !== String(booking.societyId),
+  );
+  const workerSocietyIds = (worker.societyIds ?? []).map(String);
   const shiftsQuery = WorkerShift.find({
     workerId: worker._id,
-    societyId: booking.societyId,
+    societyId: isCrossSociety
+      ? {$in: workerSocietyIds}
+      : booking.societyId,
     shiftDate: getBookingDateKey(booking.bookingDate),
   })
     .select('startTime')
@@ -805,6 +857,7 @@ const getAvailableTimeForWorker = async (
       candidateBooking,
       [worker],
       session,
+      isCrossSociety,
     );
     if (workers.length) return bookingTime;
   }
@@ -2728,6 +2781,25 @@ const getBookings = async (params: ListParams) => {
   };
 };
 
+const getMyScheduleOffers = async (customerId: string) => {
+  if (!Types.ObjectId.isValid(customerId)) {
+    throw new AppError(400, 'Invalid customer ID.');
+  }
+
+  return Booking.find({
+    customerId: new Types.ObjectId(customerId),
+    isDeleted: false,
+    scheduleOffer: {$exists: true},
+    'scheduleOffer.status': {$in: ['Pending', 'Accepting']},
+  })
+    .populate('carId')
+    .populate('societyId')
+    .populate('flatId')
+    .populate('serviceId')
+    .populate('workerId', 'name email phone status imageUrl')
+    .sort({'scheduleOffer.offeredAt': -1, updatedAt: -1});
+};
+
 const getBookingById = async (id: string, customerId?: string) => {
   if (!Types.ObjectId.isValid(id)) {
     throw new Error('Invalid booking ID');
@@ -3202,15 +3274,51 @@ const updateBooking = async (
   nextDayStart.setUTCHours(0, 0, 0, 0);
   const nextDayEnd = new Date(nextDayStart);
   nextDayEnd.setUTCDate(nextDayEnd.getUTCDate() + 1);
-  const sameCarBooking = await Booking.exists({
+  const sameCarBookings = await Booking.find({
     _id: { $ne: booking._id },
     carId: booking.carId,
     bookingDate: { $gte: nextDayStart, $lt: nextDayEnd },
     status: { $ne: 'Cancelled' },
     isDeleted: false,
-  });
-  if (sameCarBooking) {
-    throw new AppError(409, 'This car already has a service booking on that date.');
+  }).select('_id bookingTime bookingKind serviceId complimentaryServiceId');
+  const timeToMinutes = (time: string) => {
+    const [hours, minutes] = time.split(':').map(Number);
+    return hours * 60 + minutes;
+  };
+  const nextStart = timeToMinutes(nextTime);
+  const nextEnd = nextStart + Number(service.durationMinutes);
+  let conflictingSchedule = false;
+  for (const otherBooking of sameCarBookings) {
+    if (
+      String(otherBooking._id) === String(booking._id) ||
+      !otherBooking.bookingTime
+    ) {
+      continue;
+    }
+    const otherStart = timeToMinutes(otherBooking.bookingTime);
+    const otherService =
+      otherBooking.bookingKind === 'Complimentary' &&
+      otherBooking.complimentaryServiceId
+        ? await ComplimentaryWashService.findById(
+            otherBooking.complimentaryServiceId,
+          ).select('durationMinutes')
+        : otherBooking.serviceId
+          ? await WashService.findById(otherBooking.serviceId).select(
+              'durationMinutes',
+            )
+          : null;
+    const otherEnd =
+      otherStart + Number(otherService?.durationMinutes ?? service.durationMinutes);
+    if (nextStart < otherEnd && otherStart < nextEnd) {
+      conflictingSchedule = true;
+      break;
+    }
+  }
+  if (conflictingSchedule) {
+    throw new AppError(
+      409,
+      'This car already has a service booking at the proposed time.',
+    );
   }
 
   let membershipDateChange:
@@ -3687,26 +3795,6 @@ const createBookingScheduleOffer = async (
   if (!service) {
     throw new AppError(409, 'The wash service is no longer available.');
   }
-  const isSameBookingDay =
-    getBookingDateKey(proposedDate) === getBookingDateKey(booking.bookingDate);
-  if (
-    isSameBookingDay &&
-    (booking.schedulingPreference === 'Any' ||
-      (booking.schedulingPreference === 'Window' &&
-        booking.preferredTimeStart &&
-        booking.preferredTimeEnd &&
-        filterBookingTimesToWindow(
-          [payload.bookingTime],
-          booking.preferredTimeStart,
-          booking.preferredTimeEnd,
-          Number(service.durationMinutes),
-        ).length > 0))
-  ) {
-    throw new AppError(
-      400,
-      'This time is already within the customer preference; use automatic worker assignment instead.',
-    );
-  }
   validateOperationalBooking(
     bookingSettings,
     proposedDate,
@@ -3718,14 +3806,14 @@ const createBookingScheduleOffer = async (
   proposedDayStart.setUTCHours(0, 0, 0, 0);
   const proposedDayEnd = new Date(proposedDayStart);
   proposedDayEnd.setUTCDate(proposedDayEnd.getUTCDate() + 1);
-  const [sameCarBooking, activeMembership] = await Promise.all([
-    Booking.exists({
+  const [sameCarBookings, activeMembership] = await Promise.all([
+    Booking.find({
       _id: { $ne: booking._id },
       carId: booking.carId,
       bookingDate: { $gte: proposedDayStart, $lt: proposedDayEnd },
       status: { $ne: 'Cancelled' },
       isDeleted: false,
-    }),
+    }).select('_id bookingTime bookingKind serviceId complimentaryServiceId'),
     booking.paymentType === 'Membership' && booking.membershipId
       ? Membership.findOne({
           _id: booking.membershipId,
@@ -3738,8 +3826,44 @@ const createBookingScheduleOffer = async (
         }).select('_id')
       : Promise.resolve(true),
   ]);
-  if (sameCarBooking) {
-    throw new AppError(409, 'This car already has a service booking on that date.');
+  const timeToMinutes = (time: string) => {
+    const [hours, minutes] = time.split(':').map(Number);
+    return hours * 60 + minutes;
+  };
+  const proposedStart = timeToMinutes(payload.bookingTime);
+  const proposedEnd = proposedStart + Number(service.durationMinutes);
+  let conflictingBookingFound = false;
+  for (const otherBooking of sameCarBookings) {
+    if (
+      String(otherBooking._id) === String(booking._id) ||
+      !otherBooking.bookingTime
+    ) {
+      continue;
+    }
+    const otherStart = timeToMinutes(otherBooking.bookingTime);
+    const otherService =
+      otherBooking.bookingKind === 'Complimentary' &&
+      otherBooking.complimentaryServiceId
+        ? await ComplimentaryWashService.findById(
+            otherBooking.complimentaryServiceId,
+          ).select('durationMinutes')
+        : otherBooking.serviceId
+          ? await WashService.findById(otherBooking.serviceId).select(
+              'durationMinutes',
+            )
+          : null;
+    const otherEnd =
+      otherStart + Number(otherService?.durationMinutes ?? service.durationMinutes);
+    if (proposedStart < otherEnd && otherStart < proposedEnd) {
+      conflictingBookingFound = true;
+      break;
+    }
+  }
+  if (conflictingBookingFound) {
+    throw new AppError(
+      409,
+      'This car already has a service booking at the proposed time.',
+    );
   }
   if (!activeMembership) {
     throw new AppError(
@@ -4482,19 +4606,21 @@ const assignWorkerToBooking = async (
     _id: workerId,
     status: 'ACTIVE',
     verificationStatus: { $ne: 'Pending' },
+    ...(currentTenantContext()?.societyIds?.length
+      ? {
+          societyIds: {
+            $in: currentTenantContext()!.societyIds!.map(
+              id => new Types.ObjectId(id),
+            ),
+          },
+        }
+      : {}),
   }).select('_id name email phone status societyIds isExperienced');
 
   if (!worker) {
     throw new Error(
       'Active worker not found. Verify the worker ID and status.',
     );
-  }
-  if (
-    !(worker.societyIds ?? []).some(
-      (societyId) => String(societyId) === String(booking.societyId),
-    )
-  ) {
-    throw new Error('Worker is not assigned to this booking society');
   }
   if (booking.bookingKind === 'Complimentary' && !worker.isExperienced) {
     throw new AppError(
@@ -5315,6 +5441,7 @@ export const BookingService = {
   grantMembershipWashRecovery,
   autoAssignUnassignedBookings,
   getBookings,
+  getMyScheduleOffers,
   getBookingById,
   updateBooking,
   createBookingScheduleOffer,

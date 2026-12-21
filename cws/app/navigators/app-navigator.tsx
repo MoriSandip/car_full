@@ -340,6 +340,15 @@ const CustomerFlow = ({features}: {features: CompanyFeatures}) => {
       />
     )}
     {features.bookings && (
+      <Stack.Screen
+        name="CustomerScheduleRequests"
+      >
+        {props => (
+          <CustomerBookingsScreen {...props} initialTab="Requests" />
+        )}
+      </Stack.Screen>
+    )}
+    {features.bookings && (
       <Stack.Screen name="CustomerStatus" component={CustomerStatusScreen} />
     )}
     {features.memberships && (
@@ -600,7 +609,8 @@ const styles = StyleSheet.create({
   loadingText: {marginTop: 10, color: '#647384'},
   tabBar: {
     height: 72,
-    marginHorizontal: 12,
+    width: '100%',
+    marginHorizontal: 0,
     marginBottom: 12,
     paddingTop: 6,
     paddingBottom: 8,
@@ -611,5 +621,5 @@ const styles = StyleSheet.create({
     borderColor: '#DEE8E3',
   },
   tabLabel: {fontSize: 12, fontWeight: '700', marginTop: 2},
-  tabItem: {paddingVertical: 2},
+  tabItem: {flex: 1, paddingVertical: 2},
 });

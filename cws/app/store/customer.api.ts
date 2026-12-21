@@ -440,6 +440,13 @@ export const customerApi = api.injectEndpoints({
         normalizeList(response),
       providesTags: ['Bookings'],
     }),
+    getMyScheduleOffers: builder.query<
+      ApiEnvelope<Booking[]>,
+      void
+    >({
+      query: () => ({url: '/bookings/schedule-offers/mine'}),
+      providesTags: ['Bookings'],
+    }),
     getMySupportTickets: builder.query<
       ListEnvelope<CustomerSupportTicket>,
       void
@@ -703,6 +710,16 @@ export const customerApi = api.injectEndpoints({
         body,
       }),
     }),
+    startStripeBookingsCheckout: builder.mutation<
+      ApiEnvelope<{url: string | null; sessionId: string; alreadyPaid?: boolean}>,
+      {bookingIds: string[]}
+    >({
+      query: body => ({
+        url: '/payment/stripe/bookings-checkout',
+        method: 'POST',
+        body,
+      }),
+    }),
     confirmStripeBookingPayment: builder.mutation<
       ApiEnvelope<Booking>,
       { sessionId: string }
@@ -806,6 +823,7 @@ export const {
   useGetWashServicesQuery,
   useGetAvailableSlotsQuery,
   useGetMyBookingsQuery,
+  useGetMyScheduleOffersQuery,
   useGetMySupportTicketsQuery,
   useGetPublicAppSettingsQuery,
   useGetMySupportTicketQuery,
@@ -830,6 +848,7 @@ export const {
   useCreateCustomerBookingMutation,
   useCreateCustomerBookingsBatchMutation,
   useStartStripeBookingCheckoutMutation,
+  useStartStripeBookingsCheckoutMutation,
   useConfirmStripeBookingPaymentMutation,
   useGetMyMembershipsQuery,
   useGetMembershipPlansQuery,

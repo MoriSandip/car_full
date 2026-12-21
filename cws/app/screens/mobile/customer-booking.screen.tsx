@@ -29,7 +29,7 @@ import {
   useGetMyMembershipsQuery,
   useGetPublicAppSettingsQuery,
   useGetWashServicesQuery,
-  useStartStripeBookingCheckoutMutation,
+  useStartStripeBookingsCheckoutMutation,
 } from '../../store/customer.api';
 import { useGetMyCompanyFeaturesQuery } from '../../store/company.api';
 import { Booking, Car, Membership } from '../../store/types';
@@ -41,6 +41,8 @@ import {useReducedMotion} from '../../components/mobile/motion';
 import MotionAwareActivityIndicator from '../../components/mobile/motion-aware-activity-indicator';
 
 type Props = BottomTabScreenProps<NavigatorParamList, 'CustomerBooking'>;
+type BookingStep = 'details' | 'schedule' | 'payment';
+const bookingSteps: BookingStep[] = ['details', 'schedule', 'payment'];
 
 const localDate = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(
@@ -108,9 +110,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [success, setSuccess] = useState('');
-  const [bookingStep, setBookingStep] = useState<
-    'details' | 'schedule' | 'payment'
-  >('details');
+  const [bookingStep, setBookingStep] = useState<BookingStep>('details');
   const bookingFormScrollRef = useRef<ScrollView>(null);
 
   useEffect(() => {
@@ -180,7 +180,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
       !canLoadMembershipData ||
       bookingMode === 'Individual',
   });
-  const [startCheckout] = useStartStripeBookingCheckoutMutation();
+  const [startBookingsCheckout] = useStartStripeBookingsCheckoutMutation();
   const cars = (carsQuery.data?.data ?? []).filter(
     car => car.status === 'Active' && car.verificationStatus === 'VERIFIED',
   );
@@ -303,48 +303,92 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
     );
   };
 
+  const validateStep = (step: BookingStep) => {
+    const errors: Record<string, string> = {};
+    let errorKeys: string[] = [];
+
+    if (step === 'details') {
+      errorKeys = ['carId', 'serviceId'];
+      if (!selectedCar) {
+        errors.carId = 'Choose an active verified car.';
+      }
+      if (paymentType === 'Individual' && !serviceId) {
+        errors.serviceId = 'Choose a wash service.';
+      }
+    } else if (step === 'schedule') {
+      errorKeys = ['startDate', 'endDate', 'timePreference'];
+      if (!startDate) errors.startDate = 'Choose a start date.';
+      if (!endDate) errors.endDate = 'Choose an end date.';
+      if (
+        schedulingPreference === 'Fixed' &&
+        !/^([01]\d|2[0-3]):[0-5]\d$/.test(preferredTimeStart)
+      ) {
+        errors.timePreference = 'Enter a fixed time in HH:mm format.';
+      }
+      if (
+        schedulingPreference === 'Window' &&
+        (!/^([01]\d|2[0-3]):[0-5]\d$/.test(preferredTimeStart) ||
+          !/^([01]\d|2[0-3]):[0-5]\d$/.test(preferredTimeEnd) ||
+          preferredTimeStart >= preferredTimeEnd)
+      ) {
+        errors.timePreference =
+          'Enter a valid availability window with an end after its start.';
+      }
+      if (dateRange.length > 31) {
+        errors.endDate = 'Choose a date range of at most 31 days.';
+      }
+    } else {
+      errorKeys = ['membershipId'];
+      if (paymentType === 'Membership' && !selectedMembership) {
+        errors.membershipId =
+          'Choose an eligible purchased membership for these dates.';
+      }
+      if (
+        paymentType === 'Membership' &&
+        selectedMembership &&
+        !membershipServiceId
+      ) {
+        errors.membershipId =
+          'This membership has no daily wash service configured. Contact support.';
+      }
+    }
+
+    setFieldErrors(previous => {
+      const next = {...previous};
+      errorKeys.forEach(key => delete next[key]);
+      return {...next, ...errors};
+    });
+    return Object.keys(errors).length === 0;
+  };
+
+  const goToBookingStep = (targetStep: BookingStep) => {
+    setError('');
+    const currentIndex = bookingSteps.indexOf(bookingStep);
+    const targetIndex = bookingSteps.indexOf(targetStep);
+
+    if (targetIndex <= currentIndex) {
+      setBookingStep(targetStep);
+      return;
+    }
+
+    for (let index = currentIndex; index < targetIndex; index += 1) {
+      const step = bookingSteps[index];
+      if (!validateStep(step)) {
+        setBookingStep(step);
+        return;
+      }
+    }
+    setBookingStep(targetStep);
+  };
+
   const handleBook = async () => {
     setError('');
     setSuccess('');
-    if (!selectedCar) {
-      setFieldErrors({carId: 'Choose an active verified car.'});
-      return;
-    }
-    const errors: Record<string, string> = {};
-    if (!startDate) errors.startDate = 'Choose a start date.';
-    if (!endDate) errors.endDate = 'Choose an end date.';
-    if (paymentType === 'Individual' && !serviceId) {
-      errors.serviceId = 'Choose a wash service.';
-    }
-    if (paymentType === 'Membership' && !selectedMembership) {
-      errors.membershipId =
-        'Choose an eligible purchased membership for these dates.';
-    }
-    if (paymentType === 'Membership' && selectedMembership && !membershipServiceId) {
-      errors.membershipId =
-        'This membership has no daily wash service configured. Contact support.';
-    }
-    if (
-      schedulingPreference === 'Fixed' &&
-      !/^([01]\d|2[0-3]):[0-5]\d$/.test(preferredTimeStart)
-    ) {
-      errors.timePreference = 'Enter a fixed time in HH:mm format.';
-    }
-    if (
-      schedulingPreference === 'Window' &&
-      (!/^([01]\d|2[0-3]):[0-5]\d$/.test(preferredTimeStart) ||
-        !/^([01]\d|2[0-3]):[0-5]\d$/.test(preferredTimeEnd) ||
-        preferredTimeStart >= preferredTimeEnd)
-    ) {
-      errors.timePreference =
-        'Enter a valid availability window with an end after its start.';
-    }
-    if (dateRange.length > 31) {
-      errors.endDate = 'Choose a date range of at most 31 days.';
-    }
-    if (Object.keys(errors).length) {
-      setFieldErrors(errors);
-      return;
+    for (const step of bookingSteps) {
+      if (!validateStep(step)) {
+        setBookingStep(step);
+        return;
+      }
     }
     if (slotsQuery.isFetching) {
       setError('Wait for date-range availability to finish loading.');
@@ -354,6 +398,10 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
       setFieldErrors({
         endDate: 'Choose a date range with service hours available.',
       });
+      return;
+    }
+    if (!selectedCar) {
+      setBookingStep('details');
       return;
     }
     const societyId =
@@ -412,18 +460,19 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
       );
     }
 
-    for (const booking of createdBookings) {
-      const date = booking.bookingDate.slice(0, 10);
-      if (
-        paymentType === 'Individual' &&
-        paymentMethod === 'Stripe' &&
-        booking.amountPayable > 0
-      ) {
-        try {
-          const checkout = await startCheckout({
-            bookingId: booking._id,
-          }).unwrap();
-          if (checkout.data.alreadyPaid) continue;
+    const payableBookingIds = createdBookings
+      .filter(booking => booking.amountPayable > 0)
+      .map(booking => booking._id);
+    if (
+      paymentType === 'Individual' &&
+      paymentMethod === 'Stripe' &&
+      payableBookingIds.length > 0
+    ) {
+      try {
+        const checkout = await startBookingsCheckout({
+          bookingIds: payableBookingIds,
+        }).unwrap();
+        if (!checkout.data.alreadyPaid) {
           if (!checkout.data.url) {
             throw new Error('Checkout URL is unavailable.');
           }
@@ -432,9 +481,9 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
             kind: 'booking',
           });
           await Linking.openURL(checkout.data.url);
-        } catch {
-          checkoutFailures.push(date);
         }
+      } catch {
+        checkoutFailures.push('the selected range');
       }
     }
 
@@ -694,7 +743,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
               value === 'schedule' ||
               value === 'payment'
             ) {
-              setBookingStep(value);
+              goToBookingStep(value);
             }
           }}
         />
@@ -1298,9 +1347,9 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
         }
         onPress={() => {
           if (bookingStep === 'details') {
-            setBookingStep('schedule');
+            goToBookingStep('schedule');
           } else if (bookingStep === 'schedule') {
-            setBookingStep('payment');
+            goToBookingStep('payment');
           } else {
             handleBook();
           }

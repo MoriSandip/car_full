@@ -155,16 +155,17 @@ export const bookingAssignmentApi = baseApi.injectEndpoints({
 
     getBookingWorkerRoster: builder.query<
       TAssignmentWorkerAvailability[],
-      string
+      { bookingId: string; crossSociety?: boolean }
     >({
-      query: (bookingId) => ({
+      query: ({ bookingId, crossSociety }) => ({
         url: `/bookings/${bookingId}/worker-roster`,
         method: "GET",
+        params: crossSociety ? { crossSociety: "true" } : undefined,
       }),
       transformResponse: (response: unknown) =>
         getArray<TAssignmentWorkerAvailability>(response),
-      providesTags: (_result, _error, bookingId) => [
-        { type: "Booking", id: bookingId },
+      providesTags: (_result, _error, arg) => [
+        { type: "Booking", id: arg.bookingId },
       ],
     }),
 

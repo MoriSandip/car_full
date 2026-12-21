@@ -4,6 +4,7 @@ import { WORKER_STATUS } from './worker.constant';
 
 export type TWorker = {
   _id?: mongoose.Types.ObjectId;
+  workerCode?: string;
   name: string;
   email: string;
   companyId?: mongoose.Types.ObjectId;

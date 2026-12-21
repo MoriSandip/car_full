@@ -254,6 +254,17 @@ export const bookingNewApi = baseApi.injectEndpoints({
       providesTags: ["BookingNew"],
     }),
 
+    getMyScheduleOffers: builder.query<
+      { data: BookingNew[] },
+      void
+    >({
+      query: () => ({
+        url: "/bookings/schedule-offers/mine",
+        method: "GET",
+      }),
+      providesTags: ["BookingNew"],
+    }),
+
     getBookingStats: builder.query<{ data: BookingStats }, void>({
       query: () => ({
         url: "/bookings/stats",
@@ -420,6 +431,17 @@ export const bookingNewApi = baseApi.injectEndpoints({
       }),
     }),
 
+    startStripeBookingsCheckout: builder.mutation<
+      { data: { url: string | null; sessionId: string; alreadyPaid?: boolean } },
+      { bookingIds: string[] }
+    >({
+      query: (body) => ({
+        url: "/payment/stripe/bookings-checkout",
+        method: "POST",
+        body,
+      }),
+    }),
+
     confirmStripeBookingPayment: builder.mutation<
       { data: BookingNew },
       { sessionId: string }
@@ -464,6 +486,7 @@ export const {
   useCreateMonthlyBookingReminderMutation,
   useCancelMonthlyBookingReminderMutation,
   useGetBookingsQuery,
+  useGetMyScheduleOffersQuery,
   useLazyGetBookingsQuery,
   useGetBookingStatsQuery,
   useCreateBookingMutation,
@@ -478,6 +501,7 @@ export const {
   useChangeBookingStatusMutation,
   useReviewCustomerNoShowMutation,
   useStartStripeBookingCheckoutMutation,
+  useStartStripeBookingsCheckoutMutation,
   useConfirmStripeBookingPaymentMutation,
   useRecordOfflineBookingPaymentMutation,
   useDeleteBookingMutation,

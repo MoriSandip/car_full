@@ -6,6 +6,7 @@ export type TWorkerVerificationStatus = "Pending" | "Verified";
 
 export interface TWorker {
   _id: string;
+  workerCode?: string;
   name: string;
   email: string;
   phone: string;

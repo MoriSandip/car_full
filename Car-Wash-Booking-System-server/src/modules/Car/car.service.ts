@@ -683,6 +683,14 @@ const deleteCar = async (
     filter.createdByRole = "CUSTOMER";
   }
 
+  const existingCar = await Car.findOne(filter);
+  if (!existingCar) {
+    throw new Error("Car not found");
+  }
+  if (role === "CUSTOMER" && existingCar.verificationStatus === "VERIFIED") {
+    throw new Error("Verified car cannot be deleted. Contact admin");
+  }
+
   const car = await Car.findOneAndUpdate(
     filter,
     { $set: { isDeleted: true } },

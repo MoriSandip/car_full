@@ -46,6 +46,7 @@ const routeFeatures: Array<[string, CompanyFeatureKey[]]> = [
   ["/dashboard/companies/reports/export", ["dataImportExport"]],
   ["/customer/book-service", ["bookings"]],
   ["/customer/bookings", ["bookings"]],
+  ["/customer/schedule-requests", ["bookings"]],
   ["/customer/bookings/membership-wash", ["memberships"]],
   ["/customer/status", ["bookings"]],
   ["/customer/memberships", ["memberships"]],

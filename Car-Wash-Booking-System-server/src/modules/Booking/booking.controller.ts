@@ -133,6 +133,19 @@ const listMine = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+const listScheduleOffersMine = catchAsync(async (req: Request, res: Response) => {
+  const result = await BookingService.getMyScheduleOffers(
+    String(req.user.sub),
+  );
+
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: "Schedule requests retrieved successfully",
+    data: result,
+  });
+});
+
 const availability = catchAsync(async (req: Request, res: Response) => {
   const result = await BookingService.getCustomerAvailableSlots({
     societyId: String(req.query.societyId ?? ""),
@@ -433,6 +446,8 @@ const getReplacementWorkerRoster = catchAsync(
   async (req: Request, res: Response) => {
     const data = await BookingService.getReplacementWorkerRoster(
       req.params.id,
+      undefined,
+      req.query.crossSociety === 'true',
     );
     sendResponse(res, {
       statusCode: httpStatus.OK,
@@ -537,6 +552,7 @@ export const BookingController = {
   autoAssignUnassigned,
   list,
   listMine,
+  listScheduleOffersMine,
   availability,
   stats,
   getOne,

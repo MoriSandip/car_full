@@ -296,6 +296,11 @@ export const assignWorkerRangeValidationSchema = z.object({
 
 export const bookingWorkerRosterValidationSchema = z.object({
   params: z.object({ id: objectId }),
+  query: z
+    .object({
+      crossSociety: z.enum(['true', 'false']).optional(),
+    })
+    .optional(),
 });
 
 export const customerAvailabilityValidationSchema = z.object({

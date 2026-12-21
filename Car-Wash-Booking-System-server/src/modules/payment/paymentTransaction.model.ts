@@ -12,6 +12,7 @@ export type TRefundRequestStatus = 'Pending' | 'Approved' | 'Rejected';
 
 export interface IPaymentTransaction {
   bookingId?: Types.ObjectId;
+  bookingCheckoutBatchId?: Types.ObjectId;
   membershipId?: Types.ObjectId;
   customerId?: Types.ObjectId;
   purpose?: TPaymentTransactionPurpose;
@@ -64,6 +65,12 @@ const paymentTransactionSchema = new Schema<IPaymentTransaction>(
       type: Schema.Types.ObjectId,
       ref: 'NewBooking',
       index: true,
+    },
+    bookingCheckoutBatchId: {
+      type: Schema.Types.ObjectId,
+      ref: 'BookingCheckoutBatch',
+      index: true,
+      select: false,
     },
     membershipId: {
       type: Schema.Types.ObjectId,

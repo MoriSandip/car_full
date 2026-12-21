@@ -4,6 +4,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { WORKER_STATUS } from './worker.constant';
 import { TWorker } from './worker.interface';
 import { Worker } from './worker.model';
+import { WorkerCodeCounter } from './workerCodeCounter.model';
 import Booking from '../Booking/booking.model';
 import { Car } from '../Car/car.model';
 import { Customer } from '../Customer/customer.model';
@@ -74,9 +75,29 @@ const createWorkerIntoDB = async (payload: TWorker) => {
     throw new Error('Worker with this email already exists');
   }
 
+  const normalizedName = payload.name.trim().replace(/\s+/g, ' ');
+  const prefix =
+    normalizedName
+      .replace(/[^a-z0-9]/gi, '')
+      .slice(0, 3)
+      .toUpperCase()
+      .padEnd(3, 'X');
+  const year = new Date().getFullYear();
+  const counterKey = `${prefix}-${year}`;
+  const counter = await WorkerCodeCounter.findOneAndUpdate(
+    {key: counterKey},
+    {$inc: {sequence: 1}},
+    {upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true},
+  );
+  if (!counter || counter.sequence > 9999) {
+    throw new AppError(409, 'Worker code sequence limit reached for this prefix and year.');
+  }
+  const workerCode = `${prefix}${year}${String(counter.sequence).padStart(4, '0')}`;
+
   return Worker.create({
     ...payload,
     email,
+    workerCode,
     status: payload.status || WORKER_STATUS.ACTIVE,
     verificationStatus: 'Pending',
     verifiedAt: null,
@@ -100,7 +121,7 @@ const getAllWorkersFromDB = async (query: Record<string, unknown>) => {
   if (searchTerm && searchTerm.length <= 100) {
     const literalSearchTerm = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const searchConditions: Record<string, unknown>[] = [
-      ...['name', 'email', 'phone', 'address', 'status'].map((field) => ({
+      ...['workerCode', 'name', 'email', 'phone', 'address', 'status'].map((field) => ({
         [field]: { $regex: literalSearchTerm, $options: 'i' },
       })),
     ];
@@ -112,6 +133,7 @@ const getAllWorkersFromDB = async (query: Record<string, unknown>) => {
   }
 
   const allowedSortFields: Record<string, string> = {
+    workerCode: 'workerCode',
     name: 'name',
     email: 'email',
     phone: 'phone',
@@ -208,6 +230,10 @@ const updateWorkerInDB = async (
   const worker = await Worker.findById(id).select('+password');
 
   if (!worker) throw new Error('Worker not found');
+  delete payload.workerCode;
+  delete payload._id;
+  delete payload.createdAt;
+  delete payload.updatedAt;
   const deactivating =
     worker.status === WORKER_STATUS.ACTIVE &&
     payload.status === WORKER_STATUS.INACTIVE;

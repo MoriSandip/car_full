@@ -1,6 +1,6 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import {Animated, View} from 'react-native';
+import {Animated, StyleSheet, TouchableOpacity, View} from 'react-native';
 import {
   AppShimmer,
   ListItemEntrance,
@@ -31,6 +31,38 @@ jest.mock('@react-native-community/netinfo', () => ({
 }));
 
 describe('shared motion performance', () => {
+  it.each([2, 3, 4])(
+    'divides the full segmented tab width equally across %i items',
+    count => {
+      const tabs = Array.from({length: count}, (_, index) => ({
+        value: `tab-${index}`,
+        label: `Tab ${index + 1}`,
+      }));
+      let renderer: ReactTestRenderer.ReactTestRenderer | undefined;
+
+      ReactTestRenderer.act(() => {
+        renderer = ReactTestRenderer.create(
+          <SegmentedTabs tabs={tabs} active="tab-0" onChange={jest.fn()} />,
+        );
+      });
+
+      const tabsContainer = renderer?.root.find(
+        node => StyleSheet.flatten(node.props.style)?.maxHeight === 48,
+      );
+      const tabNodes = renderer?.root
+        .findAllByType(TouchableOpacity)
+        .filter(tab => tab.props.accessibilityRole === 'tab');
+      expect(tabsContainer).toBeDefined();
+      expect(StyleSheet.flatten(tabsContainer?.props.style)?.width).toBe('100%');
+      expect(tabNodes).toHaveLength(count);
+      expect(
+        tabNodes?.map(tab => StyleSheet.flatten(tab.parent?.props.style)?.flex),
+      ).toEqual(Array(count).fill(1));
+
+      ReactTestRenderer.act(() => renderer?.unmount());
+    },
+  );
+
   it('uses one shimmer loop for all mounted placeholders and stops it on cleanup', () => {
     const loop = jest.spyOn(Animated, 'loop');
     let renderer: ReturnType<typeof ReactTestRenderer.create> | undefined;

@@ -1,4 +1,5 @@
 import Stripe from 'stripe';
+import {createHash} from 'node:crypto';
 import { Types } from 'mongoose';
 import config from '../../app/config';
 import Booking from '../Booking/booking.model';
@@ -8,6 +9,7 @@ import Membership from '../Membership/membership.model';
 import { Car } from '../Car/car.model';
 import { Slot } from '../slots/slots.model';
 import { PaymentTransaction } from './paymentTransaction.model';
+import {BookingCheckoutBatch} from './bookingCheckoutBatch.model';
 import { NotificationService } from '../Notification/notification.service';
 import jwt from 'jsonwebtoken';
 import { createCashReceiptPdf } from './cashReceiptPdf';
@@ -114,6 +116,65 @@ const resolveExistingCheckout = async (
   );
 };
 
+const bookingCheckoutBatchReference = (batchId: Types.ObjectId | string) =>
+  `booking-checkout-batch:${String(batchId)}`;
+
+const releaseBookingCheckoutBatch = async (
+  batch: InstanceType<typeof BookingCheckoutBatch>,
+) => {
+  batch.status = 'Failed';
+  batch.checkoutLockKey = undefined;
+  await batch.save();
+  await PaymentTransaction.updateMany(
+    {
+      bookingCheckoutBatchId: batch._id,
+      status: 'Pending',
+    },
+    {
+      $set: {status: 'Failed'},
+      $unset: {checkoutLockKey: 1},
+    },
+  );
+};
+
+const resolveExistingBookingCheckoutBatch = async (
+  batch: InstanceType<typeof BookingCheckoutBatch>,
+  stripe: Stripe,
+  customerId: string,
+  checkoutMethod?: 'Stripe' | 'UPI',
+): Promise<TCheckoutResult | null> => {
+  if (!batch.stripeSessionId) {
+    throw new AppError(
+      409,
+      'A range checkout is being prepared. Retry shortly.',
+    );
+  }
+  const session = await stripe.checkout.sessions.retrieve(
+    batch.stripeSessionId,
+  );
+  if (session.status === 'open' && session.url) {
+    if (checkoutMethod && checkoutMethod !== batch.checkoutMethod) {
+      throw new AppError(
+        409,
+        'An open checkout already exists with a different payment method.',
+      );
+    }
+    return {url: session.url, sessionId: session.id};
+  }
+  if (session.status === 'expired') {
+    await releaseBookingCheckoutBatch(batch);
+    return null;
+  }
+  if (session.status === 'complete' && session.payment_status === 'paid') {
+    await applyPaidCheckoutSession(session, customerId);
+    return {url: null, sessionId: session.id, alreadyPaid: true};
+  }
+  throw new AppError(
+    409,
+    'Range payment is still being confirmed. Refresh your bookings shortly.',
+  );
+};
+
 const refundDuplicateCheckout = async (
   transaction: InstanceType<typeof PaymentTransaction>,
   session: Stripe.Checkout.Session,
@@ -217,6 +278,21 @@ const createBookingCheckout = async (
 
   const stripe = stripeClient();
   const checkoutLockKey = `booking:${booking._id}`;
+  const pendingBookingBatch = await BookingCheckoutBatch.findOne({
+    customerId,
+    bookingIds: booking._id,
+    status: 'Pending',
+  });
+  if (pendingBookingBatch) {
+    const checkout = await resolveExistingBookingCheckoutBatch(
+      pendingBookingBatch,
+      stripe,
+      customerId,
+      checkoutMethod,
+    );
+    if (checkout) return checkout;
+  }
+
   const pendingTransactions = await PaymentTransaction.find({
     bookingId: booking._id,
     customerId,
@@ -238,7 +314,23 @@ const createBookingCheckout = async (
   let transaction = await PaymentTransaction.findOne({
     checkoutLockKey,
     status: 'Pending',
-  });
+  }).select('+bookingCheckoutBatchId');
+  if (transaction?.bookingCheckoutBatchId) {
+    const linkedBatch = await BookingCheckoutBatch.findOne({
+      _id: transaction.bookingCheckoutBatchId,
+      customerId,
+      status: 'Pending',
+    });
+    if (linkedBatch) {
+      const checkout = await resolveExistingBookingCheckoutBatch(
+        linkedBatch,
+        stripe,
+        customerId,
+        checkoutMethod,
+      );
+      if (checkout) return checkout;
+    }
+  }
   if (!transaction) {
     transaction = await createPendingStripeTransaction({
       bookingId: booking._id,
@@ -286,6 +378,222 @@ const createBookingCheckout = async (
   await transaction.save();
   if (!session.url) throw new Error('Stripe did not return a checkout URL');
   return { url: session.url, sessionId: session.id };
+};
+
+const createBookingsCheckout = async (
+  customerId: string,
+  bookingIds: string[],
+): Promise<TCheckoutResult> => {
+  if (
+    !Types.ObjectId.isValid(customerId) ||
+    bookingIds.length === 0 ||
+    bookingIds.length > 31 ||
+    bookingIds.some(id => !Types.ObjectId.isValid(id)) ||
+    new Set(bookingIds).size !== bookingIds.length
+  ) {
+    throw new AppError(400, 'Invalid booking IDs for range checkout.');
+  }
+
+  const normalizedIds = bookingIds
+    .map(id => new Types.ObjectId(id))
+    .sort((left, right) => String(left).localeCompare(String(right)));
+  const checkoutLockKey = `booking-batch:${createHash('sha256')
+    .update(`${customerId}:${bookingIds.map(String).sort().join(',')}`)
+    .digest('hex')}`;
+  const stripe = stripeClient();
+  let batch = await BookingCheckoutBatch.findOne({checkoutLockKey});
+  if (batch) {
+    if (batch.status === 'Paid' && batch.stripeSessionId) {
+      return {
+        url: null,
+        sessionId: batch.stripeSessionId,
+        alreadyPaid: true,
+      };
+    }
+    if (batch.status === 'Refunded') {
+      throw new AppError(409, 'This range payment has been refunded.');
+    }
+    if (batch.status === 'Pending' && batch.stripeSessionId) {
+      const checkout = await resolveExistingBookingCheckoutBatch(
+        batch,
+        stripe,
+        customerId,
+      );
+      if (checkout) return checkout;
+      batch = null;
+    } else if (batch.status !== 'Pending') {
+      batch = null;
+    }
+  }
+
+  const bookings = await Booking.find({
+    _id: {$in: normalizedIds},
+    customerId,
+    paymentType: 'Individual',
+    paymentMethod: {$ne: 'Cash'},
+    paymentStatus: {$in: ['Pending', 'Failed']},
+    status: {$nin: ['Cancelled', 'Completed']},
+    isDeleted: false,
+  });
+  if (
+    bookings.length !== normalizedIds.length ||
+    bookings.some(booking => booking.amountPayable <= 0)
+  ) {
+    throw new AppError(
+      400,
+      'Every selected booking must be payable by this customer.',
+    );
+  }
+
+  const bookingMap = new Map(
+    bookings.map(booking => [String(booking._id), booking]),
+  );
+  const orderedBookings = normalizedIds.map(id => bookingMap.get(String(id))!);
+  const societyIds = new Set(
+    orderedBookings.map(booking => String(booking.societyId)),
+  );
+  if (societyIds.size !== 1) {
+    throw new AppError(
+      400,
+      'Bookings from multiple societies cannot share a checkout.',
+    );
+  }
+  const checkoutMethods = new Set(
+    orderedBookings.map(booking =>
+      booking.paymentMethod === 'UPI' ? 'UPI' : 'Stripe',
+    ),
+  );
+  if (checkoutMethods.size !== 1) {
+    throw new AppError(
+      400,
+      'Bookings with different payment methods cannot share a checkout.',
+    );
+  }
+  const checkoutMethod = Array.from(checkoutMethods)[0] as 'Stripe' | 'UPI';
+  const amountInCents = orderedBookings.reduce(
+    (total, booking) => total + Math.round(booking.amountPayable * 100),
+    0,
+  );
+  const amount = amountInCents / 100;
+  const customer = await Customer.findById(customerId).select('email');
+  if (!customer) throw new AppError(404, 'Customer not found.');
+
+  if (batch) {
+    if (
+      Math.round(batch.amount * 100) !== amountInCents ||
+      batch.checkoutMethod !== checkoutMethod ||
+      batch.bookingIds.length !== normalizedIds.length ||
+      batch.bookingIds.some(
+        (bookingId, index) => String(bookingId) !== String(normalizedIds[index]),
+      )
+    ) {
+      await releaseBookingCheckoutBatch(batch);
+      throw new AppError(
+        409,
+        'Selected booking prices or payment details changed. Retry checkout.',
+      );
+    }
+    const transactionCount = await PaymentTransaction.countDocuments({
+      bookingCheckoutBatchId: batch._id,
+    });
+    if (transactionCount !== orderedBookings.length) {
+      throw new AppError(
+        409,
+        'A range checkout is being prepared. Retry shortly.',
+      );
+    }
+  } else {
+    let newBatch: InstanceType<typeof BookingCheckoutBatch>;
+    try {
+      newBatch = await BookingCheckoutBatch.create({
+        societyId: orderedBookings[0].societyId,
+        customerId,
+        bookingIds: normalizedIds,
+        amount,
+        currency: 'inr',
+        checkoutMethod,
+        status: 'Pending',
+        checkoutLockKey,
+      });
+    } catch (error) {
+      if (isDuplicateKeyError(error)) {
+        throw new AppError(
+          409,
+          'A range checkout is being prepared. Retry shortly.',
+        );
+      }
+      throw error;
+    }
+    batch = newBatch;
+
+    try {
+      await PaymentTransaction.insertMany(
+        orderedBookings.map(booking => ({
+          bookingId: booking._id,
+          bookingCheckoutBatchId: newBatch._id,
+          customerId,
+          societyId: booking.societyId,
+          amount: booking.amountPayable,
+          currency: 'inr',
+          provider: 'Stripe',
+          purpose: 'Booking',
+          status: 'Pending',
+          reference: bookingCheckoutBatchReference(newBatch._id),
+          checkoutLockKey: `booking:${booking._id}`,
+        })),
+      );
+    } catch {
+      await releaseBookingCheckoutBatch(newBatch);
+      throw new AppError(
+        409,
+        'A payment is already in progress for one or more selected bookings.',
+      );
+    }
+  }
+  const activeBatch = batch;
+  if (!activeBatch) {
+    throw new AppError(409, 'Range checkout could not be prepared.');
+  }
+  const batchReference = bookingCheckoutBatchReference(activeBatch._id);
+
+  const session = await stripe.checkout.sessions.create(
+    {
+      mode: 'payment',
+      customer_email: customer.email,
+      client_reference_id: batchReference,
+      metadata: {
+        bookingCheckoutBatchId: String(activeBatch._id),
+        customerId,
+        checkoutMethod,
+      },
+      payment_method_types: [stripeCheckoutMethod(checkoutMethod)],
+      line_items: orderedBookings.map(booking => ({
+        quantity: 1,
+        price_data: {
+          currency: 'inr',
+          unit_amount: Math.round(booking.amountPayable * 100),
+          product_data: {
+            name: booking.serviceNameSnapshot,
+            description: `Car wash booking ${String(booking._id)}`,
+          },
+        },
+      })),
+      success_url: `${appUrl()}/customer/bookings?payment=success&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${appUrl()}/customer/bookings?payment=cancelled`,
+    },
+    {idempotencyKey: `booking-checkout-batch-${activeBatch._id}`},
+  );
+
+  activeBatch.stripeSessionId = session.id;
+  await activeBatch.save();
+  await PaymentTransaction.updateMany(
+    {bookingCheckoutBatchId: activeBatch._id},
+    {stripeSessionId: session.id},
+  );
+  if (!session.url) {
+    throw new Error('Stripe did not return a checkout URL');
+  }
+  return {url: session.url, sessionId: session.id};
 };
 
 const createMembershipCheckout = async (
@@ -477,10 +785,233 @@ const createWalletRechargeCheckout = async (
   return { url: session.url, sessionId: session.id };
 };
 
+const refundBookingCheckoutBatch = async (
+  batch: InstanceType<typeof BookingCheckoutBatch>,
+  session: Stripe.Checkout.Session,
+  reason: string,
+) => {
+  const paymentIntentId =
+    typeof session.payment_intent === 'string'
+      ? session.payment_intent
+      : session.payment_intent?.id;
+  if (!paymentIntentId) {
+    throw new Error('Stripe payment intent is unavailable for range refund');
+  }
+  const refund = await stripeClient().refunds.create(
+    {
+      payment_intent: paymentIntentId,
+      reason: 'duplicate',
+      metadata: {
+        bookingCheckoutBatchId: String(batch._id),
+        reason,
+      },
+    },
+    {idempotencyKey: `booking-batch-refund-${batch._id}`},
+  );
+  await Booking.updateMany(
+    {paymentReference: session.id, customerId: batch.customerId},
+    {
+      $set: {paymentStatus: 'Pending'},
+      $unset: {paymentReference: 1},
+    },
+  );
+  await PaymentTransaction.updateMany(
+    {
+      bookingCheckoutBatchId: batch._id,
+      status: {$in: ['Pending', 'Paid']},
+    },
+    {
+      $set: {
+        status: 'Refunded',
+        stripePaymentIntentId: paymentIntentId,
+        verifiedAt: new Date(),
+        refundedAt: new Date(),
+        refundReference: refund.id,
+        refundReason: reason,
+      },
+      $unset: {checkoutLockKey: 1},
+    },
+  );
+  batch.status = 'Refunded';
+  batch.stripePaymentIntentId = paymentIntentId;
+  batch.checkoutLockKey = undefined;
+  await batch.save();
+  await NotificationService.sendCustomerNotification(
+    batch.customerId,
+    'Range payment refunded',
+    `Your range payment was refunded. Reference: ${refund.id}.`,
+  );
+};
+
+const applyPaidBookingCheckoutBatch = async (
+  session: Stripe.Checkout.Session,
+  batchId: string,
+  expectedCustomerId?: string,
+) => {
+  const batch = await BookingCheckoutBatch.findOne({
+    _id: batchId,
+    stripeSessionId: session.id,
+    ...(expectedCustomerId
+      ? {customerId: new Types.ObjectId(expectedCustomerId)}
+      : {}),
+  });
+  if (!batch) throw new Error('Range payment transaction not found');
+  if (batch.status === 'Refunded') return batch;
+
+  const transactions = await PaymentTransaction.find({
+    bookingCheckoutBatchId: batch._id,
+    provider: 'Stripe',
+  }).select('+bookingCheckoutBatchId');
+  const sessionTotal = Math.round(batch.amount * 100);
+  if (
+    session.payment_status !== 'paid' ||
+    session.currency !== batch.currency ||
+    session.amount_total !== sessionTotal ||
+    session.metadata?.bookingCheckoutBatchId !== String(batch._id) ||
+    session.metadata?.customerId !== String(batch.customerId) ||
+    transactions.length !== batch.bookingIds.length ||
+    transactions.reduce(
+      (total, transaction) => total + Math.round(transaction.amount * 100),
+      0,
+    ) !== sessionTotal
+  ) {
+    await refundBookingCheckoutBatch(
+      batch,
+      session,
+      'The range payment did not match its stored bookings.',
+    );
+    return batch;
+  }
+  if (
+    batch.status === 'Paid' &&
+    transactions.every(transaction => transaction.status === 'Paid')
+  ) {
+    return batch;
+  }
+
+  const bookings = await Booking.find({
+    _id: {$in: batch.bookingIds},
+    customerId: batch.customerId,
+    paymentType: 'Individual',
+    isDeleted: false,
+  });
+  const bookingMap = new Map(
+    bookings.map(booking => [String(booking._id), booking]),
+  );
+  const batchTransactions = new Map(
+    transactions.map(transaction => [String(transaction.bookingId), transaction]),
+  );
+  const hasConflict = batch.bookingIds.some(bookingId => {
+    const key = String(bookingId);
+    const booking = bookingMap.get(key);
+    const transaction = batchTransactions.get(key);
+    return (
+      !booking ||
+      !transaction ||
+      booking.amountPayable !== transaction.amount ||
+      booking.status === 'Cancelled' ||
+      transaction.status === 'Refunded' ||
+      (booking.paymentStatus === 'Paid' &&
+        booking.paymentReference !== session.id)
+    );
+  });
+  if (hasConflict) {
+    await refundBookingCheckoutBatch(
+      batch,
+      session,
+      'A booking in the selected range is no longer payable.',
+    );
+    return batch;
+  }
+
+  for (const bookingId of batch.bookingIds) {
+    const booking = bookingMap.get(String(bookingId))!;
+    if (
+      booking.paymentStatus !== 'Paid' ||
+      booking.paymentReference !== session.id
+    ) {
+      const updatedBooking = await Booking.findOneAndUpdate(
+        {
+          _id: booking._id,
+          customerId: batch.customerId,
+          paymentStatus: {$ne: 'Paid'},
+          isDeleted: false,
+        },
+        {
+          $set: {
+            paymentStatus: 'Paid',
+            paymentMethod: batch.checkoutMethod,
+            paymentReference: session.id,
+          },
+        },
+        {new: true, runValidators: true},
+      );
+      if (!updatedBooking) {
+        const currentBooking = await Booking.findById(booking._id);
+        if (
+          currentBooking?.paymentStatus === 'Paid' &&
+          currentBooking.paymentReference !== session.id
+        ) {
+          await refundBookingCheckoutBatch(
+            batch,
+            session,
+            'A booking was paid by another method.',
+          );
+          return batch;
+        }
+        if (currentBooking?.paymentReference !== session.id) {
+          throw new Error('Range booking payment could not be updated');
+        }
+      }
+    }
+  }
+
+  const paymentIntentId =
+    typeof session.payment_intent === 'string'
+      ? session.payment_intent
+      : session.payment_intent?.id;
+  for (const transaction of transactions) {
+    const wasPaid = transaction.status === 'Paid';
+    transaction.status = 'Paid';
+    transaction.stripePaymentIntentId = paymentIntentId;
+    transaction.verifiedAt = transaction.verifiedAt ?? new Date();
+    transaction.checkoutLockKey = undefined;
+    await transaction.save();
+    if (!wasPaid) {
+      await WalletService.applyPaymentRewards(transaction._id);
+      await NotificationService.sendCustomerNotification(
+        transaction.customerId,
+        'CarWash payment confirmed',
+        `INR ${transaction.amount} payment for your booking has been confirmed.`,
+      );
+      await NotificationService.notifyBookingEvent(
+        String(transaction.bookingId),
+        'payment.succeeded',
+        {role: 'SYSTEM'},
+        String(transaction._id),
+      );
+    }
+  }
+
+  batch.status = 'Paid';
+  batch.stripePaymentIntentId = paymentIntentId;
+  batch.checkoutLockKey = undefined;
+  await batch.save();
+  return batch;
+};
+
 const applyPaidCheckoutSession = async (
   session: Stripe.Checkout.Session,
   expectedCustomerId?: string,
 ) => {
+  const batchId = session.metadata?.bookingCheckoutBatchId;
+  if (batchId) {
+    if (!Types.ObjectId.isValid(batchId)) {
+      throw new Error('Stripe session has an invalid range payment reference');
+    }
+    return applyPaidBookingCheckoutBatch(session, batchId, expectedCustomerId);
+  }
+
   const transactionId = session.metadata?.paymentTransactionId;
   if (!transactionId || !Types.ObjectId.isValid(transactionId)) {
     throw new Error('Stripe session is missing its payment reference');
@@ -1799,7 +2330,9 @@ const refundPayment = async (
   ) {
     throw new Error('Invalid transaction or admin ID');
   }
-  let transaction = await PaymentTransaction.findById(transactionId);
+  let transaction = await PaymentTransaction.findById(transactionId).select(
+    '+bookingCheckoutBatchId',
+  );
   if (!transaction) throw new Error('Payment transaction not found');
   if (currentTenantContext()?.societyIds) {
     const linkedRecord = transaction.bookingId
@@ -2160,6 +2693,218 @@ const rejectPaymentRefundRequest = async (
   return transaction;
 };
 
+const failBookingCheckoutBatchForSession = async (
+  session: Stripe.Checkout.Session,
+) => {
+  const batch = await BookingCheckoutBatch.findOne({
+    stripeSessionId: session.id,
+    status: 'Pending',
+  });
+  if (!batch) return false;
+  await releaseBookingCheckoutBatch(batch);
+  const transactions = await PaymentTransaction.find({
+    bookingCheckoutBatchId: batch._id,
+  }).select('+bookingCheckoutBatchId');
+  for (const transaction of transactions) {
+    await NotificationService.notifyBookingEvent(
+      String(transaction.bookingId),
+      'payment.failed',
+      {role: 'SYSTEM'},
+      String(transaction._id),
+    );
+  }
+  return true;
+};
+
+const reconcileBookingCheckoutBatchRefund = async (
+  batch: InstanceType<typeof BookingCheckoutBatch>,
+  charge: Stripe.Charge,
+  paymentIntentId: string,
+) => {
+  const transactions = await PaymentTransaction.find({
+    bookingCheckoutBatchId: batch._id,
+    provider: 'Stripe',
+  }).select('+bookingCheckoutBatchId');
+  if (
+    batch.status === 'Refunded' &&
+    transactions.every(transaction => transaction.status === 'Refunded')
+  ) {
+    return;
+  }
+
+  const refunds: Stripe.Refund[] = [];
+  let startingAfter: string | undefined;
+  let hasMore = true;
+  while (hasMore) {
+    const page = await stripeClient().refunds.list({
+      payment_intent: paymentIntentId,
+      limit: 100,
+      ...(startingAfter ? {starting_after: startingAfter} : {}),
+    });
+    refunds.push(...page.data);
+    hasMore = page.has_more;
+    if (!hasMore) continue;
+    const lastRefund = page.data[page.data.length - 1];
+    if (!lastRefund) {
+      throw new AppError(409, 'Stripe refund records are incomplete.');
+    }
+    startingAfter = lastRefund.id;
+  }
+
+  const transactionMap = new Map(
+    transactions.map(transaction => [String(transaction._id), transaction]),
+  );
+  const refundAmounts = new Map<string, number>();
+  let batchRefundAmount = 0;
+  let recordedRefundAmount = 0;
+  for (const refund of refunds) {
+    if (refund.status !== 'succeeded') continue;
+    recordedRefundAmount += refund.amount;
+    if (
+      refund.metadata?.bookingCheckoutBatchId === String(batch._id)
+    ) {
+      batchRefundAmount += refund.amount;
+      continue;
+    }
+    const transactionId = refund.metadata?.paymentTransactionId;
+    if (!transactionId || !transactionMap.has(transactionId)) {
+      throw new AppError(
+        409,
+        'Stripe range refund cannot be matched to a booking.',
+      );
+    }
+    refundAmounts.set(
+      transactionId,
+      (refundAmounts.get(transactionId) ?? 0) + refund.amount,
+    );
+  }
+  if (recordedRefundAmount !== charge.amount_refunded) {
+    throw new AppError(409, 'Stripe refund records are still being reconciled.');
+  }
+
+  if (batchRefundAmount > 0) {
+    if (batchRefundAmount !== Math.round(batch.amount * 100)) {
+      throw new AppError(409, 'Stripe range refund amount is incomplete.');
+    }
+    await Booking.updateMany(
+      {paymentReference: batch.stripeSessionId, customerId: batch.customerId},
+      {
+        $set: {paymentStatus: 'Pending'},
+        $unset: {paymentReference: 1},
+      },
+    );
+    await PaymentTransaction.updateMany(
+      {bookingCheckoutBatchId: batch._id},
+      {
+        $set: {
+          status: 'Refunded',
+          stripePaymentIntentId: paymentIntentId,
+          verifiedAt: new Date(),
+          refundedAt: new Date(),
+          refundedAmount: batch.amount,
+          refundReference: charge.id,
+          refundReason: 'Range checkout refunded',
+        },
+        $unset: {checkoutLockKey: 1},
+      },
+    );
+    batch.status = 'Refunded';
+    batch.checkoutLockKey = undefined;
+    await batch.save();
+    return;
+  }
+
+  for (const [transactionId, totalRefundedCents] of refundAmounts) {
+    const payment = transactionMap.get(transactionId)!;
+    const previousRefundedCents = Math.round(
+      (payment.refundedAmount ??
+        (payment.status === 'Refunded' ? payment.amount : 0)) * 100,
+    );
+    const paymentAmountCents = Math.round(payment.amount * 100);
+    if (
+      totalRefundedCents <= previousRefundedCents ||
+      totalRefundedCents > paymentAmountCents
+    ) {
+      if (totalRefundedCents <= previousRefundedCents) continue;
+      throw new AppError(409, 'Stripe refund exceeds the booking payment.');
+    }
+    const fullyRefunded = totalRefundedCents === paymentAmountCents;
+    const refundAmount = (totalRefundedCents - previousRefundedCents) / 100;
+    const updated = await PaymentTransaction.findOneAndUpdate(
+      {
+        _id: payment._id,
+        status: payment.status,
+        ...(previousRefundedCents
+          ? {refundedAmount: previousRefundedCents / 100}
+          : {
+              $or: [
+                {refundedAmount: 0},
+                {refundedAmount: {$exists: false}},
+              ],
+            }),
+      },
+      {
+        $set: {
+          status: fullyRefunded ? 'Refunded' : 'Paid',
+          refundedAt: new Date(),
+          refundedAmount: totalRefundedCents / 100,
+          refundReference: charge.id,
+          refundReason: 'Refund recorded through Stripe',
+        },
+        $push: {
+          refundHistory: {
+            amount: refundAmount,
+            reference: charge.id,
+            reason: 'Refund recorded through Stripe',
+            createdAt: new Date(),
+          },
+        },
+        $unset: {checkoutLockKey: 1},
+      },
+      {new: true},
+    );
+    if (!updated) {
+      throw new AppError(409, 'Stripe range refund reconciliation is being retried.');
+    }
+    if (fullyRefunded && payment.bookingId) {
+      await Booking.updateOne(
+        {_id: payment.bookingId, paymentStatus: 'Paid'},
+        {$set: {paymentStatus: 'Refunded', status: 'Cancelled'}},
+      );
+      const booking = await Booking.findById(payment.bookingId).select('slotId');
+      await releaseBookingSlot(booking?.slotId);
+    }
+    if (payment.customerId) {
+      await NotificationService.sendCustomerNotification(
+        payment.customerId,
+        fullyRefunded
+          ? 'CarWash payment refunded'
+          : 'CarWash partial refund issued',
+        `INR ${refundAmount} was refunded. Total refunded: INR ${
+          totalRefundedCents / 100
+        } of INR ${payment.amount}. Reference: ${charge.id}.`,
+      );
+    }
+    if (payment.bookingId) {
+      await NotificationService.notifyBookingEvent(
+        String(payment.bookingId),
+        'payment.refunded',
+        {role: 'SYSTEM'},
+        `${payment._id}:${totalRefundedCents}`,
+      );
+    }
+  }
+
+  const refreshedTransactions = await PaymentTransaction.find({
+    bookingCheckoutBatchId: batch._id,
+  });
+  if (refreshedTransactions.every(transaction => transaction.status === 'Refunded')) {
+    batch.status = 'Refunded';
+    batch.checkoutLockKey = undefined;
+    await batch.save();
+  }
+};
+
 const handleStripeWebhookEvent = async (event: Stripe.Event) => {
   if (
     event.type === 'checkout.session.completed' ||
@@ -2171,6 +2916,7 @@ const handleStripeWebhookEvent = async (event: Stripe.Event) => {
     }
   } else if (event.type === 'checkout.session.expired') {
     const session = event.data.object as Stripe.Checkout.Session;
+    if (await failBookingCheckoutBatchForSession(session)) return;
     const transaction = await PaymentTransaction.findOneAndUpdate(
       { stripeSessionId: session.id, status: 'Pending' },
       {
@@ -2200,6 +2946,7 @@ const handleStripeWebhookEvent = async (event: Stripe.Event) => {
     }
   } else if (event.type === 'checkout.session.async_payment_failed') {
     const session = event.data.object as Stripe.Checkout.Session;
+    if (await failBookingCheckoutBatchForSession(session)) return;
     const transaction = await PaymentTransaction.findOneAndUpdate(
       { stripeSessionId: session.id, status: 'Pending' },
       {
@@ -2234,6 +2981,18 @@ const handleStripeWebhookEvent = async (event: Stripe.Event) => {
         ? charge.payment_intent
         : charge.payment_intent?.id;
     if (paymentIntentId && charge.amount_refunded > 0) {
+      const bookingBatch = await BookingCheckoutBatch.findOne({
+        stripePaymentIntentId: paymentIntentId,
+        checkoutMethod: {$in: ['Stripe', 'UPI']},
+      });
+      if (bookingBatch) {
+        await reconcileBookingCheckoutBatchRefund(
+          bookingBatch,
+          charge,
+          paymentIntentId,
+        );
+        return;
+      }
       const payment = await PaymentTransaction.findOne({
         stripePaymentIntentId: paymentIntentId,
         provider: 'Stripe',
@@ -2380,6 +3139,7 @@ const releaseBookingSlot = async (slotId?: Types.ObjectId | string) => {
 export const StripePaymentService = {
   stripeClient,
   createBookingCheckout,
+  createBookingsCheckout,
   createMembershipCheckout,
   createWalletRechargeCheckout,
   getWallet: WalletService.getWallet,
