@@ -341,8 +341,8 @@ const CustomerBookingsScreen = ({ navigation, initialTab }: Props) => {
       <SegmentedTabs
         active={bookingType}
         tabs={[
-          {value: 'all', label: 'All washes', icon: 'list'},
-          {value: 'Individual', label: 'Single wash', icon: 'droplet'},
+          {value: 'all', label: 'All', icon: 'list'},
+          {value: 'Individual', label: 'Single', icon: 'droplet'},
           {value: 'Membership', label: 'Membership', icon: 'award'},
           {value: 'Requests', label: 'Requests', icon: 'bell'},
         ]}

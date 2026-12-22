@@ -104,8 +104,6 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
     String(defaultForm.monthlySalary ?? ""),
   );
   const [profileImage, setProfileImage] = useState<File | null>(null);
-  const [societySelectValue, setSocietySelectValue] = useState("");
-  const [assignedSocietyIds, setAssignedSocietyIds] = useState<string[]>([]);
   const workerCodePrefix =
     form.name.trim().replace(/[^a-z0-9]/gi, "").slice(0, 3).toUpperCase().padEnd(3, "X");
   const workerCodePreview =
@@ -131,7 +129,6 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
   useEffect(() => {
     if (!initialData) {
       setForm({ ...defaultForm });
-      setAssignedSocietyIds([]);
       setSalaryText(String(defaultForm.monthlySalary ?? ""));
       setError("");
       setProfileImage(null);
@@ -139,7 +136,6 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
     }
 
     const societyIds = normalizeIds(initialData.societyIds as unknown[] | undefined);
-    setAssignedSocietyIds(societyIds);
     setForm({
       name: initialData.name || "",
       // workerCode is generated and maintained by the backend.
@@ -174,25 +170,7 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
     setAlertOpen(true);
   };
 
-  const appendSociety = (societyId: string) => {
-    if (!societyId) return;
-    setAssignedSocietyIds((previous) =>
-      previous.includes(societyId) ? previous : [...previous, societyId],
-    );
-    setForm((previous) => ({
-      ...previous,
-      societyIds:
-        previous.societyIds?.includes(societyId)
-          ? previous.societyIds
-          : [...(previous.societyIds ?? []), societyId],
-    }));
-    setSocietySelectValue("");
-  };
-
   const removeSociety = (societyId: string) => {
-    setAssignedSocietyIds((previous) =>
-      previous.filter((id) => id !== societyId),
-    );
     setForm((previous) => ({
       ...previous,
       societyIds: (previous.societyIds ?? []).filter((id) => id !== societyId),
@@ -208,13 +186,9 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
     const name = form.name.trim();
     const email = form.email.trim().toLowerCase();
     const phone = form.phone.trim();
-    const selectedSocietyIds = [
-      ...new Set([
-        ...assignedSocietyIds,
-        ...normalizeIds(form.societyIds as unknown[] | undefined),
-        ...normalizeIds(initialData?.societyIds as unknown[] | undefined),
-      ]),
-    ];
+    const selectedSocietyIds = normalizeIds(
+      form.societyIds as unknown[] | undefined,
+    );
     if (selectedSocietyIds.length === 0) {
       showError("Assigned societies is required.");
       return;
@@ -385,7 +359,7 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
             id="worker-societies"
             className="flex min-h-10 flex-wrap gap-2 rounded-md border border-input bg-background p-2"
           >
-            {assignedSocietyIds.map((societyId) => {
+            {(form.societyIds ?? []).map((societyId) => {
               const society = societies.find(
                 (option) => option._id === societyId,
               );
@@ -410,39 +384,45 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
                 </span>
               );
             })}
-            {assignedSocietyIds.length === 0 ? (
+            {(form.societyIds ?? []).length === 0 ? (
               <span className="py-0.5 text-sm text-muted-foreground">
                 No societies assigned
               </span>
             ) : null}
           </div>
-          {!isView && societies.length > 0 ? (
-            <Select
-              value={societySelectValue}
-              onValueChange={(societyId) => {
-                appendSociety(societyId);
-              }}
-            >
-              <SelectTrigger
-                aria-label="Add assigned society"
-                onPointerDown={(event) => event.stopPropagation()}
-              >
-                <SelectValue placeholder="Add assigned society" />
-              </SelectTrigger>
-              <SelectContent>
-                {societies
-                  .filter(
-                    (society) =>
-                      !assignedSocietyIds.includes(society._id),
-                  )
-                  .map((society) => (
-                    <SelectItem key={society._id} value={society._id}>
-                      {society.name}
-                    </SelectItem>
-                  ))}
-              </SelectContent>
-            </Select>
-          ) : null}
+          <select
+            id="worker-societies-select"
+            multiple
+            size={Math.min(Math.max(societies.length, 2), 5)}
+            value={form.societyIds || []}
+            onChange={(event) =>
+              updateField(
+                "societyIds",
+                Array.from(
+                  event.currentTarget.selectedOptions,
+                  (option) => option.value,
+                ),
+              )
+            }
+            disabled={isView || societies.length === 0}
+            required
+            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+          >
+            {(form.societyIds ?? [])
+              .filter(
+                (id) => !societies.some((society) => society._id === id),
+              )
+              .map((id) => (
+                <option key={id} value={id}>
+                  Assigned society ({id})
+                </option>
+              ))}
+            {societies.map((society) => (
+              <option key={society._id} value={society._id}>
+                {society.name}
+              </option>
+            ))}
+          </select>
           {societiesError ? (
             <p role="alert" className="text-sm text-red-600">
               Society assignments could not be loaded.
@@ -451,7 +431,11 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
             <p className="text-sm text-amber-700">
               No assigned societies are available to assign.
             </p>
-          ) : null}
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Use Ctrl or Command to select more than one society.
+            </p>
+          )}
         </div>
 
         <div className="space-y-2">

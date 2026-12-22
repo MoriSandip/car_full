@@ -26,6 +26,7 @@ export const BottomSheet = ({
   const reduceMotion = useReducedMotion();
   const wasVisible = useRef(visible);
   const backdropOpacity = useRef(new Animated.Value(0)).current;
+  const sheetTranslateY = useRef(new Animated.Value(24)).current;
 
   useEffect(() => {
     if (wasVisible.current && !visible) {
@@ -36,21 +37,34 @@ export const BottomSheet = ({
 
   useEffect(() => {
     backdropOpacity.stopAnimation();
+    sheetTranslateY.stopAnimation();
     if (reduceMotion) {
       backdropOpacity.setValue(visible ? 1 : 0);
+      sheetTranslateY.setValue(0);
       return;
     }
-    const animation = Animated.timing(backdropOpacity, {
-      toValue: visible ? 1 : 0,
-      duration: visible
-        ? motion.duration.component
-        : motion.duration.dismissal,
-      easing: visible ? motion.easing.enter : motion.easing.exit,
-      useNativeDriver: true,
-    });
-    animation.start();
-    return () => animation.stop();
-  }, [backdropOpacity, reduceMotion, visible]);
+    Animated.parallel([
+      Animated.timing(backdropOpacity, {
+        toValue: visible ? 1 : 0,
+        duration: visible
+          ? motion.duration.component
+          : motion.duration.dismissal,
+        easing: visible ? motion.easing.enter : motion.easing.exit,
+        useNativeDriver: true,
+      }),
+      Animated.spring(sheetTranslateY, {
+        toValue: visible ? 0 : 24,
+        stiffness: 320,
+        damping: 28,
+        mass: 0.8,
+        useNativeDriver: true,
+      }),
+    ]).start();
+    return () => {
+      backdropOpacity.stopAnimation();
+      sheetTranslateY.stopAnimation();
+    };
+  }, [backdropOpacity, reduceMotion, sheetTranslateY, visible]);
 
   const closeSheet = () => {
     Keyboard.dismiss();
@@ -75,9 +89,14 @@ export const BottomSheet = ({
         />
 
         <View style={styles.modalOverlay}>
-          <View style={styles.sheet}>
+          <Animated.View
+            style={[
+              styles.sheet,
+              {transform: [{translateY: sheetTranslateY}]},
+            ]}
+          >
             {children}
-          </View>
+          </Animated.View>
         </View>
       </KeyboardAvoidingView>
     </Modal>

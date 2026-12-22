@@ -578,8 +578,12 @@ const TransactionDetail = ({
   value?: string;
 }) => (
   <View style={styles.detailRow}>
-    <Text style={styles.detailLabel}>{title}</Text>
-    <Text style={styles.detailValue}>{value || '—'}</Text>
+    <Text style={styles.detailLabel} numberOfLines={2}>
+      {title}
+    </Text>
+    <Text style={styles.detailValue} selectable>
+      {value || '—'}
+    </Text>
   </View>
 );
 
@@ -618,12 +622,19 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
   },
   transactionCard: {
-    borderRadius: 16,
-    paddingVertical: 14,
+    borderRadius: 18,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
     borderWidth: 1,
-    borderColor: '#E5EDF2',
+    borderColor: '#E6EDF2',
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#17324D',
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    shadowOffset: {width: 0, height: 4},
+    elevation: 2,
   },
-  transactionDetailsTap: { gap: 12 },
+  transactionDetailsTap: {gap: 10},
   transactionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -645,14 +656,14 @@ const styles = StyleSheet.create({
     color: colors.muted,
   },
   cashIcon: {
-    width: 38,
-    height: 38,
+    width: 42,
+    height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
-    backgroundColor: colors.paleBlue,
+    borderRadius: 14,
+    backgroundColor: '#EEF6FB',
   },
-  amount: { fontSize: 20, fontWeight: '900', color: colors.ink, flexShrink: 1 },
+  amount: { fontSize: 21, fontWeight: '900', color: colors.ink, flexShrink: 1 },
   statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -671,14 +682,14 @@ const styles = StyleSheet.create({
   statusPendingText: { color: '#A15C00' },
   statusFailedText: { color: colors.danger },
   statusRefundedText: { color: '#6941C6' },
-  transactionTitle: { fontSize: 14, fontWeight: '700', color: colors.ink },
+  transactionTitle: { fontSize: 15, fontWeight: '800', color: colors.ink },
   copy: { fontSize: 12, lineHeight: 18, color: colors.muted },
   transactionMetaRow: {
-    minHeight: 38,
+    minHeight: 32,
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 12,
+    gap: 14,
   },
   transactionMeta: {
     flexDirection: 'row',
@@ -720,7 +731,15 @@ const styles = StyleSheet.create({
     backgroundColor: colors.paleBlue,
   },
   emptyTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
-  detailHero: { gap: 10, borderRadius: 12, padding: 16 },
+  detailHero: {
+    gap: 10,
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    backgroundColor: '#F7FAFC',
+    borderWidth: 1,
+    borderColor: '#E8EEF3',
+  },
   detailHeroHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -728,44 +747,62 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   detailHeroIcon: {
-    width: 46,
-    height: 46,
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
-    backgroundColor: colors.paleBlue,
+    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#DDE8F0',
   },
-  detailHeroAmount: { fontSize: 28, fontWeight: '900', color: colors.ink },
-  detailHeroTitle: { fontSize: 14, fontWeight: '700', color: colors.ink },
+  detailHeroAmount: {
+    marginTop: 2,
+    fontSize: 30,
+    lineHeight: 36,
+    fontWeight: '900',
+    color: colors.ink,
+  },
+  detailHeroTitle: { fontSize: 15, lineHeight: 21, fontWeight: '800', color: colors.ink },
   detailHeroCopy: { fontSize: 12, lineHeight: 18, color: colors.muted },
-  detailCard: { gap: 8, borderRadius: 12 },
+  detailCard: {
+    gap: 0,
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    borderWidth: 1,
+    borderColor: '#E8EEF3',
+  },
   detailCardHeading: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    marginBottom: 2,
+    marginBottom: 8,
   },
   detailIcon: {
-    width: 32,
-    height: 32,
+    width: 34,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
-    backgroundColor: colors.paleBlue,
+    borderRadius: 12,
+    backgroundColor: '#EEF6FB',
   },
   detailCardTitle: { fontSize: 14, fontWeight: '800', color: colors.ink },
   detailRow: {
+    minHeight: 58,
+    justifyContent: 'center',
     gap: 4,
-    paddingVertical: 8,
+    paddingVertical: 9,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
-  detailLabel: { fontSize: 12, fontWeight: '600', color: colors.muted },
+  detailLabel: { fontSize: 11, lineHeight: 15, fontWeight: '700', color: colors.muted },
   detailValue: {
-    fontSize: 14,
-    lineHeight: 20,
+    flexShrink: 1,
+    fontSize: 13,
+    lineHeight: 18,
     color: colors.ink,
-    fontWeight: '600',
+    fontWeight: '700',
   },
 });
 

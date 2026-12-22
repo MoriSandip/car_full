@@ -450,16 +450,6 @@ const screenTitles: Record<string, string> = {
   WorkerPauseTasks: 'Pause task requests',
   WorkerPayslips: 'Payslips',
 };
-const tabScreenNames = new Set([
-  'CustomerDashboard',
-  'CustomerBooking',
-  'CustomerProfile',
-  'WorkerDashboard',
-  'WorkerJobs',
-  'WorkerAttendance',
-  'WorkerProfile',
-]);
-
 export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
   const [drawerMounted, setDrawerMounted] = React.useState(false);
   const [activeRoute, setActiveRoute] = React.useState('');
@@ -1061,7 +1051,7 @@ const PageLayout = <T,>({
   const route = useRoute();
   const isFocused = useIsFocused();
   const reduceMotion = useReducedMotion();
-  const shouldAnimateEntrance = tabScreenNames.has(route.name);
+  const shouldAnimateEntrance = Boolean(route.name);
   const entrance = React.useRef(
     new Animated.Value(reduceMotion || !shouldAnimateEntrance ? 1 : 0),
   ).current;
@@ -1082,9 +1072,18 @@ const PageLayout = <T,>({
   const [initialListLoading, setInitialListLoading] = React.useState(
     Boolean(hasList),
   );
+  const [initialLoadGuardElapsed, setInitialLoadGuardElapsed] =
+    React.useState(false);
   React.useEffect(() => {
-    if (hasList) setInitialListLoading(true);
-  }, [route.name]);
+    if (!hasList) return;
+    setInitialListLoading(true);
+    setInitialLoadGuardElapsed(false);
+    const guard = setTimeout(
+      () => setInitialLoadGuardElapsed(true),
+      reduceMotion ? 120 : 180,
+    );
+    return () => clearTimeout(guard);
+  }, [hasList, reduceMotion, route.name]);
   React.useEffect(() => {
     if (!hasList) return;
     if (isError) {
@@ -1093,11 +1092,20 @@ const PageLayout = <T,>({
     }
     if (
       (listData?.length ?? 0) > 0 ||
-      (isLoading === false && isFetching !== true)
+      (initialLoadGuardElapsed &&
+        isLoading === false &&
+        isFetching !== true)
     ) {
       setInitialListLoading(false);
     }
-  }, [hasList, isError, isFetching, isLoading, listData?.length]);
+  }, [
+    hasList,
+    initialLoadGuardElapsed,
+    isError,
+    isFetching,
+    isLoading,
+    listData?.length,
+  ]);
   React.useEffect(() => {
     if (reduceMotion || !shouldAnimateEntrance) {
       entrance.setValue(1);
@@ -1134,7 +1142,7 @@ const PageLayout = <T,>({
         ListHeaderComponent={<View style={styles.pageHeader}>{children}</View>}
         ListFooterComponent={listFooter ?? undefined}
         ListEmptyComponent={
-          initialListLoading || isLoading || (isFetching && (listData?.length ?? 0) === 0) ? (
+          initialListLoading || isLoading || isFetching ? (
             <LoadingMessage text="Loading data..." />
           ) : isError ? (
             <InfoMessage
@@ -1195,12 +1203,29 @@ const PageLayout = <T,>({
         style={[styles.safe, {backgroundColor: themePalette.canvas}]}
       >
         {user ? (
-          <View
+          <Animated.View
             style={[
               styles.appHeader,
               {
                 backgroundColor: themePalette.surface,
                 borderBottomColor: themePalette.border,
+              },
+              {
+                opacity: entrance,
+                transform: [
+                  {
+                    translateY: entrance.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [reduceMotion ? 0 : -10, 0],
+                    }),
+                  },
+                  {
+                    scale: entrance.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [reduceMotion ? 1 : 0.985, 1],
+                    }),
+                  },
+                ],
               },
             ]}
           >
@@ -1271,7 +1296,7 @@ const PageLayout = <T,>({
                 </Text>
               </View>
             )}
-          </View>
+          </Animated.View>
         ) : null}
         <Animated.View
           style={[
@@ -1282,13 +1307,13 @@ const PageLayout = <T,>({
                 {
                   translateY: entrance.interpolate({
                     inputRange: [0, 1],
-                    outputRange: [reduceMotion ? 0 : 7, 0],
+                    outputRange: [reduceMotion ? 0 : 16, 0],
                   }),
                 },
                 {
                   scale: entrance.interpolate({
                     inputRange: [0, 1],
-                    outputRange: [reduceMotion ? 1 : 0.99, 1],
+                    outputRange: [reduceMotion ? 1 : 0.975, 1],
                   }),
                 },
               ],
@@ -2805,10 +2830,10 @@ const styles = StyleSheet.create({
   detailsSheet: {
     maxHeight: '100%',
     minHeight: 180,
-    gap: spacing.md,
+    gap: 14,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
-    paddingBottom: spacing.xxl,
+    paddingBottom: 28,
     borderTopLeftRadius: radius.md,
     borderTopRightRadius: radius.md,
     backgroundColor: palette.white,
@@ -2910,7 +2935,7 @@ const styles = StyleSheet.create({
   },
   detailsSheetCloseDark: { backgroundColor: '#F4F7FA' },
   detailsSheetScroll: { flexShrink: 1 },
-  detailsSheetContent: { gap: 12, paddingBottom: 8 },
+  detailsSheetContent: { gap: 14, paddingBottom: 20, paddingTop: 2 },
   filterSheet: {
     maxHeight: '100%',
     gap: 12,

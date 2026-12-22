@@ -59,7 +59,6 @@ import {
   InfoMessage,
   ListItemTouchableOpacity,
   Page,
-  PageTitle,
   SearchFilterBar,
   SegmentedTabs,
   TextField,
@@ -914,6 +913,11 @@ const JobCard = ({
   };
   const workStatus = job.workStatus || 'NotStarted';
   const isFinal = job.status === 'Completed' || job.status === 'Cancelled';
+  useEffect(() => {
+    if (isFinal || workStatus === 'Completed') {
+      setProgressStep('timeline');
+    }
+  }, [isFinal, workStatus]);
   const statusBadgeTone =
     job.status === 'Cancelled'
       ? styles.jobStatusBadgeCancelled
@@ -1558,17 +1562,19 @@ const JobCard = ({
         ) : null}
         {detailTab === 'progress' ? (
           <>
-        <SegmentedTabs
-          active={progressStep}
-          tabs={[
-            {value: 'prepare', label: 'Prepare', icon: 'clipboard'},
-            {value: 'work', label: 'Work', icon: 'droplet'},
-            {value: 'timeline', label: 'Timeline', icon: 'clock'},
-          ]}
-          onChange={value =>
-            setProgressStep(value as 'prepare' | 'work' | 'timeline')
-          }
-        />
+        {!isFinal && workStatus !== 'Completed' ? (
+          <SegmentedTabs
+            active={progressStep}
+            tabs={[
+              {value: 'prepare', label: 'Prepare', icon: 'clipboard'},
+              {value: 'work', label: 'Work', icon: 'droplet'},
+              {value: 'timeline', label: 'Timeline', icon: 'clock'},
+            ]}
+            onChange={value =>
+              setProgressStep(value as 'prepare' | 'work' | 'timeline')
+            }
+          />
+        ) : null}
         {progressStep === 'timeline' ? (
           <>
         <View style={styles.detailsSection}>

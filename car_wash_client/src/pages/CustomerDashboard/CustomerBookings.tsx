@@ -1422,7 +1422,7 @@ const CustomerBookings = ({
                   variant={historyPaymentType === "All" ? "default" : "outline"}
                   onClick={() => setHistoryPaymentType("All")}
                 >
-                  All washes
+                  All 
                 </Button>
                 <Button
                   type="button"
