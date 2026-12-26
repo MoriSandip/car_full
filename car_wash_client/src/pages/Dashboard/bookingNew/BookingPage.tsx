@@ -1178,6 +1178,8 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
           </CardContent>
         </Card>
 
+        
+
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium">
