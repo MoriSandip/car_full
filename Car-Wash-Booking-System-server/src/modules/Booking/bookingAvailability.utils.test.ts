@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   filterBookableSlots,
   generateOperatingTimeSlots,
+  isWithinSingleWashAdvanceWindow,
 } from './bookingAvailability.utils';
 import { DEFAULT_APP_SETTINGS } from '../Settings/settings.constants';
 
@@ -17,6 +18,39 @@ const slot = (
   endTime,
   isBooked: overrides.isBooked ?? 'available',
   isDeleted: overrides.isDeleted,
+});
+
+test('single-wash booking dates allow today through three days ahead in India', () => {
+  const now = new Date('2026-12-26T19:00:00.000Z');
+
+  assert.equal(
+    isWithinSingleWashAdvanceWindow(
+      new Date('2026-12-27T00:00:00.000Z'),
+      now,
+    ),
+    true,
+  );
+  assert.equal(
+    isWithinSingleWashAdvanceWindow(
+      new Date('2026-12-30T00:00:00.000Z'),
+      now,
+    ),
+    true,
+  );
+  assert.equal(
+    isWithinSingleWashAdvanceWindow(
+      new Date('2026-12-31T00:00:00.000Z'),
+      now,
+    ),
+    false,
+  );
+  assert.equal(
+    isWithinSingleWashAdvanceWindow(
+      new Date('2026-12-26T00:00:00.000Z'),
+      now,
+    ),
+    false,
+  );
 });
 
 test('bookable slots do not require a scheduled or available worker', () => {

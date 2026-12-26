@@ -106,6 +106,8 @@ export type Booking = {
   complimentaryServiceId?: RelatedEntity;
   slotId?: RelatedEntity;
   bookingDate: string;
+  startDate?: string;
+  endDate?: string;
   bookingTime: string;
   schedulingPreference?: 'Any' | 'Window' | 'Fixed';
   preferredTimeStart?: string;

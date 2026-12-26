@@ -41,6 +41,7 @@ import {
 } from "@/components/ui/table";
 import { useGetMyCarsQuery, type TCar } from "@/redux/features/car/carApi";
 import {
+  useCreateBookingMutation,
   useCreateBookingsBatchMutation,
   useGetCustomerAvailableSlotsQuery,
   useGetBookingsQuery,
@@ -320,6 +321,14 @@ const maxBookingEndDate = (startDate: string) => {
   return toLocalDateInput(maxDate);
 };
 
+const addDaysToDateKey = (dateKey: string, days: number) => {
+  const date = new Date(`${dateKey}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+};
+
+const maxSingleWashBookingDate = () => addDaysToDateKey(today(), 3);
+
 const getDateRange = (startDate: string, endDate: string) => {
   if (!startDate || !endDate || startDate > endDate) return [];
 
@@ -585,6 +594,9 @@ const CustomerBookings = ({
   });
   const [createBookingsBatch, createBatchState] =
     useCreateBookingsBatchMutation();
+  const [createBooking, createBookingState] = useCreateBookingMutation();
+  const isBookingMutationLoading =
+    createBatchState.isLoading || createBookingState.isLoading;
   const [updateBooking, updateBookingState] = useUpdateBookingMutation();
   const [respondToScheduleOfferMutation, scheduleOfferState] =
     useRespondToBookingScheduleOfferMutation();
@@ -813,8 +825,13 @@ const CustomerBookings = ({
     skip: !selectedCar,
   });
   const rangeDates = useMemo(
-    () => getDateRange(form.startDate, form.endDate),
-    [form.startDate, form.endDate],
+    () =>
+      isMembershipFlow
+        ? getDateRange(form.startDate, form.endDate)
+        : form.startDate
+          ? [form.startDate]
+          : [],
+    [form.endDate, form.startDate, isMembershipFlow],
   );
   const eligibleMemberships = useMemo(() => {
     if (!selectedCar || rangeDates.length === 0) return [];
@@ -856,12 +873,15 @@ const CustomerBookings = ({
   const bookingServiceId = isMembershipFlow
     ? membershipServiceId
     : form.serviceId;
+  const availabilityEndDate = isMembershipFlow
+    ? form.endDate
+    : form.startDate;
   const availableSlotsQuery = useGetCustomerAvailableSlotsQuery(
     {
       societyId: idOf(selectedCar?.societyId),
       serviceId: bookingServiceId,
       from: form.startDate,
-      to: form.endDate,
+      to: availabilityEndDate,
     },
     {
       skip:
@@ -869,8 +889,8 @@ const CustomerBookings = ({
         !selectedCar ||
         !bookingServiceId ||
         !form.startDate ||
-        !form.endDate ||
-        form.startDate > form.endDate,
+        (isMembershipFlow &&
+          (!form.endDate || form.startDate > form.endDate)),
     },
   );
   const availableSlots = useMemo(
@@ -956,7 +976,7 @@ const CustomerBookings = ({
   };
 
   const closeForm = () => {
-    if (createBatchState.isLoading) return;
+    if (isBookingMutationLoading) return;
     setDialogOpen(false);
     setFormError("");
   };
@@ -978,12 +998,12 @@ const CustomerBookings = ({
     if (
       (!isMembershipFlow && !bookingServiceId) ||
       !form.startDate ||
-      !form.endDate
+      (isMembershipFlow && !form.endDate)
     ) {
       setFormError(
         isMembershipFlow
           ? "Select a date range."
-          : "Select a service and date range.",
+          : "Select a service and booking date.",
       );
       return;
     }
@@ -997,7 +1017,17 @@ const CustomerBookings = ({
       );
       return;
     }
-    if (form.startDate > form.endDate) {
+    if (
+      !isMembershipFlow &&
+      (form.startDate < today() ||
+        form.startDate > maxSingleWashBookingDate())
+    ) {
+      setFormError(
+        "Single Wash bookings are available only from today through the next 3 days.",
+      );
+      return;
+    }
+    if (isMembershipFlow && form.startDate > form.endDate) {
       setFormError("The end date must be on or after the start date.");
       return;
     }
@@ -1035,7 +1065,9 @@ const CustomerBookings = ({
     }
     if (bookableDates.length === 0) {
       setFormError(
-        "No service hours are available for this date range. Choose other dates.",
+        isMembershipFlow
+          ? "No service hours are available for this date range. Choose other dates."
+          : "No service hours are available on this date. Choose another date.",
       );
       return;
     }
@@ -1046,39 +1078,39 @@ const CustomerBookings = ({
       message: string;
       kind: "booking" | "checkout";
     }[] = [];
-    const bookingsToCreate: BookingPayload[] = [];
-    for (const date of bookableDates) {
-      bookingsToCreate.push({
-        societyId: idOf(selectedCar.societyId),
-        flatId: idOf(selectedCar.flatId),
-        carId: selectedCar._id,
-        serviceId: bookingServiceId,
-        bookingDate: date,
-        schedulingPreference: form.schedulingPreference,
-        ...(form.schedulingPreference !== "Any"
-          ? { preferredTimeStart: form.preferredTimeStart }
-          : {}),
-        ...(form.schedulingPreference === "Window"
-          ? { preferredTimeEnd: form.preferredTimeEnd }
-          : {}),
-        ...(form.schedulingPreference === "Fixed"
-          ? { bookingTime: form.preferredTimeStart }
-          : {}),
-        paymentType: form.paymentType,
-        ...(form.paymentType === "Individual"
-          ? { paymentMethod: form.paymentMethod }
-          : {}),
-        ...(form.paymentType === "Membership" && selectedMembership
-          ? { membershipId: selectedMembership._id }
-          : {}),
-        remarks: form.remarks.trim(),
-      });
-    }
+    const bookingPayload: BookingPayload = {
+      societyId: idOf(selectedCar.societyId),
+      flatId: idOf(selectedCar.flatId),
+      carId: selectedCar._id,
+      serviceId: bookingServiceId,
+      bookingDate: isMembershipFlow ? bookableDates[0] : form.startDate,
+      ...(isMembershipFlow
+        ? { startDate: form.startDate, endDate: form.endDate }
+        : {}),
+      schedulingPreference: form.schedulingPreference,
+      ...(form.schedulingPreference !== "Any"
+        ? { preferredTimeStart: form.preferredTimeStart }
+        : {}),
+      ...(form.schedulingPreference === "Window"
+        ? { preferredTimeEnd: form.preferredTimeEnd }
+        : {}),
+      ...(form.schedulingPreference === "Fixed"
+        ? { bookingTime: form.preferredTimeStart }
+        : {}),
+      paymentType: form.paymentType,
+      ...(form.paymentType === "Individual"
+        ? { paymentMethod: form.paymentMethod }
+        : {}),
+      ...(form.paymentType === "Membership" && selectedMembership
+        ? { membershipId: selectedMembership._id }
+        : {}),
+      remarks: form.remarks.trim(),
+    };
 
-    if (bookingsToCreate.length > 0) {
-      try {
+    try {
+      if (isMembershipFlow) {
         const result = await createBookingsBatch({
-          bookings: bookingsToCreate,
+          bookings: [bookingPayload],
         }).unwrap();
         createdBookings.push(...result.data.created);
         failures.push(
@@ -1090,24 +1122,25 @@ const CustomerBookings = ({
             kind: "booking" as const,
           })),
         );
-      } catch (error) {
-        const response = error as {
-          data?: { message?: string; error?: { message?: string } };
-        };
-        const message =
-          response.data?.message ||
-          response.data?.error?.message ||
-          "Booking could not be created.";
-        for (const booking of bookingsToCreate) {
-          failures.push({
-            date: booking.bookingDate,
-            message: /monthly booking plan limit/i.test(message)
-              ? "Booking could not be created. Please try again or contact support."
-              : message,
-            kind: "booking",
-          });
-        }
+      } else {
+        const result = await createBooking(bookingPayload).unwrap();
+        createdBookings.push(result.data);
       }
+    } catch (error) {
+      const response = error as {
+        data?: { message?: string; error?: { message?: string } };
+      };
+      const message =
+        response.data?.message ||
+        response.data?.error?.message ||
+        "Booking could not be created.";
+      failures.push({
+        date: bookingPayload.bookingDate,
+        message: /monthly booking plan limit/i.test(message)
+          ? "Booking could not be created. Please try again or contact support."
+          : message,
+        kind: "booking",
+      });
     }
 
     refetchBookings();
@@ -2429,6 +2462,14 @@ const CustomerBookings = ({
                           setForm((current) => ({
                             ...current,
                             paymentType,
+                            startDate:
+                              paymentType === "Individual"
+                                ? ""
+                                : current.startDate,
+                            endDate:
+                              paymentType === "Individual"
+                                ? ""
+                                : current.endDate,
                             membershipId:
                               paymentType === "Membership"
                                 ? current.membershipId
@@ -2550,64 +2591,89 @@ const CustomerBookings = ({
 
             <section className="space-y-4">
               <div className="border-b pb-2">
-                <Label>Wash date(s) *</Label>
+                <Label>
+                  {isMembershipFlow ? "Wash date range *" : "Wash date *"}
+                </Label>
                 <p className="mt-1 text-xs text-slate-500">
-                  Choose the same start and end date for a one-day wash. A
-                  date range schedules a wash for each available service day.
-                  Choose dates only; your society’s configured operating hours
-                  and available workers determine the service schedule.
+                  {isMembershipFlow
+                    ? "Choose a date range covered by your membership. Your society’s configured operating hours and available workers determine the service schedule."
+                    : "Choose one date, from today through the next 3 days. Your society’s configured operating hours and available workers determine the service schedule."}
                 </p>
               </div>
-              <div className="form-fields-grid grid gap-3 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="booking-start-date">Start date *</Label>
-                  <input
-                    id="booking-start-date"
-                    type="date"
-                    min={today()}
-                    value={form.startDate}
-                    onChange={(event) =>
-                      setForm((current) => {
-                        const maxEndDate = maxBookingEndDate(
-                          event.target.value,
-                        );
-                        return {
+              {isMembershipFlow ? (
+                <div className="form-fields-grid grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="booking-start-date">Start date *</Label>
+                    <input
+                      id="booking-start-date"
+                      type="date"
+                      min={today()}
+                      value={form.startDate}
+                      onChange={(event) =>
+                        setForm((current) => {
+                          const maxEndDate = maxBookingEndDate(
+                            event.target.value,
+                          );
+                          return {
+                            ...current,
+                            startDate: event.target.value,
+                            endDate:
+                              current.endDate &&
+                              (current.endDate < event.target.value ||
+                                (maxEndDate &&
+                                  current.endDate > maxEndDate))
+                                ? maxEndDate || event.target.value
+                                : current.endDate,
+                            paymentType: bookingMode ?? "Individual",
+                            membershipId: "",
+                          };
+                        })
+                      }
+                      className="h-10 w-full rounded-md border bg-background px-3"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="booking-end-date">End date *</Label>
+                    <input
+                      id="booking-end-date"
+                      type="date"
+                      min={form.startDate || today()}
+                      value={form.endDate}
+                      max={maxBookingEndDate(form.startDate)}
+                      onChange={(event) =>
+                        setForm((current) => ({
                           ...current,
-                          startDate: event.target.value,
-                          endDate:
-                            current.endDate &&
-                            (current.endDate < event.target.value ||
-                              (maxEndDate && current.endDate > maxEndDate))
-                              ? maxEndDate || event.target.value
-                              : current.endDate,
+                          endDate: event.target.value,
                           paymentType: bookingMode ?? "Individual",
                           membershipId: "",
-                        };
-                      })
-                    }
-                    className="h-10 w-full rounded-md border bg-background px-3"
-                  />
+                        }))
+                      }
+                      className="h-10 w-full rounded-md border bg-background px-3"
+                    />
+                  </div>
                 </div>
+              ) : (
                 <div className="space-y-2">
-                  <Label htmlFor="booking-end-date">End date *</Label>
+                  <Label htmlFor="booking-date">Booking date *</Label>
                   <input
-                    id="booking-end-date"
+                    id="booking-date"
                     type="date"
-                    min={form.startDate || today()}
-                    value={form.endDate}
-                    max={maxBookingEndDate(form.startDate)}
+                    min={today()}
+                    max={maxSingleWashBookingDate()}
+                    value={form.startDate}
                     onChange={(event) =>
                       setForm((current) => ({
                         ...current,
-                        endDate: event.target.value,
-                        paymentType: bookingMode ?? "Individual",
+                        startDate: event.target.value,
+                        endDate: "",
+                        paymentType: "Individual",
                         membershipId: "",
                       }))
                     }
                     className="h-10 w-full rounded-md border bg-background px-3"
                   />
                 </div>
-              </div>
+              )}
               <div className="space-y-3 rounded-lg border p-3">
                 <div className="space-y-1">
                   <Label htmlFor="booking-scheduling-preference">
@@ -2753,21 +2819,21 @@ const CustomerBookings = ({
                 type="button"
                 variant="outline"
                 onClick={closeForm}
-                disabled={createBatchState.isLoading}
+                disabled={isBookingMutationLoading}
               >
                 Cancel
               </Button>
               <Button
                 type="submit"
                 disabled={
-                  createBatchState.isLoading ||
+                  isBookingMutationLoading ||
                   verifiedCars.length === 0 ||
                   (!isMembershipFlow && services.length === 0) ||
                   (isMembershipFlow &&
                     (!selectedMembership || !membershipServiceId))
                 }
               >
-                {createBatchState.isLoading ? "Booking…" : "Confirm booking"}
+                {isBookingMutationLoading ? "Booking…" : "Confirm booking"}
               </Button>
             </DialogFooter>
           </form>

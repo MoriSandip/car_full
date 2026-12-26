@@ -100,6 +100,8 @@ export interface IBooking {
   serviceRecoveryHistory?: IServiceRecoveryRecord[];
 
   bookingDate: Date;
+  startDate?: Date;
+  endDate?: Date;
   bookingTime: string;
   schedulingPreference?: 'Any' | 'Window' | 'Fixed';
   preferredTimeStart?: string;

@@ -12,6 +12,7 @@ Audit the entire software and fix all forms/modules wherever a date-range option
 
 Audit all relevant modules and ensure the fix works consistently without breaking existing functionality.
 
+Done ---
 ------------
 
 Task 2 : 
@@ -24,7 +25,7 @@ Task 2 :
 - Disable all dates beyond the 3-day advance booking limit.
 - Keep date-range booking functionality unchanged for services that support multi-day bookings.
 - Do not modify any existing booking flow, business logic, APIs, UI, or other functionality except the specified date-selection and validation changes.
-
+Done
 --------------
 
 Task 3 :
@@ -464,6 +465,128 @@ Implement a **Delete Account** option in the Customer Mobile App.
 - Do not modify unrelated functionality.
 
 **Goal:** Customers can request account deletion from the mobile app while their historical data remains safely preserved on the server.
+
+--------------
+TASK 16
+### Offers & Ads – Admin Management & Customer Mobile App Integration
+
+Implement an Offers & Ads feature that allows Admin to publish promotional content and display it to customers through the Mobile App.
+
+**1. Admin Module – Offers & Ads Management**
+- Admin can add, edit, activate, deactivate and manage Offers & Ads.
+- Support promotional images, title, description and relevant offer details.
+- Only active and published Offers & Ads should be visible to customers.
+
+**2. Customer App – Offers & Ads Page**
+- Add an Offers & Ads page in the Customer Mobile App.
+- Display all active offers and advertisements published by Admin.
+- Highlight the Offers & Ads tab/page only when at least one active offer or advertisement is available.
+- If no active Offers & Ads exist, do not highlight the page.
+
+**3. Automatic Popup Modal**
+- When a customer opens the app, automatically display the available Offers & Ads in a popup modal.
+- Show each published advertisement only once per customer.
+- Once the customer closes or dismisses an advertisement, do not force-show that same advertisement again.
+- If Admin publishes a new advertisement, it should be eligible to appear once to the customer.
+- Allow customers to close the popup using a clearly visible Close (X) button.
+- Do not repeatedly show the same advertisement during app navigation or every time the app opens.
+
+**4. Customer Settings – Hide Offers & Ads**
+- Add a new toggle in Customer App Settings:
+  **Hide Offers & Ads**
+- Default: OFF.
+- When ON:
+  - Do not display automatic Offers & Ads popup modals.
+  - Hide promotional popup notifications for that customer.
+- When OFF:
+  - Allow eligible active advertisements to appear according to the once-per-customer display rules.
+- Save this preference in the backend against the customer's account so it persists across devices and sessions.
+
+**5. Backend Requirements**
+- Store advertisement details and active/inactive status.
+- Track which customer has already viewed or dismissed each advertisement.
+- Maintain individual customer visibility preferences.
+- Ensure popup display rules are enforced correctly.
+- Handle newly published advertisements independently of previously viewed advertisements.
+
+**Important Instructions:**
+- Implement across Admin Web and Customer Mobile App.
+- Use actual published advertisement data; do not hardcode content.
+- Preserve existing app navigation, authentication and business logic.
+- Do not show inactive, unpublished or expired advertisements.
+- Reuse existing UI components wherever possible.
+- Do not modify unrelated functionality.
+
+**Goal:** Admin can manage promotional campaigns, customers can discover active offers inside the app, advertisements appear automatically only once per customer, and customers have full control to hide promotional popups through Settings.
+
+-----------------
+TASK 17 :
+
+### Admin Module – Announcement & Notification Management
+
+Create a new **Notification / Announcement Management** page in the Admin Web Panel, allowing Admin to send announcements and notifications to Customers and Workers.
+
+**1. Admin – Create Announcement**
+
+Provide the following options:
+- Notification Title
+- Notification Description / Message
+- Recipient Type:
+  - All Users
+  - Customers Only
+  - Workers Only
+- Send Notification button.
+
+**2. Recipient Selection Logic**
+
+- **All Users:** Send the announcement to all active Customers and Workers.
+- **Customers Only:** Send the announcement exclusively to Customers.
+- **Workers Only:** Send the announcement exclusively to Workers.
+- Ensure Customers never receive Worker-specific announcements and vice versa.
+
+**3. Customer & Worker Apps**
+
+- Display received announcements in the existing Notification section.
+- Show notification title, complete description and sent date/time.
+- Maintain individual read/unread status for each recipient.
+- Users should see only notifications intended for their account and role.
+
+**4. Admin – Announcement History**
+
+- Display previously sent announcements in a list.
+- Show title, message, recipient type, sent date/time and delivery information.
+- Show recipient count and delivery status wherever supported.
+- Allow Admin to view announcement details.
+
+**5. Backend Requirements**
+- Implement proper recipient filtering using user IDs and roles.
+- Store announcements and recipient-wise notification records.
+- Ensure notification delivery and read/unread status are tracked individually.
+- Prevent duplicate delivery.
+- Use the existing notification infrastructure wherever possible.
+
+**Important Instructions:**
+- Implement Admin Web UI and backend integration.
+- Integrate with existing Customer and Worker notification systems.
+- Preserve existing booking-related notifications and notification triggers.
+- Do not mix Admin announcements with unrelated user notifications.
+- Do not modify existing business logic or unrelated functionality.
+
+**Goal:** Admin should be able to send one announcement to everyone or target Customers and Workers separately, with proper recipient control and delivery tracking.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

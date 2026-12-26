@@ -40,6 +40,8 @@ export type BookingNew = {
   complimentaryServiceId?: BookingReference;
   membershipId?: BookingReference;
   bookingDate: string;
+  startDate?: string;
+  endDate?: string;
   bookingTime: string;
   schedulingPreference?: "Any" | "Window" | "Fixed";
   preferredTimeStart?: string;
@@ -128,6 +130,8 @@ export type BookingPayload = {
   slotId?: string;
   membershipId?: string;
   bookingDate: string;
+  startDate?: string;
+  endDate?: string;
   bookingTime?: string;
   schedulingPreference?: "Any" | "Window" | "Fixed";
   preferredTimeStart?: string;

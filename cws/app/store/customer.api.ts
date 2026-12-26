@@ -220,6 +220,8 @@ export type CustomerBookingPayload = {
   serviceId: string;
   slotId?: string;
   bookingDate: string;
+  startDate?: string;
+  endDate?: string;
   bookingTime?: string;
   schedulingPreference?: 'Any' | 'Window' | 'Fixed';
   preferredTimeStart?: string;

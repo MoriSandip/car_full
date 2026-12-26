@@ -82,6 +82,12 @@ const bookingSchema = new Schema<IBooking>(
       type: Date,
       required: true,
     },
+    startDate: {
+      type: Date,
+    },
+    endDate: {
+      type: Date,
+    },
     bookingTime: {
       type: String,
       required: true,

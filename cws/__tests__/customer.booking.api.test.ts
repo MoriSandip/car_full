@@ -349,19 +349,18 @@ describe('customer booking API', () => {
       ),
     );
 
-    const bookings: CustomerBookingPayload[] = Array.from(
-      { length: 20 },
-      (_, index) => ({
-        societyId: '507f1f77bcf86cd799439011',
-        flatId: '507f1f77bcf86cd799439012',
-        carId: '507f1f77bcf86cd799439013',
-        serviceId: '507f1f77bcf86cd799439014',
-        slotId: '507f1f77bcf86cd799439015',
-        bookingDate: `2026-11-${String(index + 1).padStart(2, '0')}`,
-        bookingTime: '09:30',
-        paymentType: 'Individual',
-      }),
-    );
+    const booking: CustomerBookingPayload = {
+      societyId: '507f1f77bcf86cd799439011',
+      flatId: '507f1f77bcf86cd799439012',
+      carId: '507f1f77bcf86cd799439013',
+      serviceId: '507f1f77bcf86cd799439014',
+      bookingDate: '2026-11-01',
+      startDate: '2026-11-01',
+      endDate: '2026-11-20',
+      bookingTime: '09:30',
+      paymentType: 'Individual',
+    };
+    const bookings = [booking];
 
     await store
       .dispatch(

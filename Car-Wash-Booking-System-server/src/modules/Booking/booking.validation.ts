@@ -13,6 +13,8 @@ const createBody = z
     membershipId: objectId.optional(),
 
     bookingDate: z.coerce.date(),
+    startDate: z.coerce.date().optional(),
+    endDate: z.coerce.date().optional(),
     bookingTime: z
       .string()
       .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be HH:mm')
@@ -26,6 +28,32 @@ const createBody = z
     remarks: z.string().trim().max(1000).optional(),
   })
   .superRefine((value, ctx) => {
+    if (Boolean(value.startDate) !== Boolean(value.endDate)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['endDate'],
+        message: 'A booking date range requires both startDate and endDate',
+      });
+    } else if (value.startDate && value.endDate) {
+      if (value.startDate > value.endDate) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['endDate'],
+          message: 'The end date must be on or after the start date',
+        });
+      }
+      if (
+        value.bookingDate < value.startDate ||
+        value.bookingDate > value.endDate
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['bookingDate'],
+          message: 'The booking date must fall within the selected date range',
+        });
+      }
+    }
+
     const preference =
       value.schedulingPreference ?? (value.bookingTime ? 'Fixed' : 'Any');
     if (preference === 'Window') {
@@ -119,7 +147,7 @@ export const createBookingValidationSchema = z.object({
 
 export const createBookingsBatchValidationSchema = z.object({
   body: z.object({
-    bookings: z.array(createBody).min(1),
+    bookings: z.array(createBody).min(1).max(1),
   }),
 });
 

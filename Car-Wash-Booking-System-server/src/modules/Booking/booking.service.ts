@@ -41,7 +41,10 @@ import {
   isDateWithinRanges,
   WORKER_ASSIGNMENT_RESPONSE_WINDOW_MS,
 } from './bookingAssignment.utils';
-import { generateOperatingTimeSlots } from './bookingAvailability.utils';
+import {
+  generateOperatingTimeSlots,
+  isWithinSingleWashAdvanceWindow,
+} from './bookingAvailability.utils';
 import {
   getBookingOperationsBlockReason,
   getLocationServicePrice,
@@ -2104,20 +2107,59 @@ const createBooking = async (data: any) => {
   if (Number.isNaN(bookingDate.getTime())) {
     throw new Error('Invalid booking date');
   }
-  const startOfBookingDate = new Date(bookingDate);
-  startOfBookingDate.setUTCHours(0, 0, 0, 0);
-  const endOfBookingDate = new Date(startOfBookingDate);
-  endOfBookingDate.setUTCDate(endOfBookingDate.getUTCDate() + 1);
+  const rangeStartDate = new Date(data.startDate ?? bookingDate);
+  const rangeEndDate = new Date(data.endDate ?? bookingDate);
+  if (
+    Number.isNaN(rangeStartDate.getTime()) ||
+    Number.isNaN(rangeEndDate.getTime()) ||
+    rangeStartDate > rangeEndDate ||
+    bookingDate < rangeStartDate ||
+    bookingDate > rangeEndDate
+  ) {
+    throw new Error('Invalid booking date range');
+  }
+  if (data.customerId && data.paymentType === 'Individual') {
+    if (
+      rangeStartDate.toISOString().slice(0, 10) !==
+      rangeEndDate.toISOString().slice(0, 10)
+    ) {
+      throw new AppError(400, 'Single-wash bookings must be for one day.');
+    }
+    if (!isWithinSingleWashAdvanceWindow(bookingDate)) {
+      throw new AppError(
+        400,
+        'Single-wash bookings are available from today through the next three days.',
+      );
+    }
+  }
+  const startOfBookingRange = new Date(rangeStartDate);
+  startOfBookingRange.setUTCHours(0, 0, 0, 0);
+  const endOfBookingRange = new Date(rangeEndDate);
+  endOfBookingRange.setUTCHours(0, 0, 0, 0);
+  endOfBookingRange.setUTCDate(endOfBookingRange.getUTCDate() + 1);
   const duplicateBooking = await Booking.exists({
     customerId: data.customerId,
     carId: data.carId,
-    bookingDate: { $gte: startOfBookingDate, $lt: endOfBookingDate },
     status: { $ne: 'Cancelled' },
     isDeleted: false,
+    $or: [
+      {
+        startDate: { $lt: endOfBookingRange },
+        endDate: { $gte: startOfBookingRange },
+      },
+      {
+        bookingDate: {
+          $gte: startOfBookingRange,
+          $lt: endOfBookingRange,
+        },
+      },
+    ],
   });
   if (duplicateBooking) {
     throw new Error(
-      'You already have a booking for this car on the selected date',
+      data.startDate || data.endDate
+        ? 'You already have a booking for this car during the selected date range'
+        : 'You already have a booking for this car on the selected date',
     );
   }
   const bookingSettings = await validateConfiguredBookingWindow(
@@ -2168,6 +2210,9 @@ const createBooking = async (data: any) => {
   const baseBooking = {
     ...data,
     bookingDate,
+    ...(data.startDate && data.endDate
+      ? { startDate: rangeStartDate, endDate: rangeEndDate }
+      : {}),
     bookingTime,
     schedulingPreference,
     ...(preferredTimeStart ? { preferredTimeStart } : {}),
@@ -2187,8 +2232,8 @@ const createBooking = async (data: any) => {
       status: 'Active',
       paymentStatus: 'Paid',
       isDeleted: false,
-      startDate: { $lte: bookingDate },
-      endDate: { $gte: bookingDate },
+      startDate: { $lte: rangeStartDate },
+      endDate: { $gte: rangeEndDate },
     });
 
     if (!membership) {

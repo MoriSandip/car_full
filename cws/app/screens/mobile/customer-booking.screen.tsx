@@ -23,6 +23,7 @@ import {
 } from '../../components/mobile/ui';
 import {BottomSheet} from '../../components/bottomSheet/BottomSheet';
 import {
+  useCreateCustomerBookingMutation,
   useCreateCustomerBookingsBatchMutation,
   useGetAvailableSlotsQuery,
   useGetMyCarsQuery,
@@ -49,6 +50,11 @@ const localDate = (date: Date) =>
     2,
     '0',
   )}-${String(date.getDate()).padStart(2, '0')}`;
+
+const addLocalDays = (dateKey: string, days: number) => {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  return localDate(new Date(year, month - 1, day + days));
+};
 
 const monthLabel = (date: Date) =>
   date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
@@ -203,8 +209,13 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
   const availabilityFrom = startDate || from;
   const availabilityTo = endDate || startDate || to;
   const dateRange = useMemo(
-    () => inclusiveBookingDates(startDate, endDate),
-    [startDate, endDate],
+    () =>
+      paymentType === 'Individual'
+        ? startDate
+          ? [startDate]
+          : []
+        : inclusiveBookingDates(startDate, endDate),
+    [endDate, paymentType, startDate],
   );
   const membershipsForDates = useMemo(() => {
     if (!selectedCar || dateRange.length === 0) return [];
@@ -283,6 +294,8 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
     : '';
   const [createBookingsBatch, bookingState] =
     useCreateCustomerBookingsBatchMutation();
+  const [createBooking, singleBookingState] =
+    useCreateCustomerBookingMutation();
 
   const calendarCells = useMemo(() => {
     const year = month.getFullYear();
@@ -317,8 +330,23 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
       }
     } else if (step === 'schedule') {
       errorKeys = ['startDate', 'endDate', 'timePreference'];
-      if (!startDate) errors.startDate = 'Choose a start date.';
-      if (!endDate) errors.endDate = 'Choose an end date.';
+      if (!startDate) {
+        errors.startDate =
+          paymentType === 'Individual'
+            ? 'Choose a booking date.'
+            : 'Choose a start date.';
+      }
+      if (paymentType === 'Membership' && !endDate) {
+        errors.endDate = 'Choose an end date.';
+      }
+      if (
+        paymentType === 'Individual' &&
+        startDate &&
+        (startDate < today || startDate > addLocalDays(today, 3))
+      ) {
+        errors.startDate =
+          'Single Wash bookings are available only from today through the next 3 days.';
+      }
       if (
         schedulingPreference === 'Fixed' &&
         !/^([01]\d|2[0-3]):[0-5]\d$/.test(preferredTimeStart)
@@ -334,7 +362,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
         errors.timePreference =
           'Enter a valid availability window with an end after its start.';
       }
-      if (dateRange.length > 31) {
+      if (paymentType === 'Membership' && dateRange.length > 31) {
         errors.endDate = 'Choose a date range of at most 31 days.';
       }
     } else {
@@ -391,12 +419,19 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
       }
     }
     if (slotsQuery.isFetching) {
-      setError('Wait for date-range availability to finish loading.');
+      setError(
+        paymentType === 'Individual'
+          ? 'Wait for booking-date availability to finish loading.'
+          : 'Wait for date-range availability to finish loading.',
+      );
       return;
     }
     if (chosenBookings.length === 0) {
       setFieldErrors({
-        endDate: 'Choose a date range with service hours available.',
+        [paymentType === 'Individual' ? 'startDate' : 'endDate']:
+          paymentType === 'Individual'
+            ? 'Choose a date with service hours available.'
+            : 'Choose a date range with service hours available.',
       });
       return;
     }
@@ -422,13 +457,14 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
     const bookingFailures: string[] = [];
     const checkoutFailures: string[] = [];
     try {
-      const result = await createBookingsBatch({
-        bookings: chosenBookings.map(date => ({
+      const bookingPayload = {
           societyId,
           flatId,
           carId: selectedCar._id,
           serviceId: bookingServiceId,
-          bookingDate: date,
+          bookingDate:
+            paymentType === 'Individual' ? startDate : chosenBookings[0],
+          ...(paymentType === 'Membership' ? {startDate, endDate} : {}),
           schedulingPreference,
           ...(schedulingPreference !== 'Any'
             ? {preferredTimeStart}
@@ -445,18 +481,25 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
             ? { membershipId: selectedMembership._id }
             : {}),
           remarks: entryInstructions.trim(),
-        })),
-      }).unwrap();
-      createdBookings = result.data.created;
-      bookingFailures.push(
-        ...result.data.failures.map(
-          failure => `${failure.bookingDate}: ${failure.message}`,
-        ),
-      );
+        };
+      if (paymentType === 'Individual') {
+        const result = await createBooking(bookingPayload).unwrap();
+        createdBookings = [result.data];
+      } else {
+        const result = await createBookingsBatch({
+          bookings: [bookingPayload],
+        }).unwrap();
+        createdBookings = result.data.created;
+        bookingFailures.push(
+          ...result.data.failures.map(
+            failure => `${failure.bookingDate}: ${failure.message}`,
+          ),
+        );
+      }
     } catch (requestError) {
       const message = errorText(requestError);
       bookingFailures.push(
-        ...chosenBookings.map(date => `${date}: ${message}`),
+        `${paymentType === 'Individual' ? startDate : chosenBookings[0]}: ${message}`,
       );
     }
 
@@ -882,7 +925,14 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
         <>
       <View style={styles.section}>
         <View style={styles.stepHeader}>
-          <StepHeading step="03" title="Select a date range" />
+          <StepHeading
+            step="03"
+            title={
+              paymentType === 'Individual'
+                ? 'Select a booking date'
+                : 'Select a date range'
+            }
+          />
           {slotsQuery.isFetching ? (
             <MotionAwareActivityIndicator
               size="small"
@@ -893,7 +943,9 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
         </View>
         <View style={styles.calendarCard}>
           <View style={styles.fieldLabelRow}>
-            <Text style={styles.fieldLabel}>DATE RANGE</Text>
+            <Text style={styles.fieldLabel}>
+              {paymentType === 'Individual' ? 'BOOKING DATE' : 'DATE RANGE'}
+            </Text>
             <Text style={styles.fieldHint}>Required</Text>
           </View>
           <View style={styles.monthHeader}>
@@ -933,9 +985,16 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
               const isPast = date < today;
               const isRangeEndpoint = date === startDate || date === endDate;
               const isInRange =
-                Boolean(endDate) && date > startDate && date < endDate;
+                paymentType === 'Membership' &&
+                Boolean(endDate) &&
+                date > startDate &&
+                date < endDate;
               const hasSlots = datesWithSlots.has(date);
-              const enabled = Boolean(serviceId) && !isPast;
+              const beyondSingleWashLimit =
+                paymentType === 'Individual' &&
+                date > addLocalDays(today, 3);
+              const enabled =
+                Boolean(serviceId) && !isPast && !beyondSingleWashLimit;
               return (
                 <TouchableOpacity
                   key={date}
@@ -949,7 +1008,10 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
                     disabled: !enabled,
                   }}
                   onPress={() => {
-                    if (!startDate || endDate) {
+                    if (paymentType === 'Individual') {
+                      setStartDate(date);
+                      setEndDate('');
+                    } else if (!startDate || endDate) {
                       setStartDate(date);
                       setEndDate('');
                     } else if (date >= startDate) {
@@ -992,8 +1054,9 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
             })}
           </View>
           <Text style={styles.legend}>
-            Tap a start date, then an end date. Green dots indicate dates with
-            service hours.
+            {paymentType === 'Individual'
+              ? 'Choose one date, from today through the next 3 days. Green dots indicate dates with service hours.'
+              : 'Tap a start date, then an end date. Green dots indicate dates with service hours.'}
           </Text>
           <FormFieldError
             message={fieldErrors.startDate || fieldErrors.endDate}
@@ -1002,9 +1065,11 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
             <View style={styles.rangeLabel}>
               <Feather name="calendar" size={15} color={colors.primaryDark} />
               <Text style={styles.rangeLabel}>
-                {endDate
-                  ? `Selected: ${startDate} – ${endDate}`
-                  : `Start: ${startDate} · Choose an end date`}
+                {paymentType === 'Individual'
+                  ? `Selected date: ${startDate}`
+                  : endDate
+                    ? `Selected: ${startDate} – ${endDate}`
+                    : `Start: ${startDate} · Choose an end date`}
               </Text>
             </View>
           ) : null}
@@ -1024,7 +1089,11 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
                 });
               }}
             >
-              <Text style={styles.clearRange}>Clear date range</Text>
+              <Text style={styles.clearRange}>
+                {paymentType === 'Individual'
+                  ? 'Clear booking date'
+                  : 'Clear date range'}
+              </Text>
             </TouchableOpacity>
           ) : null}
         </View>
@@ -1128,8 +1197,14 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
         <StepHeading step="05" title="Service schedule" />
         {operationsNotice ? <InfoMessage text={operationsNotice} /> : null}
         {!startDate ? (
-          <InfoMessage text="Select a start and end date. The service time is scheduled within the operating hours configured for your society." />
-        ) : !endDate ? (
+          <InfoMessage
+            text={
+              paymentType === 'Individual'
+                ? 'Select one booking date. The service time is scheduled within your society’s operating hours.'
+                : 'Select a start and end date. The service time is scheduled within the operating hours configured for your society.'
+            }
+          />
+        ) : paymentType === 'Membership' && !endDate ? (
           <InfoMessage text="Choose an end date to check which dates have service hours." />
         ) : slotsQuery.isFetching ? (
           <LoadingMessage text="Checking service hours for the selected date range..." />
@@ -1213,7 +1288,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
           }
         />
         {bookingMode === 'Individual' ? (
-          <InfoMessage text="Each selected date is booked and paid for individually." />
+          <InfoMessage text="This single wash is booked and paid for individually." />
         ) : null}
         {paymentType === 'Membership' ? (
           membershipsQuery.isLoading ? (
@@ -1341,9 +1416,13 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
             ? 'Continue to schedule'
             : bookingStep === 'schedule'
               ? 'Continue to payment'
-              : bookingState.isLoading || isSubmitting
-                ? 'Booking selected dates...'
-                : 'Confirm range booking'
+              : bookingState.isLoading ||
+                singleBookingState.isLoading ||
+                isSubmitting
+                ? 'Booking...'
+                : paymentType === 'Individual'
+                  ? 'Confirm single wash booking'
+                  : 'Confirm range booking'
         }
         onPress={() => {
           if (bookingStep === 'details') {
@@ -1356,7 +1435,9 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
         }}
         disabled={
           bookingStep === 'payment' &&
-          (bookingState.isLoading || isSubmitting)
+          (bookingState.isLoading ||
+            singleBookingState.isLoading ||
+            isSubmitting)
         }
       />
             </ScrollView>

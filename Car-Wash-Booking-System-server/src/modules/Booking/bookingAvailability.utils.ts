@@ -10,6 +10,39 @@ export type TAvailableSlot = {
   isVirtual?: boolean;
 };
 
+export const isWithinSingleWashAdvanceWindow = (
+  bookingDate: Date,
+  now = new Date(),
+) => {
+  if (
+    Number.isNaN(bookingDate.getTime()) ||
+    Number.isNaN(now.getTime())
+  ) {
+    return false;
+  }
+
+  const indiaDateKey = (date: Date) => {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(date);
+    const part = (type: 'year' | 'month' | 'day') =>
+      parts.find((item) => item.type === type)?.value ?? '';
+    return `${part('year')}-${part('month')}-${part('day')}`;
+  };
+  const todayKey = indiaDateKey(now);
+  const latestDate = new Date(`${todayKey}T00:00:00.000Z`);
+  latestDate.setUTCDate(latestDate.getUTCDate() + 3);
+  const bookingDateKey = bookingDate.toISOString().slice(0, 10);
+
+  return (
+    bookingDateKey >= todayKey &&
+    bookingDateKey <= latestDate.toISOString().slice(0, 10)
+  );
+};
+
 const minutesFromClock = (time: string) => {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return null;
   const [hours, minutes] = time.split(':').map(Number);

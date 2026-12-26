@@ -54,6 +54,8 @@ test('accepts a customer-selected booking time without an admin-created slot', (
 
   assert.equal(parsed.body.bookingTime, '13:45');
   assert.equal(parsed.body.slotId, undefined);
+  assert.equal(parsed.body.startDate, undefined);
+  assert.equal(parsed.body.endDate, undefined);
 });
 
 test('validates bulk worker assignment date ranges', () => {
@@ -212,16 +214,62 @@ test('continues validating a legacy slot reference when one is supplied', () => 
   );
 });
 
-test('validates all booking entries in a date-range request', () => {
+test('validates one booking entry with date-range bounds', () => {
   const parsed = createBookingsBatchValidationSchema.parse({
-    body: { bookings: [individualBooking, { ...individualBooking, bookingDate: '2030-07-13' }] },
+    body: {
+      bookings: [
+        {
+          ...individualBooking,
+          startDate: '2030-07-12',
+          endDate: '2030-07-13',
+        },
+      ],
+    },
   });
-  assert.equal(parsed.body.bookings.length, 2);
+  assert.equal(parsed.body.bookings.length, 1);
+  assert.equal(
+    parsed.body.bookings[0].startDate?.toISOString(),
+    '2030-07-12T00:00:00.000Z',
+  );
+  assert.equal(
+    parsed.body.bookings[0].endDate?.toISOString(),
+    '2030-07-13T00:00:00.000Z',
+  );
+  assert.throws(() =>
+    createBookingsBatchValidationSchema.parse({
+      body: {
+        bookings: [
+          parsed.body.bookings[0],
+          {
+            ...parsed.body.bookings[0],
+            bookingDate: new Date('2030-07-13T00:00:00.000Z'),
+          },
+        ],
+      },
+    }),
+  );
   assert.throws(() =>
     createBookingsBatchValidationSchema.parse({
       body: { bookings: [] },
     }),
   );
+});
+
+test('rejects invalid booking range bounds and booking dates outside the range', () => {
+  for (const range of [
+    { startDate: '2030-07-12' },
+    { startDate: '2030-07-14', endDate: '2030-07-13' },
+    { startDate: '2030-07-12', endDate: '2030-07-13', bookingDate: '2030-07-14' },
+  ]) {
+    assert.equal(
+      createBookingsBatchValidationSchema.safeParse({
+        body: {
+          bookings: [{ ...individualBooking, ...range }],
+        },
+      }).success,
+      false,
+    );
+  }
 });
 
 test('accepts UPI as an individual booking payment method', () => {

@@ -11,6 +11,7 @@ import {
   RefreshCw,
   XCircle,
   WalletCards,
+  ChevronDown,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -99,6 +100,16 @@ type BookingForm = {
   remarks: string;
 };
 
+type MembershipBookingGroup = {
+  id: string;
+  name: string;
+  bookings: AnyRecord[];
+};
+
+type BookingTableRow =
+  | { kind: "customer"; group: MembershipBookingGroup }
+  | { kind: "booking"; booking: AnyRecord; index: number };
+
 const initialForm: BookingForm = {
   societyId: "",
   flatId: "",
@@ -185,6 +196,45 @@ const labelOf = (item: AnyRecord, keys: string[]): string => {
   }
 
   return idOf(item) || "Unnamed";
+};
+
+const groupMembershipBookings = (
+  bookings: AnyRecord[],
+): MembershipBookingGroup[] => {
+  const groups = new Map<string, MembershipBookingGroup>();
+
+  bookings.forEach((booking, index) => {
+    const customer =
+      booking.customerId && typeof booking.customerId === "object"
+        ? booking.customerId
+        : {};
+    const car =
+      booking.carId && typeof booking.carId === "object"
+        ? booking.carId
+        : {};
+    const customerId = relationId(booking, ["customerId", "customer"]);
+    const ownerEmail = String(car.ownerEmail ?? "").trim().toLowerCase();
+    const ownerName = String(car.ownerName ?? car.customerName ?? "").trim();
+    const name =
+      String(customer.name ?? customer.fullName ?? customer.email ?? "").trim() ||
+      ownerName ||
+      ownerEmail ||
+      (customerId ? `Customer ${customerId}` : "Customer details unavailable");
+    const id = customerId
+      ? `customer:${customerId}`
+      : ownerEmail
+        ? `email:${ownerEmail}`
+        : ownerName
+          ? `name:${ownerName.toLowerCase()}`
+          : `booking:${idOf(booking) || index}`;
+    const group = groups.get(id) ?? { id, name, bookings: [] };
+    group.bookings.push(booking);
+    groups.set(id, group);
+  });
+
+  return Array.from(groups.values()).sort((left, right) =>
+    left.name.localeCompare(right.name),
+  );
 };
 
 const errorMessage = (error: unknown, fallback: string): string => {
@@ -329,6 +379,13 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
   const [selectedBooking, setSelectedBooking] =
     useState<AnyRecord | null>(null);
   const [actionError, setActionError] = useState("");
+  const [expandedMembershipGroups, setExpandedMembershipGroups] = useState<
+    Record<string, boolean>
+  >({});
+  const [membershipBookings, setMembershipBookings] = useState<AnyRecord[]>([]);
+  const [membershipBookingsLoading, setMembershipBookingsLoading] =
+    useState(false);
+  const [membershipBookingsError, setMembershipBookingsError] = useState("");
 
   useEffect(() => {
     if (flow === "complimentary") setComplimentaryOpen(true);
@@ -336,6 +393,7 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
 
   const {
     data: bookingResponse,
+    currentData: currentBookingResponse,
     isLoading,
     isFetching,
     isError,
@@ -349,11 +407,85 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
         : flow === "membership"
           ? "Membership"
           : undefined,
-    page,
-    limit: pageSize,
+    page: flow === "membership" ? 1 : page,
+    limit: flow === "membership" ? 100 : pageSize,
     sortBy,
     sortOrder,
   });
+
+  useEffect(() => {
+    if (flow !== "membership") {
+      setMembershipBookings([]);
+      setMembershipBookingsError("");
+      setMembershipBookingsLoading(false);
+      return;
+    }
+
+    if (!currentBookingResponse) {
+      setMembershipBookings([]);
+      setMembershipBookingsError("");
+      setMembershipBookingsLoading(true);
+      return;
+    }
+
+    let isCurrent = true;
+    setMembershipBookings([]);
+    setMembershipBookingsError("");
+    setMembershipBookingsLoading(true);
+
+    const filters = {
+      searchTerm,
+      status: statusFilter === "All" ? undefined : statusFilter,
+      paymentType: "Membership",
+      limit: 100,
+      sortBy,
+      sortOrder,
+    };
+
+    const loadMembershipBookings = async () => {
+      try {
+        const allBookings = getArray(currentBookingResponse);
+        const firstPageResponse = currentBookingResponse as AnyRecord;
+        const firstPageMeta =
+          firstPageResponse.meta ?? firstPageResponse.data?.meta ?? {};
+        const pageCount = Math.max(
+          1,
+          Number(firstPageMeta.totalPage ?? firstPageMeta.totalPages ?? 1),
+        );
+
+        for (let bookingPage = 2; bookingPage <= pageCount; bookingPage += 1) {
+          const response = await fetchBookings({
+            ...filters,
+            page: bookingPage,
+          }).unwrap();
+          allBookings.push(...getArray(response));
+        }
+
+        if (isCurrent) setMembershipBookings(allBookings);
+      } catch (error: unknown) {
+        if (isCurrent) {
+          setMembershipBookingsError(
+            errorMessage(error, "Unable to load customer booking groups."),
+          );
+        }
+      } finally {
+        if (isCurrent) setMembershipBookingsLoading(false);
+      }
+    };
+
+    void loadMembershipBookings();
+    return () => {
+      isCurrent = false;
+    };
+  }, [
+    currentBookingResponse,
+    fetchBookings,
+    flow,
+    searchTerm,
+    sortBy,
+    sortOrder,
+    statusFilter,
+  ]);
 
   const { data: societyResponse, isLoading: societiesLoading } =
     useGetSocietiesQuery();
@@ -462,6 +594,40 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
     () => getArray(bookingResponse),
     [bookingResponse],
   );
+  const membershipGroups = useMemo(() => {
+    if (flow !== "membership") return [];
+    return groupMembershipBookings(membershipBookings);
+  }, [flow, membershipBookings]);
+  const bookingTableRows = useMemo<BookingTableRow[]>(() => {
+    if (flow !== "membership") {
+      return bookings.map((booking, index) => ({
+        kind: "booking",
+        booking,
+        index,
+      }));
+    }
+
+    const firstCustomer = (page - 1) * pageSize;
+    return membershipGroups
+      .slice(firstCustomer, firstCustomer + pageSize)
+      .flatMap((group) => [
+        { kind: "customer" as const, group },
+        ...(expandedMembershipGroups[group.id]
+          ? group.bookings.map((booking, index) => ({
+              kind: "booking" as const,
+              booking,
+              index,
+            }))
+          : []),
+      ]);
+  }, [
+    bookings,
+    expandedMembershipGroups,
+    flow,
+    membershipGroups,
+    page,
+    pageSize,
+  ]);
   const bookingRangeCards = useMemo(() => {
     const sorted = [...bookings].sort((left, right) => {
       const leftKey = [
@@ -655,9 +821,9 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
               Number(selectedMembership.reservedWashes ?? 0),
           )
         : 0;
-      if (remainingWashes < datesToBook.length) {
+      if (remainingWashes < 1) {
         setActionError(
-          `This membership has ${remainingWashes} wash${remainingWashes === 1 ? "" : "es"} remaining, but ${datesToBook.length} selected date${datesToBook.length === 1 ? "" : "s"} still need booking. No bookings were created.`,
+          `This membership has ${remainingWashes} washes remaining, but this date range requires one available wash. No booking was created.`,
         );
         return;
       }
@@ -670,7 +836,7 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
     setIsCreatingDateRange(true);
     try {
       const result = await createBookingsBatch({
-        bookings: datesToBook.map((date) => ({
+        bookings: [{
           societyId: form.societyId,
           flatId: form.flatId,
           carId: form.carId,
@@ -679,14 +845,16 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
             form.paymentType === "Membership"
               ? form.membershipId
               : undefined,
-          bookingDate: date,
+          bookingDate: datesToBook[0],
+          startDate: form.startDate,
+          endDate: form.endDate,
           bookingTime: form.bookingTime,
           paymentType: form.paymentType,
           remarks: form.remarks.trim(),
-        })),
+        }],
       }).unwrap();
-      for (const booking of result.data.created) {
-        createdDates.add(booking.bookingDate.slice(0, 10));
+      if (result.data.created.length > 0) {
+        bookingDates.forEach((date) => createdDates.add(date));
       }
       newlyCreated = result.data.created.length;
       failedDates.push(
@@ -698,7 +866,7 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
 
       setCreatedBookingDates(Array.from(createdDates));
       const summary = {
-        created: createdDates.size,
+        created: newlyCreated,
         skipped: 0,
         failed: failedDates.length,
       };
@@ -1359,8 +1527,71 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
                         No bookings found.
                       </TableCell>
                     </TableRow>
+                  ) : flow === "membership" && membershipBookingsLoading ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={12}
+                        className="h-24 text-center text-muted-foreground"
+                      >
+                        Loading customer booking groups...
+                      </TableCell>
+                    </TableRow>
+                  ) : flow === "membership" && membershipBookingsError ? (
+                    <TableRow>
+                      <TableCell colSpan={12} className="h-24 text-center">
+                        <p className="mb-2 text-sm text-red-600">
+                          Failed to load customer booking groups:{" "}
+                          {membershipBookingsError}
+                        </p>
+                        <Button variant="outline" onClick={() => void refetch()}>
+                          Try Again
+                        </Button>
+                      </TableCell>
+                    </TableRow>
                   ) : (
-                    bookings.map((booking, index) => {
+                    bookingTableRows.map((row, index) => {
+                      if (row.kind === "customer") {
+                        const expanded = Boolean(
+                          expandedMembershipGroups[row.group.id],
+                        );
+
+                        return (
+                          <TableRow
+                            key={`customer-${row.group.id}`}
+                            className="bg-muted/40"
+                          >
+                            <TableCell colSpan={12} className="p-0">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                className="h-auto w-full justify-start gap-3 rounded-none py-3 text-left"
+                                aria-expanded={expanded}
+                                onClick={() =>
+                                  setExpandedMembershipGroups((current) => ({
+                                    ...current,
+                                    [row.group.id]: !current[row.group.id],
+                                  }))
+                                }
+                              >
+                                <ChevronDown
+                                  className={`h-4 w-4 transition-transform ${
+                                    expanded ? "" : "-rotate-90"
+                                  }`}
+                                />
+                                <span className="font-semibold">
+                                  {row.group.name}
+                                </span>
+                                <span className="text-sm text-muted-foreground">
+                                  {row.group.bookings.length} booking
+                                  {row.group.bookings.length === 1 ? "" : "s"}
+                                </span>
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      }
+
+                      const booking = row.booking;
                       const bookingId = idOf(booking);
 
                       return (
@@ -1633,12 +1864,18 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
           )}
 
           <ListPagination
-            page={Number(meta.page ?? page)}
-            totalPages={totalPages}
-            totalItems={totalRecords}
+            page={flow === "membership" ? page : Number(meta.page ?? page)}
+            totalPages={
+              flow === "membership"
+                ? Math.max(1, Math.ceil(membershipGroups.length / pageSize))
+                : totalPages
+            }
+            totalItems={
+              flow === "membership" ? membershipGroups.length : totalRecords
+            }
             pageSize={pageSize}
             isLoading={isFetching}
-            itemLabel="bookings"
+            itemLabel={flow === "membership" ? "customers" : "bookings"}
             onPageChange={setPage}
           />
         </CardContent>

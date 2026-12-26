@@ -3,6 +3,7 @@ import ReactTestRenderer from 'react-test-renderer';
 import {Text} from 'react-native';
 import CustomerBookingScreen from '../app/screens/mobile/customer-booking.screen';
 import {
+  useCreateCustomerBookingMutation,
   useCreateCustomerBookingsBatchMutation,
   useGetAvailableSlotsQuery,
   useGetMyCarsQuery,
@@ -106,6 +107,7 @@ jest.mock('../app/components/mobile/motion', () => ({
 }));
 jest.mock('../app/components/mobile/motion-aware-activity-indicator', () => 'ActivityIndicator');
 jest.mock('../app/store/customer.api', () => ({
+  useCreateCustomerBookingMutation: jest.fn(),
   useCreateCustomerBookingsBatchMutation: jest.fn(),
   useGetAvailableSlotsQuery: jest.fn(),
   useGetMyCarsQuery: jest.fn(),
@@ -153,6 +155,10 @@ const mockBookingQueries = () => {
     refetch: jest.fn(),
   });
   (useCreateCustomerBookingsBatchMutation as jest.Mock).mockReturnValue([
+    jest.fn(),
+    {isLoading: false},
+  ]);
+  (useCreateCustomerBookingMutation as jest.Mock).mockReturnValue([
     jest.fn(),
     {isLoading: false},
   ]);
