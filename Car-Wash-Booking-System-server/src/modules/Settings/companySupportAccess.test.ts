@@ -112,6 +112,10 @@ test("company feature mapping covers shared customer, worker, and admin module r
   assert.deepEqual(companyFeaturesForPath("/api/v1/settings/app"), [
     "adminSettings",
   ]);
+  assert.deepEqual(
+    companyFeaturesForPath("/api/v1/notifications/announcements"),
+    ["announcements"],
+  );
   assert.deepEqual(companyFeaturesForPath("/api/v1/complaints"), [
     "support",
     "complaints",
@@ -151,6 +155,18 @@ test("company feature overrides cannot enable modules excluded from the subscrip
       { ...defaultCompanyFeatures(), locationBasedAttendance: true },
       { ...defaultCompanyFeatures(), locationBasedAttendance: false },
     ).locationBasedAttendance,
+    false,
+  );
+});
+
+test("announcement access remains enabled for existing companies unless explicitly disabled", () => {
+  assert.equal(defaultCompanyFeatures().announcements, true);
+  assert.equal(
+    companyFeaturesWithDefaults({ bookings: false }).announcements,
+    true,
+  );
+  assert.equal(
+    companyFeaturesWithDefaults({ announcements: false }).announcements,
     false,
   );
 });
@@ -200,10 +216,23 @@ test("core company CRUD and support routes map to Admin role permissions", () =>
     ["/api/v1/bookings", "bookings"],
     ["/api/v1/plans", "memberships"],
     ["/api/v1/complimentary-wash-services", "services"],
+    ["/api/v1/notifications/announcements", "announcements"],
   ] as const;
   for (const [path, module] of adminModules) {
     assert.equal(adminPermissionForPath(path), module);
   }
+  assert.equal(
+    adminPermissionForPath("/api/v1/notifications/announcements"),
+    "announcements",
+  );
+  assert.deepEqual(
+    adminPermissionsForPath("/api/v1/notifications/announcements", "GET"),
+    ["announcements"],
+  );
+  assert.deepEqual(
+    adminPermissionsForPath("/api/v1/notifications/announcements", "POST"),
+    ["announcements"],
+  );
   assert.equal(
     adminPermissionForPath("/api/v1/companies/support-requests/mine"),
     "support",

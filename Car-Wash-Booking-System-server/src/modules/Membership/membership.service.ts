@@ -10,7 +10,11 @@ import Booking from "../Booking/booking.model";
 import { BookingService } from "../Booking/booking.service";
 import WashService from "../WashService/washService.model";
 import { OfferServices } from "../Offer/offer.service";
-import { chooseDailyWashService } from "./membership.utils";
+import {
+  calculateAvailableMembershipWashes,
+  calculateMembershipEndDate,
+  chooseDailyWashService,
+} from "./membership.utils";
 
 type MembershipFilters = {
   search?: string;
@@ -223,6 +227,10 @@ async function addMembershipProgress<T extends MembershipProgressSource>(
       renewalDueDate: membershipData.endDate,
       renewalDueSoon:
         membershipData.status === "Active" && daysRemaining > 0 && daysRemaining <= 7,
+      availableWashes: calculateAvailableMembershipWashes(
+        includedWashes,
+        usedWashes,
+      ),
       remainingWashes: Math.max(
         0,
         includedWashes - usedWashes - reservedWashes,
@@ -320,6 +328,7 @@ async function validateRelations(
     const offer = await Offer.findOne({
       _id: data.offerId,
       planId: data.planId,
+      kind: "Offer",
       status: "Active",
       isDeleted: false,
       startDate: { $lte: new Date() },
@@ -330,6 +339,9 @@ async function validateRelations(
         "Selected offer is not active, valid, or assigned to this plan",
         400
       );
+    }
+    if (!offer.discountType || offer.discountValue === undefined) {
+      throw serviceError("Selected offer has no valid discount configured", 400);
     }
 
     const discount =
@@ -532,10 +544,6 @@ async function createMembership(payload: {
     dailyWashServiceIdSnapshot: dailyWashServiceId,
     usedWashes: 0,
     reservedWashes: 0,
-    remarks: payload.paymentMethod === "Cash"
-      ? "Payment method: Cash"
-      : "Payment method: Online",
-
     status,
     paymentStatus,
     isDeleted: false,
@@ -591,9 +599,10 @@ async function createCustomerMembership(
   }
   startDate.setUTCHours(0, 0, 0, 0);
 
-  const endDate = new Date(startDate);
-  endDate.setUTCDate(endDate.getUTCDate() + Math.max(1, plan.validityDays) - 1);
-  endDate.setUTCHours(23, 59, 59, 999);
+  const endDate = calculateMembershipEndDate(
+    startDate,
+    Number(plan.validityDays),
+  );
 
   const relations: MembershipRelations = {
     carId: String(car._id),

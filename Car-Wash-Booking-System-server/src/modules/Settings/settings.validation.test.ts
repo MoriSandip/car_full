@@ -5,12 +5,41 @@ import {
   adminUsersQuerySchema,
   adminAuditLogQuerySchema,
   activityLogQuerySchema,
+  createRoleSchema,
+  updateRoleSchema,
   updateConfigSchema,
   updateAdminAccountSchema,
 } from "./settings.validation";
-import { DEFAULT_APP_SETTINGS } from "./settings.constants";
+import {
+  ADMIN_PERMISSION_MODULES,
+  DEFAULT_APP_SETTINGS,
+} from "./settings.constants";
 
 const id = "0123456789abcdef01234567";
+
+test("administrator roles can save announcement view and manage permissions", () => {
+  const permissions = Object.fromEntries(
+    ADMIN_PERMISSION_MODULES.map((module) => [
+      module,
+      { view: false, manage: false },
+    ]),
+  );
+  permissions.announcements = { view: true, manage: true };
+
+  assert.equal(
+    createRoleSchema.safeParse({
+      body: { name: "Announcement Admin", permissions },
+    }).success,
+    true,
+  );
+  assert.equal(
+    updateRoleSchema.safeParse({
+      params: { id },
+      body: { permissions },
+    }).success,
+    true,
+  );
+});
 
 test("company admin access requires a company and permission role", () => {
   const result = adminUserRoleSchema.safeParse({

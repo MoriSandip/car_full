@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import Flat from "./flat.model";
 import { Society } from "../Society/society.model";
 import { Car } from "../Car/car.model";
+import { NotificationService } from "../Notification/notification.service";
 
 type TFlatPayload = {
   societyId?: string;
@@ -321,26 +322,6 @@ const updateFlat = async (
     .populate("createdBy", "name email")
     .populate("verifiedBy", "name email");
 
-  if (rejected?.createdBy) {
-    await NotificationService.notifyUsers(
-      {
-        eventKey: `flat.rejected:${id}`,
-        type: "flat.rejected",
-        title: "Flat rejected",
-        body: `Your flat ${rejected.flatNumber} was rejected. Reason: ${note}`,
-        actorId: adminId,
-        actorRole: "ADMIN",
-        referenceId: id,
-        referenceType: "Flat",
-        action: "flat.rejected",
-        deepLink: "/customer/flats",
-      },
-      [{
-        id: String((rejected.createdBy as any)._id ?? rejected.createdBy),
-        role: "CUSTOMER",
-      }],
-    );
-  }
   return rejected;
 };
 

@@ -24,6 +24,8 @@ type TOfferPayload = {
   usageLimit?: number | null;
   perCustomerLimit?: number;
   redeemedCount?: number;
+  imageUrl?: string;
+  kind?: "Offer" | "Advertisement";
 };
 
 const ensurePlan = async (planId: string) => {
@@ -45,9 +47,27 @@ const getAllowedPlanIds = async () => {
   });
 };
 
+const getOfferPlanScope = (allowedPlanIds?: unknown[]) =>
+  allowedPlanIds
+    ? {
+        $or: [
+          { planId: { $in: allowedPlanIds } },
+          { kind: "Advertisement", planId: { $exists: false } },
+        ],
+      }
+    : {};
+
 const createOffer = async (payload: TOfferPayload) => {
-  if (!payload.planId) throw new Error("Plan is required");
-  await ensurePlan(payload.planId);
+  const kind = payload.kind ?? "Offer";
+  if (kind === "Offer") {
+    if (!payload.planId) throw new Error("Plan is required");
+    if (!payload.discountType || payload.discountValue === undefined) {
+      throw new Error("Discount type and value are required for an offer");
+    }
+    await ensurePlan(payload.planId);
+  } else if (payload.planId) {
+    await ensurePlan(payload.planId);
+  }
   const normalized = {
     ...payload,
     couponCode: payload.couponCode?.trim().toUpperCase() || undefined,
@@ -62,8 +82,34 @@ const createOffer = async (payload: TOfferPayload) => {
   return Offer.create(normalized);
 };
 
-const getOffers = async (query: Record<string, unknown>) => {
+const getOffers = async (
+  query: Record<string, unknown>,
+  customerRequest = false,
+) => {
   const filter: Record<string, unknown> = { isDeleted: false };
+  if (
+    typeof query.kind === "string" &&
+    ["Offer", "Advertisement"].includes(query.kind)
+  ) {
+    if (query.kind === "Advertisement") {
+      filter.kind = "Advertisement";
+    } else {
+      const offerKindFilter = {
+        $or: [{ kind: "Offer" }, { kind: { $exists: false } }],
+      };
+      if (Array.isArray(filter.$and)) {
+        (filter.$and as Record<string, unknown>[]).push(offerKindFilter);
+      } else {
+        filter.$and = [offerKindFilter];
+      }
+    }
+  }
+  if (customerRequest) {
+    const now = new Date();
+    filter.status = "Active";
+    filter.startDate = { $lte: now };
+    filter.endDate = { $gte: now };
+  }
   const allowedPlanIds = await getAllowedPlanIds();
   if (typeof query.planId === "string" && query.planId) {
     if (!Types.ObjectId.isValid(query.planId)) throw new Error("Invalid Plan ID");
@@ -75,9 +121,15 @@ const getOffers = async (query: Record<string, unknown>) => {
     }
     filter.planId = query.planId;
   } else if (allowedPlanIds) {
-    filter.planId = { $in: allowedPlanIds };
+    const planScope = getOfferPlanScope(allowedPlanIds);
+    if (Array.isArray(filter.$and)) {
+      (filter.$and as Record<string, unknown>[]).push(planScope);
+    } else {
+      filter.$and = [planScope];
+    }
   }
   if (
+    !customerRequest &&
     typeof query.status === "string" &&
     ["Active", "Inactive"].includes(query.status)
   ) {
@@ -89,11 +141,16 @@ const getOffers = async (query: Record<string, unknown>) => {
       name: { $regex: search, $options: "i" },
       isDeleted: false,
     }).distinct("_id");
-    filter.$or = [
+    const searchFilter = { $or: [
       { title: { $regex: search, $options: "i" } },
       { description: { $regex: search, $options: "i" } },
       ...(matchingPlans.length ? [{ planId: { $in: matchingPlans } }] : []),
-    ];
+    ] };
+    if (Array.isArray(filter.$and)) {
+      (filter.$and as Record<string, unknown>[]).push(searchFilter);
+    } else {
+      filter.$or = searchFilter.$or;
+    }
   }
   const sortFields: Record<string, string> = {
     title: "title",
@@ -132,13 +189,21 @@ const getOffers = async (query: Record<string, unknown>) => {
   };
 };
 
-const getOffer = async (id: string) => {
+const getOffer = async (id: string, customerRequest = false) => {
   if (!Types.ObjectId.isValid(id)) throw new Error("Invalid Offer ID");
   const allowedPlanIds = await getAllowedPlanIds();
+  const now = new Date();
   const offer = await Offer.findOne({
     _id: id,
     isDeleted: false,
-    ...(allowedPlanIds ? { planId: { $in: allowedPlanIds } } : {}),
+    ...(customerRequest
+      ? {
+          status: "Active",
+          startDate: { $lte: now },
+          endDate: { $gte: now },
+        }
+      : {}),
+    ...getOfferPlanScope(allowedPlanIds),
   }).populate(
     "planId",
     "name price societyId",
@@ -153,7 +218,7 @@ const updateOffer = async (id: string, payload: TOfferPayload) => {
   const existing = await Offer.findOne({
     _id: id,
     isDeleted: false,
-    ...(allowedPlanIds ? { planId: { $in: allowedPlanIds } } : {}),
+    ...getOfferPlanScope(allowedPlanIds),
   });
   if (!existing) throw new Error("Offer not found");
   if (
@@ -168,9 +233,14 @@ const updateOffer = async (id: string, payload: TOfferPayload) => {
   if (mergedEndDate < mergedStartDate) {
     throw new Error("End date must be on or after start date");
   }
+  const kind = payload.kind ?? existing.kind ?? "Offer";
+  const planId = payload.planId ?? (existing.planId ? String(existing.planId) : undefined);
   const discountType = payload.discountType ?? existing.discountType;
   const discountValue = payload.discountValue ?? existing.discountValue;
-  if (discountType === "Percentage" && discountValue > 100) {
+  if (kind === "Offer" && (!planId || !discountType || discountValue === undefined)) {
+    throw new Error("Plan, discount type and discount value are required for an offer");
+  }
+  if (discountType === "Percentage" && discountValue !== undefined && discountValue > 100) {
     throw new Error("Percentage discount cannot exceed 100%");
   }
   if (payload.couponCode) {
@@ -204,7 +274,7 @@ const updateOffer = async (id: string, payload: TOfferPayload) => {
     {
       _id: id,
       isDeleted: false,
-      ...(allowedPlanIds ? { planId: { $in: allowedPlanIds } } : {}),
+      ...getOfferPlanScope(allowedPlanIds),
     },
     updateOperations,
     { new: true, runValidators: true },
@@ -218,7 +288,7 @@ const deleteOffer = async (id: string) => {
     {
       _id: id,
       isDeleted: false,
-      ...(allowedPlanIds ? { planId: { $in: allowedPlanIds } } : {}),
+      ...getOfferPlanScope(allowedPlanIds),
     },
     { $set: { isDeleted: true, status: "Inactive" } },
     { new: true },
@@ -237,6 +307,7 @@ const validateCoupon = async (
   }
   const code = couponCode.trim().toUpperCase();
   const offer = await Offer.findOne({
+    kind: "Offer",
     couponCode: code,
     planId,
     status: "Active",
@@ -245,6 +316,9 @@ const validateCoupon = async (
     endDate: { $gte: new Date() },
   }).populate("planId", "name price");
   if (!offer) throw new Error("Coupon is invalid or not applicable to this plan");
+  if (!offer.planId || !offer.discountType || offer.discountValue === undefined) {
+    throw new AppError(409, "This offer is not configured for coupon redemption.");
+  }
   if (offer.usageLimit && offer.redeemedCount >= offer.usageLimit) {
     throw new Error("Coupon usage limit has been reached");
   }
@@ -296,6 +370,7 @@ const recordCouponRedemption = async (
       const offer = await Offer.findOneAndUpdate(
         {
           _id: offerId,
+          kind: "Offer",
           status: "Active",
           isDeleted: false,
           startDate: { $lte: now },
@@ -544,6 +619,45 @@ const applyReferralDiscount = async (
   return { amount: Math.max(0, amount - referralReward), referralReward };
 };
 
+const getActiveAdvertisements = async (customerId: string) => {
+  if (!Types.ObjectId.isValid(customerId)) throw new AppError(400, "Invalid customer");
+  const customer = await Customer.findById(customerId).select("hideOffersAndAds");
+  if (!customer || customer.hideOffersAndAds) return [];
+  const now = new Date();
+  return Offer.find({
+    isDeleted: false,
+    status: "Active",
+    kind: "Advertisement",
+    startDate: { $lte: now },
+    endDate: { $gte: now },
+    viewedByCustomerIds: { $ne: new Types.ObjectId(customerId) },
+  }).sort({ createdAt: -1 }).lean();
+};
+
+const getCustomerPromotions = async () => {
+  const now = new Date();
+  return Offer.find({
+    isDeleted: false,
+    status: "Active",
+    startDate: { $lte: now },
+    endDate: { $gte: now },
+  })
+    .populate("planId", "name price")
+    .sort({ createdAt: -1 })
+    .lean();
+};
+
+const markAdvertisementViewed = async (customerId: string, offerId: string) => {
+  if (!Types.ObjectId.isValid(customerId) || !Types.ObjectId.isValid(offerId)) {
+    throw new AppError(400, "Invalid customer or advertisement");
+  }
+  return Offer.findOneAndUpdate(
+    { _id: offerId, isDeleted: false, kind: "Advertisement" },
+    { $addToSet: { viewedByCustomerIds: new Types.ObjectId(customerId) } },
+    { new: true },
+  );
+};
+
 export const OfferServices = {
   createOffer,
   getOffers,
@@ -558,4 +672,7 @@ export const OfferServices = {
   getReferralList,
   redeemReferralCode,
   applyReferralDiscount,
+  getActiveAdvertisements,
+  getCustomerPromotions,
+  markAdvertisementViewed,
 };

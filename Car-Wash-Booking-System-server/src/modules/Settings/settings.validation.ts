@@ -25,6 +25,7 @@ const permissions = z
     memberships: modulePermission,
     payments: modulePermission,
     offers: modulePermission,
+    announcements: modulePermission,
     reports: modulePermission,
     inventory: modulePermission,
     support: modulePermission,

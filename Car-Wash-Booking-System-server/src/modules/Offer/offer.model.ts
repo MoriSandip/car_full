@@ -7,7 +7,6 @@ const offerSchema = new Schema<TOffer>(
     planId: {
       type: Schema.Types.ObjectId,
       ref: "Plan",
-      required: true,
       index: true,
     },
     title: { type: String, required: true, trim: true, maxlength: 100 },
@@ -15,11 +14,9 @@ const offerSchema = new Schema<TOffer>(
     discountType: {
       type: String,
       enum: ["Percentage", "Fixed"],
-      required: true,
     },
     discountValue: {
       type: Number,
-      required: true,
       min: 0,
     },
     couponCode: {
@@ -41,6 +38,12 @@ const offerSchema = new Schema<TOffer>(
       required: true,
     },
     isDeleted: { type: Boolean, default: false, index: true },
+    imageUrl: { type: String, trim: true, maxlength: 2048, default: "" },
+    kind: { type: String, enum: ["Offer", "Advertisement"], default: "Offer" },
+    viewedByCustomerIds: {
+      type: [{ type: Schema.Types.ObjectId, ref: "Customer" }],
+      default: [],
+    },
   },
   { timestamps: true, versionKey: false },
 );

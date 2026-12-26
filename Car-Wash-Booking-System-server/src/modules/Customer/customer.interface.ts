@@ -10,6 +10,7 @@ export type TCustomer = {
   password: string;
   status: keyof typeof CUSTOMER_STATUS;
   referralCode?: string;
+  hideOffersAndAds?: boolean;
   address?: string;
   imageUrl?: string;
   createdAt?: Date;

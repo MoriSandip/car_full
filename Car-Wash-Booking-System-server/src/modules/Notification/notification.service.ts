@@ -5,6 +5,8 @@ import config from '../../app/config';
 import { Customer } from '../Customer/customer.model';
 import { User } from '../Auth/auth.model';
 import Booking from '../Booking/booking.model';
+import { Car } from '../Car/car.model';
+import { Worker } from '../Worker/worker.model';
 import { DeviceToken, DeviceRole } from './deviceToken.model';
 import { INotification, Notification, NotificationRole } from './notification.model';
 import { currentTenantContext } from '../../app/tenancy/tenantContext';
@@ -573,15 +575,53 @@ const notifyBookingEvent = async (
   const booking = await Booking.findOne({
     _id: bookingId,
     ...(action === 'booking.deleted' ? {} : { isDeleted: { $ne: true } }),
-  }).select('customerId workerId societyId serviceNameSnapshot updatedAt');
+  }).select(
+    'customerId workerId societyId carId serviceNameSnapshot bookingDate startDate endDate bookingTime status workStatus paymentStatus paymentMethod updatedAt',
+  );
   if (!booking) return [];
+  const [car, customer, worker] = await Promise.all([
+    booking.carId
+      ? Car.findById(booking.carId).select('make model registrationNumber').lean()
+      : null,
+    booking.customerId
+      ? Customer.findById(booking.customerId).select('name').lean()
+      : null,
+    booking.workerId
+      ? Worker.findById(booking.workerId).select('name').lean()
+      : null,
+  ]);
   const copy = notificationCopy(action, booking.serviceNameSnapshot);
+  const formatDate = (date?: Date | null) =>
+    date
+      ? date.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })
+      : '';
+  const vehicleName = [car?.make, car?.model].filter(Boolean).join(' ');
+  const dateRange =
+    booking.startDate && booking.endDate
+      ? `${formatDate(booking.startDate)} - ${formatDate(booking.endDate)}`
+      : formatDate(booking.bookingDate);
+  const detailParts = [
+    `Booking ID: ${booking._id}`,
+    vehicleName || car?.registrationNumber
+      ? `Vehicle: ${[vehicleName, car?.registrationNumber]
+          .filter(Boolean)
+          .join(' · ')}`
+      : '',
+    customer?.name ? `Customer: ${customer.name}` : '',
+    worker?.name ? `Worker: ${worker.name}` : '',
+    dateRange ? `Date: ${dateRange}` : '',
+    booking.bookingTime ? `Time: ${booking.bookingTime}` : '',
+    booking.status ? `Status: ${booking.status}` : '',
+    booking.workStatus ? `Work: ${booking.workStatus}` : '',
+    booking.paymentStatus ? `Payment: ${booking.paymentStatus}` : '',
+  ].filter(Boolean);
   const recipients = await getBookingRecipients(booking, action, actor);
   if (!recipients.length) return [];
   const event: NotificationEvent = {
     eventKey: `${bookingId}:${action}:${eventKeySuffix || booking.updatedAt?.toISOString() || Date.now()}`,
     type: action,
-    ...copy,
+    title: copy.title,
+    body: `${copy.body} ${detailParts.join(' · ')}`,
     actorId: actor.id,
     actorRole: actor.role,
     referenceId: bookingId,

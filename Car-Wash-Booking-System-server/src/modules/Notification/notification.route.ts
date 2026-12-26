@@ -29,6 +29,16 @@ router.patch(
   auth(...authenticatedRoles),
   NotificationController.markAllRead,
 );
+router.post(
+  '/announcements',
+  auth('admin', 'superadmin'),
+  NotificationController.createAnnouncement,
+);
+router.get(
+  '/announcements',
+  auth('admin', 'superadmin'),
+  NotificationController.listAnnouncements,
+);
 router.patch(
   '/:id/read',
   auth(...authenticatedRoles),

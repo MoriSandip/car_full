@@ -22,7 +22,10 @@ const createOffer = async (req: Request, res: Response) => {
 
 const getOffers = async (req: Request, res: Response) => {
   try {
-    const listed = await OfferServices.getOffers(req.query);
+    const listed = await OfferServices.getOffers(
+      req.query,
+      req.user.role === "CUSTOMER",
+    );
     const result = Array.isArray(listed) ? listed : listed.result;
     return res.status(200).json({
       success: true,
@@ -37,7 +40,10 @@ const getOffers = async (req: Request, res: Response) => {
 
 const getOffer = async (req: Request, res: Response) => {
   try {
-    const data = await OfferServices.getOffer(req.params.id);
+    const data = await OfferServices.getOffer(
+      req.params.id,
+      req.user.role === "CUSTOMER",
+    );
     return res.status(200).json({ success: true, message: "Offer fetched successfully", data });
   } catch (error) {
     return sendError(res, error);
@@ -110,6 +116,40 @@ const getReferralList = async (req: Request, res: Response) => {
   }
 };
 
+const getAdvertisements = async (req: Request, res: Response) => {
+  try {
+    const data = await OfferServices.getActiveAdvertisements(String(req.user.sub));
+    return res.status(200).json({ success: true, message: "Active advertisements fetched", data });
+  } catch (error) {
+    return sendError(res, error);
+  }
+};
+
+const getCustomerPromotions = async (_req: Request, res: Response) => {
+  try {
+    const data = await OfferServices.getCustomerPromotions();
+    return res.status(200).json({
+      success: true,
+      message: "Active promotions fetched",
+      data,
+    });
+  } catch (error) {
+    return sendError(res, error);
+  }
+};
+
+const dismissAdvertisement = async (req: Request, res: Response) => {
+  try {
+    const data = await OfferServices.markAdvertisementViewed(
+      String(req.user.sub),
+      req.params.id,
+    );
+    return res.status(200).json({ success: true, message: "Advertisement dismissed", data });
+  } catch (error) {
+    return sendError(res, error);
+  }
+};
+
 export const OfferControllers = {
   createOffer,
   getOffers,
@@ -120,4 +160,7 @@ export const OfferControllers = {
   getReferralSummary,
   redeemReferralCode,
   getReferralList,
+  getAdvertisements,
+  getCustomerPromotions,
+  dismissAdvertisement,
 };

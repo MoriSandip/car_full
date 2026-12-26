@@ -12,9 +12,10 @@ export interface ICustomer {
   address?: string;
   imageUrl?: string;
   role: "CUSTOMER";
-  status: "ACTIVE" | "INACTIVE";
+  status: "ACTIVE" | "INACTIVE" | "DELETED";
   sessionVersion?: number;
   referralCode?: string;
+  hideOffersAndAds?: boolean;
 }
 
 const customerSchema = new Schema<ICustomer>(
@@ -60,7 +61,7 @@ const customerSchema = new Schema<ICustomer>(
     },
     status: {
       type: String,
-      enum: ["ACTIVE", "INACTIVE"],
+      enum: ["ACTIVE", "INACTIVE", "DELETED"],
       default: "ACTIVE",
     },
     sessionVersion: {
@@ -75,6 +76,7 @@ const customerSchema = new Schema<ICustomer>(
       unique: true,
       sparse: true,
     },
+    hideOffersAndAds: { type: Boolean, default: false },
   },
   { timestamps: true }
 );

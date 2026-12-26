@@ -102,6 +102,22 @@ const updateMyProfile = catchAsync(async (req, res) => {
     message: 'Customer profile updated successfully',
     data: customer,
   });
+
+});
+
+const deleteMyAccount = catchAsync(async (req, res) => {
+  const customerId = String(req.user?.sub ?? '');
+  if (!customerId) {
+    throw Object.assign(new Error('Customer authentication required'), { statusCode: httpStatus.UNAUTHORIZED });
+  }
+
+  const customer = await CustomerServices.softDeleteMyCustomerAccount(customerId);
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: 'Customer account deleted successfully',
+    data: customer,
+  });
 });
 
 const createCustomer = catchAsync(async (req, res) => {
@@ -170,4 +186,5 @@ export const CustomerControllers = {
   getSingleCustomer,
   updateCustomer,
   deleteCustomer,
+  deleteMyAccount,
 };

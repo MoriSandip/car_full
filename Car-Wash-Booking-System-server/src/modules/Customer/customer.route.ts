@@ -36,6 +36,7 @@ router.patch(
   validateRequest(CustomerValidation.updateMyProfileValidationSchema),
   CustomerControllers.updateMyProfile,
 );
+router.delete('/me', auth('CUSTOMER'), CustomerControllers.deleteMyAccount);
 
 // Admin customer management
 router.get('/', auth('admin'), CustomerControllers.getAllCustomers);

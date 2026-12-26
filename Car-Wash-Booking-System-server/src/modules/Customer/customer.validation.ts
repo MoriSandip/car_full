@@ -13,6 +13,7 @@ const registerCustomerValidationSchema = z.object({
     password: z.string().min(8, 'Password must be at least 8 characters'),
     companyId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
     address: z.string().trim().optional(),
+    hideOffersAndAds: z.boolean().optional(),
     profileImage: z
       .object({
         image: z
@@ -40,6 +41,9 @@ const updateCustomerValidationSchema = z.object({
       email: z.string().trim().email().optional(),
       phone: z.string().trim().min(10).optional(),
       address: z.string().trim().optional(),
+      currentPassword: z.string().optional(),
+      newPassword: z.string().min(8).optional(),
+      confirmPassword: z.string().min(8).optional(),
       imageUrl: z
         .string()
         .trim()
@@ -48,6 +52,15 @@ const updateCustomerValidationSchema = z.object({
         .optional()
         .or(z.literal('')),
       status: z.nativeEnum(CUSTOMER_STATUS).optional(),
+    })
+    .superRefine((data, ctx) => {
+      if (data.newPassword || data.confirmPassword || data.currentPassword) {
+        if (!data.currentPassword || !data.newPassword || !data.confirmPassword) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Current password, new password and confirm password are required' });
+        } else if (data.newPassword !== data.confirmPassword) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['confirmPassword'], message: 'Confirm password must match new password' });
+        }
+      }
     })
     .refine((data) => Object.keys(data).length > 0, {
       message: 'At least one field is required',

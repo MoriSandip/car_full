@@ -130,6 +130,9 @@ const updateMyProfileValidationSchema = z.object({
       email: z.string().trim().email().optional(),
       phone: z.string().trim().min(1).optional(),
       address: z.string().trim().optional(),
+      currentPassword: z.string().optional(),
+      newPassword: z.string().min(8).optional(),
+      confirmPassword: z.string().min(8).optional(),
       imageUrl: z
         .string()
         .trim()
@@ -137,6 +140,15 @@ const updateMyProfileValidationSchema = z.object({
         .refine(isValidImageReference, 'Invalid image URL or local image path')
         .optional()
         .or(z.literal('')),
+    })
+    .superRefine((data, ctx) => {
+      if (data.newPassword || data.confirmPassword || data.currentPassword) {
+        if (!data.currentPassword || !data.newPassword || !data.confirmPassword) {
+          ctx.addIssue({code: z.ZodIssueCode.custom, message: 'Current password, new password and confirm password are required'});
+        } else if (data.newPassword !== data.confirmPassword) {
+          ctx.addIssue({code: z.ZodIssueCode.custom, path: ['confirmPassword'], message: 'Confirm password must match new password'});
+        }
+      }
     })
     .refine(
       (data) => Object.keys(data).length > 0,

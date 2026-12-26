@@ -5,6 +5,10 @@ import sendResponse from '../../app/utils/sendResponse';
 import { Notification, NotificationRole } from './notification.model';
 import { DeviceRole } from './deviceToken.model';
 import { NotificationService } from './notification.service';
+import { Announcement } from './announcement.model';
+import { Customer } from '../Customer/customer.model';
+import { Worker } from '../Worker/worker.model';
+import AppError from '../../app/errors/AppError';
 
 const identity = (request: Request): { id: string; role: DeviceRole } => {
   const role = String(request.user?.role || '');
@@ -14,14 +18,23 @@ const identity = (request: Request): { id: string; role: DeviceRole } => {
       : String(request.user?.userId || request.user?.sub || '');
   if (!id) throw new Error('Authenticated notification account is missing.');
 
-  const normalizedRole =
-    role === 'CUSTOMER'
-      ? 'CUSTOMER'
-      : role === 'WORKER'
-        ? 'WORKER'
-        : role === 'superadmin'
-          ? 'SUPER_ADMIN'
-          : 'ADMIN';
+  let normalizedRole: DeviceRole;
+  switch (role) {
+    case 'CUSTOMER':
+      normalizedRole = 'CUSTOMER';
+      break;
+    case 'WORKER':
+      normalizedRole = 'WORKER';
+      break;
+    case 'admin':
+      normalizedRole = 'ADMIN';
+      break;
+    case 'superadmin':
+      normalizedRole = 'SUPER_ADMIN';
+      break;
+    default:
+      throw new AppError(403, 'This account cannot access notifications.');
+  }
   return { id, role: normalizedRole };
 };
 
@@ -146,10 +159,132 @@ const markAllRead = catchAsync(async (request: Request, response: Response) => {
   });
 });
 
+const createAnnouncement = catchAsync(async (request: Request, response: Response) => {
+  const title = String(request.body.title ?? "").trim();
+  const description = String(request.body.description ?? "").trim();
+  const recipientType = String(request.body.recipientType ?? "");
+  if (!title || !description) {
+    return sendResponse(response, {
+      statusCode: httpStatus.BAD_REQUEST,
+      success: false,
+      message: "Title and description are required.",
+      data: null,
+    });
+  }
+  if (!["All Users", "Customers Only", "Workers Only"].includes(recipientType)) {
+    return sendResponse(response, {
+      statusCode: httpStatus.BAD_REQUEST,
+      success: false,
+      message: "Choose a valid recipient type.",
+      data: null,
+    });
+  }
+
+  const [customers, workers] = await Promise.all([
+    ["All Users", "Customers Only"].includes(recipientType)
+      ? Customer.find({ status: "ACTIVE", isDeleted: { $ne: true } }).select("_id").lean()
+      : [],
+    ["All Users", "Workers Only"].includes(recipientType)
+      ? Worker.find({ status: "ACTIVE", isDeleted: { $ne: true } }).select("_id").lean()
+      : [],
+  ]);
+
+  const sentBy = String(request.user?.userId ?? request.user?.sub ?? "");
+  const announcement = await Announcement.create({
+    title,
+    description,
+    recipientType,
+    recipientCount: customers.length + workers.length,
+    sentBy,
+  });
+
+  const eventKey = `announcement.${announcement._id}`;
+  await NotificationService.dispatchNotification(
+    {
+      eventKey,
+      type: "announcement",
+      title,
+      body: description,
+      actorId: sentBy,
+      actorRole: "ADMIN",
+      referenceId: String(announcement._id),
+      referenceType: "Announcement",
+      action: "open_notifications",
+      deepLink: "/notifications",
+    },
+    [
+      ...customers.map((customer) => ({
+        id: String(customer._id),
+        role: "CUSTOMER" as const,
+      })),
+      ...workers.map((worker) => ({
+        id: String(worker._id),
+        role: "WORKER" as const,
+      })),
+    ],
+  );
+
+  sendResponse(response, {
+    statusCode: httpStatus.CREATED,
+    success: true,
+    message: "Announcement sent successfully.",
+    data: announcement,
+  });
+});
+
+const listAnnouncements = catchAsync(async (_request: Request, response: Response) => {
+  const announcements = await Announcement.find({}).sort({ createdAt: -1 }).limit(200).lean();
+  const deliveryRows = announcements.length
+    ? await Notification.aggregate<{
+        _id: string;
+        total: number;
+        sent: number;
+        pending: number;
+        failed: number;
+      }>([
+        {
+          $match: {
+            referenceType: "Announcement",
+            referenceId: { $in: announcements.map((item) => item._id) },
+          },
+        },
+        {
+          $group: {
+            _id: "$referenceId",
+            total: { $sum: 1 },
+            sent: { $sum: { $cond: [{ $eq: ["$pushStatus", "sent"] }, 1, 0] } },
+            pending: { $sum: { $cond: [{ $eq: ["$pushStatus", "pending"] }, 1, 0] } },
+            failed: { $sum: { $cond: [{ $eq: ["$pushStatus", "failed"] }, 1, 0] } },
+          },
+        },
+      ])
+    : [];
+  const deliveryById = new Map(
+    deliveryRows.map((row) => [String(row._id), row]),
+  );
+  const data = announcements.map((announcement) => ({
+    ...announcement,
+    delivery: deliveryById.get(String(announcement._id)) ?? {
+      total: 0,
+      sent: 0,
+      pending: 0,
+      failed: 0,
+    },
+  }));
+  sendResponse(response, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: "Announcement history retrieved.",
+    data,
+  });
+});
+
 export const NotificationController = {
   registerDevice,
   unregisterDevice,
   list,
   markRead,
   markAllRead,
+  createAnnouncement,
+  listAnnouncements,
 };

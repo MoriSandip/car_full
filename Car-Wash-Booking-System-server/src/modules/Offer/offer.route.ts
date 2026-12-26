@@ -12,6 +12,9 @@ import {
 const route = express.Router();
 route.post("/coupon/validate", auth("CUSTOMER"), OfferControllers.validateCoupon);
 route.get("/referral/me", auth("CUSTOMER"), OfferControllers.getReferralSummary);
+route.get("/advertisements", auth("CUSTOMER"), OfferControllers.getAdvertisements);
+route.get("/available", auth("CUSTOMER"), OfferControllers.getCustomerPromotions);
+route.post("/advertisements/:id/dismiss", auth("CUSTOMER"), OfferControllers.dismissAdvertisement);
 route.post("/referral/redeem", auth("CUSTOMER"), OfferControllers.redeemReferralCode);
 route.get("/referrals", auth(USER_ROLE.admin), OfferControllers.getReferralList);
 route.post("/", auth(USER_ROLE.admin), validateRequest(createOfferValidationSchema), OfferControllers.createOffer);

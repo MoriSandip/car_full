@@ -167,9 +167,11 @@ const getAllCustomersFromDB = async (
   const filter: Record<string, unknown> = { ...countFilter };
   if (
     typeof query.status === "string" &&
-    ["ACTIVE", "INACTIVE"].includes(query.status)
+    ["ACTIVE", "INACTIVE", "DELETED"].includes(query.status)
   ) {
     filter.status = query.status;
+  } else {
+    filter.status = { $ne: "DELETED" };
   }
   if (typeof query.search === "string" && query.search.trim()) {
     const search = query.search.trim();
@@ -299,6 +301,9 @@ const updateCustomerInDB = async (
   if (phone) customer.phone = phone;
   if (payload.address !== undefined) customer.address = payload.address.trim();
   if (payload.imageUrl !== undefined) customer.imageUrl = payload.imageUrl;
+  if ("hideOffersAndAds" in payload && payload.hideOffersAndAds !== undefined) {
+    customer.hideOffersAndAds = payload.hideOffersAndAds;
+  }
   if (payload.status !== undefined) customer.status = payload.status;
 
   await customer.save();
@@ -307,8 +312,51 @@ const updateCustomerInDB = async (
 
 const updateMyCustomerProfile = async (
   id: string,
-  payload: Partial<Pick<TCustomer, 'name' | 'email' | 'phone' | 'address' | 'imageUrl'>>,
-) => updateCustomerInDB(id, payload);
+  payload: Partial<Pick<TCustomer, 'name' | 'email' | 'phone' | 'address' | 'imageUrl'>> & {
+    currentPassword?: string;
+    newPassword?: string;
+    confirmPassword?: string;
+    hideOffersAndAds?: boolean;
+  },
+) => {
+  if (payload.newPassword) {
+    if (!payload.currentPassword || payload.newPassword !== payload.confirmPassword) {
+      throw Object.assign(new Error('Current password and matching new password are required'), { statusCode: httpStatus.BAD_REQUEST });
+    }
+    const customer = await Customer.findById(id).select('+password');
+    if (!customer) throw Object.assign(new Error('Customer not found'), { statusCode: httpStatus.NOT_FOUND });
+    if (!(await bcrypt.compare(payload.currentPassword, customer.password))) {
+      throw Object.assign(new Error('Current password is incorrect'), { statusCode: httpStatus.BAD_REQUEST });
+    }
+    customer.password = payload.newPassword;
+    customer.sessionVersion = Number(customer.sessionVersion ?? 0) + 1;
+    await customer.save();
+  }
+  const { currentPassword, newPassword, confirmPassword, ...profilePayload } = payload;
+  void currentPassword; void newPassword; void confirmPassword;
+  return updateCustomerInDB(id, profilePayload);
+};
+
+const softDeleteMyCustomerAccount = async (id: string) => {
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    throw Object.assign(new Error('Invalid customer ID'), { statusCode: httpStatus.BAD_REQUEST });
+  }
+
+  const customer = await Customer.findOneAndUpdate(
+    { _id: id, status: { $ne: 'DELETED' } },
+    {
+      $set: { status: 'DELETED' },
+      $inc: { sessionVersion: 1 },
+    },
+    { new: true },
+  ).select('-password');
+
+  if (!customer) {
+    throw Object.assign(new Error('Customer account not found'), { statusCode: httpStatus.NOT_FOUND });
+  }
+
+  return customer;
+};
 
 const deleteCustomerFromDB = async (id: string) => {
   if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -319,10 +367,15 @@ const deleteCustomerFromDB = async (id: string) => {
     throw error;
   }
 
-  const customer = await Customer.findOneAndDelete({
+  const customer = await Customer.findOneAndUpdate({
     _id: id,
     ...(await societyCustomerFilter()),
-  }).select('-password');
+  }, {
+    $set: {
+      status: 'DELETED',
+    },
+    $inc: { sessionVersion: 1 },
+  }, { new: true }).select('-password');
   if (!customer) {
     const error = new Error('Customer not found') as Error & {
       statusCode?: number;
@@ -342,5 +395,6 @@ export const CustomerServices = {
   getSingleCustomerFromDB,
   updateCustomerInDB,
   updateMyCustomerProfile,
+  softDeleteMyCustomerAccount,
   deleteCustomerFromDB,
 };

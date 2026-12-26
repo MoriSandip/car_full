@@ -1,5 +1,6 @@
 
 import mongoose, { type FilterQuery, Types } from 'mongoose';
+import bcrypt from 'bcrypt';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { WORKER_STATUS } from './worker.constant';
 import { TWorker } from './worker.interface';
@@ -29,6 +30,8 @@ import { ImageUploadService } from '../Upload/imageUpload.service';
 import { BookingService } from '../Booking/booking.service';
 import { isWorkerArrivalOverdue } from '../Booking/bookingAssignment.utils';
 import { LeaveRequest } from './leaveRequest.model';
+import { assertCashCollectedBeforeCompletion } from './cashCollection.validation';
+import { getWorkerCashTransactionFilter } from './workerCashTransactions.utils';
 
 const getIndiaDateKey = (date: Date) => {
   const parts = new Intl.DateTimeFormat('en-IN', {
@@ -355,8 +358,29 @@ const verifyWorkerIdentity = async (id: string, adminId: string) => {
 
 const updateMyProfile = async (
   id: string,
-  payload: Partial<Pick<TWorker, 'name' | 'email' | 'phone' | 'address' | 'imageUrl'>>,
-) => updateWorkerInDB(id, { ...payload });
+  payload: Partial<Pick<TWorker, 'name' | 'email' | 'phone' | 'address' | 'imageUrl'>> & {
+    currentPassword?: string;
+    newPassword?: string;
+    confirmPassword?: string;
+  },
+) => {
+  if (payload.newPassword) {
+    if (!payload.currentPassword || payload.newPassword !== payload.confirmPassword) {
+      throw new AppError(400, 'Current password and matching new password are required');
+    }
+    const worker = await Worker.findById(id).select('+password');
+    if (!worker) throw new AppError(404, 'Worker not found');
+    if (!(await bcrypt.compare(payload.currentPassword, worker.password))) {
+      throw new AppError(400, 'Current password is incorrect');
+    }
+    worker.password = payload.newPassword;
+    worker.sessionVersion = Number(worker.sessionVersion ?? 0) + 1;
+    await worker.save();
+  }
+  const { currentPassword, newPassword, confirmPassword, ...profilePayload } = payload;
+  void currentPassword; void newPassword; void confirmPassword;
+  return updateWorkerInDB(id, profilePayload);
+};
 
 const deleteWorkerFromDB = async (id: string) => {
   return updateWorkerInDB(id, { status: WORKER_STATUS.INACTIVE });
@@ -598,7 +622,12 @@ const getAssignedBookingsFromDB = async (
       .populate('customerId', 'name email phone address imageUrl')
       .populate('serviceId')
       .populate('complimentaryServiceId')
-      .populate('membershipId', 'includedWashes usedWashes reservedWashes')
+      .populate({
+        path: 'membershipId',
+        select:
+          'planId planNameSnapshot startDate endDate status paymentStatus includedWashes usedWashes reservedWashes',
+        populate: {path: 'planId', select: 'name'},
+      })
       .sort(sortOptions)
       .skip(skip)
       .limit(limit)
@@ -724,17 +753,8 @@ const getMyCashTransactionsFromDB = async (
   const page = Math.max(1, Math.floor(Number(filters.page) || 1));
   const limit = Math.min(100, Math.max(1, Math.floor(Number(filters.limit) || 20)));
   const workerObjectId = new Types.ObjectId(workerId);
-  const assignedBookingIds = await Booking.distinct('_id', {
-    workerId: workerObjectId,
-    isDeleted: false,
-  });
-  const query: Record<string, unknown> = {
-    provider: 'Cash',
-    $or: [
-      {recordedByWorker: workerObjectId},
-      {bookingId: {$in: assignedBookingIds}},
-    ],
-  };
+  const query: Record<string, unknown> =
+    getWorkerCashTransactionFilter(workerObjectId);
   if (filters.status) query.status = filters.status;
   const createdAt: Record<string, Date> = {};
   if (filters.from) {
@@ -1180,7 +1200,6 @@ const updateAssignedBookingWork = async (
     }
   }
   const isUnpaidCashBooking =
-    booking.paymentType === 'Individual' &&
     booking.paymentMethod === 'Cash' &&
     booking.paymentStatus !== 'Paid';
   let cashTransaction: InstanceType<typeof PaymentTransaction> | undefined;
@@ -1347,12 +1366,11 @@ const updateAssignedBookingWork = async (
     ) {
       throw new Error("Individual booking must be paid before work can be completed");
     }
-    if (action === 'done' && isUnpaidCashBooking && cashReceived === undefined) {
-      throw new AppError(
-        400,
-        'Record whether cash was received before completing this booking',
-      );
-    }
+    assertCashCollectedBeforeCompletion(
+      action,
+      isUnpaidCashBooking,
+      cashReceived,
+    );
     if (action === 'done') {
       const checklist = booking.cleaningChecklist;
       if (
