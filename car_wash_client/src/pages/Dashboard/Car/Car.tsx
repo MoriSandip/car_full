@@ -4,16 +4,29 @@ import {
   useCreateCarMutation,
   useDeleteCarMutation,
   useGetCarsQuery,
+  useLazyGetCarsQuery,
   useUpdateCarMutation,
   useVerifyCarMutation,
   useRejectCarMutation,
+  useGetCarStatsQuery,
   type TCar,
   type TCarPayload,
+  type TCarStats,
   type TCarVerificationStatus,
 } from "@/redux/features/car/carApi";
+import {
+  useGetSocietiesQuery,
+  type TSociety,
+} from "@/redux/features/society/societyApi";
+import { useGetFlatsQuery, type TFlat } from "@/redux/features/flat/flatApi";
+import { getApiList } from "@/utils/getApiList";
 
 import CarForm from "./CarForm";
 import ListImage from "@/components/ListImage";
+import ListPagination from "@/components/ListPagination";
+import SortableTableHead from "@/components/SortableTableHead";
+import IconActionButton from "@/components/IconActionButton";
+import useServerTable from "@/components/useServerTable";
 
 import {
   Card,
@@ -22,6 +35,10 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { CompanyFeatureGate } from "@/components/layout/CompanyFeatureGate";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
+import RequestSoftDeleteAction from "@/components/layout/RequestSoftDeleteAction";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -59,7 +76,6 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
-  Trash2,
   XCircle,
 } from "lucide-react";
 
@@ -84,20 +100,34 @@ type TCarWithVerification = TCar & {
 const getList = (response: unknown): TCarWithVerification[] => {
   if (!response || typeof response !== "object") return [];
 
-  const value = response as any;
+  const value = response as Record<string, unknown>;
+  const data =
+    value.data && typeof value.data === "object"
+      ? (value.data as Record<string, unknown>)
+      : undefined;
   const candidates = [
     value.data,
-    value.data?.result,
-    value.data?.data,
-    value.data?.results,
-    value.data?.docs,
+    data?.result,
+    data?.data,
+    data?.results,
+    data?.docs,
     value.result,
     value.results,
     value.docs,
   ];
 
   for (const candidate of candidates) {
-    if (Array.isArray(candidate)) return candidate;
+    if (
+      Array.isArray(candidate) &&
+      candidate.every(
+        (item) =>
+          item &&
+          typeof item === "object" &&
+          typeof (item as Record<string, unknown>)._id === "string",
+      )
+    ) {
+      return candidate as TCarWithVerification[];
+    }
   }
 
   return [];
@@ -132,11 +162,24 @@ const getFlatName = (car: TCar): string => {
   return "—";
 };
 
-const getErrorMessage = (error: any): string =>
-  error?.data?.message ||
-  error?.data?.errorMessages?.[0]?.message ||
-  error?.message ||
-  "Something went wrong. Please try again.";
+const getErrorMessage = (error: unknown): string => {
+  if (!error || typeof error !== "object") {
+    return "Something went wrong. Please try again.";
+  }
+  const value = error as {
+    data?: {
+      message?: string;
+      errorMessages?: { message?: string }[];
+    };
+    message?: string;
+  };
+  return (
+    value.data?.message ||
+    value.data?.errorMessages?.[0]?.message ||
+    value.message ||
+    "Something went wrong. Please try again."
+  );
+};
 
 const getVerification = (
   car: TCarWithVerification,
@@ -184,6 +227,8 @@ const Car: React.FC = () => {
   const [flatFilter, setFlatFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [verificationFilter, setVerificationFilter] = useState("all");
+  const table = useServerTable("createdAt");
+  const [isExporting, setIsExporting] = useState(false);
 
   const [formOpen, setFormOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -204,7 +249,31 @@ const Car: React.FC = () => {
     isFetching,
     isError,
     refetch,
-  } = useGetCarsQuery();
+  } = useGetCarsQuery({
+    page: table.page,
+    limit: table.pageSize,
+    search: searchTerm.trim() || undefined,
+    societyId: societyFilter === "all" ? undefined : societyFilter,
+    flatId: flatFilter === "all" ? undefined : flatFilter,
+    status:
+      statusFilter === "all" ? undefined : (statusFilter as TCar["status"]),
+    verificationStatus:
+      verificationFilter === "all"
+        ? undefined
+        : (verificationFilter as TCarVerificationStatus),
+    sortBy: table.sortBy,
+    sortOrder: table.sortOrder,
+  });
+  const [loadCarsPage] = useLazyGetCarsQuery();
+  const { data: carStatsResponse } = useGetCarStatsQuery();
+  const {
+    data: societyResponse,
+    isError: societiesError,
+  } = useGetSocietiesQuery();
+  const {
+    data: flatResponse,
+    isError: flatsError,
+  } = useGetFlatsQuery();
 
   const [createCar, { isLoading: isCreating }] = useCreateCarMutation();
   const [updateCar, { isLoading: isUpdating }] = useUpdateCarMutation();
@@ -216,81 +285,47 @@ const Car: React.FC = () => {
     () => getList(carResponse),
     [carResponse],
   );
+  const carsTotal =
+    carResponse?.data &&
+    !Array.isArray(carResponse.data) &&
+    "meta" in carResponse.data
+      ? carResponse.data.meta?.total ?? carResponse.data.total ?? cars.length
+      : carResponse?.meta?.total ?? cars.length;
+  const carsTotalPages =
+    carResponse?.data &&
+    !Array.isArray(carResponse.data) &&
+    "meta" in carResponse.data
+      ? carResponse.data.meta?.totalPages ??
+        Math.ceil(carsTotal / table.pageSize)
+      : carResponse?.meta?.totalPages ??
+        Math.ceil(carsTotal / table.pageSize);
+  const carStats: TCarStats | undefined =
+    carStatsResponse?.data && "result" in carStatsResponse.data
+      ? carStatsResponse.data.result
+      : (carStatsResponse?.data as TCarStats | undefined) ??
+        carStatsResponse?.result;
 
-  const societyOptions = useMemo(() => {
-    const unique = new Map<string, TRelatedItem>();
+  const societyOptions = useMemo(
+    () => getApiList<TSociety>(societyResponse),
+    [societyResponse],
+  );
+  const flatOptions = useMemo(
+    () => getApiList<TFlat>(flatResponse),
+    [flatResponse],
+  );
 
-    cars.forEach((car) => {
-      if (car.societyId && typeof car.societyId === "object") {
-        const society = car.societyId as TRelatedItem;
-        if (society._id) unique.set(society._id, society);
-      }
-    });
+  const statusOptions: TCar["status"][] = [
+    "Active",
+    "Inactive",
+    "Maintenance",
+  ];
+  const verificationOptions: TCarVerificationStatus[] = [
+    "PENDING",
+    "VERIFIED",
+    "REJECTED",
+  ];
 
-    return Array.from(unique.values());
-  }, [cars]);
-
-  const flatOptions = useMemo(() => {
-    const unique = new Map<string, TRelatedItem>();
-
-    cars.forEach((car) => {
-      if (car.flatId && typeof car.flatId === "object") {
-        const flat = car.flatId as TRelatedItem;
-        if (flat._id) unique.set(flat._id, flat);
-      }
-    });
-
-    return Array.from(unique.values());
-  }, [cars]);
-
-  const filteredCars = useMemo(() => {
-    const search = searchTerm.trim().toLowerCase();
-
-    return cars.filter((car) => {
-      const verification = getVerification(car);
-
-      const matchesSearch =
-        !search ||
-        (car.ownerName || "").toLowerCase().includes(search) ||
-        (car.ownerPhone || "").toLowerCase().includes(search) ||
-        (car.ownerEmail || "").toLowerCase().includes(search) ||
-        (car.registrationNumber || "").toLowerCase().includes(search) ||
-        (car.make || "").toLowerCase().includes(search) ||
-        (car.model || "").toLowerCase().includes(search) ||
-        getSocietyName(car).toLowerCase().includes(search) ||
-        getFlatName(car).toLowerCase().includes(search);
-
-      const matchesSociety =
-        societyFilter === "all" ||
-        getId(car.societyId) === societyFilter;
-
-      const matchesFlat =
-        flatFilter === "all" ||
-        getId(car.flatId) === flatFilter;
-
-      const matchesStatus =
-        statusFilter === "all" || car.status === statusFilter;
-
-      const matchesVerification =
-        verificationFilter === "all" ||
-        verification === verificationFilter;
-
-      return (
-        matchesSearch &&
-        matchesSociety &&
-        matchesFlat &&
-        matchesStatus &&
-        matchesVerification
-      );
-    });
-  }, [
-    cars,
-    searchTerm,
-    societyFilter,
-    flatFilter,
-    statusFilter,
-    verificationFilter,
-  ]);
+  const filteredCars = cars;
 
   const openAddForm = () => {
     setSelectedCar(null);
@@ -396,7 +431,38 @@ const Car: React.FC = () => {
     }
   };
 
-  const exportCSV = () => {
+  const exportCSV = async () => {
+    setIsExporting(true);
+    try {
+      const query = {
+        limit: 100,
+        search: searchTerm.trim() || undefined,
+        societyId: societyFilter === "all" ? undefined : societyFilter,
+        flatId: flatFilter === "all" ? undefined : flatFilter,
+        status:
+          statusFilter === "all"
+            ? undefined
+            : (statusFilter as TCar["status"]),
+        verificationStatus:
+          verificationFilter === "all"
+            ? undefined
+            : (verificationFilter as TCarVerificationStatus),
+        sortBy: table.sortBy,
+        sortOrder: table.sortOrder,
+      };
+      const firstPage = await loadCarsPage({ ...query, page: 1 }).unwrap();
+      const allCars = getList(firstPage);
+      const pageCount =
+        firstPage.data &&
+        !Array.isArray(firstPage.data) &&
+        "meta" in firstPage.data
+          ? firstPage.data.meta?.totalPages ?? 1
+          : firstPage.meta?.totalPages ?? 1;
+      for (let page = 2; page <= pageCount; page += 1) {
+        const response = await loadCarsPage({ ...query, page }).unwrap();
+        allCars.push(...getList(response));
+      }
+
     const headers = [
       "Society",
       "Flat",
@@ -415,7 +481,7 @@ const Car: React.FC = () => {
       "Description",
     ];
 
-    const rows = filteredCars.map((car) => [
+    const rows = allCars.map((car) => [
       getSocietyName(car),
       getFlatName(car),
       car.ownerName,
@@ -452,21 +518,26 @@ const Car: React.FC = () => {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      setIsExporting(false);
+    }
   };
 
-  const pendingCount = cars.filter(
+  const pendingCount = carStats?.pending ?? cars.filter(
     (car) => getVerification(car) === "PENDING",
   ).length;
 
-  const verifiedCount = cars.filter(
+  const verifiedCount = carStats?.verified ?? cars.filter(
     (car) => getVerification(car) === "VERIFIED",
   ).length;
 
-  const rejectedCount = cars.filter(
+  const rejectedCount = carStats?.rejected ?? cars.filter(
     (car) => getVerification(car) === "REJECTED",
   ).length;
 
-  const activeCount = cars.filter(
+  const activeCount = carStats?.active ?? cars.filter(
     (car) => car.status === "Active",
   ).length;
  
@@ -494,15 +565,19 @@ const Car: React.FC = () => {
             Refresh
           </Button>
 
-          <Button variant="outline" onClick={exportCSV}>
-            <Download className="mr-2 h-4 w-4" />
-            Export CSV
-          </Button>
+          <CompanyFeatureGate feature="dataImportExport">
+            <Button variant="outline" onClick={exportCSV} disabled={isExporting}>
+              <Download className="mr-2 h-4 w-4" />
+              Export CSV
+            </Button>
+          </CompanyFeatureGate>
 
-          <Button onClick={openAddForm}>
-            <Plus className="mr-2 h-4 w-4" />
-            Add Car
-          </Button>
+          <SupportWriteAction>
+            <Button onClick={openAddForm}>
+              <Plus className="mr-2 h-4 w-4" />
+              Add Car
+            </Button>
+          </SupportWriteAction>
         </div>
       </div>
 
@@ -515,13 +590,15 @@ const Car: React.FC = () => {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="counter-card-grid">
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium">Total Cars</CardTitle>
           </CardHeader>
           <CardContent className="flex items-center justify-between">
-            <p className="text-2xl font-bold">{cars.length}</p>
+            <p className="text-2xl font-bold">
+              {carStats?.total ?? carsTotal}
+            </p>
             <CarFront className="h-5 w-5 text-muted-foreground" />
           </CardContent>
         </Card>
@@ -568,97 +645,127 @@ const Car: React.FC = () => {
       </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle>All Cars</CardTitle>
-        </CardHeader>
-
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
-            <div className="relative">
+          <CollapsibleFilterPanel
+            title={<CardTitle>All Cars</CardTitle>}
+            hasActiveFilters={
+              Boolean(searchTerm.trim()) ||
+              societyFilter !== "all" ||
+              flatFilter !== "all" ||
+              statusFilter !== "all" ||
+              verificationFilter !== "all"
+            }
+          >
+            <div className="space-y-3">
+            <div className="relative md:max-w-md">
               <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
               <Input
                 className="pl-9"
                 placeholder="Search car, owner or registration..."
                 value={searchTerm}
-                onChange={(event) => setSearchTerm(event.target.value)}
+                onChange={(event) => {
+                  setSearchTerm(event.target.value);
+                  table.setPage(1);
+                }}
               />
-            </div>
+              </div>
 
-            <Select
-              value={societyFilter}
-              onValueChange={(value) => {
-                setSocietyFilter(value);
-                setFlatFilter("all");
-              }}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Filter by Society" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Societies</SelectItem>
-                {societyOptions.map((society) => (
-                  <SelectItem key={society._id} value={society._id}>
-                    {society.name || society.societyName || society._id}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Select value={flatFilter} onValueChange={setFlatFilter}>
-              <SelectTrigger>
-                <SelectValue placeholder="Filter by Flat" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Flats</SelectItem>
-                {flatOptions
-                  .filter((flat) => {
-                    if (societyFilter === "all") return true;
-
-                    const relatedCar = cars.find(
-                      (car) => getId(car.flatId) === flat._id,
-                    );
-
-                    return (
-                      relatedCar &&
-                      getId(relatedCar.societyId) === societyFilter
-                    );
-                  })
-                  .map((flat) => (
-                    <SelectItem key={flat._id} value={flat._id}>
-                      {flat.flatNumber || flat._id}
-                      {flat.block ? ` (${flat.block})` : ""}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <Select
+                value={societyFilter}
+                onValueChange={(value) => {
+                  setSocietyFilter(value);
+                  setFlatFilter("all");
+                  table.setPage(1);
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Filter by Society" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Societies</SelectItem>
+                  {societyOptions.map((society) => (
+                    <SelectItem key={society._id} value={society._id}>
+                      {society.name || society._id}
                     </SelectItem>
                   ))}
-              </SelectContent>
-            </Select>
+                </SelectContent>
+              </Select>
 
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger>
-                <SelectValue placeholder="Filter by Car Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Car Statuses</SelectItem>
-                <SelectItem value="Active">Active</SelectItem>
-                <SelectItem value="Inactive">Inactive</SelectItem>
-                <SelectItem value="Maintenance">Maintenance</SelectItem>
-              </SelectContent>
-            </Select>
+              <Select
+                value={flatFilter}
+                onValueChange={(value) => {
+                  setFlatFilter(value);
+                  table.setPage(1);
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Filter by Flat" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Flats</SelectItem>
+                  {flatOptions
+                    .filter(
+                      (flat) =>
+                        societyFilter === "all" ||
+                        getId(flat.societyId) === societyFilter,
+                    )
+                    .map((flat) => (
+                      <SelectItem key={flat._id} value={flat._id}>
+                        {flat.flatNumber || flat._id}
+                        {flat.block ? ` (${flat.block})` : ""}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
 
-            <Select
-              value={verificationFilter}
-              onValueChange={setVerificationFilter}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Verification Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Verification Statuses</SelectItem>
-                <SelectItem value="PENDING">Pending</SelectItem>
-                <SelectItem value="VERIFIED">Verified</SelectItem>
-                <SelectItem value="REJECTED">Rejected</SelectItem>
-              </SelectContent>
-            </Select>
+              <Select
+                value={statusFilter}
+                onValueChange={(value) => {
+                  setStatusFilter(value);
+                  table.setPage(1);
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Filter by Car Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Car Statuses</SelectItem>
+                  {statusOptions.map((status) => (
+                    <SelectItem key={status} value={status}>
+                      {status}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Select
+                value={verificationFilter}
+                onValueChange={(value) => {
+                  setVerificationFilter(value);
+                  table.setPage(1);
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Verification Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Verification Statuses</SelectItem>
+                  {verificationOptions.map((status) => (
+                    <SelectItem key={status} value={status}>
+                      {verificationLabel(status)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {societiesError || flatsError ? (
+              <p role="alert" className="text-sm text-red-600 md:col-span-4">
+                Could not load society or flat filter options.
+              </p>
+            ) : null}
           </div>
+          </CollapsibleFilterPanel>
 
           {isLoading ? (
             <div className="py-10 text-center text-muted-foreground">
@@ -675,18 +782,23 @@ const Car: React.FC = () => {
             </div>
           ) : (
             <div className="overflow-x-auto rounded-md border">
-              <Table>
+              <Table className="min-w-[1500px]">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Society</TableHead>
-                    <TableHead>Flat</TableHead>
+                    <SortableTableHead label="Society" sortKey="societyId" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Flat" sortKey="flatId" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                     <TableHead>Image</TableHead>
-                    <TableHead>Registration No.</TableHead>
-                    <TableHead>Car</TableHead>
-                    <TableHead>Owner</TableHead>
-                    <TableHead>Phone</TableHead>
-                    <TableHead>Car Status</TableHead>
-                    <TableHead>Verification</TableHead>
+                    <SortableTableHead label="Registration No." sortKey="registrationNumber" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Make" sortKey="make" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Model" sortKey="model" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Color" sortKey="color" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Type" sortKey="carType" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Owner" sortKey="ownerName" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Owner email" sortKey="ownerEmail" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Phone" sortKey="ownerPhone" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Car Status" sortKey="status" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Verification" sortKey="verificationStatus" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Verification note" sortKey="verificationNote" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -695,7 +807,7 @@ const Car: React.FC = () => {
                   {filteredCars.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={10}
+                        colSpan={15}
                         className="h-24 text-center text-muted-foreground"
                       >
                         No cars found.
@@ -721,13 +833,12 @@ const Car: React.FC = () => {
                           <TableCell className="font-semibold">
                             {car.registrationNumber}
                           </TableCell>
-                          <TableCell>
-                            {car.make} {car.model}
-                            <div className="text-xs text-muted-foreground">
-                              {car.color} · {car.carType}
-                            </div>
-                          </TableCell>
+                          <TableCell>{car.make || "—"}</TableCell>
+                          <TableCell>{car.model || "—"}</TableCell>
+                          <TableCell>{car.color || "—"}</TableCell>
+                          <TableCell>{car.carType || "—"}</TableCell>
                           <TableCell>{car.ownerName}</TableCell>
+                          <TableCell>{car.ownerEmail || "—"}</TableCell>
                           <TableCell>{car.ownerPhone}</TableCell>
                           <TableCell>
                             <span
@@ -737,77 +848,57 @@ const Car: React.FC = () => {
                             </span>
                           </TableCell>
                           <TableCell>
-                            <div className="space-y-1">
-                              <span
-                                className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${verificationClass(verification)}`}
-                              >
-                                {verificationLabel(verification)}
-                              </span>
-                              {verification === "REJECTED" &&
-                                car.verificationNote && (
-                                  <p className="max-w-48 text-xs text-red-600">
-                                    {car.verificationNote}
-                                  </p>
-                                )}
-                            </div>
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${verificationClass(verification)}`}
+                            >
+                              {verificationLabel(verification)}
+                            </span>
                           </TableCell>
+                          <TableCell>{car.verificationNote || "—"}</TableCell>
                           <TableCell>
                             <div className="flex justify-end gap-1">
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="View Car"
+                              <IconActionButton
+                                label="View Car"
                                 onClick={() => openViewForm(car)}
                               >
                                 <Eye className="h-4 w-4" />
-                              </Button>
+                              </IconActionButton>
 
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="Edit Car"
-                                onClick={() => openEditForm(car)}
-                              >
-                                <Pencil className="h-4 w-4" />
-                              </Button>
-
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="Delete Car"
-                                className="text-red-600 hover:text-red-700"
-                                onClick={() => {
-                                  setSelectedCar(car);
-                                  setActionError("");
-                                  setDeleteOpen(true);
-                                }}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
+                              <SupportWriteAction>
+                                <IconActionButton
+                                  label="Edit Car"
+                                  onClick={() => openEditForm(car)}
+                                >
+                                  <Pencil className="h-4 w-4" />
+                                </IconActionButton>
+                                <RequestSoftDeleteAction
+                                  targetType="car"
+                                  targetId={car._id}
+                                  recordLabel={car.registrationNumber}
+                                />
+                              </SupportWriteAction>
 
                               {verification === "PENDING" && (
+                                <SupportWriteAction>
                                 <>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    title="Approve Car"
+                                  <IconActionButton
+                                    label="Approve Car"
                                     className="text-green-600 hover:text-green-700"
                                     disabled={isVerifying}
                                     onClick={() => handleVerifyCar(car)}
                                   >
                                     <CheckCircle2 className="h-4 w-4" />
-                                  </Button>
+                                  </IconActionButton>
 
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    title="Reject Car"
+                                  <IconActionButton
+                                    label="Reject Car"
                                     className="text-red-600 hover:text-red-700"
                                     onClick={() => openRejectDialog(car)}
                                   >
                                     <XCircle className="h-4 w-4" />
-                                  </Button>
+                                  </IconActionButton>
                                 </>
+                                </SupportWriteAction>
                               )}
                             </div>
                           </TableCell>
@@ -817,11 +908,20 @@ const Car: React.FC = () => {
                   )}
                 </TableBody>
               </Table>
+              <ListPagination
+                page={table.page}
+                totalPages={carsTotalPages}
+                totalItems={carsTotal}
+                pageSize={table.pageSize}
+                itemLabel="cars"
+                isLoading={isFetching}
+                onPageChange={table.setPage}
+              />
             </div>
           )}
 
           <p className="text-sm text-muted-foreground">
-            Showing {filteredCars.length} of {cars.length} cars.
+            Showing {filteredCars.length} of {carsTotal} cars.
           </p>
 
           {isFetching && !isLoading && (

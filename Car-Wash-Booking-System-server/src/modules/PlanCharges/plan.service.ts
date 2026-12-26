@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import Plan from "./plan.model";
 import { Society } from "../Society/society.model";
+import WashService from "../WashService/washService.model";
 
 type TPlanPayload = {
   societyId?: string;
@@ -10,6 +11,7 @@ type TPlanPayload = {
   price?: number;
   includedWashes?: number;
   validityDays?: number;
+  dailyWashServiceId?: string;
   services?: string[];
   status?: "Active" | "Inactive";
 };
@@ -38,11 +40,52 @@ const normalizePayload = (payload: TPlanPayload) => {
   return normalized;
 };
 
+const validatePlanSchedule = async (plan: {
+  billingCycle?: TPlanPayload["billingCycle"];
+  status?: TPlanPayload["status"];
+  includedWashes?: number;
+  validityDays?: number;
+  dailyWashServiceId?: string;
+}) => {
+  if (plan.status === "Inactive") return undefined;
+  if (
+    plan.billingCycle === "Monthly" &&
+    (
+      !Number.isInteger(plan.validityDays) ||
+      !Number.isInteger(plan.includedWashes) ||
+      Number(plan.includedWashes) < Number(plan.validityDays)
+    )
+  ) {
+    throw new Error("Monthly plans must include at least one wash for every validity day");
+  }
+  if (!plan.dailyWashServiceId || !Types.ObjectId.isValid(plan.dailyWashServiceId)) {
+    throw new Error("A membership wash service is required for every active plan");
+  }
+  const service = await WashService.findOne({
+    _id: plan.dailyWashServiceId,
+    status: "Active",
+    isDeleted: false,
+  }).select("_id name");
+  if (!service) throw new Error("Active membership WashService not found");
+  return String(service.name);
+};
+
 const createPlan = async (payload: TPlanPayload) => {
   const normalized = normalizePayload(payload);
   if (!normalized.societyId) throw new Error("Society is required");
   await ensureActiveSociety(normalized.societyId);
-  return Plan.create(normalized);
+  const washServiceName = await validatePlanSchedule({
+    ...normalized,
+    status: normalized.status ?? "Active",
+  });
+  const services = normalized.services || [];
+  if (
+    washServiceName &&
+    !services.some((service) => service.toLowerCase() === washServiceName.toLowerCase())
+  ) {
+    services.push(washServiceName);
+  }
+  return Plan.create({ ...normalized, services });
 };
 
 const getAllPlans = async (query: Record<string, unknown>) => {
@@ -56,20 +99,66 @@ const getAllPlans = async (query: Record<string, unknown>) => {
   }
   if (typeof query.search === "string" && query.search.trim()) {
     const search = query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const matchingSocieties = await Society.find({
+      $or: [
+        { name: { $regex: search, $options: "i" } },
+        { city: { $regex: search, $options: "i" } },
+      ],
+      isDeleted: { $ne: true },
+    }).select("_id");
     filter.$or = [
       { name: { $regex: search, $options: "i" } },
       { description: { $regex: search, $options: "i" } },
       { services: { $regex: search, $options: "i" } },
+      { societyId: { $in: matchingSocieties.map(({ _id }) => _id) } },
     ];
   }
-  return Plan.find(filter)
+  const sortFields: Record<string, string> = {
+    society: "societyId",
+    name: "name",
+    billingCycle: "billingCycle",
+    price: "price",
+    includedWashes: "includedWashes",
+    validityDays: "validityDays",
+    services: "services",
+    status: "status",
+    createdAt: "createdAt",
+  };
+  const sortBy =
+    typeof query.sortBy === "string" && sortFields[query.sortBy]
+      ? sortFields[query.sortBy]
+      : "createdAt";
+  const sortOrder = query.sortOrder === "asc" ? 1 : -1;
+  const hasPagination = query.limit !== undefined;
+  const page = Math.max(1, Math.floor(Number(query.page) || 1));
+  const limit = Math.min(100, Math.max(1, Math.floor(Number(query.limit) || 25)));
+  const [result, total] = await Promise.all([
+    Plan.find(filter)
     .populate("societyId", "name city")
-    .sort({ createdAt: -1 });
+    .populate("dailyWashServiceId", "name price durationMinutes status")
+      .sort({ [sortBy]: sortOrder, _id: 1 })
+      .skip(hasPagination ? (page - 1) * limit : 0)
+      .limit(hasPagination ? limit : 0),
+    hasPagination ? Plan.countDocuments(filter) : Promise.resolve(0),
+  ]);
+  if (!hasPagination) return result;
+  return {
+    result,
+    total,
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
 };
 
 const getSinglePlan = async (id: string) => {
   if (!Types.ObjectId.isValid(id)) throw new Error("Invalid Plan ID");
-  const plan = await Plan.findOne({ _id: id, isDeleted: false }).populate("societyId", "name city address");
+  const plan = await Plan.findOne({ _id: id, isDeleted: false })
+    .populate("societyId", "name city address")
+    .populate("dailyWashServiceId", "name price durationMinutes status");
   if (!plan) throw new Error("Plan not found");
   return plan;
 };
@@ -82,8 +171,30 @@ const updatePlan = async (id: string, payload: TPlanPayload) => {
   await ensureActiveSociety(
     normalized.societyId || String(existing.societyId),
   );
-  return Plan.findByIdAndUpdate(id, normalized, { new: true, runValidators: true })
-    .populate("societyId", "name city");
+  const washServiceName = await validatePlanSchedule({
+    billingCycle: normalized.billingCycle ?? existing.billingCycle,
+    status: normalized.status ?? existing.status,
+    includedWashes: normalized.includedWashes ?? existing.includedWashes,
+    validityDays: normalized.validityDays ?? existing.validityDays,
+    dailyWashServiceId:
+      normalized.dailyWashServiceId ?? String(existing.dailyWashServiceId ?? ""),
+  });
+  const services = normalized.services
+    ? [...normalized.services]
+    : [...(existing.services || [])];
+  if (
+    washServiceName &&
+    !services.some((service) => service.toLowerCase() === washServiceName.toLowerCase())
+  ) {
+    services.push(washServiceName);
+  }
+  return Plan.findByIdAndUpdate(
+    id,
+    { ...normalized, services },
+    { new: true, runValidators: true },
+  )
+    .populate("societyId", "name city")
+    .populate("dailyWashServiceId", "name price durationMinutes status");
 };
 
 const deletePlan = async (id: string) => {

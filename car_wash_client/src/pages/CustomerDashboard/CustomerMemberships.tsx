@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { BadgeCheck, CreditCard, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -19,7 +19,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
-  useGetCustomerMembershipsQuery,
+  useGetCustomerMembershipsPageQuery,
   useGetCustomerPlansQuery,
   useGetMembershipOffersQuery,
   usePurchaseCustomerMembershipMutation,
@@ -29,6 +29,10 @@ import {
 } from "@/redux/features/membership/membershipApi";
 import { useGetMyCarsQuery } from "@/redux/features/car/carApi";
 import { useGetMyReferralQuery } from "@/redux/features/offer/offerApi";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
+import ListPagination from "@/components/ListPagination";
+import IconActionButton from "@/components/IconActionButton";
 
 type Related =
   | string
@@ -71,18 +75,28 @@ const listOf = <T,>(value: unknown): T[] => {
 };
 
 const CustomerMemberships = () => {
+  const { page, setPage, sortBy, sortOrder, sortByColumn, pageSize } =
+    useServerTable("startDate");
   const [searchParams] = useSearchParams();
   const [carId, setCarId] = useState("");
   const [planId, setPlanId] = useState("");
   const [offerId, setOfferId] = useState("");
   const [couponCode, setCouponCode] = useState("");
   const [referralCode, setReferralCode] = useState("");
+  const [paymentChoice, setPaymentChoice] = useState<
+    "UPI" | "Stripe" | "Offline"
+  >("UPI");
   const referralQuery = useGetMyReferralQuery();
   const [startDate, setStartDate] = useState(() =>
     new Date().toISOString().slice(0, 10),
   );
   const carsQuery = useGetMyCarsQuery();
-  const membershipsQuery = useGetCustomerMembershipsQuery(undefined, {
+  const membershipsQuery = useGetCustomerMembershipsPageQuery({
+    page,
+    limit: pageSize,
+    sortBy,
+    sortOrder,
+  }, {
     pollingInterval: 30_000,
   });
   const offersQuery = useGetMembershipOffersQuery(planId, { skip: !planId });
@@ -129,6 +143,7 @@ const CustomerMemberships = () => {
         validityDays: number;
         services: string[];
         billingCycle: string;
+        dailyWashServiceId?: Related;
       }>(plansQuery.data),
     [plansQuery.data],
   );
@@ -161,11 +176,23 @@ const CustomerMemberships = () => {
       });
   }, [paymentSessionId, confirmCheckout, membershipsQuery]);
 
-  const payForMembership = async (membership: TMembership) => {
+  const payForMembership = async (
+    membership: TMembership,
+    checkoutMethod: "UPI" | "Stripe",
+  ) => {
     try {
       const checkout = await startCheckout({
         membershipId: membership._id,
+        checkoutMethod,
       }).unwrap();
+      if (checkout.alreadyPaid) {
+        toast.success("This membership is already paid.");
+        await membershipsQuery.refetch();
+        return;
+      }
+      if (!checkout.url) {
+        throw new Error("Checkout URL is unavailable.");
+      }
       window.location.assign(checkout.url);
     } catch (error) {
       const response = error as { data?: { message?: string } };
@@ -190,10 +217,18 @@ const CustomerMemberships = () => {
         startDate,
       }).unwrap();
       if (membership.paymentStatus === "Paid") {
-        toast.success("Your free membership is active.");
+        toast.success("Your free membership plan is active.");
+        await membershipsQuery.refetch();
+      } else if (paymentChoice === "Offline") {
+        toast.success(
+          "Membership purchase request submitted. It will activate after an admin confirms your offline payment.",
+        );
         await membershipsQuery.refetch();
       } else {
-        await payForMembership(membership);
+        await payForMembership(
+          membership,
+          paymentChoice === "UPI" ? "UPI" : "Stripe",
+        );
       }
     } catch (error) {
       const response = error as { data?: { message?: string } };
@@ -203,25 +238,49 @@ const CustomerMemberships = () => {
     }
   };
 
-  const memberships = membershipsQuery.data ?? [];
+  const shareReferralCode = async () => {
+    const code = referralQuery.data?.data?.code;
+    if (!code) {
+      toast.error("Your referral code is not available yet.");
+      return;
+    }
+    const message = `Use my CarWash referral code ${code} when you purchase a membership.`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "CarWash referral", text: message });
+      } else {
+        await navigator.clipboard.writeText(code);
+        toast.success("Referral code copied.");
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
+      toast.error("Referral code could not be shared.");
+    }
+  };
+
+  const memberships = membershipsQuery.data?.data ?? [];
+  const membershipTotal = membershipsQuery.data?.meta?.total ?? memberships.length;
   return (
     <div className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Memberships</h1>
+        <h1 className="text-2xl font-bold text-slate-900">Membership Plans</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Choose a plan for a verified car. Membership becomes active after
-          payment.
+          Buy a plan with a set number of washes and a validity period for your
+          verified car. For a one-time wash, use Book a Wash.
         </p>
+        <Button className="mt-3" variant="outline" asChild>
+          <Link to="/customer/book-service">Book a one-time wash</Link>
+        </Button>
       </div>
 
       <Card>
         <CardHeader>
           <CardTitle>Offers & Referral Rewards</CardTitle>
           <CardDescription>
-            Share your referral code and earn ₹100 reward when a referred member completes a membership.
+            Share your referral code. When a referred member completes their first paid membership, you receive ₹100 wallet credit; the member also receives up to ₹100 off.
           </CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <CardContent className="counter-card-grid">
           <div className="rounded-lg border p-3">
             <p className="text-xs text-slate-500">Your referral code</p>
             <p className="mt-1 font-mono text-lg font-bold">
@@ -243,16 +302,33 @@ const CustomerMemberships = () => {
             </p>
           </div>
         </CardContent>
+        <div className="px-6 pb-6">
+          {referralQuery.isError ? (
+            <p role="alert" className="mb-3 text-sm text-destructive">
+              Referral details could not be loaded.
+            </p>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            disabled={referralQuery.isLoading}
+            onClick={() => void shareReferralCode()}
+          >
+            Share referral code
+          </Button>
+        </div>
       </Card>
 
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-sky-600" />
-            Purchase a membership
+            <Sparkles className="h-5 w-5 text-primary" />
+            Buy a membership plan
           </CardTitle>
           <CardDescription>
             Plans and eligible offers are based on your car&apos;s society.
+            Choose a wash service and pay per visit from Book a Wash if you do
+            not want a plan.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-2">
@@ -277,7 +353,7 @@ const CustomerMemberships = () => {
             </select>
           </label>
           <label className="space-y-2 text-sm font-medium">
-            Plan
+            Membership plan
             <select
               value={planId}
               onChange={(event) => {
@@ -334,6 +410,17 @@ const CustomerMemberships = () => {
                 Services:{" "}
                 {selectedPlan.services?.join(", ") || "No services listed"}
               </p>
+              {selectedPlan.billingCycle === "Monthly" && (
+                <p className="mt-1 text-slate-700">
+                  Daily wash:{" "}
+                  {typeof selectedPlan.dailyWashServiceId === "string"
+                    ? selectedPlan.dailyWashServiceId
+                    : selectedPlan.dailyWashServiceId?.name || "Plan service"}
+                  . After payment, bookings are created for the validity
+                  period. Worker assignment is handled separately and does not
+                  block your membership.
+                </p>
+              )}
             </div>
           )}
           {offers.length > 0 && (
@@ -375,7 +462,7 @@ const CustomerMemberships = () => {
             />
           </label>
           <label className="space-y-2 text-sm font-medium">
-            Start date
+            Membership start date
             <input
               type="date"
               min={new Date().toISOString().slice(0, 10)}
@@ -383,6 +470,32 @@ const CustomerMemberships = () => {
               onChange={(event) => setStartDate(event.target.value)}
               className="h-10 w-full rounded-md border bg-background px-3"
             />
+            <span className="block text-xs font-normal text-slate-500">
+              This starts the membership&apos;s service schedule. Plan washes
+              are scheduled automatically; you do not need to book each day
+              separately.
+            </span>
+          </label>
+          <label className="space-y-2 text-sm font-medium">
+            Payment method
+            <select
+              value={paymentChoice}
+              onChange={(event) =>
+                setPaymentChoice(
+                  event.target.value as "UPI" | "Stripe" | "Offline",
+                )
+              }
+              className="h-10 w-full rounded-md border bg-background px-3"
+            >
+              <option value="UPI">Online UPI</option>
+              <option value="Stripe">Online card</option>
+              <option value="Offline">Pay offline (cash or UPI)</option>
+            </select>
+            {paymentChoice === "Offline" && (
+              <span className="block text-xs font-normal text-slate-500">
+                The membership stays pending until an admin records the payment.
+              </span>
+            )}
           </label>
           <div className="md:col-span-2">
             <Button
@@ -396,15 +509,22 @@ const CustomerMemberships = () => {
             >
               <CreditCard className="mr-2 h-4 w-4" />
               {purchaseState.isLoading || checkoutState.isLoading
-                ? "Opening secure checkout..."
-                : "Continue to payment"}
+                ? "Processing..."
+                : paymentChoice === "Offline"
+                  ? "Request offline payment"
+                  : "Continue to payment"}
             </Button>
           </div>
         </CardContent>
       </Card>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Your memberships</h2>
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <h2 className="text-lg font-semibold">Your purchased memberships</h2>
+          <p className="text-sm text-slate-500">
+            {membershipTotal} membership{membershipTotal === 1 ? "" : "s"}
+          </p>
+        </div>
         {membershipsQuery.isLoading ? (
           <p className="text-sm text-slate-500">Loading memberships...</p>
         ) : membershipsQuery.isError ? (
@@ -412,17 +532,25 @@ const CustomerMemberships = () => {
             Memberships could not be loaded.
           </p>
         ) : memberships.length === 0 ? (
-          <p className="text-sm text-slate-500">No memberships yet.</p>
+          <p className="text-sm text-slate-500">No purchased memberships yet. Buy a plan above to get started.</p>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
-            <Table>
+            <Table className="min-w-[1500px]">
               <TableHeader>
                 <TableRow>
-                  <TableHead>Plan / vehicle</TableHead>
-                  <TableHead>Validity</TableHead>
-                  <TableHead>Wash usage</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Amount</TableHead>
+                  <SortableTableHead label="Purchased Plan" sortKey="plan" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Vehicle" sortKey="car" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Services" sortKey="services" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Start date" sortKey="startDate" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="End date" sortKey="endDate" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Renewal date" sortKey="endDate" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Completed" sortKey="completedWashes" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Scheduled" sortKey="scheduledWashes" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Available" sortKey="remainingWashes" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Status" sortKey="status" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Payment" sortKey="paymentStatus" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Days remaining" sortKey="daysRemaining" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                  <SortableTableHead label="Amount" sortKey="amount" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                   <TableHead className="text-right">Action</TableHead>
                 </TableRow>
               </TableHeader>
@@ -443,66 +571,37 @@ const CustomerMemberships = () => {
                   return (
                     <Fragment key={membership._id}>
                       <TableRow>
-                        <TableCell className="min-w-[220px]">
-                          <p className="font-semibold text-slate-900">
-                            {membership.planNameSnapshot || nameOf(membership.planId)}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-500">
-                            {nameOf(membership.carId)}
-                          </p>
-                          <p className="mt-1 max-w-[280px] whitespace-normal text-xs text-slate-500">
-                            {membership.planServicesSnapshot?.join(", ") ||
-                              "Plan services"}
-                          </p>
-                        </TableCell>
-                        <TableCell className="min-w-[190px] whitespace-nowrap">
-                          <p>
-                            {new Date(membership.startDate).toLocaleDateString()} –{" "}
-                            {new Date(membership.endDate).toLocaleDateString()}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-500">
-                            Renew by{" "}
-                            {new Date(
-                              membership.renewalDueDate || membership.endDate,
-                            ).toLocaleDateString()}
-                            {membership.renewalDueSoon ? " · Due soon" : ""}
-                          </p>
-                        </TableCell>
-                        <TableCell className="min-w-[190px]">
-                          <p>{completed} completed · {reserved} scheduled</p>
-                          <p className="mt-1 text-xs text-slate-500">
-                            {available} available of {membership.includedWashes ?? 0}
-                          </p>
-                        </TableCell>
-                        <TableCell>
-                          <p className="font-medium">{membership.status}</p>
-                          <p className="mt-1 text-xs text-slate-500">
-                            Payment: {membership.paymentStatus}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-500">
-                            {membership.status === "Active"
-                              ? `${membership.daysRemaining ?? 0} days remaining`
-                              : membership.status === "Expired"
-                                ? "Membership expired"
-                                : membership.status === "Cancelled"
-                                  ? "Membership cancelled"
-                                  : `Plan validity: ${membership.planValidityDays ?? 0} days`}
-                          </p>
-                        </TableCell>
+                        <TableCell className="font-semibold">{membership.planNameSnapshot || nameOf(membership.planId)}</TableCell>
+                        <TableCell>{nameOf(membership.carId)}</TableCell>
+                        <TableCell className="max-w-[260px] whitespace-normal">{membership.planServicesSnapshot?.join(", ") || "Plan services"}</TableCell>
+                        <TableCell className="whitespace-nowrap">{new Date(membership.startDate).toLocaleDateString()}</TableCell>
+                        <TableCell className="whitespace-nowrap">{new Date(membership.endDate).toLocaleDateString()}</TableCell>
+                        <TableCell className="whitespace-nowrap">{new Date(membership.renewalDueDate || membership.endDate).toLocaleDateString()}{membership.renewalDueSoon ? " · Due soon" : ""}</TableCell>
+                        <TableCell>{completed}</TableCell>
+                        <TableCell>{reserved}</TableCell>
+                        <TableCell>{available} / {membership.includedWashes ?? 0}</TableCell>
+                        <TableCell className="font-medium">{membership.status}</TableCell>
+                        <TableCell>{membership.paymentStatus}</TableCell>
+                        <TableCell>{membership.status === "Active" ? membership.daysRemaining ?? 0 : "—"}</TableCell>
                         <TableCell className="whitespace-nowrap font-semibold">
                           ₹{membership.totalAmount}
                         </TableCell>
                         <TableCell className="text-right">
                           {membership.paymentStatus !== "Paid" &&
                           membership.status === "Pending" ? (
-                            <Button
-                              variant="outline"
-                              onClick={() => payForMembership(membership)}
-                              disabled={checkoutState.isLoading}
-                            >
-                              <CreditCard className="mr-2 h-4 w-4" />
-                              Pay now
-                            </Button>
+                            <IconActionButton
+                              label={paymentChoice === "Offline" ? "Offline payment pending" : "Pay now"}
+                              onClick={() =>
+                                void payForMembership(
+                                  membership,
+                                  paymentChoice === "UPI" ? "UPI" : "Stripe",
+                                )
+                              }
+                              disabled={
+                                checkoutState.isLoading ||
+                                paymentChoice === "Offline"
+                              }
+                            ><CreditCard className="h-4 w-4" /></IconActionButton>
                           ) : membership.paymentStatus === "Paid" &&
                             membership.status === "Active" ? (
                             <BadgeCheck
@@ -515,7 +614,7 @@ const CustomerMemberships = () => {
                         </TableCell>
                       </TableRow>
                       <TableRow>
-                        <TableCell colSpan={6} className="bg-slate-50/60">
+                        <TableCell colSpan={14} className="bg-slate-50/60">
                           <details className="group">
                             <summary className="cursor-pointer text-sm font-medium text-slate-700 marker:text-slate-400">
                               Daily wash history ({membership.washHistory?.length ?? 0})
@@ -554,6 +653,17 @@ const CustomerMemberships = () => {
               </TableBody>
             </Table>
           </div>
+        )}
+        {!membershipsQuery.isLoading && !membershipsQuery.isError && (
+          <ListPagination
+            page={page}
+            totalPages={membershipsQuery.data?.meta?.totalPages ?? 1}
+            totalItems={membershipTotal}
+            pageSize={pageSize}
+            isLoading={membershipsQuery.isFetching}
+            itemLabel="memberships"
+            onPageChange={setPage}
+          />
         )}
       </section>
     </div>

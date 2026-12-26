@@ -5,9 +5,9 @@ import {
   CheckCircle2,
   CalendarDays,
   ArrowRight,
-  RefreshCw,
   CarFront,
   Droplets,
+  LifeBuoy,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
@@ -15,6 +15,8 @@ import {
   type BookingNew,
 } from "@/redux/features/bookingNew/bookingNewApi";
 import { useGetMyCarsQuery } from "@/redux/features/car/carApi";
+import { useGetCustomerComplaintsQuery } from "@/redux/features/complaint/complaintApi";
+import { useGetMyCompanyFeaturesQuery } from "@/redux/features/settings/settingsApi";
 import {
   Table,
   TableBody,
@@ -65,26 +67,29 @@ const getArray = <T,>(response: unknown): T[] => {
 };
 
 const CustomerDashboard = () => {
+  const { data: featureResponse } = useGetMyCompanyFeaturesQuery();
+  const features = featureResponse?.data.features;
   const {
-    data: profileResponse,
     isLoading,
-    isFetching,
     isError,
     refetch,
   } = useGetMyCustomerProfileQuery();
   const { data: bookingsResponse, isLoading: bookingsLoading, isError: bookingsError } =
-    useGetBookingsQuery({ page: 1, limit: 100 });
-  const { data: carsResponse, isLoading: carsLoading } = useGetMyCarsQuery();
+    useGetBookingsQuery(
+      { page: 1, limit: 100 },
+      { skip: features?.bookings !== true, pollingInterval: 30_000 },
+    );
+  const { data: carsResponse, isLoading: carsLoading } = useGetMyCarsQuery(
+    undefined,
+    { skip: features?.societies !== true, pollingInterval: 30_000 },
+  );
+  const complaintsQuery = useGetCustomerComplaintsQuery(
+    { page: 1, limit: 1 },
+    { skip: features?.support !== true },
+  );
 
   const bookings = getArray<CustomerBookingSummary>(bookingsResponse);
   const cars = getArray<{ _id: string }>(carsResponse);
-
-  const payload = profileResponse?.data as
-    | {
-        name?: string;
-        email?: string;
-      }
-    | undefined;
 
   const stats = [
     {
@@ -94,7 +99,7 @@ const CustomerDashboard = () => {
         : String(bookingsResponse?.data?.meta?.total ?? bookings.length),
       description: "Your total car wash bookings",
       icon: ClipboardList,
-      iconClass: "bg-blue-50 text-blue-600",
+      iconClass: "bg-primary/10 text-primary",
     },
     {
       title: "Pending",
@@ -121,12 +126,23 @@ const CustomerDashboard = () => {
       icon: CarFront,
       iconClass: "bg-purple-50 text-purple-600",
     },
-  ];
+  ].filter((item) =>
+    item.title === "My Cars"
+      ? features?.societies === true
+      : features?.bookings === true,
+  );
 
   return (
     <div className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
-      {/* Page heading */}
-    
+      <header>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          Customer Dashboard
+        </h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Manage your cars, book individual washes, follow appointments and
+          review your memberships.
+        </p>
+      </header>
 
       {/* Profile greeting */}
     
@@ -154,7 +170,7 @@ const CustomerDashboard = () => {
       )}
 
       {/* Statistics */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="counter-card-grid">
         {stats.map((item) => {
           const Icon = item.icon;
 
@@ -194,12 +210,14 @@ const CustomerDashboard = () => {
           Quick Actions
         </h2>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {features?.bookings && (
+            <>
           <Link
             to="/customer/book-service"
-            className="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-blue-300 hover:shadow-md"
+            className="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-primary/30 hover:shadow-md"
           >
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
               <Droplets className="h-5 w-5" />
             </div>
             <h3 className="mt-4 font-semibold text-slate-900">
@@ -208,14 +226,14 @@ const CustomerDashboard = () => {
             <p className="mt-1 text-sm text-slate-500">
               Choose a service and schedule your wash.
             </p>
-            <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-blue-600">
+            <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary">
               Book Now <ArrowRight className="h-4 w-4" />
             </span>
           </Link>
 
           <Link
             to="/customer/bookings"
-            className="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-blue-300 hover:shadow-md"
+            className="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-primary/30 hover:shadow-md"
           >
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
               <CalendarDays className="h-5 w-5" />
@@ -226,14 +244,17 @@ const CustomerDashboard = () => {
             <p className="mt-1 text-sm text-slate-500">
               Check your booking details and service status.
             </p>
-            <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-blue-600">
+            <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary">
               View Bookings <ArrowRight className="h-4 w-4" />
             </span>
           </Link>
+            </>
+          )}
 
+          {features?.societies && (
           <Link
             to="/customer/car"
-            className="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-blue-300 hover:shadow-md"
+            className="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-primary/30 hover:shadow-md"
           >
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-purple-50 text-purple-600">
               <CarFront className="h-5 w-5" />
@@ -244,13 +265,43 @@ const CustomerDashboard = () => {
             <p className="mt-1 text-sm text-slate-500">
               View and manage your registered vehicles.
             </p>
-            <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-blue-600">
+            <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary">
               Manage Cars <ArrowRight className="h-4 w-4" />
             </span>
           </Link>
+          )}
+          {features?.support && (
+          <Link
+            to="/customer/support"
+            className="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-primary/30 hover:shadow-md"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                <LifeBuoy className="h-5 w-5" />
+              </div>
+              {(complaintsQuery.data?.data.meta.adminUpdates ?? 0) > 0 ? (
+                <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">
+                  {complaintsQuery.data?.data.meta.adminUpdates} new
+                </span>
+              ) : null}
+            </div>
+            <h3 className="mt-4 font-semibold text-slate-900">
+              Support updates
+            </h3>
+            <p className="mt-1 text-sm text-slate-500">
+              {complaintsQuery.data?.data.meta.adminUpdates
+                ? "The support team has viewed or updated your complaint."
+                : "Check the latest status of your support tickets."}
+            </p>
+            <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary">
+              View Support <ArrowRight className="h-4 w-4" />
+            </span>
+          </Link>
+          )}
         </div>
       </div>
 
+      {features?.bookings && (
       <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -264,7 +315,7 @@ const CustomerDashboard = () => {
 
           <Link
             to="/customer/bookings"
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-sky-700"
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-primary/90"
           >
             View All Bookings
             <ArrowRight className="h-4 w-4" />
@@ -292,7 +343,7 @@ const CustomerDashboard = () => {
             </p>
             <Link
               to="/customer/book-service"
-              className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-blue-600 hover:text-blue-700"
+              className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary hover:text-primary/80"
             >
               Make Your First Booking
               <ArrowRight className="h-4 w-4" />
@@ -357,6 +408,7 @@ const CustomerDashboard = () => {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 };

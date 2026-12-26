@@ -5,6 +5,7 @@ import Membership from "../Membership/membership.model";
 import { Society } from "../Society/society.model";
 import { PaymentTransaction } from "../payment/paymentTransaction.model";
 import { Worker } from "../Worker/worker.model";
+import { currentTenantContext } from "../../app/tenancy/tenantContext";
 
 type TReportFilters = {
   from: string;
@@ -15,6 +16,8 @@ type TReportFilters = {
 type TBookingFilters = TReportFilters & {
   page: number;
   limit: number;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
 };
 
 const parseDateRange = ({ from, to, societyId }: TReportFilters) => {
@@ -27,10 +30,19 @@ const parseDateRange = ({ from, to, societyId }: TReportFilters) => {
   if (societyId && !Types.ObjectId.isValid(societyId)) {
     throw new AppError(400, "Society ID is invalid.");
   }
+  const allowedSocietyIds = currentTenantContext()?.societyIds;
+  if (
+    societyId &&
+    allowedSocietyIds &&
+    !allowedSocietyIds.some((id) => String(id) === societyId)
+  ) {
+    throw new AppError(403, "The selected society is outside your access.");
+  }
   return {
     start,
     endExclusive,
     societyObjectId: societyId ? new Types.ObjectId(societyId) : undefined,
+    allowedSocietyIds,
   };
 };
 
@@ -48,6 +60,7 @@ const transactionPipeline = (
   start: Date,
   endExclusive: Date,
   societyObjectId?: Types.ObjectId,
+  allowedSocietyIds?: Types.ObjectId[],
 ) => [
   {
     $match: {
@@ -84,16 +97,42 @@ const transactionPipeline = (
   ...(societyObjectId
     ? [{ $match: { reportSocietyId: societyObjectId } }]
     : []),
+  ...(allowedSocietyIds
+    ? [{ $match: { reportSocietyId: { $in: allowedSocietyIds } } }]
+    : []),
 ];
 
 const getAnalytics = async (filters: TReportFilters) => {
-  const { start, endExclusive, societyObjectId } = parseDateRange(filters);
+  const { start, endExclusive, societyObjectId, allowedSocietyIds } =
+    parseDateRange(filters);
   const match = bookingMatch(start, endExclusive, societyObjectId);
   const revenuePipeline = transactionPipeline(
     start,
     endExclusive,
     societyObjectId,
+    allowedSocietyIds,
   );
+  const servicePaymentPipeline = [
+    ...revenuePipeline,
+    { $match: { purpose: { $ne: "WalletRecharge" } } },
+  ];
+  // Wallet funds are customer-level; only an unscoped report can count top-ups.
+  const walletRechargePipeline =
+    societyObjectId || allowedSocietyIds
+      ? [{ $match: { _id: { $exists: false } } }]
+      : [
+          {
+            $match: {
+              createdAt: { $gte: start, $lt: endExclusive },
+              purpose: "WalletRecharge",
+              status: "Paid",
+            },
+          },
+        ];
+  const walletBookingPipeline = [
+    ...revenuePipeline,
+    { $match: { provider: "Wallet", purpose: "Booking", status: "Paid" } },
+  ];
 
   const [
     [bookingSummary],
@@ -105,6 +144,9 @@ const getAnalytics = async (filters: TReportFilters) => {
     paymentMethods,
     dailyRevenue,
     revenueByType,
+    [walletRechargeSummary],
+    dailyWalletRecharges,
+    [walletBookingSummary],
   ] = await Promise.all([
     Booking.aggregate([
       { $match: match },
@@ -242,15 +284,38 @@ const getAnalytics = async (filters: TReportFilters) => {
       },
     ]),
     PaymentTransaction.aggregate([
-      ...revenuePipeline,
+      ...servicePaymentPipeline,
       {
         $group: {
           _id: null,
           collected: {
-            $sum: { $cond: [{ $eq: ["$status", "Paid"] }, "$amount", 0] },
+            $sum: {
+              $cond: [
+                { $eq: ["$status", "Paid"] },
+                {
+                  $subtract: [
+                    "$amount",
+                    { $ifNull: ["$refundedAmount", 0] },
+                  ],
+                },
+                0,
+              ],
+            },
           },
           refunded: {
-            $sum: { $cond: [{ $eq: ["$status", "Refunded"] }, "$amount", 0] },
+            $sum: {
+              $cond: [
+                { $eq: ["$status", "Refunded"] },
+                {
+                  $cond: [
+                    { $gt: [{ $ifNull: ["$refundedAmount", 0] }, 0] },
+                    "$refundedAmount",
+                    "$amount",
+                  ],
+                },
+                { $ifNull: ["$refundedAmount", 0] },
+              ],
+            },
           },
           paidCount: { $sum: { $cond: [{ $eq: ["$status", "Paid"] }, 1, 0] } },
         },
@@ -259,19 +324,23 @@ const getAnalytics = async (filters: TReportFilters) => {
     ]),
     PaymentTransaction.aggregate([
       ...revenuePipeline,
-      { $match: { status: "Paid" } },
+      { $match: { status: "Paid", purpose: { $ne: "WalletRecharge" } } },
       {
         $group: {
           _id: "$provider",
           transactions: { $sum: 1 },
-          amount: { $sum: "$amount" },
+          amount: {
+            $sum: {
+              $subtract: ["$amount", { $ifNull: ["$refundedAmount", 0] }],
+            },
+          },
         },
       },
       { $sort: { amount: -1, _id: 1 } },
       { $project: { _id: 0, provider: "$_id", transactions: 1, amount: 1 } },
     ]),
     PaymentTransaction.aggregate([
-      ...revenuePipeline,
+      ...servicePaymentPipeline,
       { $match: { status: "Paid" } },
       {
         $group: {
@@ -282,7 +351,11 @@ const getAnalytics = async (filters: TReportFilters) => {
               timezone: "UTC",
             },
           },
-          amount: { $sum: "$amount" },
+          amount: {
+            $sum: {
+              $subtract: ["$amount", { $ifNull: ["$refundedAmount", 0] }],
+            },
+          },
           transactions: { $sum: 1 },
         },
       },
@@ -290,19 +363,78 @@ const getAnalytics = async (filters: TReportFilters) => {
       { $project: { _id: 0, date: "$_id", amount: 1, transactions: 1 } },
     ]),
     PaymentTransaction.aggregate([
-      ...revenuePipeline,
+      ...servicePaymentPipeline,
       { $match: { status: "Paid" } },
       {
         $group: {
           _id: {
-            $cond: [{ $ne: ["$bookingId", null] }, "Booking", "Membership"],
+            $switch: {
+              branches: [{ case: { $ne: ["$bookingId", null] }, then: "Booking" }],
+              default: "Membership",
+            },
           },
           transactions: { $sum: 1 },
-          amount: { $sum: "$amount" },
+          amount: {
+            $sum: {
+              $subtract: ["$amount", { $ifNull: ["$refundedAmount", 0] }],
+            },
+          },
         },
       },
       { $sort: { amount: -1, _id: 1 } },
       { $project: { _id: 0, type: "$_id", transactions: 1, amount: 1 } },
+    ]),
+    PaymentTransaction.aggregate([
+      ...walletRechargePipeline,
+      {
+        $group: {
+          _id: null,
+          amount: {
+            $sum: {
+              $subtract: ["$amount", { $ifNull: ["$refundedAmount", 0] }],
+            },
+          },
+          transactions: { $sum: 1 },
+        },
+      },
+      { $project: { _id: 0 } },
+    ]),
+    PaymentTransaction.aggregate([
+      ...walletRechargePipeline,
+      {
+        $group: {
+          _id: {
+            $dateToString: {
+              format: "%Y-%m-%d",
+              date: "$createdAt",
+              timezone: "UTC",
+            },
+          },
+          amount: {
+            $sum: {
+              $subtract: ["$amount", { $ifNull: ["$refundedAmount", 0] }],
+            },
+          },
+          transactions: { $sum: 1 },
+        },
+      },
+      { $sort: { _id: 1 } },
+      { $project: { _id: 0, date: "$_id", amount: 1, transactions: 1 } },
+    ]),
+    PaymentTransaction.aggregate([
+      ...walletBookingPipeline,
+      {
+        $group: {
+          _id: null,
+          amount: {
+            $sum: {
+              $subtract: ["$amount", { $ifNull: ["$refundedAmount", 0] }],
+            },
+          },
+          transactions: { $sum: 1 },
+        },
+      },
+      { $project: { _id: 0 } },
     ]),
   ]);
 
@@ -323,9 +455,14 @@ const getAnalytics = async (filters: TReportFilters) => {
       collectedRevenue: paymentSummary?.collected ?? 0,
       refundedAmount: paymentSummary?.refunded ?? 0,
       successfulPayments: paymentSummary?.paidCount ?? 0,
+      walletRechargeAmount: walletRechargeSummary?.amount ?? 0,
+      walletRechargeCount: walletRechargeSummary?.transactions ?? 0,
+      walletBookingAmount: walletBookingSummary?.amount ?? 0,
+      walletBookingCount: walletBookingSummary?.transactions ?? 0,
     },
     dailyBookings,
     dailyRevenue,
+    dailyWalletRecharges,
     servicePerformance,
     societyPerformance,
     workerPerformance,
@@ -339,6 +476,24 @@ const getBookings = async (filters: TBookingFilters) => {
   const query = bookingMatch(start, endExclusive, societyObjectId);
   const page = Math.max(1, Math.floor(filters.page));
   const limit = Math.min(500, Math.max(1, Math.floor(filters.limit)));
+  const allowedSortFields = [
+    "bookingDate",
+    "bookingTime",
+    "societyId",
+    "serviceNameSnapshot",
+    "carId",
+    "workerId",
+    "status",
+    "paymentType",
+    "paymentStatus",
+    "paymentMethod",
+    "amountPayable",
+  ];
+  const sortBy =
+    filters.sortBy && allowedSortFields.includes(filters.sortBy)
+      ? filters.sortBy
+      : "bookingDate";
+  const sortDirection: 1 | -1 = filters.sortOrder === "asc" ? 1 : -1;
   const [data, total] = await Promise.all([
     Booking.find(query)
       .select(
@@ -347,7 +502,7 @@ const getBookings = async (filters: TBookingFilters) => {
       .populate("societyId", "name")
       .populate("workerId", "name")
       .populate("carId", "registrationNumber")
-      .sort({ bookingDate: -1, bookingTime: -1, _id: -1 })
+      .sort({ [sortBy]: sortDirection, _id: sortDirection })
       .skip((page - 1) * limit)
       .limit(limit)
       .lean(),

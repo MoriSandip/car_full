@@ -1,9 +1,9 @@
 import React from "react";
 import {
   Home,
+  Menu,
   Package2,
   PanelLeft,
-  ShoppingCart,
   Users2,
   UserRound,
   Building2,
@@ -11,9 +11,10 @@ import {
   CarFront,
   CreditCard,
   CalendarDays,
+  CalendarCheck,
+  CalendarClock,
   Droplets,
   ClipboardList,
-  Clock3,
   BadgePercent,
   ClipboardCheck,
   ReceiptText,
@@ -22,13 +23,26 @@ import {
   BarChart3,
   LifeBuoy,
   Settings,
+  ShieldCheck,
+  Activity,
+  ScrollText,
   ChevronDown,
   ChevronRight,
+  type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
-import { Link, Outlet, useLocation } from "react-router-dom";
+import { useDispatch } from "react-redux";
+import {
+  Link,
+  Navigate,
+  Outlet,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import SidebarBrand from "./SidebarBrand";
 import {
   Sheet,
   SheetContent,
@@ -43,110 +57,42 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import DashboardHeader from "@/pages/Dashboard/DashboardHeader/DashboardHeader";
+import { SupportModeProvider } from "@/components/layout/SupportModeContext";
 import {
+  settingsApi,
   useGetMyAdminAccessQuery,
+  useEndCompanySupportSessionMutation,
   type PermissionModule,
 } from "@/redux/features/settings/settingsApi";
+import { baseApi, SUPPORT_SESSION_STORAGE_KEY } from "@/redux/api/baseApi";
+import type { AppDispatch } from "@/redux/store";
+import {
+  companyFeaturesForRoute,
+  hasDisabledCompanyFeature,
+} from "@/utils/companyFeatures";
 
-const navGroups = [
+type NavItem = {
+  title: string;
+  href: string;
+  icon: LucideIcon;
+  superAdminOnly?: boolean;
+};
+
+const navGroups: Array<{ title: string; items: NavItem[] }> = [
   {
     title: "Dashboard",
     items: [{ title: "Dashboard", href: "/dashboard", icon: Home }],
   },
-   {
-    title: "Locations & Vehicles",
+  {
+    title: "Company",
+    items: [{ title: "Company", href: "/dashboard/company", icon: Building2 }],
+  },
+  {
+    title: "Society Management",
     items: [
       { title: "Society", href: "/dashboard/society", icon: Building2 },
       { title: "Flat", href: "/dashboard/flat", icon: Building },
       { title: "Car", href: "/dashboard/car", icon: CarFront },
-    ],
-  },
-  {
-    title: "Bookings & Attendance",
-    items: [
-      
-      { title: "Booking", href: "/dashboard/bookingsNew", icon: ShoppingCart },
-      {
-        title: "Booking Assignment",
-        href: "/dashboard/booking-assignment",
-        icon: ClipboardList,
-      },
-      {
-        title: "Attendance",
-        href: "/dashboard/attendance",
-        icon: ClipboardCheck,
-      },
-      {
-        title: "Leave & Payroll",
-        href: "/dashboard/leave-payroll",
-        icon: Wallet,
-      },
-    ],
-  },
-  {
-    title: "Services & Pricing",
-    items: [
-      {
-        title: "Wash Services",
-        href: "/dashboard/wash-services",
-        icon: Droplets,
-      },
-    
-      { title: "Slot Management", href: "/dashboard/slots", icon: Clock3 },
-      {
-        title: "Membership Management",
-        href: "/dashboard/memberships",
-        icon: CalendarDays,
-      },
-      { title: "Plan & Charges", href: "/dashboard/plan", icon: CreditCard },
-      { title: "Offers", href: "/dashboard/offers", icon: BadgePercent },
-    ],
-  },
-  {
-    title: "Payments",
-    items: [
-      { title: "Payment Reconciliation", href: "/dashboard/payments", icon: ReceiptText },
-      { title: "Cash Collections", href: "/dashboard/cash-collections", icon: Banknote },
-    ],
-  },
-  {
-    title: "Reports & Analytics",
-    items: [
-      {
-        title: "Reports & Analytics",
-        href: "/dashboard/reports",
-        icon: BarChart3,
-      },
-    ],
-  },
-  {
-    title: "Inventory Management",
-    items: [
-      {
-        title: "Inventory",
-        href: "/dashboard/inventory",
-        icon: Package2,
-      },
-    ],
-  },
-  {
-    title: "Customer Support",
-    items: [
-      {
-        title: "Complaints & Support",
-        href: "/dashboard/support",
-        icon: LifeBuoy,
-      },
-    ],
-  },
-  {
-    title: "Settings & Permissions",
-    items: [
-      {
-        title: "Settings & Permissions",
-        href: "/dashboard/settings",
-        icon: Settings,
-      },
     ],
   },
   {
@@ -161,6 +107,248 @@ const navGroups = [
       { title: "All Users", href: "/dashboard/allUser", icon: Users2 },
     ],
   },
+  {
+    title: "Services & Pricing",
+    items: [
+      {
+        title: "Wash Services",
+        href: "/dashboard/wash-services",
+        icon: Droplets,
+      },
+      { title: "Membership Plans", href: "/dashboard/plan", icon: CreditCard },
+      { title: "Offers", href: "/dashboard/offers", icon: BadgePercent },
+      {
+        title: "Free Wash Services",
+        href: "/dashboard/free-wash-services",
+        icon: CalendarCheck,
+      },
+      {
+        title: "Customer Memberships",
+        href: "/dashboard/memberships",
+        icon: CalendarDays,
+      },
+    ],
+  },
+  {
+    title: "Worker Shift Scheduling",
+    items: [
+      {
+        title: "Schedule Shift",
+        href: "/dashboard/workers/shifts?view=schedule",
+        icon: CalendarClock,
+      },
+      {
+        title: "Scheduled Shifts",
+        href: "/dashboard/workers/shifts?view=shifts",
+        icon: CalendarDays,
+      },
+    ],
+  },
+  {
+    title: "Booking Management",
+    items: [
+      {
+        title: "Single Wash Bookings",
+        href: "/dashboard/bookings/single-wash",
+        icon: Droplets,
+      },
+      {
+        title: "Membership Wash Bookings",
+        href: "/dashboard/bookings/membership-wash",
+        icon: CreditCard,
+      },
+      {
+        title: "Complimentary Services",
+        href: "/dashboard/bookings/complimentary",
+        icon: CalendarCheck,
+      },
+      {
+        title: "All Bookings",
+        href: "/dashboard/bookingsNew",
+        icon: CalendarDays,
+      },
+    ],
+  },
+  {
+    title: "Booking Assignment & Attendance",
+    items: [
+      {
+        title: "Booking Assignment",
+        href: "/dashboard/booking-assignment",
+        icon: ClipboardList,
+      },
+      {
+        title: "Attendance",
+        href: "/dashboard/attendance",
+        icon: CalendarCheck,
+      },
+    ],
+  },
+  {
+    title: "Payments",
+    items: [
+      {
+        title: "Payment Reconciliation",
+        href: "/dashboard/payments",
+        icon: ReceiptText,
+      },
+      { title: "Cash Collections", href: "/dashboard/cash-collections", icon: Banknote },
+    ],
+  },
+  {
+    title: "Leave & Payroll",
+    items: [
+      {
+        title: "Leave Requests",
+        href: "/dashboard/leave-payroll",
+        icon: ClipboardCheck,
+      },
+      {
+        title: "Pause Task Requests",
+        href: "/dashboard/pause-tasks",
+        icon: CalendarClock,
+      },
+      {
+        title: "Payroll",
+        href: "/dashboard/leave-payroll/payroll",
+        icon: Wallet,
+      },
+    ],
+  },
+  {
+    title: "Customer Support",
+    items: [
+      {
+        title: "Complaints & Support",
+        href: "/dashboard/support",
+        icon: LifeBuoy,
+      },
+      {
+        title: "Request Super Admin Support",
+        href: "/dashboard/platform-support",
+        icon: ShieldCheck,
+      },
+    ],
+  },
+  {
+    title: "Inventory Management",
+    items: [
+      {
+        title: "Inventory",
+        href: "/dashboard/inventory",
+        icon: Package2,
+      },
+    ],
+  },
+  {
+    title: "Reports & Analytics",
+    items: [
+      {
+        title: "Reports & Analytics",
+        href: "/dashboard/reports",
+        icon: BarChart3,
+      },
+    ],
+  },
+  {
+    title: "Settings & Permissions",
+    items: [
+      {
+        title: "Settings & Permissions",
+        href: "/dashboard/settings",
+        icon: Settings,
+      },
+    ],
+  },
+  {
+    title: "Platform",
+    items: [
+      {
+        title: "Super Admin",
+        href: "/dashboard/super-admin",
+        icon: ShieldCheck,
+        superAdminOnly: true,
+      },
+      {
+        title: "Companies",
+        href: "/dashboard/super-admin/companies",
+        icon: Building2,
+        superAdminOnly: true,
+      },
+      {
+        title: "Company Administrators",
+        href: "/dashboard/super-admin/administrators",
+        icon: Users2,
+        superAdminOnly: true,
+      },
+      {
+        title: "Plan Catalog",
+        href: "/dashboard/super-admin/plans",
+        icon: CreditCard,
+        superAdminOnly: true,
+      },
+      {
+        title: "Company Subscriptions",
+        href: "/dashboard/super-admin/subscriptions",
+        icon: CreditCard,
+        superAdminOnly: true,
+      },
+      {
+        title: "Feature Access",
+        href: "/dashboard/super-admin/features",
+        icon: Settings,
+        superAdminOnly: true,
+      },
+      {
+        title: "Company Branding",
+        href: "/dashboard/super-admin/branding",
+        icon: Building,
+        superAdminOnly: true,
+      },
+      {
+        title: "Company Support",
+        href: "/dashboard/super-admin/support",
+        icon: LifeBuoy,
+        superAdminOnly: true,
+      },
+      {
+        title: "Data deletion approvals",
+        href: "/dashboard/super-admin/deletion-requests",
+        icon: ShieldCheck,
+        superAdminOnly: true,
+      },
+      {
+        title: "Platform Reports",
+        href: "/dashboard/super-admin/reports",
+        icon: BarChart3,
+        superAdminOnly: true,
+      },
+      {
+        title: "Data Imports",
+        href: "/dashboard/super-admin/imports",
+        icon: ClipboardList,
+        superAdminOnly: true,
+      },
+      {
+        title: "Audit History",
+        href: "/dashboard/super-admin/audit",
+        icon: ScrollText,
+        superAdminOnly: true,
+      },
+      {
+        title: "Security & Sessions",
+        href: "/dashboard/super-admin/security",
+        icon: ShieldCheck,
+        superAdminOnly: true,
+      },
+      {
+        title: "Activity Logs",
+        href: "/dashboard/activity-logs",
+        icon: Activity,
+        superAdminOnly: true,
+      },
+    ],
+  },
 ];
 
 const permissionForPath = (path: string): PermissionModule => {
@@ -173,8 +361,9 @@ const permissionForPath = (path: string): PermissionModule => {
   if (path.includes("/attendance") || path.includes("/leave-payroll")) {
     return "attendancePayroll";
   }
+  if (path.includes("/free-wash-services")) return "services";
   if (path.includes("/booking")) return "bookings";
-  if (path.includes("/wash-services") || path.includes("/slots")) {
+  if (path.includes("/wash-services")) {
     return "services";
   }
   if (path.includes("/membership") || path.includes("/plan")) {
@@ -186,20 +375,89 @@ const permissionForPath = (path: string): PermissionModule => {
   }
   if (path.includes("/reports")) return "reports";
   if (path.includes("/inventory")) return "inventory";
-  if (path.includes("/support")) return "support";
+  if (path === "/dashboard/support" || path.startsWith("/dashboard/support/")) {
+    return "support";
+  }
   if (path.includes("/settings")) return "settings";
+  if (path.includes("/deletion-requests")) return "settings";
   return "users";
 };
 
 const Sidebar: React.FC = () => {
   const location = useLocation();
-  const { data: accessResponse } = useGetMyAdminAccessQuery();
+  const navigate = useNavigate();
+  const dispatch = useDispatch<AppDispatch>();
+  const {
+    data: accessResponse,
+    isLoading: accessLoading,
+    isError: accessError,
+  } = useGetMyAdminAccessQuery(undefined, { pollingInterval: 30_000 });
   const access = accessResponse?.data;
+  const supportModeActive = Boolean(
+    access?.supportMode ||
+      (typeof window !== "undefined" &&
+        window.sessionStorage.getItem(SUPPORT_SESSION_STORAGE_KEY)),
+  );
+  const supportReadOnly =
+    supportModeActive &&
+    !(
+      access?.supportEditAllowed === true &&
+      access.supportPage === permissionForPath(location.pathname)
+    );
+  const [endSupportSession, endSupportState] =
+    useEndCompanySupportSessionMutation();
+  const leaveSupportMode = async () => {
+    const supportSession = window.sessionStorage.getItem(SUPPORT_SESSION_STORAGE_KEY);
+    try {
+      await endSupportSession().unwrap();
+    } catch {
+      if (supportSession) {
+        window.sessionStorage.removeItem(SUPPORT_SESSION_STORAGE_KEY);
+        dispatch(baseApi.util.resetApiState());
+      }
+      toast.success("Support session ended.");
+      navigate("/dashboard/super-admin");
+      return;
+    }
+    window.sessionStorage.removeItem(SUPPORT_SESSION_STORAGE_KEY);
+    dispatch(baseApi.util.resetApiState());
+    try {
+      await dispatch(
+        settingsApi.endpoints.getMyAdminAccess.initiate(undefined, {
+          forceRefetch: true,
+          subscribe: false,
+        }),
+      ).unwrap();
+    } catch {
+      toast.error(
+        "Support session ended, but Super Admin access could not be refreshed. Reload the page.",
+      );
+    }
+    toast.success("Support session ended.");
+    navigate("/dashboard/super-admin");
+  };
   const visibleNavGroups = navGroups
     .map((group) => ({
       ...group,
       items: group.items.filter((item) => {
-        if (access?.isSuperAdmin) return true;
+        if (access?.isSuperAdmin && !access.supportMode) {
+          return (
+            item.superAdminOnly === true ||
+            item.href === "/dashboard/settings"
+          );
+        }
+        if (item.superAdminOnly) return false;
+        if (item.href === "/dashboard/company") {
+          return access?.isSuperAdmin === false && !access.supportMode;
+        }
+        if (hasDisabledCompanyFeature(access?.features, item.href)) {
+          return false;
+        }
+        if (item.href === "/dashboard/platform-support") {
+          return (
+            access?.isSuperAdmin === false && access.supportMode !== true
+          );
+        }
         const permission = access?.permissions[permissionForPath(item.href)];
         return permission?.view || permission?.manage;
       }),
@@ -208,17 +466,46 @@ const Sidebar: React.FC = () => {
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     () => Object.fromEntries(navGroups.map(({ title }) => [title, false])),
   );
+  const [desktopExpandedGroups, setDesktopExpandedGroups] = useState<
+    Record<string, boolean>
+  >(() => Object.fromEntries(navGroups.map(({ title }) => [title, true])));
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const currentRouteFeatures = companyFeaturesForRoute(location.pathname);
+  const currentRouteDisabled =
+    access?.isSuperAdmin !== true &&
+    currentRouteFeatures.some(
+      (feature) => access?.features?.[feature] === false,
+    );
 
   const toggleGroup = (title: string) => {
     setExpandedGroups((current) => ({ ...current, [title]: !current[title] }));
   };
+  const toggleDesktopGroup = (title: string) => {
+    setDesktopExpandedGroups((current) => ({
+      ...current,
+      [title]: !current[title],
+    }));
+  };
 
   const isActive = (path: string) => {
     const currentPath = location.pathname.replace(/\/+$/, "") || "/";
-    const targetPath = path.replace(/\/+$/, "") || "/";
+    const [targetPathValue, targetSearch = ""] = path.split("?");
+    const targetPath = targetPathValue.replace(/\/+$/, "") || "/";
 
     if (targetPath === "/dashboard") {
       return currentPath === "/dashboard";
+    }
+    if (targetPath === "/dashboard/super-admin") {
+      return currentPath === targetPath;
+    }
+    if (targetPath === "/dashboard/leave-payroll") {
+      return currentPath === targetPath;
+    }
+    if (targetPath === "/dashboard/workers/shifts") {
+      const currentView =
+        new URLSearchParams(location.search).get("view") || "schedule";
+      const targetView = new URLSearchParams(targetSearch).get("view") || "schedule";
+      return currentPath === targetPath && currentView === targetView;
     }
 
     return (
@@ -230,10 +517,11 @@ const Sidebar: React.FC = () => {
     const active = isActive(path);
 
     return [
-      "flex h-10 w-full items-center justify-start gap-3 rounded-lg px-3",
+      "flex h-10 w-full items-center rounded-lg",
+      isCollapsed ? "justify-center px-0" : "justify-start gap-3 px-3",
       "transition-colors duration-200",
       active
-        ? "bg-sky-100 text-sky-700 font-semibold ring-1 ring-inset ring-sky-200"
+        ? "bg-primary/10 text-primary font-semibold ring-1 ring-inset ring-primary/20"
         : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
     ].join(" ");
   };
@@ -245,7 +533,7 @@ const Sidebar: React.FC = () => {
       "flex w-full items-center gap-3 rounded-lg px-3 py-3",
       "transition-colors duration-200",
       active
-        ? "bg-sky-100 text-sky-700 font-semibold ring-1 ring-inset ring-sky-200"
+        ? "bg-primary/10 text-primary font-semibold ring-1 ring-inset ring-primary/20"
         : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
     ].join(" ");
   };
@@ -269,13 +557,7 @@ const Sidebar: React.FC = () => {
 
             <SheetContent side="left" className="flex w-72 flex-col p-0">
               <div className="border-b border-slate-200 px-5 py-5">
-                <Link
-                  to="/dashboard"
-                  className="flex items-center gap-2 font-bold text-slate-900"
-                >
-                  <Package2 className="h-6 w-6 text-sky-600" />
-                  <span className="text-lg">DevERP</span>
-                </Link>
+                <SidebarBrand to="/dashboard" />
               </div>
 
               <nav className="flex-1 space-y-5 overflow-y-auto p-3">
@@ -314,7 +596,7 @@ const Sidebar: React.FC = () => {
                               <Icon className="h-5 w-5 shrink-0" />
                               <span>{item.title}</span>
                               {active && (
-                                <span className="ml-auto h-2 w-2 rounded-full bg-sky-600" />
+                                <span className="ml-auto h-2 w-2 rounded-full bg-primary" />
                               )}
                             </Link>
                           </SheetClose>
@@ -338,47 +620,66 @@ const Sidebar: React.FC = () => {
         </div>
 
         {/* Desktop sidebar */}
-        <aside className="fixed inset-y-0 left-0 z-40 hidden w-16 flex-col border-r border-slate-200 bg-white md:flex lg:w-56">
-          <div className="flex h-16 items-center justify-center border-b border-slate-200 px-3 lg:justify-start lg:px-5">
-            <Link
-              to="/dashboard"
-              className="flex items-center gap-2 font-bold text-slate-900"
+        <aside
+          className={[
+            "fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-slate-200 bg-white transition-[width] duration-200 md:flex",
+            isCollapsed ? "w-20" : "w-56",
+          ].join(" ")}
+        >
+          <div
+            className={[
+              "flex h-16 shrink-0 items-center border-b border-slate-200",
+              isCollapsed ? "justify-center gap-1 px-1" : "justify-between gap-2 px-3",
+            ].join(" ")}
+          >
+            <SidebarBrand to="/dashboard" compact={isCollapsed} />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-expanded={!isCollapsed}
+              aria-controls="admin-desktop-navigation"
+              onClick={() => setIsCollapsed((collapsed) => !collapsed)}
+              className="h-8 w-8 shrink-0"
             >
-              <Package2 className="h-7 w-7 shrink-0 text-sky-600" />
-              <span className="hidden text-lg lg:inline">DevERP</span>
-            </Link>
+              <Menu className="h-4 w-4" />
+            </Button>
           </div>
 
-          <nav className="flex-1 space-y-4 overflow-y-auto p-2">
+          <nav
+            id="admin-desktop-navigation"
+            className={[
+              "flex-1 overflow-y-auto p-2",
+              isCollapsed ? "space-y-1" : "space-y-3",
+            ].join(" ")}
+          >
             {visibleNavGroups.map((group) => (
               <section key={group.title}>
-                <h2 className="mb-1">
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button
-                        type="button"
-                        aria-label={`${expandedGroups[group.title] ? "Collapse" : "Expand"} ${group.title}`}
-                        aria-expanded={expandedGroups[group.title]}
-                        aria-controls={`admin-desktop-${group.title.replace(/\W+/g, "-")}`}
-                        onClick={() => toggleGroup(group.title)}
-                        className="flex h-8 w-full items-center justify-between rounded px-3 text-left text-[10px] font-semibold uppercase tracking-wider text-slate-400 hover:bg-slate-50 hover:text-slate-700"
-                      >
-                        <span className="hidden lg:inline">{group.title}</span>
-                        {expandedGroups[group.title] ? (
-                          <ChevronDown className="h-4 w-4 shrink-0" />
-                        ) : (
-                          <ChevronRight className="h-4 w-4 shrink-0" />
-                        )}
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent side="right" className="lg:hidden">
-                      {group.title}
-                    </TooltipContent>
-                  </Tooltip>
+                <h2 className={isCollapsed ? "hidden" : "mb-1"}>
+                  <button
+                    type="button"
+                    aria-label={`${desktopExpandedGroups[group.title] ? "Collapse" : "Expand"} ${group.title}`}
+                    aria-expanded={desktopExpandedGroups[group.title]}
+                    aria-controls={`admin-desktop-${group.title.replace(/\W+/g, "-")}`}
+                    onClick={() => toggleDesktopGroup(group.title)}
+                    className="flex h-8 w-full items-center justify-between rounded px-3 text-left text-[10px] font-semibold uppercase tracking-wider text-slate-400 hover:bg-slate-50 hover:text-slate-700"
+                  >
+                    <span>{group.title}</span>
+                    {desktopExpandedGroups[group.title] ? (
+                      <ChevronDown className="h-4 w-4 shrink-0" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 shrink-0" />
+                    )}
+                  </button>
                 </h2>
                 <div
                   id={`admin-desktop-${group.title.replace(/\W+/g, "-")}`}
-                  className={expandedGroups[group.title] ? "space-y-1" : "hidden"}
+                  className={
+                    isCollapsed || desktopExpandedGroups[group.title]
+                      ? "space-y-1"
+                      : "hidden"
+                  }
                 >
                   {group.items.map((item) => {
                     const Icon = item.icon;
@@ -392,14 +693,16 @@ const Sidebar: React.FC = () => {
                             aria-current={active ? "page" : undefined}
                           >
                             <Icon className="h-5 w-5 shrink-0" />
-                            <span className="hidden truncate lg:inline">
+                            <span className={isCollapsed ? "sr-only" : "min-w-0 truncate"}>
                               {item.title}
                             </span>
                           </Link>
                         </TooltipTrigger>
-                        <TooltipContent side="right" className="lg:hidden">
-                          {item.title}
-                        </TooltipContent>
+                        {isCollapsed && (
+                          <TooltipContent side="right">
+                            {item.title}
+                          </TooltipContent>
+                        )}
                       </Tooltip>
                     );
                   })}
@@ -413,21 +716,64 @@ const Sidebar: React.FC = () => {
               <TooltipTrigger asChild>
                 <Link to="/" className={desktopNavClass("/")}>
                   <Home className="h-5 w-5 shrink-0" />
-                  <span className="hidden lg:inline">Back to Website</span>
+                  <span className={isCollapsed ? "sr-only" : "min-w-0 truncate"}>
+                    Back to Website
+                  </span>
                 </Link>
               </TooltipTrigger>
-              <TooltipContent side="right" className="lg:hidden">
-                Back to Website
-              </TooltipContent>
+              {isCollapsed && (
+                <TooltipContent side="right">
+                  Back to Website
+                </TooltipContent>
+              )}
             </Tooltip>
           </div>
         </aside>
 
         {/* Main content: preserve child layout */}
-        <div className="min-w-0 md:pl-16 lg:pl-48">
+        <div
+          className={[
+            "min-w-0 transition-[padding] duration-200",
+            isCollapsed ? "md:pl-20" : "md:pl-56",
+          ].join(" ")}
+        >
+          {supportModeActive ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 md:px-8">
+              <p>
+                <strong>Company support · {access?.supportPage}</strong> ·{" "}
+                {access?.supportEditAllowed
+                  ? `CRUD on ${access.supportPage}; other pages are view only.`
+                  : "All pages are view only."}{" "}
+                Changes never affect live company data.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={endSupportState.isLoading}
+                onClick={() => void leaveSupportMode()}
+              >
+                {endSupportState.isLoading ? "Ending..." : "Exit support mode"}
+              </Button>
+            </div>
+          ) : null}
           <DashboardHeader />
           <main className="min-w-0">
-            <Outlet />
+            {accessLoading ? (
+              <p role="status" className="p-6 text-sm text-slate-500">
+                Loading company modules…
+              </p>
+            ) : accessError || !access ? (
+              <p role="status" className="p-6 text-sm text-slate-600">
+                Could not load company modules. Refresh the page to try again.
+              </p>
+            ) : currentRouteDisabled ? (
+              <Navigate to="/dashboard" replace />
+            ) : (
+              <SupportModeProvider readOnly={supportReadOnly}>
+                <Outlet />
+              </SupportModeProvider>
+            )}
           </main>
         </div>
       </div>

@@ -1,6 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import ImagePreview from "@/components/ImagePreview";
 import {
   SheetContent,
   SheetDescription,
@@ -66,7 +67,7 @@ export function CartSheet({
             <ul className="space-y-4 ">
               {bookings?.map((booking) => (
                 <li key={booking._id} className="flex items-center gap-4 ">
-                  <img
+                  <ImagePreview
                     src={booking?.serviceId?.image[0]}
                     alt="image"
                     className="size-16 rounded object-cover"

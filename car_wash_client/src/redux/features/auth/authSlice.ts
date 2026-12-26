@@ -1,5 +1,8 @@
 import { createSlice } from "@reduxjs/toolkit";
 import { RootState } from "../../store";
+import { verifyToken, type CustomJwtPayload } from "@/utils/VeryfiedToken";
+
+export const AUTH_TOKEN_STORAGE_KEY = "car-wash-auth-token";
 
 export type TUser = {
   userId: string;
@@ -15,14 +18,51 @@ type TAuthState = {
   token: null | string;
 };
 
-const initialState: TAuthState = {
+const emptyAuthState: TAuthState = {
   user: null,
   token: null,
 };
 
+const clearSavedToken = () => {
+  try {
+    window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+  } catch (error) {
+    console.error("Unable to clear the saved authentication session.", error);
+  }
+};
+
+const getInitialState = (): TAuthState => {
+  if (typeof window === "undefined") return emptyAuthState;
+
+  let token: string | null;
+  try {
+    token = window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+  } catch (error) {
+    console.error("Unable to restore the saved authentication session.", error);
+    return emptyAuthState;
+  }
+
+  if (!token) return emptyAuthState;
+
+  let user: CustomJwtPayload;
+  try {
+    user = verifyToken(token);
+  } catch {
+    clearSavedToken();
+    return emptyAuthState;
+  }
+
+  if (user.exp !== undefined && user.exp * 1000 <= Date.now()) {
+    clearSavedToken();
+    return emptyAuthState;
+  }
+
+  return { user: user as TUser, token };
+};
+
 const authSlice = createSlice({
   name: "auth",
-  initialState,
+  initialState: getInitialState,
   reducers: {
     setUser: (state, action) => {
       const { user, token } = action.payload;

@@ -6,6 +6,7 @@ export interface IWashService {
   description?: string;
   price: number;
   durationMinutes: number;
+  requiresWater?: boolean;
   status: TWashServiceStatus;
   isDeleted?: boolean;
 }

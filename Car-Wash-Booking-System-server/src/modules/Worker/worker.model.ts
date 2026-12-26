@@ -3,9 +3,18 @@ import bcrypt from 'bcrypt';
 import mongoose, { Schema } from 'mongoose';
 import { IWorkerModel, TWorker } from './worker.interface';
 import { WORKER_STATUS } from './worker.constant';
+import { applyTenantScope } from '../../app/tenancy/tenantContext';
 
 const workerSchema = new Schema<TWorker, IWorkerModel>(
   {
+    workerCode: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      unique: true,
+      sparse: true,
+      index: true,
+    },
     name: {
       type: String,
       required: true,
@@ -23,6 +32,10 @@ const workerSchema = new Schema<TWorker, IWorkerModel>(
       required: true,
       trim: true,
     },
+    societyIds: {
+      type: [{ type: Schema.Types.ObjectId, ref: 'Society' }],
+      default: [],
+    },
     password: {
       type: String,
       required: true,
@@ -34,6 +47,25 @@ const workerSchema = new Schema<TWorker, IWorkerModel>(
       enum: Object.values(WORKER_STATUS),
       default: WORKER_STATUS.ACTIVE,
     },
+    sessionVersion: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+    verificationStatus: {
+      type: String,
+      enum: ['Pending', 'Verified'],
+      default: 'Verified',
+    },
+    verifiedAt: {
+      type: Date,
+      default: null,
+    },
+    verifiedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
     address: {
       type: String,
       trim: true,
@@ -43,16 +75,37 @@ const workerSchema = new Schema<TWorker, IWorkerModel>(
       trim: true,
       default: '',
     },
+    isExperienced: {
+      type: Boolean,
+      default: false,
+    },
     monthlySalary: {
       type: Number,
       min: 0,
       default: 0,
+    },
+    lastActiveAt: {
+      type: Date,
+      default: null,
+    },
+    assignmentLockToken: {
+      type: String,
+      select: false,
+    },
+    assignmentLockUntil: {
+      type: Date,
+      select: false,
     },
   },
   {
     timestamps: true,
   },
 );
+
+applyTenantScope(workerSchema, {
+  societyIdsField: 'societyIds',
+  includeUnassignedSocietyIds: true,
+});
 
 workerSchema.pre('save', async function () {
   if (!this.isModified('password')) return;

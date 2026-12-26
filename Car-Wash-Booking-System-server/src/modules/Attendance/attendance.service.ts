@@ -3,6 +3,27 @@ import mongoose, { Types } from 'mongoose';
 import AppError from '../../app/errors/AppError';
 import { Worker } from '../Worker/worker.model';
 import { Attendance } from './attendance.model';
+import { currentTenantContext } from '../../app/tenancy/tenantContext';
+import { WorkerShift } from '../Worker/workerShift.model';
+import { minutesFromClock } from '../Worker/workerShift.utils';
+import { ImageUploadService } from '../Upload/imageUpload.service';
+const getAttendanceLocation = async (
+  societyId: Types.ObjectId,
+  latitude?: number,
+  longitude?: number,
+) => {
+  if (latitude === undefined || longitude === undefined) {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      'Current location coordinates are required for attendance.',
+    );
+  }
+  return {
+    latitude,
+    longitude,
+    distance: null,
+  };
+};
 
 const getIndiaDateKey = (date = new Date()) => {
   const dateParts = new Intl.DateTimeFormat('en-US', {
@@ -24,15 +45,57 @@ const getIndiaDateKey = (date = new Date()) => {
   return `${year}-${month}-${day}`;
 };
 
-const getMyAttendance = async (workerId: string) =>
-  Attendance.findOne({ workerId, dateKey: getIndiaDateKey() })
+const previousDateKey = (dateKey: string) => {
+  const date = new Date(`${dateKey}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() - 1);
+  return date.toISOString().slice(0, 10);
+};
+
+const getOpenOvernightAttendance = async (
+  workerId: string,
+  dateKey: string,
+  selection: string,
+) => {
+  const shiftDate = previousDateKey(dateKey);
+  const shift = await WorkerShift.findOne({ workerId, shiftDate })
+    .select('startTime endTime')
+    .lean();
+  const shiftStart = shift ? minutesFromClock(shift.startTime) : null;
+  const shiftEnd = shift ? minutesFromClock(shift.endTime) : null;
+  if (
+    shiftStart === null ||
+    shiftEnd === null ||
+    shiftEnd >= shiftStart
+  ) {
+    return null;
+  }
+  return Attendance.findOne({
+    workerId,
+    dateKey: shiftDate,
+    punchOutAt: null,
+  }).select(selection);
+};
+
+const getMyAttendance = async (workerId: string) => {
+  const dateKey = getIndiaDateKey();
+  const todayAttendance = await Attendance.findOne({ workerId, dateKey })
     .select('+punchInSelfie +punchOutSelfie')
     .lean();
+  if (todayAttendance) return todayAttendance;
+  const overnightAttendance = await getOpenOvernightAttendance(
+    workerId,
+    dateKey,
+    '+punchInSelfie +punchOutSelfie',
+  );
+  return overnightAttendance ?? null;
+};
 
 const getMyAttendanceHistory = async (
   workerId: string,
   pageValue: unknown,
   limitValue: unknown,
+  sortByValue: unknown,
+  sortOrderValue: unknown,
 ) => {
   if (!Types.ObjectId.isValid(workerId)) {
     throw new AppError(httpStatus.UNAUTHORIZED, 'Authenticated worker is invalid.');
@@ -44,13 +107,20 @@ const getMyAttendanceHistory = async (
       : 1;
   const limit =
     typeof limitValue === 'string' && /^\d+$/.test(limitValue)
-      ? Math.min(31, Math.max(1, Number(limitValue)))
+      ? Math.min(100, Math.max(1, Number(limitValue)))
       : 10;
+  const allowedSortFields = ["dateKey", "punchInAt", "punchOutAt", "status"];
+  const requestedSortBy =
+    typeof sortByValue === "string" && allowedSortFields.includes(sortByValue)
+      ? sortByValue
+      : "dateKey";
+  const sortBy = requestedSortBy === "status" ? "punchOutAt" : requestedSortBy;
+  const sortDirection: 1 | -1 = sortOrderValue === "asc" ? 1 : -1;
 
   const [records, total] = await Promise.all([
     Attendance.find({ workerId: new Types.ObjectId(workerId) })
       .select('+punchInSelfie +punchOutSelfie')
-      .sort({ dateKey: -1 })
+      .sort({ [sortBy]: sortDirection, _id: sortDirection })
       .skip((page - 1) * limit)
       .limit(limit)
       .lean(),
@@ -68,13 +138,51 @@ const getMyAttendanceHistory = async (
   };
 };
 
-const punchIn = async (workerId: string, selfie: string) => {
+const punchIn = async (
+  workerId: string,
+  selfie: string,
+  latitude: number | undefined,
+  longitude: number | undefined,
+  publicApiOrigin: string,
+) => {
+  const dateKey = getIndiaDateKey();
+  const openOvernightAttendance = await getOpenOvernightAttendance(
+    workerId,
+    dateKey,
+    'dateKey',
+  );
+  if (openOvernightAttendance) {
+    throw new AppError(
+      httpStatus.CONFLICT,
+      'Punch out from your overnight shift before starting another attendance.',
+    );
+  }
+  const shift = await WorkerShift.findOne({ workerId, shiftDate: dateKey });
+  if (!shift) {
+    throw new AppError(
+      httpStatus.CONFLICT,
+      'No shift is scheduled for you today. Contact an administrator.',
+    );
+  }
+  const location = await getAttendanceLocation(
+    shift.societyId,
+    latitude,
+    longitude,
+  );
+  const selfieUpload = await ImageUploadService.uploadDataUrl(
+    selfie,
+    publicApiOrigin,
+  );
   try {
     return await Attendance.create({
       workerId,
-      dateKey: getIndiaDateKey(),
+      societyId: shift.societyId,
+      dateKey,
       punchInAt: new Date(),
-      punchInSelfie: selfie,
+      punchInSelfie: selfieUpload.url,
+      punchInLatitude: location.latitude,
+      punchInLongitude: location.longitude,
+      punchInDistanceMeters: location.distance,
     });
   } catch (error) {
     if (
@@ -90,14 +198,65 @@ const punchIn = async (workerId: string, selfie: string) => {
   }
 };
 
-const punchOut = async (workerId: string, selfie: string) => {
+const punchOut = async (
+  workerId: string,
+  selfie: string,
+  latitude: number | undefined,
+  longitude: number | undefined,
+  publicApiOrigin: string,
+) => {
+  const dateKey = getIndiaDateKey();
+  const todayAttendance = await Attendance.findOne({
+    workerId,
+    dateKey,
+    punchOutAt: null,
+  }).select('societyId dateKey');
+  const currentAttendance =
+    todayAttendance ??
+    (await getOpenOvernightAttendance(
+      workerId,
+      dateKey,
+      'societyId dateKey',
+    ));
+  if (!currentAttendance) {
+    throw new AppError(
+      httpStatus.CONFLICT,
+      'Punch in first, or punch out has already been completed today.',
+    );
+  }
+  const shift = currentAttendance.societyId
+    ? null
+    : await WorkerShift.findOne({
+        workerId,
+        shiftDate: currentAttendance.dateKey,
+      });
+  const societyId = currentAttendance.societyId ?? shift?.societyId;
+  if (!societyId) {
+    throw new AppError(
+      httpStatus.CONFLICT,
+      'Today’s attendance has no scheduled society. Contact an administrator.',
+    );
+  }
+  const location = await getAttendanceLocation(societyId, latitude, longitude);
+  const selfieUpload = await ImageUploadService.uploadDataUrl(
+    selfie,
+    publicApiOrigin,
+  );
   const attendance = await Attendance.findOneAndUpdate(
     {
       workerId,
-      dateKey: getIndiaDateKey(),
+      dateKey: currentAttendance.dateKey,
       punchOutAt: null,
     },
-    { $set: { punchOutAt: new Date(), punchOutSelfie: selfie } },
+    {
+      $set: {
+        punchOutAt: new Date(),
+        punchOutSelfie: selfieUpload.url,
+        punchOutLatitude: location.latitude,
+        punchOutLongitude: location.longitude,
+        punchOutDistanceMeters: location.distance,
+      },
+    },
     { new: true, runValidators: true },
   )
     .select('+punchInSelfie +punchOutSelfie')
@@ -113,7 +272,14 @@ const punchOut = async (workerId: string, selfie: string) => {
   return attendance;
 };
 
-const getDailyReport = async (dateValue: unknown, workerValue: unknown) => {
+const getDailyReport = async (
+  dateValue: unknown,
+  workerValue: unknown,
+  pageValue?: unknown,
+  limitValue?: unknown,
+  sortByValue?: unknown,
+  sortOrderValue?: unknown,
+) => {
   const dateKey =
     typeof dateValue === 'string' && dateValue
       ? dateValue
@@ -135,18 +301,34 @@ const getDailyReport = async (dateValue: unknown, workerValue: unknown) => {
   }
 
   const workerFilter: Record<string, unknown> = { status: 'ACTIVE' };
+  const societyIds = currentTenantContext()?.societyIds;
+  if (societyIds) workerFilter.societyIds = { $in: societyIds };
   if (workerId) workerFilter._id = new Types.ObjectId(workerId);
 
   const workers = await Worker.find(workerFilter)
     .select('name email phone')
     .sort({ name: 1 })
     .lean();
-  const attendances = await Attendance.find({
-    dateKey,
-    ...(workerId ? { workerId: new Types.ObjectId(workerId) } : {}),
-  })
-    .select('+punchInSelfie +punchOutSelfie')
-    .lean();
+  const [shifts, attendances] = await Promise.all([
+    WorkerShift.find({
+      shiftDate: dateKey,
+      workerId: { $in: workers.map((worker) => worker._id) },
+    })
+      .populate('societyId', 'name')
+      .lean(),
+    Attendance.find({
+      dateKey,
+      workerId: {
+        $in: workers.map((worker) => worker._id),
+        ...(workerId ? { $eq: new Types.ObjectId(workerId) } : {}),
+      },
+    })
+      .select('+punchInSelfie +punchOutSelfie')
+      .lean(),
+  ]);
+  const shiftByWorker = new Map(
+    shifts.map((shift) => [String(shift.workerId), shift]),
+  );
   const byWorker = new Map(
     attendances.map((attendance) => [
       String(attendance.workerId),
@@ -155,21 +337,126 @@ const getDailyReport = async (dateValue: unknown, workerValue: unknown) => {
   );
   const records = workers.map((worker) => {
     const attendance = byWorker.get(String(worker._id));
+    const shift = shiftByWorker.get(String(worker._id));
     return {
       worker,
+      shift: shift ?? null,
       attendance: attendance ?? null,
-      status: attendance ? 'PRESENT' : 'ABSENT',
+      status: attendance ? 'PRESENT' : shift ? 'ABSENT' : 'NOT_SCHEDULED',
     };
   });
+  const summaryRecords = records;
+  const scheduled = records.filter((record) => record.shift).length;
+
+  const summary = {
+    totalWorkers: summaryRecords.length,
+    scheduled,
+    present: summaryRecords.filter((record) => record.status === 'PRESENT')
+      .length,
+    absent: summaryRecords.filter((record) => record.status === 'ABSENT')
+      .length,
+    notScheduled: summaryRecords.filter(
+      (record) => record.status === 'NOT_SCHEDULED',
+    ).length,
+  };
+  const hasPagination = limitValue !== undefined;
+  const allowedSortFields = [
+    'workerName',
+    'workerPhone',
+    'workerEmail',
+    'shiftStartTime',
+    'shiftEndTime',
+    'societyName',
+    'status',
+    'punchInAt',
+    'punchInDistanceMeters',
+    'punchInLatitude',
+    'punchInLongitude',
+    'punchInSelfie',
+    'punchOutAt',
+    'punchOutDistanceMeters',
+    'punchOutLatitude',
+    'punchOutLongitude',
+    'punchOutSelfie',
+  ];
+
+  if (!hasPagination) {
+    return {
+      date: dateKey,
+      summary,
+      records,
+    };
+  }
+
+  const page =
+    typeof pageValue === 'string' && /^\d+$/.test(pageValue)
+      ? Math.max(1, Number(pageValue))
+      : 1;
+  const limit =
+    typeof limitValue === 'string' && /^\d+$/.test(limitValue)
+      ? Math.min(100, Math.max(1, Number(limitValue)))
+      : 25;
+  const sortBy =
+    typeof sortByValue === 'string' && allowedSortFields.includes(sortByValue)
+      ? sortByValue
+      : 'workerName';
+  const sortDirection = sortOrderValue === 'asc' ? 1 : -1;
+  const getSortValue = (record: (typeof records)[number]) => {
+    switch (sortBy) {
+      case 'workerName':
+        return record.worker.name;
+      case 'workerPhone':
+        return record.worker.phone;
+      case 'workerEmail':
+        return record.worker.email;
+      case 'shiftStartTime':
+        return record.shift?.startTime;
+      case 'shiftEndTime':
+        return record.shift?.endTime;
+      case 'societyName': {
+        const societyId = record.shift?.societyId as unknown;
+        return societyId && typeof societyId === 'object' && 'name' in societyId
+          ? String(societyId.name)
+          : '';
+      }
+      case 'status':
+        return record.status;
+      default:
+        return record.attendance?.[
+          sortBy as keyof NonNullable<typeof record.attendance>
+        ];
+    }
+  };
+  const sortedRecords = [...records].sort((left, right) => {
+    const leftValue = getSortValue(left);
+    const rightValue = getSortValue(right);
+    if (leftValue == null || rightValue == null) {
+      if (leftValue == null && rightValue == null) return 0;
+      return leftValue == null ? 1 : -1;
+    }
+    const comparison =
+      leftValue instanceof Date && rightValue instanceof Date
+        ? leftValue.getTime() - rightValue.getTime()
+        : typeof leftValue === 'number' && typeof rightValue === 'number'
+          ? leftValue - rightValue
+          : String(leftValue).localeCompare(String(rightValue), undefined, {
+            numeric: true,
+            sensitivity: 'base',
+          });
+    return comparison * sortDirection;
+  });
+  const startIndex = (page - 1) * limit;
 
   return {
     date: dateKey,
-    summary: {
-      totalWorkers: records.length,
-      present: records.filter((record) => record.status === 'PRESENT').length,
-      absent: records.filter((record) => record.status === 'ABSENT').length,
+    summary,
+    records: sortedRecords.slice(startIndex, startIndex + limit),
+    meta: {
+      page,
+      limit,
+      total: records.length,
+      totalPages: Math.ceil(records.length / limit),
     },
-    records,
   };
 };
 

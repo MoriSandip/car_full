@@ -13,6 +13,7 @@ import {
   purchaseOrderIdSchema,
   receivePurchaseOrderSchema,
   stockQuerySchema,
+  supplierListQuerySchema,
   updateItemSchema,
   updateSupplierSchema,
 } from "./inventory.validation";
@@ -34,7 +35,12 @@ route.patch(
   InventoryController.updateItem,
 );
 
-route.get("/suppliers", admin, InventoryController.listSuppliers);
+route.get(
+  "/suppliers",
+  admin,
+  validateRequest(supplierListQuerySchema),
+  InventoryController.listSuppliers,
+);
 route.post(
   "/suppliers",
   admin,

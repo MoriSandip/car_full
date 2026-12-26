@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { FormEvent, useMemo, useState } from "react";
 import {
   UserRound,
   Mail,
@@ -11,13 +11,28 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import ImagePreview from "@/components/ImagePreview";
 import {
   Card,
   CardContent,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { useGetMyCustomerProfileQuery } from "@/redux/features/customer/customerApi";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  useGetMyCustomerProfileQuery,
+  useUpdateMyCustomerProfileMutation,
+} from "@/redux/features/customer/customerApi";
+import { toast } from "sonner";
 
  
 type TCustomerProfile = {
@@ -58,6 +73,15 @@ const getDisplayValue = (value?: string) =>
   value?.trim() || "Not provided";
 
 export default function CustomerProfile() {
+  const [editOpen, setEditOpen] = useState(false);
+  const [editError, setEditError] = useState("");
+  const [draft, setDraft] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    address: "",
+  });
+  const [updateMyProfile, updateState] = useUpdateMyCustomerProfileMutation();
   const {
     data: response,
     isLoading,
@@ -91,9 +115,38 @@ export default function CustomerProfile() {
   const status = customer?.status || "Unknown";
   const isActive = status.toUpperCase() === "ACTIVE";
 
+  const openEdit = () => {
+    setDraft({
+      name: customer?.name ?? "",
+      email: customer?.email ?? "",
+      phone: customer?.phone ?? "",
+      address: customer?.address ?? "",
+    });
+    setEditError("");
+    setEditOpen(true);
+  };
+
+  const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setEditError("");
+    try {
+      await updateMyProfile({
+        name: draft.name.trim(),
+        email: draft.email.trim(),
+        phone: draft.phone.trim(),
+        address: draft.address.trim(),
+      }).unwrap();
+      setEditOpen(false);
+      toast.success("Profile updated.");
+    } catch (error) {
+      const response = error as { data?: { message?: string } };
+      setEditError(response.data?.message || "Profile could not be updated.");
+    }
+  };
+
   if (isLoading) {
     return (
-      <div className="space-y-6 px-12 py-4">
+      <div className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
         <div className="h-8 w-48 animate-pulse rounded-lg bg-slate-200" />
         <div className="h-52 animate-pulse rounded-xl bg-slate-200" />
 
@@ -107,7 +160,7 @@ export default function CustomerProfile() {
 
   if (isError || !customer) {
     return (
-      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4 p-6 text-center">
+      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4 px-4 py-4 text-center sm:px-6 lg:px-14">
         <div className="rounded-full bg-red-50 p-4">
           <AlertCircle className="h-8 w-8 text-red-600" />
         </div>
@@ -133,7 +186,7 @@ export default function CustomerProfile() {
   }
 
   return (
-    <div className="min-h-screen space-y-6 bg-slate-50/70 p-4 md:p-6 lg:p-8">
+    <div className="min-h-screen space-y-6 bg-slate-50/70 px-4 py-4 sm:px-6 lg:px-14">
       {/* Page heading */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -145,31 +198,36 @@ export default function CustomerProfile() {
           </p>
         </div>
 
-        <Button
-          variant="outline"
-          onClick={() => refetch()}
-          disabled={isFetching}
-          className="w-fit bg-white"
-        >
-          <RefreshCw
-            className={`mr-2 h-4 w-4 ${
-              isFetching ? "animate-spin" : ""
-            }`}
-          />
-          Refresh
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={openEdit} className="w-fit bg-white">
+            Edit profile
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => refetch()}
+            disabled={isFetching}
+            className="w-fit bg-white"
+          >
+            <RefreshCw
+              className={`mr-2 h-4 w-4 ${
+                isFetching ? "animate-spin" : ""
+              }`}
+            />
+            Refresh
+          </Button>
+        </div>
       </div>
 
       {/* Profile banner */}
       <Card className="overflow-hidden border-0 shadow-sm">
-        <div className="h-28 bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-600 sm:h-36" />
+        <div className="h-28 bg-gradient-to-r from-primary via-primary/90 to-primary/75 sm:h-36" />
 
         <CardContent className="relative px-5 pb-6 sm:px-8">
           <div className="-mt-12 flex flex-col gap-4 sm:-mt-14 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-end">
-              <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-4 border-white bg-blue-100 text-2xl font-bold text-blue-700 shadow-sm sm:h-28 sm:w-28">
+              <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-4 border-white bg-primary/10 text-2xl font-bold text-primary shadow-sm sm:h-28 sm:w-28">
                 {customer.imageUrl ? (
-                  <img
+                  <ImagePreview
                     src={customer.imageUrl}
                     alt={`${name} profile`}
                     className="h-full w-full object-cover"
@@ -204,7 +262,7 @@ export default function CustomerProfile() {
                     {status}
                   </span>
 
-                  <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+                  <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
                     Customer Account
                   </span>
                 </div>
@@ -212,7 +270,7 @@ export default function CustomerProfile() {
             </div>
 
             <div className="flex items-center gap-2 pb-1 text-sm text-slate-500">
-              <ShieldCheck className="h-5 w-5 text-blue-600" />
+              <ShieldCheck className="h-5 w-5 text-primary" />
               Authenticated Account
             </div>
           </div>
@@ -224,7 +282,7 @@ export default function CustomerProfile() {
         <Card className="border-0 shadow-sm">
           <CardHeader className="border-b border-slate-100 pb-4">
             <CardTitle className="flex items-center gap-2 text-base">
-              <UserRound className="h-5 w-5 text-blue-600" />
+              <UserRound className="h-5 w-5 text-primary" />
               Personal Information
             </CardTitle>
           </CardHeader>
@@ -259,7 +317,7 @@ export default function CustomerProfile() {
         <Card className="border-0 shadow-sm">
           <CardHeader className="border-b border-slate-100 pb-4">
             <CardTitle className="flex items-center gap-2 text-base">
-              <ShieldCheck className="h-5 w-5 text-blue-600" />
+              <ShieldCheck className="h-5 w-5 text-primary" />
               Account Information
             </CardTitle>
           </CardHeader>
@@ -300,6 +358,65 @@ export default function CustomerProfile() {
           </CardContent>
         </Card>
       </div>
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit your profile</DialogTitle>
+            <DialogDescription>
+              Update your contact information. Account status and credentials cannot be changed here.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={saveProfile} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="customer-profile-name">Name</Label>
+              <Input
+                id="customer-profile-name"
+                required
+                minLength={2}
+                value={draft.name}
+                onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="customer-profile-email">Email</Label>
+              <Input
+                id="customer-profile-email"
+                type="email"
+                required
+                value={draft.email}
+                onChange={(event) => setDraft({ ...draft, email: event.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="customer-profile-phone">Phone</Label>
+              <Input
+                id="customer-profile-phone"
+                required
+                minLength={10}
+                value={draft.phone}
+                onChange={(event) => setDraft({ ...draft, phone: event.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="customer-profile-address">Address</Label>
+              <Input
+                id="customer-profile-address"
+                value={draft.address}
+                onChange={(event) => setDraft({ ...draft, address: event.target.value })}
+              />
+            </div>
+            {editError && <p role="alert" className="text-sm text-destructive">{editError}</p>}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={updateState.isLoading}>
+                {updateState.isLoading ? "Saving…" : "Save profile"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -315,7 +432,7 @@ function InfoRow({
 }) {
   return (
     <div className="flex items-start gap-3">
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
         {icon}
       </div>
 

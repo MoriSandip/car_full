@@ -19,6 +19,7 @@ type MembershipRelation =
       flatName?: string;
       planName?: string;
       title?: string;
+      dailyWashServiceId?: string | { _id?: string; name?: string };
     };
 
 export interface TMembership {
@@ -27,6 +28,7 @@ export interface TMembership {
   flatId: MembershipRelation;
   carId: MembershipRelation;
   planId: MembershipRelation;
+  dailyWashServiceIdSnapshot?: string | { _id?: string } | null;
   offerId?: MembershipRelation;
   startDate: string;
   endDate: string;
@@ -84,6 +86,8 @@ export interface TMembershipListParams {
   planId?: string;
   page?: number;
   limit?: number;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
 }
 
 export interface TMembershipListResponse {
@@ -102,6 +106,8 @@ export interface TMembershipStats {
   pending: number;
   expired: number;
   cancelled: number;
+  paymentPending?: number;
+  paid?: number;
 }
 
 export interface TCustomerPlan {
@@ -174,6 +180,31 @@ export const membershipApi = baseApi.injectEndpoints({
       providesTags: [{ type: "membership", id: "CUSTOMER_LIST" }],
     }),
 
+    getCustomerMembershipsPage: builder.query<
+      TMembershipListResponse,
+      Pick<TMembershipListParams, "page" | "limit" | "sortBy" | "sortOrder">
+    >({
+      query: (params) => ({
+        url: "/memberships/mine",
+        params,
+      }),
+      transformResponse: (response: unknown): TMembershipListResponse => {
+        const outer =
+          response && typeof response === "object"
+            ? (response as Record<string, unknown>)
+            : {};
+        const data =
+          outer.data && typeof outer.data === "object"
+            ? (outer.data as Record<string, unknown>)
+            : {};
+        return {
+          data: getArray<TMembership>(response),
+          meta: (outer.meta ?? data.meta) as TMembershipListResponse["meta"],
+        };
+      },
+      providesTags: [{ type: "membership", id: "CUSTOMER_LIST" }],
+    }),
+
     getCustomerPlans: builder.query<TCustomerPlan[], { carId: string }>({
       query: (params) => ({
         url: "/memberships/plans",
@@ -210,8 +241,8 @@ export const membershipApi = baseApi.injectEndpoints({
     }),
 
     startStripeMembershipCheckout: builder.mutation<
-      { url: string; sessionId: string },
-      { membershipId: string }
+      { url: string | null; sessionId: string; alreadyPaid?: boolean },
+      { membershipId: string; checkoutMethod?: "Stripe" | "UPI" }
     >({
       query: (body) => ({
         url: "/payment/stripe/membership-checkout",
@@ -219,7 +250,7 @@ export const membershipApi = baseApi.injectEndpoints({
         body,
       }),
       transformResponse: (response: unknown) =>
-        getData<{ url: string; sessionId: string }>(response),
+        getData<{ url: string | null; sessionId: string; alreadyPaid?: boolean }>(response),
     }),
 
     confirmStripeMembershipPayment: builder.mutation<
@@ -330,12 +361,14 @@ export const membershipApi = baseApi.injectEndpoints({
 
 export const {
   useGetCustomerMembershipsQuery,
+  useGetCustomerMembershipsPageQuery,
   useGetCustomerPlansQuery,
   useGetMembershipOffersQuery,
   usePurchaseCustomerMembershipMutation,
   useStartStripeMembershipCheckoutMutation,
   useConfirmStripeMembershipPaymentMutation,
   useGetMembershipsQuery,
+  useLazyGetMembershipsQuery,
   useGetSingleMembershipQuery,
   useGetMembershipStatsQuery,
   useCreateMembershipMutation,

@@ -2,7 +2,7 @@ import { createBrowserRouter, Navigate } from "react-router-dom";
 import ErrorPage from "@/pages/ErrorPage/ErrorPage";
 import Login from "@/pages/Login/Login";
 import { Dashboard } from "@/components/layout/DashboardLayout";
-import { DashboardHome } from "@/pages/Dashboard/DashboardHome/DashboardHome";
+import DashboardHomeEntry from "@/pages/Dashboard/DashboardHome/DashboardHomeEntry";
 import AllUser from "@/pages/Dashboard/AllUser/AllUser";
 import ProtectedRoute from "@/components/layout/ProtectedRoute";
 import AddService from "@/pages/Dashboard/AddService/AddService";
@@ -13,8 +13,10 @@ import Car from "@/pages/Dashboard/Car/Car";
 import Plan from "@/pages/Dashboard/Plan/Plan";
 import Membership from "@/pages/Dashboard/Membership/Membership";
 import WashServicePage from "@/pages/Dashboard/wash-services/WashServicePage";
+import ComplimentaryWashServicePage from "@/pages/Dashboard/wash-services/ComplimentaryWashServicePage";
 import BookingPage from "@/pages/Dashboard/bookingNew/BookingPage";
 import Worker from "@/pages/Dashboard/Worker/Worker";
+import ShiftScheduling from "@/pages/Dashboard/Worker/ShiftScheduling";
 import BookingAssignment from "@/pages/Dashboard/BookingAssignment/BookingAssignment";
 import { WorkerDashboardLayout } from "@/components/layout/WorkerDashboardLayout";
 import WorkerDashboard from "@/pages/WorkerDashboard/WorkerDashboard";
@@ -29,9 +31,9 @@ import CFlat from "@/pages/CustomerDashboard/CustomerFlat/CFlat";
 import CCar from "@/pages/CustomerDashboard/CustomerCars/CCar";
 import CustomerBookings from "@/pages/CustomerDashboard/CustomerBookings";
 import CustomerPaymentHistory from "@/pages/CustomerDashboard/CustomerPaymentHistory";
+import CustomerWallet from "@/pages/CustomerDashboard/CustomerWallet";
 import CustomerWorkStatus from "@/pages/CustomerDashboard/CustomerWorkStatus";
 import CustomerMemberships from "@/pages/CustomerDashboard/CustomerMemberships";
-import SlotManagement from "@/pages/Dashboard/Slots/SlotManagement";
 import ForgotPassword from "@/pages/Login/ForgotPassword";
 import CustomerManagement from "@/pages/Dashboard/Customer/Customer";
 import Offers from "@/pages/Dashboard/Offers/Offers";
@@ -48,8 +50,45 @@ import WorkerLeavePayroll from "@/pages/WorkerDashboard/LeavePayroll/WorkerLeave
 import ReportsAnalytics from "@/pages/Dashboard/Reports/ReportsAnalytics";
 import InventoryManagement from "@/pages/Dashboard/Inventory/InventoryManagement";
 import ComplaintManagement from "@/pages/Dashboard/Complaints/ComplaintManagement";
+import PlatformSupportRequests from "@/pages/Dashboard/PlatformSupportRequests";
 import CustomerSupport from "@/pages/CustomerDashboard/CustomerSupport";
 import SettingsPermissions from "@/pages/Dashboard/Settings/SettingsPermissions";
+import SuperAdmin from "@/pages/Dashboard/SuperAdmin/SuperAdmin";
+import ActivityLogs from "@/pages/Dashboard/SuperAdmin/ActivityLogs";
+import AdministratorsPage from "@/pages/Dashboard/SuperAdmin/AdministratorsPage";
+import AuditHistoryPage from "@/pages/Dashboard/SuperAdmin/AuditHistoryPage";
+import CompaniesPage from "@/pages/Dashboard/SuperAdmin/CompaniesPage";
+import CompanyBrandingPage from "@/pages/Dashboard/SuperAdmin/CompanyBrandingPage";
+import CompanyFeaturesPage from "@/pages/Dashboard/SuperAdmin/CompanyFeaturesPage";
+import CompanySubscriptionsPage from "@/pages/Dashboard/SuperAdmin/CompanySubscriptionsPage";
+import CompanySupportPage from "@/pages/Dashboard/SuperAdmin/CompanySupportPage";
+import DataImportsPage from "@/pages/Dashboard/SuperAdmin/DataImportsPage";
+import PlansPage from "@/pages/Dashboard/SuperAdmin/PlansPage";
+import ReportsPage from "@/pages/Dashboard/SuperAdmin/ReportsPage";
+import SecuritySessionsPage from "@/pages/Dashboard/SuperAdmin/SecuritySessionsPage";
+import SuperAdminDataDeletionPage from "@/pages/Dashboard/SuperAdmin/SuperAdminDataDeletionPage";
+import { SuperAdminRouteGuard } from "@/pages/Dashboard/SuperAdmin/SuperAdminRouteGuard";
+import SuperAdminLogin from "@/pages/Login/SuperAdminLogin";
+import SuperAdminRegister from "@/pages/Login/SuperAdminRegister";
+import { useGetMyAdminAccessQuery } from "@/redux/features/settings/settingsApi";
+import CompanyDetails from "@/pages/Company/CompanyDetails";
+import MyCompanyDetailsRoute from "@/pages/Company/MyCompanyDetailsRoute";
+
+const ComplaintAccessRoute = () => {
+  const { data, isLoading } = useGetMyAdminAccessQuery();
+  const access = data?.data;
+  const canViewComplaints = Boolean(
+    access?.isSuperAdmin ||
+      (access?.features?.support === true &&
+        (access.permissions.support.view || access.permissions.support.manage)),
+  );
+
+  if (isLoading) {
+    return <p role="status" className="p-6 text-sm text-slate-500">Loading…</p>;
+  }
+  if (!canViewComplaints) return <Navigate to="/dashboard" replace />;
+  return <ComplaintManagement />;
+};
 
 const routes = createBrowserRouter([
   {
@@ -72,6 +111,16 @@ const routes = createBrowserRouter([
     errorElement: <ErrorPage />,
   },
   {
+    path: "/super-admin/login",
+    element: <SuperAdminLogin />,
+    errorElement: <ErrorPage />,
+  },
+  {
+    path: "/super-admin/register",
+    element: <SuperAdminRegister />,
+    errorElement: <ErrorPage />,
+  },
+  {
     path: "/customer/login",
     element: <Login />,
     errorElement: <ErrorPage />,
@@ -89,14 +138,18 @@ const routes = createBrowserRouter([
   {
     path: "/",
     element: (
-      <ProtectedRoute role="admin">
+      <ProtectedRoute role={["admin", "superadmin"]}>
         <Dashboard />
       </ProtectedRoute>
     ),
     children: [
       {
         path: "dashboard",
-        element: <DashboardHome />,
+        element: <DashboardHomeEntry />,
+      },
+      {
+        path: "dashboard/company",
+        element: <MyCompanyDetailsRoute />,
       },
       {
         path: "dashboard/booking",
@@ -147,12 +200,28 @@ const routes = createBrowserRouter([
         element: <WashServicePage />,
       },
       {
-        path: "dashboard/slots",
-        element: <SlotManagement />,
+        path: "dashboard/free-wash-services",
+        element: <ComplimentaryWashServicePage />,
       },
       {
         path: "dashboard/bookingsNew",
         element: <BookingPage />,
+      },
+      {
+        path: "dashboard/bookings/single-wash",
+        element: <BookingPage flow="individual" />,
+      },
+      {
+        path: "dashboard/bookings/membership-wash",
+        element: <BookingPage flow="membership" />,
+      },
+      {
+        path: "dashboard/bookings/complimentary",
+        element: <BookingPage flow="complimentary" />,
+      },
+      {
+        path: "dashboard/workers/shifts",
+        element: <ShiftScheduling />,
       },
       {
         path: "dashboard/workers",
@@ -172,14 +241,88 @@ const routes = createBrowserRouter([
       },
       {
         path: "dashboard/support",
-        element: <ComplaintManagement />,
+        element: <ComplaintAccessRoute />,
+      },
+      {
+        path: "dashboard/platform-support",
+        element: <PlatformSupportRequests />,
       },
       {
         path: "dashboard/settings",
         element: <SettingsPermissions />,
       },
       {
+        path: "dashboard/super-admin",
+        element: <SuperAdminRouteGuard />,
+        children: [
+          {
+            index: true,
+            element: <SuperAdmin />,
+          },
+          {
+            path: "companies",
+            element: <CompaniesPage />,
+          },
+          {
+            path: "administrators",
+            element: <AdministratorsPage />,
+          },
+          {
+            path: "plans",
+            element: <PlansPage />,
+          },
+          {
+            path: "subscriptions",
+            element: <CompanySubscriptionsPage />,
+          },
+          {
+            path: "features",
+            element: <CompanyFeaturesPage />,
+          },
+          {
+            path: "branding",
+            element: <CompanyBrandingPage />,
+          },
+          {
+            path: "reports",
+            element: <ReportsPage />,
+          },
+          {
+            path: "imports",
+            element: <DataImportsPage />,
+          },
+          {
+            path: "support",
+            element: <CompanySupportPage />,
+          },
+          {
+            path: "deletion-requests",
+            element: <SuperAdminDataDeletionPage />,
+          },
+          {
+            path: "audit",
+            element: <AuditHistoryPage />,
+          },
+          {
+            path: "security",
+            element: <SecuritySessionsPage />,
+          },
+        ],
+      },
+      {
+        path: "dashboard/activity-logs",
+        element: <ActivityLogs />,
+      },
+      {
         path: "dashboard/leave-payroll",
+        element: <LeavePayroll />,
+      },
+      {
+        path: "dashboard/pause-tasks",
+        element: <LeavePayroll />,
+      },
+      {
+        path: "dashboard/leave-payroll/payroll",
         element: <LeavePayroll />,
       },
       {
@@ -222,6 +365,10 @@ const routes = createBrowserRouter([
         element: <Profile />,
       },
       {
+        path: "/worker/company",
+        element: <CompanyDetails />,
+      },
+      {
         path: "/worker/attendance",
         element: <WorkerAttendance />,
       },
@@ -235,6 +382,14 @@ const routes = createBrowserRouter([
       },
       {
         path: "/worker/leave-payroll",
+        element: <WorkerLeavePayroll />,
+      },
+      {
+        path: "/worker/pause-tasks",
+        element: <WorkerLeavePayroll />,
+      },
+      {
+        path: "/worker/leave-payroll/payslips",
         element: <WorkerLeavePayroll />,
       },
     ],
@@ -256,6 +411,10 @@ const routes = createBrowserRouter([
         element: <CustomerProfile />,
       },
       {
+        path: "company",
+        element: <CompanyDetails />,
+      },
+      {
         path: "society",
         element: <CustomerSociety />,
       },
@@ -269,15 +428,41 @@ const routes = createBrowserRouter([
       },
       {
         path: "book-service",
-        element: <CustomerBookings openBookingOnLoad />,
+        element: <Navigate to="/customer/bookings/single-wash" replace />,
+      },
+      {
+        path: "bookings/single-wash",
+        element: (
+          <CustomerBookings
+            openBookingOnLoad
+            bookingMode="Individual"
+          />
+        ),
+      },
+      {
+        path: "bookings/membership-wash",
+        element: (
+          <CustomerBookings
+            openBookingOnLoad
+            bookingMode="Membership"
+          />
+        ),
       },
       {
         path: "bookings",
         element: <CustomerBookings />,
       },
       {
+        path: "schedule-requests",
+        element: <CustomerBookings initialHistoryType="Requests" />,
+      },
+      {
         path: "transactions",
         element: <CustomerPaymentHistory />,
+      },
+      {
+        path: "wallet",
+        element: <CustomerWallet />,
       },
       {
         path: "status",

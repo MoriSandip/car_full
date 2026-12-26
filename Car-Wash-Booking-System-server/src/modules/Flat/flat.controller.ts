@@ -50,14 +50,18 @@ const getAuthenticatedUser = (req: Request) => {
   }
 
   const normalizedRole = role.toUpperCase();
+  const isAdmin = normalizedRole === "ADMIN" || normalizedRole === "SUPERADMIN";
 
-  if (normalizedRole !== "ADMIN" && normalizedRole !== "CUSTOMER") {
+  if (!isAdmin && normalizedRole !== "CUSTOMER") {
     throw new Error("Invalid user role");
   }
+  const resolvedRole: "ADMIN" | "CUSTOMER" = isAdmin
+    ? "ADMIN"
+    : "CUSTOMER";
 
   return {
     userId,
-    role: normalizedRole as "ADMIN" | "CUSTOMER",
+    role: resolvedRole,
   };
 };
 const createFlat = async (req: Request, res: Response) => {
@@ -87,8 +91,9 @@ const getAllFlats = async (req: Request, res: Response) => {
       success: true,
       message: "Flats fetched successfully",
       data: {
-        result,
-        total: result.length,
+        result: result.result,
+        total: result.total,
+        meta: result.meta,
       },
     });
   } catch (error) {
@@ -100,14 +105,15 @@ const getMyFlats = async (req: Request, res: Response) => {
   try {
     const { userId } = getAuthenticatedUser(req);
 
-    const result = await FlatServices.getMyFlats(userId);
+    const result = await FlatServices.getMyFlats(userId, req.query);
 
     return res.status(200).json({
       success: true,
       message: "Your flats fetched successfully",
       data: {
-        result,
-        total: result.length,
+        result: result.result,
+        total: result.total,
+        meta: result.meta,
       },
     });
   } catch (error) {

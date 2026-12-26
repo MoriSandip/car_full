@@ -4,6 +4,7 @@ import { Types } from 'mongoose';
 import AppError from '../../app/errors/AppError';
 import catchAsync from '../../app/utils/catchAsync';
 import sendResponse from '../../app/utils/sendResponse';
+import { getPublicApiOrigin } from '../../app/utils/imageStorage';
 import { AttendanceServices } from './attendance.service';
 
 const getWorkerId = (req: Request) => {
@@ -31,6 +32,8 @@ const getMyAttendanceHistory = catchAsync(async (req, res) => {
     getWorkerId(req),
     req.query.page,
     req.query.limit,
+    req.query.sortBy,
+    req.query.sortOrder,
   );
   sendResponse(res, {
     success: true,
@@ -44,6 +47,9 @@ const punchIn = catchAsync(async (req, res) => {
   const attendance = await AttendanceServices.punchIn(
     getWorkerId(req),
     req.body.selfie,
+    req.body.latitude,
+    req.body.longitude,
+    getPublicApiOrigin(req),
   );
   sendResponse(res, {
     success: true,
@@ -57,6 +63,9 @@ const punchOut = catchAsync(async (req, res) => {
   const attendance = await AttendanceServices.punchOut(
     getWorkerId(req),
     req.body.selfie,
+    req.body.latitude,
+    req.body.longitude,
+    getPublicApiOrigin(req),
   );
   sendResponse(res, {
     success: true,
@@ -70,6 +79,10 @@ const getDailyReport = catchAsync(async (req, res) => {
   const report = await AttendanceServices.getDailyReport(
     req.query.date,
     req.query.workerId,
+    req.query.page,
+    req.query.limit,
+    req.query.sortBy,
+    req.query.sortOrder,
   );
   sendResponse(res, {
     success: true,

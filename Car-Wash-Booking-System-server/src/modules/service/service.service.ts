@@ -23,15 +23,48 @@ const createServiceIntoDB = async (payload: TService) => {
 };
 
 const getAllServiceIntoDB = async (query: Record<string, unknown>) => {
-  const ServiceQuery = new QueryBuilder(Service.find(), query)
+  const allowedSortFields = new Set([
+    "title",
+    "description",
+    "price",
+    "duration",
+    "isDeleted",
+    "createdAt",
+  ]);
+  const requestedSort =
+    typeof query.sortBy === "string" && allowedSortFields.has(query.sortBy)
+      ? query.sortBy
+      : typeof query.sort === "string" &&
+          allowedSortFields.has(query.sort.replace(/^-/, ""))
+        ? query.sort.replace(/^-/, "")
+        : "createdAt";
+  const requestedOrder =
+    query.sortOrder === "asc" ||
+    (typeof query.sort === "string" && !query.sort.startsWith("-"))
+      ? ""
+      : "-";
+  const safeQuery = {
+    ...query,
+    sort: `${requestedOrder}${requestedSort}`,
+  };
+  const hasPagination = query.limit !== undefined || query.page !== undefined;
+  const serviceQuery = new QueryBuilder(Service.find(), safeQuery)
     .search(ProductSearchableFields)
     .filter()
-    .sort()
-    .paginate()
-    .fields();
+    .sort();
+  if (hasPagination) serviceQuery.paginate();
+  serviceQuery.fields();
 
-  const result = await ServiceQuery.modelQuery;
-  const meta = await ServiceQuery.countTotal();
+  const result = await serviceQuery.modelQuery;
+  const totalMeta = await serviceQuery.countTotal();
+  const total = totalMeta.total;
+  const meta =
+    !hasPagination
+      ? { page: 1, limit: result.length, total, totalPage: total ? 1 : 0 }
+      : {
+          ...totalMeta,
+          totalPage: totalMeta.totalPage,
+        };
 
   return {
     meta,

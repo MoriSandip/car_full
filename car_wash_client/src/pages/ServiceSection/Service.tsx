@@ -8,14 +8,12 @@ const ServiceSection = () => {
       <div className="mx-auto max-w-screen-xl px-4 py-8 sm:px-6 sm:py-12 lg:px-14 lg:py-16">
         <div className="mx-auto max-w-lg text-center">
           <h2 className="text-3xl font-bold sm:text-4xl">
-            Our Premium Car Wash Services
+            Explore Individual Wash Services
           </h2>
 
           <p className="mt-4 text-gray-300">
-            Discover a range of high-quality car wash services designed to make
-            your vehicle shine like new. From exterior washes to interior
-            detailing, our expert team ensures a thorough clean, leaving your
-            car spotless and gleaming.
+            Book an individual wash and pay per visit. If you prefer a package
+            with multiple washes, purchase a Membership Plan from your account.
           </p>
         </div>
 
@@ -44,7 +42,7 @@ const ServiceSection = () => {
             to="/service"
             className="inline-block rounded bg-pink-600 px-12 py-3 text-sm font-medium text-white transition hover:bg-pink-700 focus:outline-none focus:ring focus:ring-yellow-400"
           >
-            Get Started Today
+            View Individual Wash Options
           </Link>
         </div>
       </div>

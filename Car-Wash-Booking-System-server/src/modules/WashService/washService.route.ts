@@ -6,6 +6,7 @@ import { WashServiceController } from "./washService.controller";
 import {
   createWashServiceValidationSchema,
   updateWashServiceValidationSchema,
+  washServiceIdValidationSchema,
 } from "./washService.validation";
 
 const route = express.Router();
@@ -21,6 +22,13 @@ route.get("/", auth(USER_ROLE.admin, "CUSTOMER"), WashServiceController.list);
 
 // Keep /stats before /:id.
 route.get("/stats", auth(USER_ROLE.admin), WashServiceController.stats);
+
+route.get(
+  "/:id/price-history",
+  auth(USER_ROLE.admin),
+  validateRequest(washServiceIdValidationSchema),
+  WashServiceController.priceHistory,
+);
 
 route.get("/:id", auth(USER_ROLE.admin), WashServiceController.getOne);
 

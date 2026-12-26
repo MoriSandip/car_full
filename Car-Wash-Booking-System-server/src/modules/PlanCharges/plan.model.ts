@@ -1,5 +1,6 @@
 import { Schema, model } from "mongoose";
 import { TPlan } from "./plan.interface";
+import { applyTenantScope } from "../../app/tenancy/tenantContext";
 
 const planSchema = new Schema<TPlan>(
   {
@@ -30,6 +31,10 @@ const planSchema = new Schema<TPlan>(
       min: [1, "Validity must be at least one day"],
       validate: { validator: Number.isInteger, message: "Validity must be a whole number" },
     },
+    dailyWashServiceId: {
+      type: Schema.Types.ObjectId,
+      ref: "WashService",
+    },
     services: {
       type: [String],
       required: true,
@@ -50,6 +55,8 @@ planSchema.index(
     name: "unique_active_plan_name_per_society",
   }
 );
+
+applyTenantScope(planSchema);
 
 const Plan = model<TPlan>("Plan", planSchema);
 export default Plan;

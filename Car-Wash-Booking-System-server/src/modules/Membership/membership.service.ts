@@ -1,4 +1,4 @@
-import mongoose, { FilterQuery } from "mongoose";
+import mongoose, { FilterQuery, PipelineStage } from "mongoose";
 import Membership from "./membership.model";
 import { TMembership } from "./membership.interface";
 import { Car } from "../Car/car.model";
@@ -7,7 +7,10 @@ import Flat from "../Flat/flat.model";
 import Plan from "../PlanCharges/plan.model";
 import Offer from "../Offer/offer.model";
 import Booking from "../Booking/booking.model";
+import { BookingService } from "../Booking/booking.service";
+import WashService from "../WashService/washService.model";
 import { OfferServices } from "../Offer/offer.service";
+import { chooseDailyWashService } from "./membership.utils";
 
 type MembershipFilters = {
   search?: string;
@@ -19,6 +22,8 @@ type MembershipFilters = {
   planId?: string;
   page?: number;
   limit?: number;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
 };
 
 type MembershipRelations = {
@@ -29,11 +34,20 @@ type MembershipRelations = {
   offerId?: string;
 };
 
+type CustomerMembershipListOptions = {
+  page?: number;
+  limit?: number;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
+};
+
 type TValidatedRelations = {
   amount: number;
   includedWashes: number;
   planName: string;
   planValidityDays: number;
+  planBillingCycle: string;
+  dailyWashServiceId?: string;
   planServices: string[];
   offerId?: string;
 };
@@ -55,6 +69,20 @@ type MembershipProgressSource = {
 
 function serviceError(message: string, statusCode: number): Error {
   return Object.assign(new Error(message), { statusCode });
+}
+
+function scheduleCustomerMembershipWithoutBlocking(membershipId: string) {
+  void BookingService.ensureMonthlyMembershipSchedule(membershipId).catch(
+    (error: unknown) => {
+      console.error(
+        "Membership was created, but its monthly wash schedule could not be generated.",
+        {
+          membershipId,
+          error: error instanceof Error ? error.message : String(error),
+        },
+      );
+    },
+  );
 }
 
 function validId(id: string): void {
@@ -96,6 +124,24 @@ const daysBetweenDateKeys = (from: string, to: string) => {
   return Math.round((toTime - fromTime) / 86_400_000);
 };
 
+function validateMonthlyMembershipDates(
+  billingCycle: string,
+  validityDays: number,
+  startDate: Date,
+  endDate: Date,
+) {
+  if (
+    billingCycle === "Monthly" &&
+    daysBetweenDateKeys(utcDateKey(startDate), utcDateKey(endDate)) + 1 !==
+      validityDays
+  ) {
+    throw serviceError(
+      "Monthly membership dates must cover exactly the plan validity days",
+      400
+    );
+  }
+}
+
 const expireMemberships = async () => {
   await Membership.updateMany(
     {
@@ -117,6 +163,7 @@ async function addMembershipProgress<T extends MembershipProgressSource>(
   const bookings = await Booking.find({
     membershipId: { $in: ids },
     paymentType: "Membership",
+    bookingKind: { $ne: "Complimentary" },
     isDeleted: false,
     status: { $ne: "Cancelled" },
   })
@@ -214,6 +261,7 @@ async function validateRelations(
     }),
     Plan.findOne({
       _id: data.planId,
+      societyId: data.societyId,
       isDeleted: { $ne: true },
     }),
   ]);
@@ -294,6 +342,10 @@ async function validateRelations(
 
   const includedWashes = Number(planData.includedWashes ?? 0);
   const planValidityDays = Number(planData.validityDays ?? 0);
+  const planBillingCycle = String(planData.billingCycle ?? "");
+  let dailyWashServiceId = planData.dailyWashServiceId
+    ? String(planData.dailyWashServiceId)
+    : undefined;
 
   if (
     !Number.isInteger(includedWashes) ||
@@ -304,12 +356,69 @@ async function validateRelations(
   if (!Number.isInteger(planValidityDays) || planValidityDays < 1) {
     throw serviceError("Plan has invalid validity days", 400);
   }
+  if (planBillingCycle === "Monthly") {
+    if (includedWashes < planValidityDays) {
+      throw serviceError(
+        "Monthly plans must include at least one wash for every validity day",
+        400
+      );
+    }
+  }
+  {
+    const hasActiveDailyService = Boolean(
+      dailyWashServiceId &&
+        mongoose.isValidObjectId(dailyWashServiceId) &&
+        (await WashService.exists({
+          _id: dailyWashServiceId,
+          status: "Active",
+          isDeleted: false,
+        })),
+    );
+    if (!hasActiveDailyService) {
+      const activeServices = await WashService.find({
+        status: "Active",
+        isDeleted: false,
+      })
+        .select("_id name")
+        .sort({ name: 1, _id: 1 })
+        .lean();
+      const fallbackService = chooseDailyWashService(
+        activeServices,
+        Array.isArray(planData.services) ? planData.services : [],
+      );
+      dailyWashServiceId = fallbackService
+        ? String(fallbackService._id)
+        : undefined;
+      if (fallbackService) {
+        void Plan.updateOne(
+          { _id: planData._id, isDeleted: false },
+          { $set: { dailyWashServiceId: fallbackService._id } },
+        ).catch((error: unknown) => {
+          console.error(
+            "Could not save the automatically selected daily wash service.",
+            {
+              planId: String(planData._id),
+              error: error instanceof Error ? error.message : String(error),
+            },
+          );
+        });
+      }
+    }
+  }
+  if (!dailyWashServiceId) {
+    throw serviceError(
+      "No active membership wash service is available for this plan",
+      400,
+    );
+  }
 
   return {
     amount,
     includedWashes,
     planName: String(planData.name ?? ""),
     planValidityDays,
+    planBillingCycle,
+    dailyWashServiceId,
     planServices: Array.isArray(planData.services)
       ? planData.services.map(String)
       : [],
@@ -378,10 +487,18 @@ async function createMembership(payload: {
     offerId,
     planName,
     planValidityDays,
+    planBillingCycle,
+    dailyWashServiceId,
     planServices,
   } = await validateRelations(
     payload,
     true,
+  );
+  validateMonthlyMembershipDates(
+    planBillingCycle,
+    planValidityDays,
+    startDate,
+    endDate,
   );
 
   const status = payload.status ?? "Pending";
@@ -412,13 +529,20 @@ async function createMembership(payload: {
     planNameSnapshot: planName,
     planValidityDays,
     planServicesSnapshot: planServices,
+    dailyWashServiceIdSnapshot: dailyWashServiceId,
     usedWashes: 0,
     reservedWashes: 0,
+    remarks: payload.paymentMethod === "Cash"
+      ? "Payment method: Cash"
+      : "Payment method: Online",
 
     status,
     paymentStatus,
     isDeleted: false,
   });
+  if (status === "Active" && paymentStatus === "Paid") {
+    await BookingService.ensureMonthlyMembershipSchedule(String(membership._id));
+  }
 
   return populateMembership(
     Membership.findById(membership._id)
@@ -427,7 +551,7 @@ async function createMembership(payload: {
 
 async function createCustomerMembership(
   customerId: string,
-  payload: { carId: string; planId: string; offerId?: string; couponCode?: string; referralCode?: string; startDate?: Date },
+  payload: { carId: string; planId: string; offerId?: string; couponCode?: string; referralCode?: string; startDate?: Date; paymentMethod?: "Stripe" | "Cash" },
 ) {
   validId(customerId);
   validId(payload.carId);
@@ -468,8 +592,8 @@ async function createCustomerMembership(
   startDate.setUTCHours(0, 0, 0, 0);
 
   const endDate = new Date(startDate);
-  endDate.setUTCDate(endDate.getUTCDate() + plan.validityDays);
-  endDate.setUTCMilliseconds(endDate.getUTCMilliseconds() - 1);
+  endDate.setUTCDate(endDate.getUTCDate() + Math.max(1, plan.validityDays) - 1);
+  endDate.setUTCHours(23, 59, 59, 999);
 
   const relations: MembershipRelations = {
     carId: String(car._id),
@@ -486,9 +610,19 @@ async function createCustomerMembership(
     );
     relations.offerId = coupon.offerId;
   }
-  const { amount, includedWashes, offerId } = await validateRelations(
-    relations,
-    true,
+  const {
+    amount,
+    includedWashes,
+    planValidityDays,
+    planBillingCycle,
+    dailyWashServiceId,
+    offerId,
+  } = await validateRelations(relations, true);
+  validateMonthlyMembershipDates(
+    planBillingCycle,
+    planValidityDays,
+    startDate,
+    endDate,
   );
   await checkDateOverlap(
     String(car._id),
@@ -507,20 +641,29 @@ async function createCustomerMembership(
     planNameSnapshot: plan.name,
     planValidityDays: plan.validityDays,
     planServicesSnapshot: plan.services,
+    dailyWashServiceIdSnapshot: dailyWashServiceId,
     usedWashes: 0,
     reservedWashes: 0,
     status: amount === 0 ? "Active" : "Pending",
     paymentStatus: amount === 0 ? "Paid" : "Pending",
     isDeleted: false,
   });
-  if (offerId && payload.couponCode) {
-    await OfferServices.recordCouponRedemption(
-      customerId,
-      offerId,
-      String(membership._id),
-    );
+  if (offerId) {
+    try {
+      await OfferServices.recordCouponRedemption(
+        customerId,
+        offerId,
+        String(membership._id),
+      );
+    } catch (error) {
+      await Membership.updateOne(
+        { _id: membership._id, paymentStatus: "Pending" },
+        { $set: { status: "Cancelled", isDeleted: true } },
+      );
+      throw error;
+    }
   }
-  const referralReward = await OfferServices.applyCompletedReferralReward(
+  const referralReward = await OfferServices.applyReferralDiscount(
     customerId,
     String(membership._id),
     amount,
@@ -530,6 +673,12 @@ async function createCustomerMembership(
     membership.status = referralReward.amount === 0 ? "Active" : "Pending";
     membership.paymentStatus = referralReward.amount === 0 ? "Paid" : "Pending";
     await membership.save();
+  }
+  if (membership.status === "Active" && membership.paymentStatus === "Paid") {
+    await OfferServices.consumeCouponRedemption(String(membership._id));
+  }
+  if (membership.status === "Active" && membership.paymentStatus === "Paid") {
+    scheduleCustomerMembershipWithoutBlocking(String(membership._id));
   }
 
   return populateMembership(Membership.findById(membership._id));
@@ -555,11 +704,15 @@ async function getCustomerPlansForCar(customerId: string, carId: string) {
     isDeleted: false,
   })
     .populate("societyId", "name city")
+    .populate("dailyWashServiceId", "name price durationMinutes status")
     .sort({ createdAt: -1 })
     .lean();
 }
 
-async function getCustomerMemberships(customerId: string) {
+async function getCustomerMemberships(
+  customerId: string,
+  options: CustomerMembershipListOptions = {},
+) {
   await expireMemberships();
   validId(customerId);
   const customerCars = await Car.find({
@@ -567,13 +720,144 @@ async function getCustomerMemberships(customerId: string) {
     createdByRole: "CUSTOMER",
     isDeleted: false,
   }).distinct("_id");
-  const memberships = await populateMembership(
-    Membership.find({
-      carId: { $in: customerCars },
-      isDeleted: false,
-    }).sort({ createdAt: -1 }),
-  ).exec();
-  return addMembershipProgress(memberships);
+  const filter = {
+    carId: { $in: customerCars },
+    isDeleted: false,
+  };
+  const sortFields: Record<string, string> = {
+    plan: "planId",
+    car: "carId",
+    services: "planServicesSnapshot",
+    startDate: "startDate",
+    endDate: "endDate",
+    completedWashes: "usedWashes",
+    scheduledWashes: "reservedWashes",
+    status: "status",
+    paymentStatus: "paymentStatus",
+    amount: "totalAmount",
+  };
+  const sortField =
+    options.sortBy === "remainingWashes" || options.sortBy === "daysRemaining"
+      ? options.sortBy
+      : options.sortBy && sortFields[options.sortBy]
+        ? sortFields[options.sortBy]
+        : "createdAt";
+  const sortDirection: 1 | -1 = options.sortOrder === "asc" ? 1 : -1;
+  const hasPagination = options.limit !== undefined;
+  const page = Math.max(1, Math.floor(Number(options.page) || 1));
+  const limit = Math.min(
+    100,
+    Math.max(1, Math.floor(Number(options.limit) || 25)),
+  );
+  const membershipQuery = populateMembership(Membership.find(filter))
+    .sort({ [sortField]: sortDirection, _id: 1 })
+    .skip(hasPagination ? (page - 1) * limit : 0)
+    .limit(hasPagination ? limit : 0);
+  let memberships: MembershipProgressSource[];
+  if (sortField === "remainingWashes" || sortField === "daysRemaining") {
+    const addFields: Record<string, unknown> =
+      sortField === "remainingWashes"
+        ? {
+            remainingWashes: {
+              $max: [
+                0,
+                {
+                  $subtract: [
+                    { $ifNull: ["$includedWashes", 0] },
+                    {
+                      $add: [
+                        { $ifNull: ["$usedWashes", 0] },
+                        { $ifNull: ["$reservedWashes", 0] },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          }
+        : {
+            daysRemaining: {
+              $let: {
+                vars: {
+                  today: new Date(`${indiaDateKey(new Date())}T00:00:00.000Z`),
+                },
+                in: {
+                  $cond: [
+                    { $lt: ["$$today", "$startDate"] },
+                    {
+                      $ifNull: [
+                        "$planValidityDays",
+                        {
+                          $add: [
+                            {
+                              $dateDiff: {
+                                startDate: "$startDate",
+                                endDate: "$endDate",
+                                unit: "day",
+                              },
+                            },
+                            1,
+                          ],
+                        },
+                      ],
+                    },
+                    {
+                      $cond: [
+                        { $gt: ["$$today", "$endDate"] },
+                        0,
+                        {
+                          $add: [
+                            {
+                              $dateDiff: {
+                                startDate: "$$today",
+                                endDate: "$endDate",
+                                unit: "day",
+                              },
+                            },
+                            1,
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+          };
+    const pipeline: PipelineStage[] = [
+      { $match: filter },
+      { $addFields: addFields },
+      { $sort: { [sortField]: sortDirection, _id: 1 } },
+      ...(hasPagination
+        ? [{ $skip: (page - 1) * limit }, { $limit: limit }]
+        : []),
+    ];
+    const rawMemberships = await Membership.aggregate(pipeline);
+    memberships = await Membership.populate(rawMemberships, [
+      {
+        path: "carId",
+        select: "registrationNumber make model color ownerName ownerPhone societyId flatId status",
+      },
+      { path: "societyId", select: "name city" },
+      { path: "flatId", select: "flatNumber block floorNumber" },
+      { path: "planId" },
+      { path: "offerId" },
+    ]) as MembershipProgressSource[];
+  } else {
+    memberships = await membershipQuery.exec();
+  }
+  const total = hasPagination ? await Membership.countDocuments(filter) : 0;
+  const data = await addMembershipProgress(memberships);
+  if (!hasPagination) return data;
+  return {
+    data,
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
 }
 
 async function getAllMemberships(filters: MembershipFilters) {
@@ -587,14 +871,31 @@ async function getAllMemberships(filters: MembershipFilters) {
     carId,
     planId,
     page = 1,
-    limit = 10,
+    limit,
+    sortBy,
+    sortOrder,
   } = filters;
 
   const safePage = Math.max(1, Math.floor(Number(page) || 1));
-  const safeLimit = Math.min(
-    100,
-    Math.max(1, Math.floor(Number(limit) || 10))
-  );
+  const hasPagination = limit !== undefined;
+  const safeLimit = Math.min(100, Math.max(1, Math.floor(Number(limit) || 25)));
+  const sortFields: Record<string, string> = {
+    society: "societyId",
+    flat: "flatId",
+    car: "carId",
+    plan: "planId",
+    offer: "offerId",
+    startDate: "startDate",
+    endDate: "endDate",
+    completedWashes: "usedWashes",
+    scheduledWashes: "reservedWashes",
+    amount: "totalAmount",
+    paymentStatus: "paymentStatus",
+    status: "status",
+  };
+  const sortField =
+    sortBy && sortFields[sortBy] ? sortFields[sortBy] : "createdAt";
+  const sortDirection = sortOrder === "asc" ? 1 : -1;
 
   const query: FilterQuery<TMembership> = {
     isDeleted: false,
@@ -629,47 +930,78 @@ async function getAllMemberships(filters: MembershipFilters) {
       .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
     const regex = new RegExp(escaped, "i");
-
-    const matchingCars = await Car.find({
-      isDeleted: false,
-      $or: [
-        { registrationNumber: regex },
-        { ownerName: regex },
-        { ownerPhone: regex },
-        { make: regex },
-        { model: regex },
-      ],
-    }).select("_id");
-
-    const matchingCarIds = matchingCars.map((car) => car._id);
-
-    if (
-      carId &&
-      !matchingCarIds.some(
-        (matchingId) => String(matchingId) === carId
-      )
-    ) {
-      query.carId = { $in: [] };
-    } else {
-      query.carId = {
-        $in: matchingCarIds,
-      };
-    }
+    const [
+      matchingCars,
+      matchingSocieties,
+      matchingFlats,
+      matchingPlans,
+      matchingOffers,
+    ] = await Promise.all([
+      Car.find({
+        isDeleted: false,
+        $or: [
+          { registrationNumber: regex },
+          { ownerName: regex },
+          { ownerPhone: regex },
+          { make: regex },
+          { model: regex },
+        ],
+      }).select("_id"),
+      Society.find({
+        $or: [{ name: regex }, { city: regex }],
+        isDeleted: { $ne: true },
+      }).select("_id"),
+      Flat.find({
+        $or: [
+          { flatNumber: regex },
+          { block: regex },
+          { floorNumber: regex },
+        ],
+        isDeleted: false,
+      }).select("_id"),
+      Plan.find({
+        $or: [
+          { name: regex },
+          { description: regex },
+          { services: regex },
+        ],
+        isDeleted: false,
+      }).select("_id"),
+      Offer.find({
+        $or: [{ title: regex }, { couponCode: regex }],
+        isDeleted: false,
+      }).select("_id"),
+    ]);
+    const amount = Number(search.trim());
+    query.$or = [
+      { carId: { $in: matchingCars.map(({ _id }) => _id) } },
+      { societyId: { $in: matchingSocieties.map(({ _id }) => _id) } },
+      { flatId: { $in: matchingFlats.map(({ _id }) => _id) } },
+      { planId: { $in: matchingPlans.map(({ _id }) => _id) } },
+      { offerId: { $in: matchingOffers.map(({ _id }) => _id) } },
+      { remarks: regex },
+      ...(Number.isFinite(amount) ? [{ totalAmount: amount }] : []),
+      ...(["Pending", "Active", "Expired", "Cancelled"].includes(search)
+        ? [{ status: search as TMembership["status"] }]
+        : []),
+      ...(["Pending", "Paid", "Failed", "Refunded"].includes(search)
+        ? [{ paymentStatus: search as TMembership["paymentStatus"] }]
+        : []),
+    ];
   }
-
-  const skip = (safePage - 1) * safeLimit;
 
   const [rawData, total] = await Promise.all([
     populateMembership(Membership.find(query))
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(safeLimit)
+      .sort({ [sortField]: sortDirection, _id: 1 })
+      .skip(hasPagination ? (safePage - 1) * safeLimit : 0)
+      .limit(hasPagination ? safeLimit : 0)
       .exec(),
 
-    Membership.countDocuments(query),
+    hasPagination ? Membership.countDocuments(query) : Promise.resolve(0),
   ]);
   const data = await addMembershipProgress(rawData);
 
+  if (!hasPagination) return { data };
   return {
     data,
     meta: {
@@ -776,6 +1108,8 @@ async function updateMembership(
     offerId,
     planName,
     planValidityDays,
+    planBillingCycle,
+    dailyWashServiceId,
     planServices,
   } = await validateRelations(
     {
@@ -783,6 +1117,12 @@ async function updateMembership(
       ...(mergedOfferId ? { offerId: mergedOfferId } : {}),
     },
     pricingChanged,
+  );
+  validateMonthlyMembershipDates(
+    planBillingCycle,
+    planValidityDays,
+    merged.startDate,
+    merged.endDate,
   );
   const hasWashUsage =
     Number((existing as any).usedWashes ?? 0) > 0 ||
@@ -813,6 +1153,7 @@ async function updateMembership(
     updateFields.planNameSnapshot = planName;
     updateFields.planValidityDays = planValidityDays;
     updateFields.planServicesSnapshot = planServices;
+    updateFields.dailyWashServiceIdSnapshot = dailyWashServiceId;
   }
 
   const updated = await Membership.findOneAndUpdate(
@@ -831,6 +1172,12 @@ async function updateMembership(
 
   if (!updated) {
     throw serviceError("Membership not found", 404);
+  }
+  if (updated.status === "Cancelled" && updated.paymentStatus !== "Paid") {
+    await OfferServices.releaseCouponRedemption(String(updated._id));
+  }
+  if (updated.status === "Active" && updated.paymentStatus === "Paid") {
+    await BookingService.ensureMonthlyMembershipSchedule(String(updated._id));
   }
 
   return populateMembership(
@@ -863,6 +1210,9 @@ async function deleteMembership(id: string) {
 
   membership.isDeleted = true;
   await membership.save();
+  if (membership.paymentStatus !== "Paid") {
+    await OfferServices.releaseCouponRedemption(String(membership._id));
+  }
 
   return membership;
 }

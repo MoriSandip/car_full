@@ -1,0 +1,14 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"type": "npm",
+			"script": "build",
+			"path": "car_wash_client",
+			"group": "build",
+			"problemMatcher": [],
+			"label": "npm: build - car_wash_client",
+			"detail": "tsc -b && vite build"
+		}
+	]
+}

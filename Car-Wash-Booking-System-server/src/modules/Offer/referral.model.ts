@@ -1,4 +1,5 @@
 import { model, Schema } from "mongoose";
+import { applyTenantScope } from "../../app/tenancy/tenantContext";
 
 const referralSchema = new Schema(
   {
@@ -12,5 +13,7 @@ const referralSchema = new Schema(
   },
   { timestamps: true, versionKey: false },
 );
+
+applyTenantScope(referralSchema);
 
 export default model("Referral", referralSchema);

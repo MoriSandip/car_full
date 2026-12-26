@@ -54,8 +54,38 @@ export const updateSupplierSchema = z.object({
     .refine((body) => Object.keys(body).length > 0, "Provide at least one field."),
 });
 
+export const supplierListQuerySchema = z.object({
+  query: z.object({
+    page: z.coerce.number().int().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    sortBy: z
+      .enum(["name", "contactName", "phone", "email", "address", "isActive"])
+      .optional(),
+    sortOrder: z.enum(["asc", "desc"]).optional(),
+  }).strict(),
+});
+
 export const stockQuerySchema = z.object({
-  query: z.object({ societyId: objectId }),
+  query: z.object({
+    societyId: objectId,
+    search: z.string().trim().max(120).optional(),
+    page: z.coerce.number().int().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    sortBy: z
+      .enum([
+        "sku",
+        "name",
+        "category",
+        "unit",
+        "quantity",
+        "reorderLevel",
+        "averageUnitCost",
+        "stockValue",
+        "status",
+      ])
+      .optional(),
+    sortOrder: z.enum(["asc", "desc"]).optional(),
+  }).strict(),
 });
 
 export const adjustStockSchema = z.object({
@@ -92,7 +122,21 @@ export const ledgerQuerySchema = z.object({
     itemId: objectId.optional(),
     page: z.coerce.number().int().min(1).default(1),
     limit: z.coerce.number().int().min(1).max(200).default(50),
-  }),
+    sortBy: z
+      .enum([
+        "createdAt",
+        "itemName",
+        "itemSku",
+        "type",
+        "quantityDelta",
+        "quantityBefore",
+        "quantityAfter",
+        "unitCost",
+        "note",
+      ])
+      .optional(),
+    sortOrder: z.enum(["asc", "desc"]).optional(),
+  }).strict(),
 });
 
 export const createPurchaseOrderSchema = z.object({
@@ -141,5 +185,17 @@ export const orderListQuerySchema = z.object({
       .optional(),
     page: z.coerce.number().int().min(1).default(1),
     limit: z.coerce.number().int().min(1).max(100).default(20),
-  }),
+    sortBy: z
+      .enum([
+        "orderNumber",
+        "supplierName",
+        "createdAt",
+        "expectedAt",
+        "itemCount",
+        "totalCost",
+        "status",
+      ])
+      .optional(),
+    sortOrder: z.enum(["asc", "desc"]).optional(),
+  }).strict(),
 });

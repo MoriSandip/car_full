@@ -20,11 +20,27 @@ const createBookingCheckout = catchAsync(async (req: Request, res: Response) => 
   });
 });
 
+const createBookingBatchCheckout = catchAsync(
+  async (req: Request, res: Response) => {
+    const result = await StripePaymentService.createBookingsCheckout(
+      String(req.user.sub),
+      req.body.bookingIds,
+    );
+    sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: 'Stripe booking batch checkout created successfully',
+      data: result,
+    });
+  },
+);
+
 const createMembershipCheckout = catchAsync(
   async (req: Request, res: Response) => {
     const result = await StripePaymentService.createMembershipCheckout(
       String(req.user.sub),
       req.body.membershipId,
+      req.body.checkoutMethod ?? 'Stripe',
     );
     sendResponse(res, {
       statusCode: httpStatus.OK,
@@ -34,6 +50,62 @@ const createMembershipCheckout = catchAsync(
     });
   },
 );
+
+const createWalletRechargeCheckout = catchAsync(
+  async (req: Request, res: Response) => {
+    const result = await StripePaymentService.createWalletRechargeCheckout(
+      String(req.user.sub),
+      Number(req.body.amount),
+    );
+    sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: 'Wallet recharge checkout created successfully',
+      data: result,
+    });
+  },
+);
+
+const getWallet = catchAsync(async (req: Request, res: Response) => {
+  const result = await StripePaymentService.getWallet(
+    String(req.user.sub),
+    Number(req.query.page) || 1,
+    Number(req.query.limit) || 20,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Wallet retrieved successfully',
+    data: result,
+  });
+});
+
+const redeemLoyaltyPoints = catchAsync(async (req: Request, res: Response) => {
+  const result = await StripePaymentService.redeemLoyaltyPoints(
+    String(req.user.sub),
+    Number(req.body.points),
+    String(req.body.requestId),
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Loyalty points converted to wallet credit',
+    data: result,
+  });
+});
+
+const payBookingWithWallet = catchAsync(async (req: Request, res: Response) => {
+  const result = await StripePaymentService.payBookingWithWallet(
+    String(req.user.sub),
+    req.body.bookingId,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Booking paid with wallet successfully',
+    data: result,
+  });
+});
 
 const confirmBookingCheckout = catchAsync(async (req: Request, res: Response) => {
   const result = await StripePaymentService.confirmBookingCheckout(
@@ -89,6 +161,8 @@ const listPaymentTransactions = catchAsync(
       limit: Number(req.query.limit) || 20,
       status: req.query.status ? String(req.query.status) : undefined,
       provider: req.query.provider ? String(req.query.provider) : undefined,
+      sortBy: req.query.sortBy ? String(req.query.sortBy) : undefined,
+      sortOrder: req.query.sortOrder === 'asc' ? 'asc' : 'desc',
     });
     sendResponse(res, {
       statusCode: httpStatus.OK,
@@ -111,6 +185,8 @@ const listCustomerPaymentTransactions = catchAsync(
         provider: req.query.provider ? String(req.query.provider) : undefined,
         from: req.query.from ? String(req.query.from) : undefined,
         to: req.query.to ? String(req.query.to) : undefined,
+        sortBy: req.query.sortBy ? String(req.query.sortBy) : undefined,
+        sortOrder: req.query.sortOrder === 'asc' ? 'asc' : 'desc',
       },
     );
     sendResponse(res, {
@@ -132,6 +208,8 @@ const listCashCollections = catchAsync(async (req: Request, res: Response) => {
       : undefined,
     from: req.query.from ? String(req.query.from) : undefined,
     to: req.query.to ? String(req.query.to) : undefined,
+    sortBy: req.query.sortBy ? String(req.query.sortBy) : undefined,
+    sortOrder: req.query.sortOrder === 'asc' ? 'asc' : 'desc',
   });
   sendResponse(res, {
     statusCode: httpStatus.OK,
@@ -141,6 +219,24 @@ const listCashCollections = catchAsync(async (req: Request, res: Response) => {
     meta: { ...result.meta, summary: result.summary },
   });
 });
+
+const reconcileCashSettlement = catchAsync(
+  async (req: Request, res: Response) => {
+    const result = await StripePaymentService.reconcileCashSettlement(
+      String(req.user?.sub ?? req.user?.userId ?? ''),
+      req.params.bookingId,
+      req.body.status,
+      req.body.note,
+      req.body.reference,
+    );
+    sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: 'Cash settlement decision recorded successfully',
+      data: result,
+    });
+  },
+);
 
 const createCashReceiptLink = catchAsync(
   async (req: Request, res: Response) => {
@@ -176,6 +272,7 @@ const refundPayment = catchAsync(async (req: Request, res: Response) => {
     req.params.transactionId,
     req.body.reason,
     req.body.refundReference,
+    req.body.amount,
   );
   sendResponse(res, {
     statusCode: httpStatus.OK,
@@ -184,6 +281,36 @@ const refundPayment = catchAsync(async (req: Request, res: Response) => {
     data: result,
   });
 });
+
+const requestPaymentRefund = catchAsync(async (req: Request, res: Response) => {
+  const result = await StripePaymentService.requestPaymentRefund(
+    String(req.user?.sub ?? req.user?.userId ?? ''),
+    req.params.transactionId,
+    req.body.reason,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Refund request submitted for review.',
+    data: result,
+  });
+});
+
+const rejectPaymentRefundRequest = catchAsync(
+  async (req: Request, res: Response) => {
+    const result = await StripePaymentService.rejectPaymentRefundRequest(
+      String(req.user?.sub ?? req.user?.userId ?? ''),
+      req.params.transactionId,
+      req.body.reason,
+    );
+    sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: 'Refund request rejected.',
+      data: result,
+    });
+  },
+);
 
 const stripeWebhook = catchAsync(async (req: Request, res: Response) => {
   if (!config.stripe_webhook_secret) {
@@ -212,15 +339,23 @@ const stripeWebhook = catchAsync(async (req: Request, res: Response) => {
 
 export const StripePaymentController = {
   createBookingCheckout,
+  createBookingBatchCheckout,
   createMembershipCheckout,
+  createWalletRechargeCheckout,
+  getWallet,
+  redeemLoyaltyPoints,
+  payBookingWithWallet,
   confirmBookingCheckout,
   recordOfflineBookingPayment,
   recordOfflineMembershipPayment,
   listPaymentTransactions,
   listCustomerPaymentTransactions,
   listCashCollections,
+  reconcileCashSettlement,
   createCashReceiptLink,
   downloadCashReceipt,
   refundPayment,
+  requestPaymentRefund,
+  rejectPaymentRefundRequest,
   stripeWebhook,
 };

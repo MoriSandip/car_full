@@ -8,11 +8,14 @@ export type TUser = {
   password: string;
   phone: string;
   imageUrl: string;
-  role: 'admin' | 'user' | 'worker' | 'customer';
+  role: 'admin' | 'superadmin' | 'user' | 'worker' | 'customer';
   address: string;
   isDeleted: boolean;
-  userStatus: 'in-progress' | 'blocked';
+  userStatus: 'in-progress' | 'active' | 'blocked' | 'block';
+  sessionVersion?: number;
   adminRoleId?: mongoose.Types.ObjectId | null;
+  companyId?: mongoose.Types.ObjectId;
+  societyIds?: mongoose.Types.ObjectId[];
   createdAt?: string;
   updatedAt?: string;
 };

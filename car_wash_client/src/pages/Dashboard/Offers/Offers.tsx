@@ -1,7 +1,14 @@
 import { useMemo, useState } from "react";
-import { Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Pencil, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import IconActionButton from "@/components/IconActionButton";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
+import RequestSoftDeleteAction from "@/components/layout/RequestSoftDeleteAction";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import ListPagination from "@/components/ListPagination";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -20,6 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { isDecimalInput, parsePriceInput } from "@/utils/decimalInput";
 import {
   Table,
   TableBody,
@@ -33,13 +41,17 @@ import {
   useCreateOfferMutation,
   useDeleteOfferMutation,
   useGetOffersQuery,
+  useGetReferralsQuery,
   useUpdateOfferMutation,
   type TOffer,
   type TOfferPayload,
+  type TReferral,
+  type TReferralCustomer,
 } from "@/redux/features/offer/offerApi";
 
 type TMode = "add" | "edit";
-type TOfferForm = Omit<TOfferPayload, "startDate" | "endDate"> & {
+type TOfferForm = Omit<TOfferPayload, "startDate" | "endDate" | "discountValue"> & {
+  discountValue: string;
   startDate: string;
   endDate: string;
 };
@@ -49,7 +61,7 @@ const blankOffer: TOfferForm = {
   title: "",
   description: "",
   discountType: "Percentage",
-  discountValue: 10,
+  discountValue: "10",
   startDate: new Date().toISOString().slice(0, 10),
   endDate: "",
   status: "Active",
@@ -83,6 +95,11 @@ const getOffers = (response: unknown): TOffer[] => {
 const planInfo = (offer: TOffer) =>
   typeof offer.planId === "object" ? offer.planId : undefined;
 
+const referralCustomerName = (customer: TReferralCustomer) =>
+  typeof customer === "string"
+    ? customer
+    : customer.name || customer.email || customer.phone || "Customer";
+
 const formatDate = (date: string) =>
   new Date(date).toLocaleDateString("en-IN", {
     day: "numeric",
@@ -105,6 +122,8 @@ const errorMessage = (error: unknown) => {
 
 export default function Offers() {
   const [search, setSearch] = useState("");
+  const offerTable = useServerTable("title");
+  const referralTable = useServerTable("createdAt");
   const [formOpen, setFormOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<TOffer | null>(null);
   const [selected, setSelected] = useState<TOffer | null>(null);
@@ -113,22 +132,35 @@ export default function Offers() {
   const [formError, setFormError] = useState("");
   const [deleteError, setDeleteError] = useState("");
 
-  const offersQuery = useGetOffersQuery();
+  const offersSummaryQuery = useGetOffersQuery();
+  const offersQuery = useGetOffersQuery({
+    page: offerTable.page,
+    limit: offerTable.pageSize,
+    sortBy: offerTable.sortBy,
+    sortOrder: offerTable.sortOrder,
+    search: search.trim() || undefined,
+  });
+  const referralsQuery = useGetReferralsQuery({
+    page: referralTable.page,
+    limit: referralTable.pageSize,
+    sortBy: referralTable.sortBy,
+    sortOrder: referralTable.sortOrder,
+  });
   const plansQuery = useGetPlansQuery();
   const [createOffer, createState] = useCreateOfferMutation();
   const [updateOffer, updateState] = useUpdateOfferMutation();
   const [deleteOffer, deleteState] = useDeleteOfferMutation();
-  const offers = useMemo(() => getOffers(offersQuery.data), [offersQuery.data]);
+  const offers = useMemo(() => getOffers(offersSummaryQuery.data), [offersSummaryQuery.data]);
+  const listedOffers = useMemo(() => getOffers(offersQuery.data), [offersQuery.data]);
+  const referrals = referralsQuery.data?.data ?? [];
   const plans = useMemo(() => getPlans(plansQuery.data), [plansQuery.data]);
-  const visibleOffers = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    return offers.filter((offer) =>
-      !term ||
-      offer.title.toLowerCase().includes(term) ||
-      (planInfo(offer)?.name ?? "").toLowerCase().includes(term) ||
-      (offer.description ?? "").toLowerCase().includes(term),
-    );
-  }, [offers, search]);
+  const offerTotal = offersQuery.data?.meta?.total ??
+    (offersQuery.data?.data && "total" in offersQuery.data.data
+      ? offersQuery.data.data.total
+      : listedOffers.length);
+  const offerTotalPages = Math.max(1, Math.ceil(offerTotal / offerTable.pageSize));
+  const referralTotal = referralsQuery.data?.meta?.total ?? referrals.length;
+  const referralTotalPages = Math.max(1, Math.ceil(referralTotal / referralTable.pageSize));
 
   const openForm = (nextMode: TMode, offer?: TOffer) => {
     setMode(nextMode);
@@ -141,7 +173,7 @@ export default function Offers() {
             title: offer.title,
             description: offer.description ?? "",
             discountType: offer.discountType,
-            discountValue: offer.discountValue,
+            discountValue: String(offer.discountValue),
             startDate: offer.startDate.slice(0, 10),
             endDate: offer.endDate.slice(0, 10),
             status: offer.status,
@@ -164,18 +196,23 @@ export default function Offers() {
     if (form.endDate < form.startDate) {
       return setFormError("End date must be on or after the start date.");
     }
+    const discountValue = parsePriceInput(form.discountValue);
+    if (discountValue === null) {
+      return setFormError("Enter a valid discount amount.");
+    }
     if (
       form.discountType === "Percentage" &&
-      (form.discountValue <= 0 || form.discountValue > 100)
+      (discountValue <= 0 || discountValue > 100)
     ) {
       return setFormError("Percentage discount must be between 1 and 100.");
     }
-    if (form.discountValue <= 0) {
+    if (discountValue <= 0) {
       return setFormError("Discount value must be greater than zero.");
     }
 
     const payload: TOfferPayload = {
       ...form,
+      discountValue,
       title: form.title.trim(),
       description: form.description?.trim() ?? "",
       couponCode: form.couponCode?.trim().toUpperCase() || undefined,
@@ -225,30 +262,40 @@ export default function Offers() {
             Create discounts for specific plans and manage their validity.
           </p>
         </div>
-        <Button onClick={() => openForm("add")}>
-          <Plus className="mr-2 h-4 w-4" />
-          Add Offer
-        </Button>
+        <SupportWriteAction>
+          <Button onClick={() => openForm("add")}>
+            <Plus className="mr-2 h-4 w-4" />
+            Add Offer
+          </Button>
+        </SupportWriteAction>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="counter-card-grid">
         <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Total offers</CardTitle></CardHeader><CardContent className="text-2xl font-bold">{offers.length}</CardContent></Card>
         <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Active offers</CardTitle></CardHeader><CardContent className="text-2xl font-bold text-green-600">{activeCount}</CardContent></Card>
         <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Currently available</CardTitle></CardHeader><CardContent className="text-2xl font-bold text-blue-600">{currentCount}</CardContent></Card>
       </div>
 
       <Card>
-        <CardHeader><CardTitle>Offer list</CardTitle></CardHeader>
         <CardContent className="space-y-4">
-          <div className="relative max-w-md">
-            <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-            <Input
-              className="pl-9"
-              placeholder="Search offer or plan..."
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </div>
+          <CollapsibleFilterPanel
+            className="max-w-none"
+            title={<CardTitle>Offer list</CardTitle>}
+            hasActiveFilters={Boolean(search.trim())}
+          >
+            <div className="relative">
+              <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+              <Input
+                className="pl-9"
+                placeholder="Search offer or plan..."
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  offerTable.setPage(1);
+                }}
+              />
+            </div>
+          </CollapsibleFilterPanel>
           {offersQuery.isLoading ? (
             <p className="py-10 text-center text-muted-foreground">Loading offers…</p>
           ) : offersQuery.isError ? (
@@ -258,29 +305,32 @@ export default function Offers() {
             </div>
           ) : (
             <div className="overflow-x-auto rounded-md border">
-              <Table>
+              <Table className="min-w-[1100px]">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Offer</TableHead>
-                    <TableHead>Plan</TableHead>
-                    <TableHead>Discount</TableHead>
-                    <TableHead>Validity</TableHead>
-                    <TableHead>Status</TableHead>
+                    <SortableTableHead label="Offer" sortKey="title" activeSortKey={offerTable.sortBy} sortDirection={offerTable.sortOrder} onSort={offerTable.sortByColumn} />
+                    <SortableTableHead label="Description" sortKey="description" activeSortKey={offerTable.sortBy} sortDirection={offerTable.sortOrder} onSort={offerTable.sortByColumn} />
+                    <SortableTableHead label="Plan" sortKey="planId" activeSortKey={offerTable.sortBy} sortDirection={offerTable.sortOrder} onSort={offerTable.sortByColumn} />
+                    <SortableTableHead label="Discount type" sortKey="discountType" activeSortKey={offerTable.sortBy} sortDirection={offerTable.sortOrder} onSort={offerTable.sortByColumn} />
+                    <SortableTableHead label="Discount value" sortKey="discountValue" activeSortKey={offerTable.sortBy} sortDirection={offerTable.sortOrder} onSort={offerTable.sortByColumn} />
+                    <SortableTableHead label="Starts" sortKey="startDate" activeSortKey={offerTable.sortBy} sortDirection={offerTable.sortOrder} onSort={offerTable.sortByColumn} />
+                    <SortableTableHead label="Ends" sortKey="endDate" activeSortKey={offerTable.sortBy} sortDirection={offerTable.sortOrder} onSort={offerTable.sortByColumn} />
+                    <SortableTableHead label="Status" sortKey="status" activeSortKey={offerTable.sortBy} sortDirection={offerTable.sortOrder} onSort={offerTable.sortByColumn} />
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {visibleOffers.length === 0 ? (
-                    <TableRow><TableCell colSpan={6} className="h-24 text-center text-muted-foreground">No offers found.</TableCell></TableRow>
-                  ) : visibleOffers.map((offer) => (
+                  {listedOffers.length === 0 ? (
+                    <TableRow><TableCell colSpan={9} className="h-24 text-center text-muted-foreground">No offers found.</TableCell></TableRow>
+                  ) : listedOffers.map((offer) => (
                     <TableRow key={offer._id}>
-                      <TableCell>
-                        <div className="font-medium">{offer.title}</div>
-                        {offer.description && <div className="max-w-64 truncate text-xs text-muted-foreground">{offer.description}</div>}
-                      </TableCell>
+                    <TableCell className="font-medium">{offer.title}</TableCell>
+                    <TableCell>{offer.description || "—"}</TableCell>
                       <TableCell>{planInfo(offer)?.name ?? "Plan unavailable"}</TableCell>
-                      <TableCell className="font-semibold">{formatDiscount(offer)}</TableCell>
-                      <TableCell>{formatDate(offer.startDate)} – {formatDate(offer.endDate)}</TableCell>
+                    <TableCell>{offer.discountType}</TableCell>
+                    <TableCell className="font-semibold">{formatDiscount(offer)}</TableCell>
+                    <TableCell>{formatDate(offer.startDate)}</TableCell>
+                    <TableCell>{formatDate(offer.endDate)}</TableCell>
                       <TableCell>
                         <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${offer.status === "Active" ? "bg-green-100 text-green-700" : "bg-muted text-muted-foreground"}`}>
                           {offer.status}
@@ -288,14 +338,103 @@ export default function Offers() {
                       </TableCell>
                       <TableCell>
                         <div className="flex justify-end gap-1">
-                          <Button variant="ghost" size="icon" title="Edit offer" onClick={() => openForm("edit", offer)}><Pencil className="h-4 w-4" /></Button>
-                          <Button variant="ghost" size="icon" title="Delete offer" className="text-destructive" onClick={() => { setDeleteTarget(offer); setDeleteError(""); }}><Trash2 className="h-4 w-4" /></Button>
+                          <SupportWriteAction>
+                            <IconActionButton label={`Edit ${offer.title}`} onClick={() => openForm("edit", offer)}><Pencil className="h-4 w-4" /></IconActionButton>
+                            <RequestSoftDeleteAction
+                              targetType="offer"
+                              targetId={offer._id}
+                              recordLabel={offer.title}
+                            />
+                          </SupportWriteAction>
                         </div>
                       </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
+              <ListPagination
+                page={offerTable.page}
+                totalPages={offerTotalPages}
+                totalItems={offerTotal}
+                pageSize={offerTable.pageSize}
+                itemLabel="offers"
+                onPageChange={offerTable.setPage}
+              />
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Referral activity</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {referralsQuery.isLoading ? (
+            <p className="py-8 text-center text-muted-foreground">Loading referrals…</p>
+          ) : referralsQuery.isError ? (
+            <div className="space-y-3 py-8 text-center">
+              <p role="alert" className="text-sm text-destructive">
+                Referral activity could not be loaded.
+              </p>
+              <Button variant="outline" onClick={() => void referralsQuery.refetch()}>
+                Retry
+              </Button>
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-md border">
+              <Table className="min-w-[900px]">
+                <TableHeader>
+                  <TableRow>
+                    <SortableTableHead label="Referrer" sortKey="referrerId" activeSortKey={referralTable.sortBy} sortDirection={referralTable.sortOrder} onSort={referralTable.sortByColumn} />
+                    <SortableTableHead label="Referred customer" sortKey="referredId" activeSortKey={referralTable.sortBy} sortDirection={referralTable.sortOrder} onSort={referralTable.sortByColumn} />
+                    <SortableTableHead label="Code" sortKey="code" activeSortKey={referralTable.sortBy} sortDirection={referralTable.sortOrder} onSort={referralTable.sortByColumn} />
+                    <SortableTableHead label="Reward" sortKey="rewardAmount" activeSortKey={referralTable.sortBy} sortDirection={referralTable.sortOrder} onSort={referralTable.sortByColumn} />
+                    <SortableTableHead label="Status" sortKey="status" activeSortKey={referralTable.sortBy} sortDirection={referralTable.sortOrder} onSort={referralTable.sortByColumn} />
+                    <SortableTableHead label="Date" sortKey="createdAt" activeSortKey={referralTable.sortBy} sortDirection={referralTable.sortOrder} onSort={referralTable.sortByColumn} />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {referrals.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
+                        No referrals yet.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    referrals.map((referral: TReferral) => (
+                      <TableRow key={referral._id}>
+                        <TableCell>{referralCustomerName(referral.referrerId)}</TableCell>
+                        <TableCell>{referralCustomerName(referral.referredId)}</TableCell>
+                        <TableCell className="font-mono">{referral.code}</TableCell>
+                        <TableCell>₹{Number(referral.rewardAmount || 0).toLocaleString("en-IN")}</TableCell>
+                        <TableCell>
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                            referral.status === "Completed"
+                              ? "bg-green-100 text-green-700"
+                              : referral.status === "Pending"
+                                ? "bg-amber-100 text-amber-700"
+                                : "bg-muted text-muted-foreground"
+                          }`}>
+                            {referral.status}
+                          </span>
+                        </TableCell>
+                        <TableCell>
+                          {formatDate(referral.completedAt ?? referral.createdAt)}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+              <ListPagination
+                page={referralTable.page}
+                totalPages={referralTotalPages}
+                totalItems={referralTotal}
+                pageSize={referralTable.pageSize}
+                itemLabel="referrals"
+                onPageChange={referralTable.setPage}
+              />
             </div>
           )}
         </CardContent>
@@ -349,7 +488,19 @@ export default function Offers() {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="discount-value">Discount {form.discountType === "Percentage" ? "(%)" : "(₹)"} *</Label>
-                <Input id="discount-value" type="number" min="0.01" max={form.discountType === "Percentage" ? 100 : undefined} step="0.01" value={form.discountValue} onChange={(event) => setField("discountValue", Number(event.target.value))} required />
+                <Input
+                  id="discount-value"
+                  type="text"
+                  inputMode="decimal"
+                  pattern="[0-9]*([.][0-9]{0,2})?"
+                  value={form.discountValue}
+                  onChange={(event) => {
+                    if (isDecimalInput(event.target.value)) {
+                      setField("discountValue", event.target.value);
+                    }
+                  }}
+                  required
+                />
               </div>
               <h3 className="col-span-full border-b pb-2 text-sm font-semibold">
                 Offer period and status

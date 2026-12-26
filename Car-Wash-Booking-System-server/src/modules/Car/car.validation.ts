@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidImageReference } from "../../app/utils/imageStorage";
 
 const carTypeSchema = z.enum([
   "Hatchback",
@@ -37,10 +38,16 @@ export const createCarValidationSchema = z.object({
       ownerEmail: z.string().trim().email().optional().or(z.literal("")),
 
       registrationNumber: z.string().trim().min(1).max(30),
-      make: z.string().trim().min(1).max(60),
+      make: z.string().trim().max(60).optional().default(""),
       model: z.string().trim().min(1).max(60),
       color: z.string().trim().min(1).max(40),
-      imageUrl: z.string().trim().url().max(2048).optional().or(z.literal("")),
+      imageUrl: z
+        .string()
+        .trim()
+        .max(2048)
+        .refine(isValidImageReference, "Invalid image URL or local image path")
+        .optional()
+        .or(z.literal("")),
 
       carType: carTypeSchema,
       parkingSlot: z.string().trim().max(50).optional().default(""),
@@ -72,7 +79,13 @@ export const updateCarValidationSchema = z.object({
       make: z.string().trim().min(1).max(60).optional(),
       model: z.string().trim().min(1).max(60).optional(),
       color: z.string().trim().min(1).max(40).optional(),
-      imageUrl: z.string().trim().url().max(2048).optional().or(z.literal("")),
+      imageUrl: z
+        .string()
+        .trim()
+        .max(2048)
+        .refine(isValidImageReference, "Invalid image URL or local image path")
+        .optional()
+        .or(z.literal("")),
 
       carType: carTypeSchema.optional(),
       parkingSlot: z.string().trim().max(50).optional(),

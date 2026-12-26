@@ -5,8 +5,10 @@ import httpStatus from 'http-status';
 import catchAsync from '../../app/utils/catchAsync';
 import sendResponse from '../../app/utils/sendResponse';
 import { WorkerServices } from './worker.service';
+import { BookingService } from '../Booking/booking.service';
 import jwt from 'jsonwebtoken';
 import config from '../../app/config';
+import { getPublicApiOrigin } from '../../app/utils/imageStorage';
 
 const createWorker = catchAsync(async (req, res) => {
   const worker = await WorkerServices.createWorkerIntoDB(req.body);
@@ -67,30 +69,55 @@ const updateWorker = catchAsync(async (req, res) => {
   });
 });
 
+const verifyWorkerIdentity = catchAsync(async (req, res) => {
+  const worker = await WorkerServices.verifyWorkerIdentity(
+    req.params.id,
+    String(req.user?.sub ?? req.user?.userId ?? ''),
+  );
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: 'Worker identity and uniform verified',
+    data: worker,
+  });
+});
+
 const deleteWorker = catchAsync(async (req, res) => {
   const worker = await WorkerServices.deleteWorkerFromDB(req.params.id);
 
   sendResponse(res, {
     success: true,
     statusCode: httpStatus.OK,
-    message: 'Worker Deleted Successfully',
+    message: 'Worker account deactivated and future assignments handled',
     data: worker,
   });
 });
 
 const workerLogin = catchAsync(async (req, res) => {
+  req.activityActor = {
+    email: String(req.body.email ?? ''),
+    role: 'WORKER',
+  };
   const worker = await WorkerServices.workerLoginFromDB(
     String(req.body.email ?? ''),
     String(req.body.password ?? ''),
   );
+  req.activityActor = {
+    id: String(worker._id),
+    name: worker.name,
+    email: worker.email,
+    role: 'WORKER',
+    companyId: String(worker.companyId ?? ''),
+  };
   const accessToken = jwt.sign(
     {
       sub: String(worker._id),
       role: 'WORKER',
       email: worker.email,
+      sessionVersion: Number(worker.sessionVersion ?? 0),
     },
     config.jwt_access_secret as string,
-    { expiresIn: config.jwt_access_expires_in || '1d' },
+    { expiresIn: '1d' },
   );
   const { password: _password, ...workerData } = worker.toObject();
   void _password;
@@ -118,6 +145,29 @@ const getMyProfile = catchAsync(async (req, res) => {
     success: true,
     statusCode: httpStatus.OK,
     message: 'Worker Profile Retrieved Successfully',
+    data: worker,
+  });
+});
+
+const updateMyProfile = catchAsync(async (req, res) => {
+  const workerRequest = req as Request & {
+    worker?: { _id?: string | { toString(): string } };
+  };
+  const workerId = String(workerRequest.worker?._id ?? '');
+  if (!workerId) {
+    return sendResponse(res, {
+      success: false,
+      statusCode: httpStatus.UNAUTHORIZED,
+      message: 'Authenticated worker not found',
+      data: null,
+    });
+  }
+
+  const worker = await WorkerServices.updateMyProfile(workerId, req.body);
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: 'Worker profile updated successfully',
     data: worker,
   });
 });
@@ -175,6 +225,24 @@ const getAssignedBookings = catchAsync(async (req, res) => {
   });
 });
 
+const respondToAssignedBooking = catchAsync(async (req, res) => {
+  const workerId = (req as any).worker?._id ?? (req as any).user?.sub;
+  const result = await BookingService.respondToWorkerAssignment(
+    req.params.id,
+    String(workerId ?? ''),
+    req.body.response,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message:
+      req.body.response === 'accept'
+        ? 'Assignment accepted successfully'
+        : 'Assignment declined and backup search started',
+    data: result,
+  });
+});
+
 const getMyCashTransactions = catchAsync(async (req, res) => {
   const workerId = (req as any).worker?._id ?? (req as any).user?.sub;
   if (!workerId) {
@@ -195,6 +263,10 @@ const getMyCashTransactions = catchAsync(async (req, res) => {
         : undefined,
       from: req.query.from ? String(req.query.from) : undefined,
       to: req.query.to ? String(req.query.to) : undefined,
+      sortBy: req.query.sortBy ? String(req.query.sortBy) : undefined,
+      sortOrder: req.query.sortOrder
+        ? String(req.query.sortOrder) as 'asc' | 'desc'
+        : undefined,
     },
   );
   sendResponse(res, {
@@ -210,34 +282,17 @@ const getMyCashTransactions = catchAsync(async (req, res) => {
 const updateAssignedBookingWork = catchAsync(async (req, res) => {
   const workerId = (req as any).worker?._id;
 
-  const action = String(req.body.action || "");
+  const action = req.body.action;
   const cashReceived = req.body.cashReceived;
-
-  if (!["start", "stop", "resume", "done"].includes(action)) {
-    return sendResponse(res, {
-      statusCode: httpStatus.BAD_REQUEST,
-      success: false,
-      message: "Action must be start, stop, resume, or done",
-      data: null,
-    });
-  }
-  if (
-    (cashReceived !== undefined && typeof cashReceived !== 'boolean') ||
-    (cashReceived !== undefined && action !== 'done')
-  ) {
-    return sendResponse(res, {
-      statusCode: httpStatus.BAD_REQUEST,
-      success: false,
-      message: 'cashReceived must be a boolean provided only when completing work',
-      data: null,
-    });
-  }
 
   const result = await WorkerServices.updateAssignedBookingWork(
     String(workerId || ""),
     req.params.id,
-    action as "start" | "stop" | "resume" | "done",
+    action,
     cashReceived,
+    req.body.completionOtp,
+    req.body.latitude,
+    req.body.longitude,
   );
 
   sendResponse(res, {
@@ -264,12 +319,42 @@ const verifyAssignedVehicleQr = catchAsync(async (req, res) => {
   });
 });
 
+const reportCustomerNoShow = catchAsync(async (req, res) => {
+  const workerId = (req as any).worker?._id ?? (req as any).user?.sub;
+  const result = await WorkerServices.reportCustomerNoShow(
+    String(workerId || ''),
+    req.params.id,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Customer no-show report submitted for administrator review',
+    data: result,
+  });
+});
+
+const updateAssignedBookingEta = catchAsync(async (req, res) => {
+  const workerId = (req as any).worker?._id ?? (req as any).user?.sub;
+  const result = await WorkerServices.updateAssignedBookingEta(
+    String(workerId || ''),
+    req.params.id,
+    req.body.etaMinutes,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Arrival estimate shared with the customer',
+    data: result,
+  });
+});
+
 const updateAssignedBookingProgress = catchAsync(async (req, res) => {
   const workerId = (req as any).worker?._id;
   const result = await WorkerServices.updateAssignedBookingProgress(
     String(workerId || ''),
     req.params.id,
     req.body,
+    getPublicApiOrigin(req),
   );
 
   sendResponse(res, {
@@ -286,13 +371,18 @@ export const WorkerControllers = {
   getWorkerStats,
   getSingleWorker,
   updateWorker,
+  verifyWorkerIdentity,
   deleteWorker,
   workerLogin,
   getMyProfile,
+  updateMyProfile,
   getWorkerDashboard,
   getAssignedBookings,
+  respondToAssignedBooking,
   getMyCashTransactions,
   verifyAssignedVehicleQr,
+  reportCustomerNoShow,
+  updateAssignedBookingEta,
   updateAssignedBookingWork,
   updateAssignedBookingProgress,
 };

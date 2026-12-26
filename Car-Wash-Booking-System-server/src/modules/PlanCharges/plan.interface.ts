@@ -11,6 +11,7 @@ export type TPlan = {
   price: number;
   includedWashes: number;
   validityDays: number;
+  dailyWashServiceId?: Types.ObjectId;
   services: string[];
   status: TPlanStatus;
   isDeleted: boolean;

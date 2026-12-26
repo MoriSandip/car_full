@@ -9,10 +9,7 @@ import {
 
 import { useGetCarsQuery } from "@/redux/features/car/carApi";
 import { useGetSocietiesQuery } from "@/redux/features/society/societyApi";
-import {
-  useGetFlatsQuery,
-  useGetSingleFlatQuery,
-} from "@/redux/features/flat/flatApi";
+import { useGetFlatsQuery } from "@/redux/features/flat/flatApi";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -113,6 +110,7 @@ const getList = (response: any): TOption[] => {
 
   return candidates.find(Array.isArray) ?? [];
 };
+
 const getFlatSocietyId = (flat: any): string =>
   getId(
     flat?.societyId ??
@@ -172,6 +170,7 @@ const MembershipForm: React.FC<TMembershipFormProps> = ({
     ...defaultForm,
   });
   const [error, setError] = useState("");
+  const societyId = getId(form.societyId);
 
   const { data: societyResponse, isLoading: societiesLoading } =
     useGetSocietiesQuery();
@@ -182,16 +181,14 @@ const MembershipForm: React.FC<TMembershipFormProps> = ({
   const { data: carResponse, isLoading: carsLoading } =
     useGetCarsQuery();
 
-  /*
-   * Plan endpoint assumption:
-   * GET /plans
-   *
-   * This form reads the plan list directly through baseApi below.
-   * If your existing planApi exports useGetPlansQuery, replace
-   * the useGetPlanListQuery call with that existing hook.
-   */
-  const { data: planResponse, isLoading: plansLoading } =
-    useGetPlansQuery();
+  const {
+    currentData: planResponse,
+    isFetching: plansLoading,
+    isError: plansError,
+  } = useGetPlansQuery(
+    societyId ? { societyId } : undefined,
+    { skip: !societyId }
+  );
 
   const societies = useMemo(
     () => getList(societyResponse),
@@ -242,7 +239,6 @@ const MembershipForm: React.FC<TMembershipFormProps> = ({
     setError("");
   }, [initialData, mode]);
 
-  const societyId = getId(form.societyId);
   const flatId = getId(form.flatId);
   const carId = getId(form.carId);
   const planId = getId(form.planId);
@@ -255,10 +251,6 @@ const MembershipForm: React.FC<TMembershipFormProps> = ({
   } = useGetOffersQuery(
     planId ? { planId } : undefined,
   );
-  const { data: selectedFlatResponse } = useGetSingleFlatQuery(flatId, {
-    skip: !flatId || mode === "add",
-  });
-
   const availableFlats = useMemo(() => {
     if (!societyId) return [];
 
@@ -273,64 +265,140 @@ const MembershipForm: React.FC<TMembershipFormProps> = ({
     const originalSocietyId = getId(initialData?.societyId);
     const originalFlat = initialData?.flatId;
     const originalFlatId = getId(originalFlat);
-    const response = selectedFlatResponse as
-      | { data?: TOption | { data?: TOption } }
-      | undefined;
-    const responseData = response?.data;
-    const fetchedFlat =
-      responseData && "data" in responseData
-        ? responseData.data
-        : responseData;
 
     if (
       originalSocietyId === societyId &&
+      flatId === originalFlatId &&
       originalFlatId &&
       !matches.has(originalFlatId)
     ) {
       const savedFlat =
-        fetchedFlat && getId(fetchedFlat) === originalFlatId
-          ? fetchedFlat
-          : originalFlat && typeof originalFlat === "object"
-            ? (originalFlat as TOption)
-            : undefined;
-      const savedSocietyId = savedFlat
-        ? getFlatSocietyId(savedFlat)
-        : "";
+        originalFlat && typeof originalFlat === "object"
+          ? (originalFlat as TOption)
+          : {
+              _id: originalFlatId,
+              societyId,
+              flatNumber: originalFlatId,
+            };
+      const savedSocietyId = getFlatSocietyId(savedFlat);
 
-      if (savedFlat && (!savedSocietyId || savedSocietyId === societyId)) {
+      if (!savedSocietyId || savedSocietyId === societyId) {
         matches.set(originalFlatId, { ...savedFlat, _id: originalFlatId });
       }
     }
 
     return Array.from(matches.values());
-  }, [flats, societyId, initialData, selectedFlatResponse]);
+  }, [flats, societyId, flatId, initialData]);
 
- const availableCars = useMemo(() => {
-  if (!societyId || !flatId) return [];
+  const availableCars = useMemo(() => {
+    if (!societyId || !flatId) return [];
 
-  return cars.filter((car) => {
-    const carSocietyId = getId(
-      car.societyId ?? car.society ?? car.society_id
+    const matches = cars.filter((car) => {
+      const carSocietyId = getId(
+        car.societyId ?? car.society ?? car.society_id
+      );
+      const carFlatId = getId(car.flatId ?? car.flat ?? car.flat_id);
+      const isSelectedExistingCar = getId(initialData?.carId) === getId(car);
+      const isActive = car.status === "Active" || isSelectedExistingCar;
+
+      return (
+        carSocietyId === societyId &&
+        carFlatId === flatId &&
+        isActive
+      );
+    });
+
+    const originalCarId = getId(initialData?.carId);
+    const originalSocietyId = getId(initialData?.societyId);
+    const originalFlatId = getId(initialData?.flatId);
+    if (
+      originalCarId &&
+      carId === originalCarId &&
+      societyId === originalSocietyId &&
+      flatId === originalFlatId &&
+      !matches.some((car) => getId(car) === originalCarId)
+    ) {
+      const originalCar = initialData?.carId;
+      const savedCar =
+        originalCar && typeof originalCar === "object"
+          ? (originalCar as TOption)
+          : {
+              _id: originalCarId,
+              societyId,
+              flatId,
+              registrationNumber: originalCarId,
+            };
+      const savedSocietyId = getId(
+        savedCar.societyId ?? savedCar.society ?? savedCar.society_id
+      );
+      const savedFlatId = getId(
+        savedCar.flatId ?? savedCar.flat ?? savedCar.flat_id
+      );
+
+      if (
+        (!savedSocietyId || savedSocietyId === societyId) &&
+        (!savedFlatId || savedFlatId === flatId)
+      ) {
+        matches.push({
+          ...savedCar,
+          _id: originalCarId,
+          societyId: savedCar.societyId ?? societyId,
+          flatId: savedCar.flatId ?? flatId,
+        });
+      }
+    }
+
+    return matches;
+  }, [
+    cars,
+    societyId,
+    flatId,
+    carId,
+    initialData,
+  ]);
+
+  const availablePlans = useMemo(() => {
+    if (!societyId) return [];
+
+    const matches = plans.filter(
+      (plan) =>
+        getId(plan.societyId ?? plan.society ?? plan.society_id) === societyId
     );
+    const originalPlanId = getId(initialData?.planId);
+    const originalSocietyId = getId(initialData?.societyId);
 
-    const carFlatId = getId(
-      car.flatId ?? car.flat ?? car.flat_id
-    );
+    if (
+      originalPlanId &&
+      planId === originalPlanId &&
+      societyId === originalSocietyId &&
+      !matches.some((plan) => getId(plan) === originalPlanId)
+    ) {
+      const originalPlan = initialData?.planId;
+      const savedPlan =
+        originalPlan && typeof originalPlan === "object"
+          ? (originalPlan as TOption)
+          : {
+              _id: originalPlanId,
+              name: initialData?.planNameSnapshot || originalPlanId,
+              societyId,
+            };
+      const savedSocietyId = getId(
+        savedPlan.societyId ?? savedPlan.society ?? savedPlan.society_id
+      );
 
-    const isSelectedExistingCar =
-      getId(initialData?.carId) === getId(car);
+      if (!savedSocietyId || savedSocietyId === societyId) {
+        matches.push({
+          ...savedPlan,
+          _id: originalPlanId,
+          societyId: savedPlan.societyId ?? societyId,
+        });
+      }
+    }
 
-    const isActive = car.status === "Active" || isSelectedExistingCar;
+    return matches;
+  }, [plans, societyId, planId, initialData]);
 
-    return (
-      carSocietyId === societyId &&
-      carFlatId === flatId &&
-      isActive
-    );
-  });
-}, [cars, societyId, flatId, initialData]);
-
-  const selectedPlan = plans.find(
+  const selectedPlan = availablePlans.find(
     (plan) => getId(plan) === planId
   );
   const planAmount = getPlanAmount(selectedPlan);
@@ -366,6 +434,8 @@ const MembershipForm: React.FC<TMembershipFormProps> = ({
       societyId: value,
       flatId: "",
       carId: "",
+      planId: "",
+      offerId: undefined,
     }));
     setError("");
   };
@@ -522,7 +592,7 @@ const MembershipForm: React.FC<TMembershipFormProps> = ({
       {!isView && (
       <div className="form-fields-grid grid grid-cols-1 gap-4 md:grid-cols-2">
         <h3 className="col-span-full border-b pb-2 text-sm font-semibold">
-          Membership selection
+          Customer membership and plan
         </h3>
         <div className="space-y-2">
           <Label>Society *</Label>
@@ -625,6 +695,7 @@ const MembershipForm: React.FC<TMembershipFormProps> = ({
           <Label>Plan *</Label>
           <Select
             value={planId}
+            disabled={isView || !societyId || plansLoading}
             onValueChange={(value) =>
               setForm((previous) => ({
                 ...previous,
@@ -632,17 +703,22 @@ const MembershipForm: React.FC<TMembershipFormProps> = ({
                 offerId: undefined,
               }))
             }
-            disabled={isView || plansLoading}
           >
             <SelectTrigger>
               <SelectValue
                 placeholder={
-                  plansLoading ? "Loading Plans..." : "Select Plan"
+                  !societyId
+                    ? "Select Society First"
+                    : plansLoading
+                      ? "Loading Plans..."
+                      : plansError
+                        ? "Plans could not be loaded"
+                        : "Select Plan"
                 }
               />
             </SelectTrigger>
             <SelectContent>
-              {plans.map((plan) => {
+              {availablePlans.map((plan) => {
                 const id = getId(plan);
                 if (!id) return null;
 
@@ -653,6 +729,19 @@ const MembershipForm: React.FC<TMembershipFormProps> = ({
                   </SelectItem>
                 );
               })}
+              {societyId && plansError && (
+                <SelectItem value="plans-unavailable" disabled>
+                  Plans could not be loaded
+                </SelectItem>
+              )}
+              {societyId &&
+                !plansLoading &&
+                !plansError &&
+                availablePlans.length === 0 && (
+                  <SelectItem value="no-plans" disabled>
+                    No plans added for this society
+                  </SelectItem>
+                )}
             </SelectContent>
           </Select>
         </div>
@@ -828,8 +917,8 @@ const MembershipForm: React.FC<TMembershipFormProps> = ({
             {loading
               ? "Saving..."
               : mode === "edit"
-                ? "Update Membership"
-                : "Create Membership"}
+                  ? "Update Customer Membership"
+                  : "Create Customer Membership"}
           </Button>
         )}
       </div>

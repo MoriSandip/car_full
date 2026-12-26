@@ -5,18 +5,24 @@ import {
   CheckCircle2,
   Download,
   Eye,
-  MapPin,
   Pencil,
   Plus,
   Search,
   ShieldCheck,
   ShieldX,
-  Trash2,
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { CompanyFeatureGate } from "@/components/layout/CompanyFeatureGate";
+import IconActionButton from "@/components/IconActionButton";
+import ListPagination from "@/components/ListPagination";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
+import RequestSoftDeleteAction from "@/components/layout/RequestSoftDeleteAction";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -45,12 +51,14 @@ import { Textarea } from "@/components/ui/textarea";
 
 import {
   useGetSocietiesQuery,
+  useLazyGetSocietiesQuery,
   useCreateSocietyMutation,
   useUpdateSocietyMutation,
   useDeleteSocietyMutation,
   useVerifySocietyMutation,
   useRejectSocietyMutation,
   type TSociety,
+  type TSocietyListMeta,
   type TSocietyPayload,
 } from "@/redux/features/society/societyApi";
 
@@ -58,36 +66,61 @@ import SocietyForm from "./SocietyForm";
 
 type FormMode = "add" | "edit" | "view";
 
-const getSocieties = (response: any): TSociety[] => {
-  const data = response?.data;
+const getSocieties = (response: unknown): TSociety[] => {
+  if (!response || typeof response !== "object") return [];
+  const envelope = response as { data?: unknown; result?: unknown };
+  const data = envelope.data;
 
   if (Array.isArray(data)) {
-    return data;
+    return data as TSociety[];
   }
 
-  if (Array.isArray(data?.result)) {
-    return data.result;
+  if (data && typeof data === "object") {
+    const listData = data as {
+      result?: unknown;
+      data?: unknown;
+      societies?: unknown;
+    };
+    for (const candidate of [
+      listData.result,
+      listData.data,
+      listData.societies,
+    ]) {
+      if (Array.isArray(candidate)) return candidate as TSociety[];
+    }
   }
 
-  if (Array.isArray(data?.data)) {
-    return data.data;
-  }
-
-  if (Array.isArray(response?.result)) {
-    return response.result;
-  }
+  if (Array.isArray(envelope.result)) return envelope.result as TSociety[];
 
   return [];
 };
 
+const getSocietyMeta = (response: unknown): TSocietyListMeta | undefined => {
+  if (!response || typeof response !== "object") return undefined;
+  const envelope = response as {
+    data?: { meta?: TSocietyListMeta };
+    meta?: TSocietyListMeta;
+  };
+  return envelope.data?.meta || envelope.meta;
+};
+
 const getErrorMessage = (
-  error: any,
+  error: unknown,
   fallback: string,
 ): string => {
+  const value = error && typeof error === "object"
+    ? error as {
+        data?: {
+          message?: string;
+          errorSources?: Array<{ message?: string }>;
+        };
+        message?: string;
+      }
+    : undefined;
   return (
-    error?.data?.message ||
-    error?.data?.errorSources?.[0]?.message ||
-    error?.message ||
+    value?.data?.message ||
+    value?.data?.errorSources?.[0]?.message ||
+    value?.message ||
     fallback
   );
 };
@@ -126,13 +159,6 @@ const getStatusBadge = (status: string) => {
 };
 
 const Society = () => {
-  const {
-    data: societiesResponse,
-    isLoading,
-    isFetching,
-    refetch,
-  } = useGetSocietiesQuery();
-
   const [createSociety, { isLoading: isCreating }] =
     useCreateSocietyMutation();
 
@@ -148,12 +174,36 @@ const Society = () => {
   const [rejectSociety, { isLoading: isRejecting }] =
     useRejectSocietyMutation();
 
+  const [searchTerm, setSearchTerm] = useState("");
+  const table = useServerTable("createdAt");
+  const [isExporting, setIsExporting] = useState(false);
+  const {
+    data: societiesResponse,
+    isLoading,
+    isFetching,
+    refetch,
+  } = useGetSocietiesQuery({
+    page: table.page,
+    limit: table.pageSize,
+    search: searchTerm.trim() || undefined,
+    sortBy: table.sortBy,
+    sortOrder: table.sortOrder,
+  });
+  const [loadSocietiesPage] = useLazyGetSocietiesQuery();
   const societies = useMemo(
     () => getSocieties(societiesResponse),
     [societiesResponse],
   );
-
-  const [searchTerm, setSearchTerm] = useState("");
+  const activeSocieties = useMemo(
+    () => societies.filter((society) => !society.isDeleted),
+    [societies],
+  );
+  const societyMeta = getSocietyMeta(societiesResponse);
+  const societiesTotal =
+    societyMeta?.total ?? activeSocieties.length;
+  const societiesTotalPages =
+    societyMeta?.totalPages ??
+    Math.ceil(societiesTotal / table.pageSize);
 
   const [formOpen, setFormOpen] = useState(false);
   const [formMode, setFormMode] = useState<FormMode>("add");
@@ -172,51 +222,18 @@ const Society = () => {
 
   const [actionError, setActionError] = useState("");
 
-  const activeSocieties = useMemo(
-    () => societies.filter((society) => !society.isDeleted),
-    [societies],
-  );
-
-  const filteredSocieties = useMemo(() => {
-    const search = searchTerm.trim().toLowerCase();
-
-    if (!search) {
-      return activeSocieties;
-    }
-
-    return activeSocieties.filter((society) => {
-      return [
-        society.name,
-        society.address,
-        society.city,
-        society.state,
-        society.contactPerson,
-        society.phone,
-        society.email,
-        getStatus(society),
-      ].some((value) =>
-        String(value || "").toLowerCase().includes(search),
-      );
-    });
-  }, [activeSocieties, searchTerm]);
-
-  const verifiedCount = activeSocieties.filter(
-    (society) => getStatus(society) === "VERIFIED",
-  ).length;
-
-  const pendingCount = activeSocieties.filter(
-    (society) => getStatus(society) === "PENDING",
-  ).length;
-
-  const rejectedCount = activeSocieties.filter(
-    (society) => getStatus(society) === "REJECTED",
-  ).length;
-
-  const citiesCount = new Set(
-    activeSocieties
-      .map((society) => society.city?.trim().toLowerCase())
-      .filter(Boolean),
-  ).size;
+  const verifiedCount =
+    societyMeta?.verified ??
+    activeSocieties.filter((society) => getStatus(society) === "VERIFIED")
+      .length;
+  const pendingCount =
+    societyMeta?.pending ??
+    activeSocieties.filter((society) => getStatus(society) === "PENDING")
+      .length;
+  const rejectedCount =
+    societyMeta?.rejected ??
+    activeSocieties.filter((society) => getStatus(society) === "REJECTED")
+      .length;
 
   const openAddDialog = () => {
     setSelectedSociety(null);
@@ -264,7 +281,7 @@ const Society = () => {
       setSelectedSociety(null);
       setActionError("");
       await refetch();
-    } catch (error: any) {
+    } catch (error: unknown) {
       const message = getErrorMessage(
         error,
         "Unable to save society.",
@@ -273,11 +290,6 @@ const Society = () => {
       setActionError(message);
       toast.error(message);
     }
-  };
-
-  const openDeleteDialog = (society: TSociety) => {
-    setSocietyToDelete(society);
-    setDeleteDialogOpen(true);
   };
 
   const handleDeleteSociety = async () => {
@@ -297,7 +309,7 @@ const Society = () => {
       setDeleteDialogOpen(false);
       setSocietyToDelete(null);
       await refetch();
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast.error(
         getErrorMessage(error, "Unable to delete society."),
       );
@@ -320,7 +332,7 @@ const Society = () => {
       );
 
       await refetch();
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast.error(
         getErrorMessage(error, "Failed to verify society."),
       );
@@ -363,7 +375,7 @@ const Society = () => {
       setRejectError("");
 
       await refetch();
-    } catch (error: any) {
+    } catch (error: unknown) {
       const message = getErrorMessage(
         error,
         "Failed to reject society.",
@@ -374,63 +386,94 @@ const Society = () => {
     }
   };
 
-  const handleExportCSV = () => {
-    if (filteredSocieties.length === 0) {
-      toast.error("No societies available to export.");
-      return;
+  const handleExportCSV = async () => {
+    setIsExporting(true);
+    try {
+      const query = {
+        limit: 100,
+        search: searchTerm.trim() || undefined,
+        sortBy: table.sortBy,
+        sortOrder: table.sortOrder,
+      };
+      const firstPage = await loadSocietiesPage({
+        ...query,
+        page: 1,
+      }).unwrap();
+      const allSocieties = getSocieties(firstPage).filter(
+        (society) => !society.isDeleted,
+      );
+      const pageCount = getSocietyMeta(firstPage)?.totalPages ?? 1;
+      for (let page = 2; page <= pageCount; page += 1) {
+        const response = await loadSocietiesPage({
+          ...query,
+          page,
+        }).unwrap();
+        allSocieties.push(
+          ...getSocieties(response).filter((society) => !society.isDeleted),
+        );
+      }
+
+      if (allSocieties.length === 0) {
+        toast.error("No societies available to export.");
+        return;
+      }
+
+      const headers = [
+        "Name",
+        "Address",
+        "City",
+        "State",
+        "Pincode",
+        "Contact Person",
+        "Phone",
+        "Email",
+        "Status",
+        "Verification Note",
+      ];
+
+      const escapeCSV = (value: unknown) => {
+        const text = String(value ?? "");
+        return `"${text.replace(/"/g, '""')}"`;
+      };
+
+      const rows = allSocieties.map((society) => [
+        society.name,
+        society.address,
+        society.city,
+        society.state,
+        society.pincode,
+        society.contactPerson,
+        society.phone,
+        society.email,
+        getStatus(society),
+        society.verificationNote,
+      ]);
+
+      const csvContent = [
+        headers.map(escapeCSV).join(","),
+        ...rows.map((row) => row.map(escapeCSV).join(",")),
+      ].join("\r\n");
+
+      const blob = new Blob(["\uFEFF" + csvContent], {
+        type: "text/csv;charset=utf-8;",
+      });
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+
+      link.href = url;
+      link.download = "societies.csv";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      toast.success("Society CSV exported successfully.");
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, "Unable to export societies."));
+    } finally {
+      setIsExporting(false);
     }
-
-    const headers = [
-      "Name",
-      "Address",
-      "City",
-      "State",
-      "Pincode",
-      "Contact Person",
-      "Phone",
-      "Email",
-      "Status",
-      "Verification Note",
-    ];
-
-    const escapeCSV = (value: unknown) => {
-      const text = String(value ?? "");
-      return `"${text.replace(/"/g, '""')}"`;
-    };
-
-    const rows = filteredSocieties.map((society) => [
-      society.name,
-      society.address,
-      society.city,
-      society.state,
-      society.pincode,
-      society.contactPerson,
-      society.phone,
-      society.email,
-      getStatus(society),
-      society.verificationNote,
-    ]);
-
-    const csvContent = [
-      headers.map(escapeCSV).join(","),
-      ...rows.map((row) => row.map(escapeCSV).join(",")),
-    ].join("\r\n");
-
-    const blob = new Blob(["\uFEFF" + csvContent], {
-      type: "text/csv;charset=utf-8;",
-    });
-
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-
-    link.href = url;
-    link.download = "societies.csv";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-
-    toast.success("Society CSV exported successfully.");
   };
 
   const isSavingForm = isCreating || isUpdating;
@@ -449,24 +492,29 @@ const Society = () => {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleExportCSV}
-          >
-            <Download className="mr-2 h-4 w-4" />
-            Export CSV
-          </Button>
+          <CompanyFeatureGate feature="dataImportExport">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleExportCSV}
+              disabled={isExporting}
+            >
+              <Download className="mr-2 h-4 w-4" />
+              {isExporting ? "Exporting..." : "Export CSV"}
+            </Button>
+          </CompanyFeatureGate>
 
-          <Button type="button" onClick={openAddDialog}>
-            <Plus className="mr-2 h-4 w-4" />
-            Add Society
-          </Button>
+          <SupportWriteAction>
+            <Button type="button" onClick={openAddDialog}>
+              <Plus className="mr-2 h-4 w-4" />
+              Add Society
+            </Button>
+          </SupportWriteAction>
         </div>
       </div>
 
       {/* Summary cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="counter-card-grid">
         <Card>
           <CardContent className="flex items-center justify-between p-5">
             <div>
@@ -474,7 +522,7 @@ const Society = () => {
                 Total Societies
               </p>
               <p className="mt-2 text-2xl font-bold">
-                {activeSocieties.length}
+                {societyMeta?.allTotal ?? societiesTotal}
               </p>
             </div>
 
@@ -534,26 +582,31 @@ const Society = () => {
       <Card>
         <CardHeader className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <CardTitle>Registered Societies</CardTitle>
-              <p className="mt-1 text-sm text-slate-500">
-                {citiesCount} cities · {filteredSocieties.length}{" "}
-                societies displayed
-              </p>
-            </div>
-
-            <div className="relative w-full sm:max-w-xs">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-
-              <Input
-                value={searchTerm}
-                onChange={(event) =>
-                  setSearchTerm(event.target.value)
-                }
-                placeholder="Search societies..."
-                className="pl-9"
-              />
-            </div>
+            <CollapsibleFilterPanel
+              className="w-full"
+              title={
+                <div>
+                  <CardTitle>Registered Societies</CardTitle>
+                  <p className="mt-1 text-sm text-slate-500">
+                    {societiesTotal} matching societies
+                  </p>
+                </div>
+              }
+              hasActiveFilters={Boolean(searchTerm.trim())}
+            >
+              <div className="relative w-full sm:max-w-xs">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Input
+                  value={searchTerm}
+                  onChange={(event) => {
+                    setSearchTerm(event.target.value);
+                    table.setPage(1);
+                  }}
+                  placeholder="Search societies..."
+                  className="pl-9"
+                />
+              </div>
+            </CollapsibleFilterPanel>
           </div>
         </CardHeader>
 
@@ -563,14 +616,20 @@ const Society = () => {
               Loading societies...
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <Table>
+            <div className="overflow-x-auto rounded-md border">
+              <Table className="w-full min-w-max">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Society</TableHead>
-                    <TableHead>Location</TableHead>
-                    <TableHead>Contact</TableHead>
-                    <TableHead>Status</TableHead>
+                    <SortableTableHead label="Society" sortKey="name" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Address" sortKey="address" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="City" sortKey="city" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="State" sortKey="state" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <TableHead>Pincode</TableHead>
+                    <SortableTableHead label="Contact Person" sortKey="contactPerson" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Phone" sortKey="phone" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Email" sortKey="email" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <SortableTableHead label="Status" sortKey="status" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                    <TableHead>Verification Note</TableHead>
                     <TableHead className="min-w-[190px] text-right">
                       Actions
                     </TableHead>
@@ -578,10 +637,10 @@ const Society = () => {
                 </TableHeader>
 
                 <TableBody>
-                  {filteredSocieties.length === 0 ? (
+                  {activeSocieties.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={5}
+                        colSpan={11}
                         className="h-32 text-center text-slate-500"
                       >
                         {searchTerm
@@ -590,7 +649,7 @@ const Society = () => {
                       </TableCell>
                     </TableRow>
                   ) : (
-                    filteredSocieties.map((society) => {
+                    activeSocieties.map((society) => {
                       const status = getStatus(society);
                       const canReview =
                         status === "PENDING" ||
@@ -598,101 +657,54 @@ const Society = () => {
 
                       return (
                         <TableRow key={society._id}>
-                          <TableCell>
-                            <div className="font-medium text-slate-900">
-                              {society.name}
-                            </div>
-
-                            <div className="mt-1 max-w-[240px] truncate text-xs text-slate-500">
-                              {society.address}
-                            </div>
+                          <TableCell className="font-medium text-slate-900">
+                            {society.name}
                           </TableCell>
-
-                          <TableCell>
-                            <div className="flex items-start gap-2">
-                              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
-
-                              <div>
-                                <p>{society.city}</p>
-                                {society.state && (
-                                  <p className="text-xs text-slate-500">
-                                    {society.state}
-                                  </p>
-                                )}
-                                {society.pincode && (
-                                  <p className="text-xs text-slate-500">
-                                    {society.pincode}
-                                  </p>
-                                )}
-                              </div>
-                            </div>
-                          </TableCell>
-
-                          <TableCell>
-                            <div className="text-sm">
-                              {society.contactPerson || "—"}
-                            </div>
-
-                            <div className="mt-1 text-xs text-slate-500">
-                              {society.phone || society.email || "—"}
-                            </div>
-                          </TableCell>
-
-                          <TableCell>
-                            <div className="space-y-1">
-                              {getStatusBadge(status)}
-
-                              {status === "REJECTED" &&
-                                society.verificationNote && (
-                                  <p
-                                    className="max-w-[220px] text-xs text-red-600"
-                                    title={society.verificationNote}
-                                  >
-                                    Reason: {society.verificationNote}
-                                  </p>
-                                )}
-                            </div>
+                          <TableCell>{society.address || "—"}</TableCell>
+                          <TableCell>{society.city || "—"}</TableCell>
+                          <TableCell>{society.state || "—"}</TableCell>
+                          <TableCell>{society.pincode || "—"}</TableCell>
+                          <TableCell>{society.contactPerson || "—"}</TableCell>
+                          <TableCell>{society.phone || "—"}</TableCell>
+                          <TableCell>{society.email || "—"}</TableCell>
+                          <TableCell>{getStatusBadge(status)}</TableCell>
+                          <TableCell
+                            className="max-w-[220px] truncate"
+                            title={society.verificationNote || undefined}
+                          >
+                            {society.verificationNote || "—"}
                           </TableCell>
 
                           <TableCell>
                             <div className="flex items-center justify-end gap-1">
                               {/* View */}
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                title="View Society"
-                                aria-label={`View ${society.name}`}
+                              <IconActionButton
+                                label={`View ${society.name}`}
                                 onClick={() =>
                                   openViewDialog(society)
                                 }
                               >
                                 <Eye className="h-4 w-4" />
-                              </Button>
+                              </IconActionButton>
 
                               {/* Edit */}
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                title="Edit Society"
-                                aria-label={`Edit ${society.name}`}
-                                onClick={() =>
-                                  openEditDialog(society)
-                                }
-                              >
-                                <Pencil className="h-4 w-4" />
-                              </Button>
+                              <SupportWriteAction>
+                                <IconActionButton
+                                  label={`Edit ${society.name}`}
+                                  onClick={() =>
+                                    openEditDialog(society)
+                                  }
+                                >
+                                  <Pencil className="h-4 w-4" />
+                                </IconActionButton>
+                              </SupportWriteAction>
 
                               {/* Verify and Reject */}
                               {canReview && (
+                                <SupportWriteAction>
                                 <>
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    title="Verify Society"
-                                    aria-label={`Verify ${society.name}`}
+                                  <IconActionButton
+                                    label={`Verify ${society.name}`}
                                     disabled={
                                       isVerifying || isRejecting
                                     }
@@ -702,14 +714,10 @@ const Society = () => {
                                     }
                                   >
                                     <ShieldCheck className="h-4 w-4" />
-                                  </Button>
+                                  </IconActionButton>
 
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    title="Reject Society"
-                                    aria-label={`Reject ${society.name}`}
+                                  <IconActionButton
+                                    label={`Reject ${society.name}`}
                                     disabled={
                                       isVerifying || isRejecting
                                     }
@@ -719,24 +727,16 @@ const Society = () => {
                                     }
                                   >
                                     <ShieldX className="h-4 w-4" />
-                                  </Button>
+                                  </IconActionButton>
                                 </>
+                                </SupportWriteAction>
                               )}
 
-                              {/* Delete */}
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                title="Delete Society"
-                                aria-label={`Delete ${society.name}`}
-                                className="text-red-600 hover:bg-red-50 hover:text-red-700"
-                                onClick={() =>
-                                  openDeleteDialog(society)
-                                }
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
+                              <RequestSoftDeleteAction
+                                targetType="society"
+                                targetId={society._id}
+                                recordLabel={society.name}
+                              />
                             </div>
                           </TableCell>
                         </TableRow>
@@ -747,6 +747,16 @@ const Society = () => {
               </Table>
             </div>
           )}
+
+          <ListPagination
+            page={table.page}
+            totalPages={Math.max(1, societiesTotalPages)}
+            totalItems={societiesTotal}
+            pageSize={table.pageSize}
+            isLoading={isFetching}
+            itemLabel="societies"
+            onPageChange={table.setPage}
+          />
 
           {isFetching && !isLoading && (
             <p className="mt-3 text-right text-xs text-slate-400">

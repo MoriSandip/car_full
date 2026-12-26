@@ -1,7 +1,15 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { Download, PackagePlus, Pencil, Plus, RefreshCw, Search, Truck } from "lucide-react";
+import { Ban, Download, PackageCheck, PackagePlus, Pencil, Plus, RefreshCw, Search, Truck } from "lucide-react";
 import { toast } from "sonner";
+import IconActionButton from "@/components/IconActionButton";
+import ListPagination from "@/components/ListPagination";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
 import { Button } from "@/components/ui/button";
+import { CompanyFeatureGate } from "@/components/layout/CompanyFeatureGate";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
+import RequestSoftDeleteAction from "@/components/layout/RequestSoftDeleteAction";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
@@ -22,6 +30,7 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useGetSocietiesQuery } from "@/redux/features/society/societyApi";
+import { isDecimalInput } from "@/utils/decimalInput";
 import {
   inventoryUnits,
   type InventoryItem,
@@ -37,6 +46,8 @@ import {
   useGetInventoryOrdersQuery,
   useGetInventoryStockQuery,
   useGetInventorySuppliersQuery,
+  useGetInventorySuppliersPageQuery,
+  useLazyGetInventoryStockQuery,
   usePlaceInventoryOrderMutation,
   useReceiveInventoryOrderMutation,
   useUpdateInventoryItemMutation,
@@ -184,45 +195,11 @@ function Metric({
   );
 }
 
-function Pager({
-  page,
-  totalPages,
-  onChange,
-  disabled,
-}: {
-  page: number;
-  totalPages: number;
-  onChange: (page: number) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <div className="flex items-center justify-end gap-3 pt-3">
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled={disabled || page <= 1}
-        onClick={() => onChange(page - 1)}
-      >
-        Previous
-      </Button>
-      <span className="text-sm text-muted-foreground">
-        {page} / {Math.max(totalPages, 1)}
-      </span>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled={disabled || page >= totalPages}
-        onClick={() => onChange(page + 1)}
-      >
-        Next
-      </Button>
-    </div>
-  );
-}
-
 export default function InventoryManagement() {
+  const stockTable = useServerTable("name");
+  const orderTable = useServerTable("createdAt");
+  const supplierTable = useServerTable("name");
+  const ledgerTable = useServerTable("createdAt");
   const [section, setSection] = useState("stock");
   const [societyId, setSocietyId] = useState("");
   const [itemDialogOpen, setItemDialogOpen] = useState(false);
@@ -240,8 +217,6 @@ export default function InventoryManagement() {
   const [orderLines, setOrderLines] = useState<OrderLineForm[]>([newOrderLine()]);
   const [receiveTarget, setReceiveTarget] = useState<InventoryPurchaseOrder | null>(null);
   const [receiveQuantities, setReceiveQuantities] = useState<Record<string, string>>({});
-  const [orderPage, setOrderPage] = useState(1);
-  const [ledgerPage, setLedgerPage] = useState(1);
   const [itemSearch, setItemSearch] = useState("");
   const [orderStatus, setOrderStatus] = useState<
     InventoryPurchaseOrder["status"] | "All"
@@ -262,16 +237,31 @@ export default function InventoryManagement() {
 
   const itemsQuery = useGetInventoryItemsQuery();
   const suppliersQuery = useGetInventorySuppliersQuery();
+  const supplierListQuery = useGetInventorySuppliersPageQuery({
+    page: supplierTable.page,
+    limit: supplierTable.pageSize,
+    sortBy: supplierTable.sortBy,
+    sortOrder: supplierTable.sortOrder,
+  });
   const stockQuery = useGetInventoryStockQuery(
-    { societyId },
+    {
+      societyId,
+      search: itemSearch.trim() || undefined,
+      page: stockTable.page,
+      limit: stockTable.pageSize,
+      sortBy: stockTable.sortBy,
+      sortOrder: stockTable.sortOrder,
+    },
     { skip: !societyId },
   );
   const ordersQuery = useGetInventoryOrdersQuery(
     {
       societyId,
       status: orderStatus === "All" ? undefined : orderStatus,
-      page: orderPage,
-      limit: 20,
+      page: orderTable.page,
+      limit: orderTable.pageSize,
+      sortBy: orderTable.sortBy,
+      sortOrder: orderTable.sortOrder,
     },
     { skip: !societyId },
   );
@@ -279,8 +269,10 @@ export default function InventoryManagement() {
     {
       societyId,
       itemId: ledgerItemId || undefined,
-      page: ledgerPage,
-      limit: 50,
+      page: ledgerTable.page,
+      limit: ledgerTable.pageSize,
+      sortBy: ledgerTable.sortBy,
+      sortOrder: ledgerTable.sortOrder,
     },
     { skip: !societyId },
   );
@@ -294,6 +286,7 @@ export default function InventoryManagement() {
   const [placeOrder] = usePlaceInventoryOrderMutation();
   const [receiveOrder] = useReceiveInventoryOrderMutation();
   const [cancelOrder] = useCancelInventoryOrderMutation();
+  const [loadStockExport, stockExportState] = useLazyGetInventoryStockQuery();
 
   const items = itemsQuery.data?.data ?? [];
   const activeItems = items.filter((item) => item.isActive);
@@ -301,16 +294,10 @@ export default function InventoryManagement() {
   const activeSuppliers = suppliers.filter((supplier) => supplier.isActive);
   const stockResponse = stockQuery.data?.data;
   const stockRows = stockResponse?.data ?? [];
-  const search = itemSearch.trim().toLowerCase();
-  const filteredStockRows = search
-    ? stockRows.filter((item) =>
-      [item.sku, item.name, item.category].some((value) =>
-        value.toLowerCase().includes(search),
-      ),
-    )
-    : stockRows;
   const orderResponse = ordersQuery.data?.data;
   const orders = orderResponse?.data ?? [];
+  const supplierListResponse = supplierListQuery.data?.data;
+  const supplierRows = supplierListResponse?.data ?? [];
   const ledgerResponse = ledgerQuery.data?.data;
   const ledgerEntries = ledgerResponse?.data ?? [];
 
@@ -503,34 +490,43 @@ export default function InventoryManagement() {
       societiesQuery.refetch(),
       itemsQuery.refetch(),
       suppliersQuery.refetch(),
+      supplierListQuery.refetch(),
       ...(societyId
         ? [stockQuery.refetch(), ordersQuery.refetch(), ledgerQuery.refetch()]
         : []),
     ]);
   };
 
-  const exportStock = () => {
+  const exportStock = async () => {
     if (!stockResponse) return;
-    downloadCsv(`inventory-stock-${societyId}.csv`, [
-      ["SKU", "Item", "Category", "Quantity", "Unit", "Reorder level", "Average cost", "Stock value", "Status"],
-      ...stockRows.map((row) => [
-        row.sku,
-        row.name,
-        row.category,
-        row.quantity,
-        row.unit,
-        row.reorderLevel,
-        row.averageUnitCost,
-        row.stockValue,
-        row.lowStock ? "Low stock" : row.isActive ? "In stock" : "Inactive",
-      ]),
-    ]);
-    toast.success("Stock report exported.");
+    try {
+      const response = await loadStockExport({
+        societyId,
+        search: itemSearch.trim() || undefined,
+      }).unwrap();
+      downloadCsv(`inventory-stock-${societyId}.csv`, [
+        ["SKU", "Item", "Category", "Quantity", "Unit", "Reorder level", "Average cost", "Stock value", "Status"],
+        ...response.data.data.map((row) => [
+          row.sku,
+          row.name,
+          row.category,
+          row.quantity,
+          row.unit,
+          row.reorderLevel,
+          row.averageUnitCost,
+          row.stockValue,
+          row.lowStock ? "Low stock" : row.isActive ? "In stock" : "Inactive",
+        ]),
+      ]);
+      toast.success("Stock report exported.");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
   };
 
   const exportLedger = () => {
     if (!ledgerResponse) return;
-    downloadCsv(`inventory-ledger-${societyId}-page-${ledgerPage}.csv`, [
+    downloadCsv(`inventory-ledger-${societyId}-page-${ledgerTable.page}.csv`, [
       ["Date", "Item", "Transaction", "Quantity change", "Before", "After", "Unit cost", "Note"],
       ...ledgerEntries.map((entry) => [
         entry.createdAt,
@@ -548,16 +544,17 @@ export default function InventoryManagement() {
 
   const selectSociety = (nextSocietyId: string) => {
     setSocietyId(nextSocietyId);
-    setOrderPage(1);
-    setLedgerPage(1);
+    stockTable.setPage(1);
+    orderTable.setPage(1);
+    ledgerTable.setPage(1);
   };
   const selectOrderStatus = (value: string) => {
     setOrderStatus(value as InventoryPurchaseOrder["status"] | "All");
-    setOrderPage(1);
+    orderTable.setPage(1);
   };
   const selectLedgerItem = (value: string) => {
     setLedgerItemId(value === "all" ? "" : value);
-    setLedgerPage(1);
+    ledgerTable.setPage(1);
   };
 
   return (
@@ -620,7 +617,7 @@ export default function InventoryManagement() {
       ) : null}
 
       {stockResponse ? (
-        <section className="grid gap-4 sm:grid-cols-3">
+        <section className="counter-card-grid">
           <Metric
             label="Active items"
             value={stockResponse.summary.itemCount}
@@ -655,66 +652,85 @@ export default function InventoryManagement() {
 
         <TabsContent value="stock" className="space-y-4">
           <Card>
-            <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
-              <div>
-                <CardTitle>Consumables & stock</CardTitle>
-                <CardDescription>
-                  Balances are tracked separately for each verified society.
-                </CardDescription>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" onClick={exportStock} disabled={!stockResponse}>
-                  <Download className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Export stock CSV
-                </Button>
-                <Button type="button" variant="outline" onClick={() => {
-                  setStockForm(emptyStockForm);
-                  setStockDialogOpen(true);
-                }} disabled={!societyId || !activeItems.length}>
-                  <PackagePlus className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Stock transaction
-                </Button>
-                <Button type="button" onClick={openNewItem}>
-                  <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Add item
-                </Button>
-              </div>
-            </CardHeader>
             <CardContent>
-              <label className="mb-4 flex max-w-sm items-center gap-2 rounded-md border px-3">
-                <Search className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                <span className="sr-only">Search inventory items</span>
-                <input
-                  type="search"
-                  value={itemSearch}
-                  onChange={(event) => setItemSearch(event.target.value)}
-                  placeholder="Search SKU, item or category"
-                  className="h-10 w-full bg-transparent text-sm outline-none"
-                />
-              </label>
+              <CollapsibleFilterPanel
+                className="mb-4"
+                title={
+                  <div className="flex w-full flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <CardTitle>Consumables & stock</CardTitle>
+                      <CardDescription>
+                        Balances are tracked separately for each verified society.
+                      </CardDescription>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <CompanyFeatureGate feature="dataImportExport">
+                        <Button type="button" variant="outline" onClick={() => void exportStock()} disabled={!stockResponse || stockExportState.isLoading}>
+                          <Download className="mr-2 h-4 w-4" aria-hidden="true" />
+                          Export stock CSV
+                        </Button>
+                      </CompanyFeatureGate>
+                      <SupportWriteAction>
+                        <Button type="button" variant="outline" onClick={() => {
+                          setStockForm(emptyStockForm);
+                          setStockDialogOpen(true);
+                        }} disabled={!societyId || !activeItems.length}>
+                          <PackagePlus className="mr-2 h-4 w-4" aria-hidden="true" />
+                          Stock transaction
+                        </Button>
+                        <Button type="button" onClick={openNewItem}>
+                          <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+                          Add item
+                        </Button>
+                      </SupportWriteAction>
+                    </div>
+                  </div>
+                }
+                hasActiveFilters={Boolean(itemSearch.trim())}
+              >
+                <label className="flex items-center gap-2 px-1">
+                  <Search className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                  <span className="sr-only">Search inventory items</span>
+                  <input
+                    type="search"
+                    value={itemSearch}
+                    onChange={(event) => {
+                      setItemSearch(event.target.value);
+                      stockTable.setPage(1);
+                    }}
+                    placeholder="Search SKU, item or category"
+                    className="h-10 w-full bg-transparent text-sm outline-none"
+                  />
+                </label>
+              </CollapsibleFilterPanel>
               <div className="overflow-x-auto">
-                <table className="list-table">
+                <table className="list-table w-full min-w-max">
                   <thead>
                     <tr className="border-b text-left text-xs uppercase text-muted-foreground">
-                      {["SKU", "Item", "Category", "On hand", "Reorder at", "Avg. cost", "Stock value", "Status", "Actions"].map((header) => (
-                        <th key={header} className="px-3 py-3 font-medium">{header}</th>
-                      ))}
+                      <SortableTableHead label="SKU" sortKey="sku" activeSortKey={stockTable.sortBy} sortDirection={stockTable.sortOrder} onSort={stockTable.sortByColumn} />
+                      <SortableTableHead label="Item" sortKey="name" activeSortKey={stockTable.sortBy} sortDirection={stockTable.sortOrder} onSort={stockTable.sortByColumn} />
+                      <SortableTableHead label="Category" sortKey="category" activeSortKey={stockTable.sortBy} sortDirection={stockTable.sortOrder} onSort={stockTable.sortByColumn} />
+                      <SortableTableHead label="On hand" sortKey="quantity" activeSortKey={stockTable.sortBy} sortDirection={stockTable.sortOrder} onSort={stockTable.sortByColumn} />
+                      <SortableTableHead label="Unit" sortKey="unit" activeSortKey={stockTable.sortBy} sortDirection={stockTable.sortOrder} onSort={stockTable.sortByColumn} />
+                      <SortableTableHead label="Reorder at" sortKey="reorderLevel" activeSortKey={stockTable.sortBy} sortDirection={stockTable.sortOrder} onSort={stockTable.sortByColumn} />
+                      <SortableTableHead label="Avg. cost" sortKey="averageUnitCost" activeSortKey={stockTable.sortBy} sortDirection={stockTable.sortOrder} onSort={stockTable.sortByColumn} />
+                      <SortableTableHead label="Stock value" sortKey="stockValue" activeSortKey={stockTable.sortBy} sortDirection={stockTable.sortOrder} onSort={stockTable.sortByColumn} />
+                      <SortableTableHead label="Status" sortKey="status" activeSortKey={stockTable.sortBy} sortDirection={stockTable.sortOrder} onSort={stockTable.sortByColumn} />
+                      <th className="px-3 py-3 font-medium">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {stockQuery.isLoading ? (
-                      <tr><td className="px-3 py-8 text-center text-muted-foreground" colSpan={9}>Loading stock…</td></tr>
-                    ) : filteredStockRows.length ? (
-                      filteredStockRows.map((item) => (
+                      <tr><td className="px-3 py-8 text-center text-muted-foreground" colSpan={10}>Loading stock…</td></tr>
+                    ) : stockRows.length ? (
+                      stockRows.map((item) => (
                         <tr key={item.itemId} className="border-b last:border-0">
                           <td className="px-3 py-3 font-mono text-xs">{item.sku}</td>
-                          <td className="px-3 py-3 font-medium">
-                            {item.name}
-                            <div className="text-xs text-muted-foreground">{item.unit}</div>
-                          </td>
+                          <td className="px-3 py-3 font-medium">{item.name}</td>
                           <td className="px-3 py-3">{item.category}</td>
-                          <td className="px-3 py-3 tabular-nums">{item.quantity} {item.unit}</td>
-                          <td className="px-3 py-3 tabular-nums">{item.reorderLevel} {item.unit}</td>
+                          <td className="px-3 py-3 tabular-nums">{item.quantity}</td>
+                          <td className="px-3 py-3">{item.unit}</td>
+                          <td className="px-3 py-3 tabular-nums">{item.reorderLevel}</td>
                           <td className="px-3 py-3">{money(item.averageUnitCost)}</td>
                           <td className="px-3 py-3">{money(item.stockValue)}</td>
                           <td className="px-3 py-3">
@@ -729,33 +745,60 @@ export default function InventoryManagement() {
                             </span>
                           </td>
                           <td className="px-3 py-3">
-                            <Button type="button" size="sm" variant="outline" onClick={() => openEditItem(item)}>
-                              <Pencil className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                              Edit
-                            </Button>
+                            <SupportWriteAction>
+                              <IconActionButton label={`Edit ${item.name}`} onClick={() => openEditItem(item)}>
+                                <Pencil className="h-4 w-4" aria-hidden="true" />
+                              </IconActionButton>
+                            </SupportWriteAction>
+                            <RequestSoftDeleteAction
+                              targetType="inventory-item"
+                              targetId={item.itemId}
+                              recordLabel={item.name}
+                            />
                           </td>
                         </tr>
                       ))
                     ) : (
-                      <tr><td className="px-3 py-8 text-center text-muted-foreground" colSpan={9}>{itemSearch ? "No items match this search." : "No inventory items yet. Add items to start tracking stock."}</td></tr>
+                      <tr><td className="px-3 py-8 text-center text-muted-foreground" colSpan={10}>{itemSearch ? "No items match this search." : "No inventory items yet. Add items to start tracking stock."}</td></tr>
                     )}
                   </tbody>
                 </table>
               </div>
+              <ListPagination
+                page={stockTable.page}
+                totalPages={Math.max(1, stockResponse?.meta?.totalPages ?? 1)}
+                totalItems={stockResponse?.meta?.total ?? stockRows.length}
+                pageSize={stockTable.pageSize}
+                isLoading={stockQuery.isFetching}
+                itemLabel="stock items"
+                onPageChange={stockTable.setPage}
+              />
             </CardContent>
           </Card>
         </TabsContent>
 
         <TabsContent value="orders" className="space-y-4">
           <Card>
-            <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
-              <div>
-                <CardTitle>Purchase management</CardTitle>
-                <CardDescription>
-                  Draft orders can be placed, partially received, or cancelled before receipt.
-                </CardDescription>
-              </div>
-              <div className="flex flex-wrap gap-2">
+            <CardHeader>
+              <CollapsibleFilterPanel
+                title={
+                  <div className="flex w-full flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <CardTitle>Purchase management</CardTitle>
+                      <CardDescription>
+                        Draft orders can be placed, partially received, or cancelled before receipt.
+                      </CardDescription>
+                    </div>
+                    <SupportWriteAction>
+                  <Button type="button" onClick={openOrderDialog} disabled={!societyId || !activeSuppliers.length || !activeItems.length}>
+                    <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+                    Create purchase order
+                  </Button>
+                    </SupportWriteAction>
+                  </div>
+                }
+                hasActiveFilters={orderStatus !== "All"}
+              >
                 <Select value={orderStatus} onValueChange={selectOrderStatus}>
                   <SelectTrigger className="w-44 bg-white">
                     <SelectValue />
@@ -769,11 +812,7 @@ export default function InventoryManagement() {
                     <SelectItem value="Cancelled">Cancelled</SelectItem>
                   </SelectContent>
                 </Select>
-                <Button type="button" onClick={openOrderDialog} disabled={!societyId || !activeSuppliers.length || !activeItems.length}>
-                  <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Create purchase order
-                </Button>
-              </div>
+              </CollapsibleFilterPanel>
             </CardHeader>
             <CardContent>
               {!activeSuppliers.length ? (
@@ -782,12 +821,17 @@ export default function InventoryManagement() {
                 </p>
               ) : null}
               <div className="overflow-x-auto">
-                <table className="list-table">
+                <table className="list-table w-full min-w-max">
                   <thead>
                     <tr className="border-b text-left text-xs uppercase text-muted-foreground">
-                      {["Order", "Supplier", "Created", "Expected", "Items", "Total", "Status", "Actions"].map((header) => (
-                        <th key={header} className="px-3 py-3 font-medium">{header}</th>
-                      ))}
+                      <SortableTableHead label="Order" sortKey="orderNumber" activeSortKey={orderTable.sortBy} sortDirection={orderTable.sortOrder} onSort={orderTable.sortByColumn} />
+                      <SortableTableHead label="Supplier" sortKey="supplierName" activeSortKey={orderTable.sortBy} sortDirection={orderTable.sortOrder} onSort={orderTable.sortByColumn} />
+                      <SortableTableHead label="Created" sortKey="createdAt" activeSortKey={orderTable.sortBy} sortDirection={orderTable.sortOrder} onSort={orderTable.sortByColumn} />
+                      <SortableTableHead label="Expected" sortKey="expectedAt" activeSortKey={orderTable.sortBy} sortDirection={orderTable.sortOrder} onSort={orderTable.sortByColumn} />
+                      <SortableTableHead label="Items" sortKey="itemCount" activeSortKey={orderTable.sortBy} sortDirection={orderTable.sortOrder} onSort={orderTable.sortByColumn} />
+                      <SortableTableHead label="Total" sortKey="totalCost" activeSortKey={orderTable.sortBy} sortDirection={orderTable.sortOrder} onSort={orderTable.sortByColumn} />
+                      <SortableTableHead label="Status" sortKey="status" activeSortKey={orderTable.sortBy} sortDirection={orderTable.sortOrder} onSort={orderTable.sortByColumn} />
+                      <th className="px-3 py-3 font-medium">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -822,8 +866,9 @@ export default function InventoryManagement() {
                             </td>
                             <td className="px-3 py-3">
                               <div className="flex flex-wrap gap-1">
-                                {order.status === "Draft" ? (
-                                  <Button type="button" size="sm" variant="outline" onClick={async () => {
+                                <SupportWriteAction>
+                                  {order.status === "Draft" ? (
+                                    <IconActionButton label={`Place order ${order.orderNumber}`} onClick={async () => {
                                     try {
                                       await placeOrder(order._id).unwrap();
                                       toast.success("Purchase order placed.");
@@ -831,17 +876,16 @@ export default function InventoryManagement() {
                                       toast.error(errorMessage(error));
                                     }
                                   }}>
-                                    <Truck className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                                    Place
-                                  </Button>
-                                ) : null}
-                                {order.status === "Ordered" || order.status === "PartiallyReceived" ? (
-                                  <Button type="button" size="sm" variant="outline" onClick={() => openReceiveDialog(order)}>
-                                    Receive
-                                  </Button>
-                                ) : null}
-                                {order.status === "Draft" || order.status === "Ordered" ? (
-                                  <Button type="button" size="sm" variant="ghost" onClick={async () => {
+                                    <Truck className="h-4 w-4" aria-hidden="true" />
+                                  </IconActionButton>
+                                  ) : null}
+                                  {order.status === "Ordered" || order.status === "PartiallyReceived" ? (
+                                    <IconActionButton label={`Receive order ${order.orderNumber}`} onClick={() => openReceiveDialog(order)}>
+                                      <PackageCheck className="h-4 w-4" aria-hidden="true" />
+                                    </IconActionButton>
+                                  ) : null}
+                                  {order.status === "Draft" || order.status === "Ordered" ? (
+                                    <IconActionButton label={`Cancel order ${order.orderNumber}`} onClick={async () => {
                                     try {
                                       await cancelOrder(order._id).unwrap();
                                       toast.success("Purchase order cancelled.");
@@ -849,9 +893,10 @@ export default function InventoryManagement() {
                                       toast.error(errorMessage(error));
                                     }
                                   }}>
-                                    Cancel
-                                  </Button>
-                                ) : null}
+                                    <Ban className="h-4 w-4" aria-hidden="true" />
+                                  </IconActionButton>
+                                  ) : null}
+                                </SupportWriteAction>
                               </div>
                             </td>
                           </tr>
@@ -863,11 +908,14 @@ export default function InventoryManagement() {
                   </tbody>
                 </table>
               </div>
-              <Pager
-                page={orderPage}
+              <ListPagination
+                page={orderTable.page}
                 totalPages={orderResponse?.meta.totalPages ?? 0}
-                onChange={setOrderPage}
-                disabled={ordersQuery.isFetching}
+                totalItems={orderResponse?.meta.total ?? 0}
+                pageSize={orderTable.pageSize}
+                isLoading={ordersQuery.isFetching}
+                itemLabel="purchase orders"
+                onPageChange={orderTable.setPage}
               />
             </CardContent>
           </Card>
@@ -880,26 +928,32 @@ export default function InventoryManagement() {
                 <CardTitle>Suppliers</CardTitle>
                 <CardDescription>Maintain supplier contacts for purchasing.</CardDescription>
               </div>
-              <Button type="button" onClick={openNewSupplier}>
-                <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
-                Add supplier
-              </Button>
+              <SupportWriteAction>
+                <Button type="button" onClick={openNewSupplier}>
+                  <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+                  Add supplier
+                </Button>
+              </SupportWriteAction>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
-                <table className="list-table">
+                <table className="list-table w-full min-w-max">
                   <thead>
                     <tr className="border-b text-left text-xs uppercase text-muted-foreground">
-                      {["Supplier", "Contact", "Phone", "Email", "Address", "Status", "Actions"].map((header) => (
-                        <th key={header} className="px-3 py-3 font-medium">{header}</th>
-                      ))}
+                      <SortableTableHead label="Supplier" sortKey="name" activeSortKey={supplierTable.sortBy} sortDirection={supplierTable.sortOrder} onSort={supplierTable.sortByColumn} />
+                      <SortableTableHead label="Contact" sortKey="contactName" activeSortKey={supplierTable.sortBy} sortDirection={supplierTable.sortOrder} onSort={supplierTable.sortByColumn} />
+                      <SortableTableHead label="Phone" sortKey="phone" activeSortKey={supplierTable.sortBy} sortDirection={supplierTable.sortOrder} onSort={supplierTable.sortByColumn} />
+                      <SortableTableHead label="Email" sortKey="email" activeSortKey={supplierTable.sortBy} sortDirection={supplierTable.sortOrder} onSort={supplierTable.sortByColumn} />
+                      <SortableTableHead label="Address" sortKey="address" activeSortKey={supplierTable.sortBy} sortDirection={supplierTable.sortOrder} onSort={supplierTable.sortByColumn} />
+                      <SortableTableHead label="Status" sortKey="isActive" activeSortKey={supplierTable.sortBy} sortDirection={supplierTable.sortOrder} onSort={supplierTable.sortByColumn} />
+                      <th className="px-3 py-3 font-medium">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {suppliersQuery.isLoading ? (
+                    {supplierListQuery.isLoading ? (
                       <tr><td className="px-3 py-8 text-center text-muted-foreground" colSpan={7}>Loading suppliers…</td></tr>
-                    ) : suppliers.length ? (
-                      suppliers.map((supplier) => (
+                    ) : supplierRows.length ? (
+                      supplierRows.map((supplier) => (
                         <tr key={supplier._id} className="border-b last:border-0">
                           <td className="px-3 py-3 font-medium">{supplier.name}</td>
                           <td className="px-3 py-3">{supplier.contactName || "—"}</td>
@@ -908,10 +962,11 @@ export default function InventoryManagement() {
                           <td className="max-w-56 truncate px-3 py-3">{supplier.address || "—"}</td>
                           <td className="px-3 py-3">{supplier.isActive ? "Active" : "Inactive"}</td>
                           <td className="px-3 py-3">
-                            <Button type="button" size="sm" variant="outline" onClick={() => openEditSupplier(supplier)}>
-                              <Pencil className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                              Edit
-                            </Button>
+                            <SupportWriteAction>
+                              <IconActionButton label={`Edit supplier ${supplier.name}`} onClick={() => openEditSupplier(supplier)}>
+                                <Pencil className="h-4 w-4" aria-hidden="true" />
+                              </IconActionButton>
+                            </SupportWriteAction>
                           </td>
                         </tr>
                       ))
@@ -921,20 +976,41 @@ export default function InventoryManagement() {
                   </tbody>
                 </table>
               </div>
+              <ListPagination
+                page={supplierTable.page}
+                totalPages={supplierListResponse?.meta.totalPages ?? 0}
+                totalItems={supplierListResponse?.meta.total ?? 0}
+                pageSize={supplierTable.pageSize}
+                isLoading={supplierListQuery.isFetching}
+                itemLabel="suppliers"
+                onPageChange={supplierTable.setPage}
+              />
             </CardContent>
           </Card>
         </TabsContent>
 
         <TabsContent value="ledger" className="space-y-4">
           <Card>
-            <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
-              <div>
-                <CardTitle>Stock movement ledger</CardTitle>
-                <CardDescription>
-                  Receipts, purchases, consumption, and adjustments are recorded with before/after balances.
-                </CardDescription>
-              </div>
-              <div className="flex flex-wrap gap-2">
+            <CardHeader>
+              <CollapsibleFilterPanel
+                title={
+                  <div className="flex w-full flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <CardTitle>Stock movement ledger</CardTitle>
+                      <CardDescription>
+                        Receipts, purchases, consumption, and adjustments are recorded with before/after balances.
+                      </CardDescription>
+                    </div>
+                    <CompanyFeatureGate feature="dataImportExport">
+                      <Button type="button" variant="outline" onClick={exportLedger} disabled={!ledgerResponse}>
+                        <Download className="mr-2 h-4 w-4" aria-hidden="true" />
+                        Export this page
+                      </Button>
+                    </CompanyFeatureGate>
+                  </div>
+                }
+                hasActiveFilters={Boolean(ledgerItemId)}
+              >
                 <Select value={ledgerItemId || "all"} onValueChange={selectLedgerItem}>
                   <SelectTrigger className="w-52 bg-white">
                     <SelectValue placeholder="All items" />
@@ -948,35 +1024,33 @@ export default function InventoryManagement() {
                     ))}
                   </SelectContent>
                 </Select>
-                <Button type="button" variant="outline" onClick={exportLedger} disabled={!ledgerResponse}>
-                  <Download className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Export this page
-                </Button>
-              </div>
+              </CollapsibleFilterPanel>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
-                <table className="list-table">
+                <table className="list-table w-full min-w-max">
                   <thead>
                     <tr className="border-b text-left text-xs uppercase text-muted-foreground">
-                      {["Date", "Item", "Movement", "Change", "Before", "After", "Unit cost", "Note"].map((header) => (
-                        <th key={header} className="px-3 py-3 font-medium">{header}</th>
-                      ))}
+                      <SortableTableHead label="Date" sortKey="createdAt" activeSortKey={ledgerTable.sortBy} sortDirection={ledgerTable.sortOrder} onSort={ledgerTable.sortByColumn} />
+                      <SortableTableHead label="Item" sortKey="itemName" activeSortKey={ledgerTable.sortBy} sortDirection={ledgerTable.sortOrder} onSort={ledgerTable.sortByColumn} />
+                      <SortableTableHead label="SKU" sortKey="itemSku" activeSortKey={ledgerTable.sortBy} sortDirection={ledgerTable.sortOrder} onSort={ledgerTable.sortByColumn} />
+                      <SortableTableHead label="Movement" sortKey="type" activeSortKey={ledgerTable.sortBy} sortDirection={ledgerTable.sortOrder} onSort={ledgerTable.sortByColumn} />
+                      <SortableTableHead label="Change" sortKey="quantityDelta" activeSortKey={ledgerTable.sortBy} sortDirection={ledgerTable.sortOrder} onSort={ledgerTable.sortByColumn} />
+                      <SortableTableHead label="Before" sortKey="quantityBefore" activeSortKey={ledgerTable.sortBy} sortDirection={ledgerTable.sortOrder} onSort={ledgerTable.sortByColumn} />
+                      <SortableTableHead label="After" sortKey="quantityAfter" activeSortKey={ledgerTable.sortBy} sortDirection={ledgerTable.sortOrder} onSort={ledgerTable.sortByColumn} />
+                      <SortableTableHead label="Unit cost" sortKey="unitCost" activeSortKey={ledgerTable.sortBy} sortDirection={ledgerTable.sortOrder} onSort={ledgerTable.sortByColumn} />
+                      <SortableTableHead label="Note" sortKey="note" activeSortKey={ledgerTable.sortBy} sortDirection={ledgerTable.sortOrder} onSort={ledgerTable.sortByColumn} />
                     </tr>
                   </thead>
                   <tbody>
                     {ledgerQuery.isLoading ? (
-                      <tr><td className="px-3 py-8 text-center text-muted-foreground" colSpan={8}>Loading stock ledger…</td></tr>
+                      <tr><td className="px-3 py-8 text-center text-muted-foreground" colSpan={9}>Loading stock ledger…</td></tr>
                     ) : ledgerEntries.length ? (
                       ledgerEntries.map((entry) => (
                         <tr key={entry._id} className="border-b last:border-0">
                           <td className="px-3 py-3">{dateOnly(entry.createdAt)}</td>
-                          <td className="px-3 py-3">
-                            {typeof entry.itemId === "object" ? entry.itemId.name : "Inventory item"}
-                            <div className="text-xs text-muted-foreground">
-                              {typeof entry.itemId === "object" ? entry.itemId.sku : ""}
-                            </div>
-                          </td>
+                          <td className="px-3 py-3">{typeof entry.itemId === "object" ? entry.itemId.name : "Inventory item"}</td>
+                          <td className="px-3 py-3 font-mono text-xs">{typeof entry.itemId === "object" ? entry.itemId.sku : "—"}</td>
                           <td className="px-3 py-3">{entry.type}</td>
                           <td className={`px-3 py-3 tabular-nums ${entry.quantityDelta < 0 ? "text-red-700" : "text-emerald-700"}`}>
                             {entry.quantityDelta > 0 ? "+" : ""}{entry.quantityDelta}
@@ -988,16 +1062,19 @@ export default function InventoryManagement() {
                         </tr>
                       ))
                     ) : (
-                      <tr><td className="px-3 py-8 text-center text-muted-foreground" colSpan={8}>No stock movements recorded.</td></tr>
+                      <tr><td className="px-3 py-8 text-center text-muted-foreground" colSpan={9}>No stock movements recorded.</td></tr>
                     )}
                   </tbody>
                 </table>
               </div>
-              <Pager
-                page={ledgerPage}
+              <ListPagination
+                page={ledgerTable.page}
                 totalPages={ledgerResponse?.meta.totalPages ?? 0}
-                onChange={setLedgerPage}
-                disabled={ledgerQuery.isFetching}
+                totalItems={ledgerResponse?.meta.total ?? 0}
+                pageSize={ledgerTable.pageSize}
+                isLoading={ledgerQuery.isFetching}
+                itemLabel="stock movements"
+                onPageChange={ledgerTable.setPage}
               />
             </CardContent>
           </Card>
@@ -1035,7 +1112,7 @@ export default function InventoryManagement() {
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="inventory-cost">Default unit cost (₹)</Label>
-                <Input id="inventory-cost" type="number" min="0" step="0.01" value={itemForm.defaultUnitCost} onChange={(event) => setItemForm({ ...itemForm, defaultUnitCost: event.target.value })} />
+                <Input id="inventory-cost" type="text" inputMode="decimal" pattern="[0-9]*([.][0-9]{0,2})?" value={itemForm.defaultUnitCost} onChange={(event) => { if (isDecimalInput(event.target.value)) setItemForm({ ...itemForm, defaultUnitCost: event.target.value }); }} />
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="inventory-reorder">Low-stock threshold</Label>
@@ -1138,7 +1215,7 @@ export default function InventoryManagement() {
               {stockForm.type === "Receipt" ? (
                 <div className="grid gap-2">
                   <Label htmlFor="stock-unit-cost">Unit cost (₹, optional)</Label>
-                  <Input id="stock-unit-cost" type="number" min="0" step="0.01" value={stockForm.unitCost} onChange={(event) => setStockForm({ ...stockForm, unitCost: event.target.value })} />
+                  <Input id="stock-unit-cost" type="text" inputMode="decimal" pattern="[0-9]*([.][0-9]{0,2})?" value={stockForm.unitCost} onChange={(event) => { if (isDecimalInput(event.target.value)) setStockForm({ ...stockForm, unitCost: event.target.value }); }} />
                 </div>
               ) : null}
               <div className="grid gap-2 sm:col-span-2">
@@ -1209,7 +1286,7 @@ export default function InventoryManagement() {
                   </div>
                   <div className="grid gap-2">
                     <Label htmlFor={`order-cost-${index}`}>Unit cost (₹)</Label>
-                    <Input id={`order-cost-${index}`} type="number" min="0" step="0.01" required value={line.unitCost} onChange={(event) => setOrderLine(index, { unitCost: event.target.value })} />
+                    <Input id={`order-cost-${index}`} type="text" inputMode="decimal" pattern="[0-9]*([.][0-9]{0,2})?" required value={line.unitCost} onChange={(event) => { if (isDecimalInput(event.target.value)) setOrderLine(index, { unitCost: event.target.value }); }} />
                   </div>
                   <Button type="button" size="sm" variant="ghost" className="self-end" disabled={orderLines.length === 1} onClick={() => setOrderLines((current) => current.filter((_, lineIndex) => lineIndex !== index))}>
                     Remove

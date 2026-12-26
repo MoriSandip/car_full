@@ -2,24 +2,29 @@ import React, { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   Download,
-  CalendarDays,
   Droplets,
   Eye,
+  History,
   Pencil,
   Plus,
   Search,
-  Trash2,
 } from "lucide-react";
 
 import {
   useCreateWashServiceMutation,
   useDeleteWashServiceMutation,
   useGetWashServicesQuery,
+  useLazyGetWashServicesQuery,
+  useGetWashServiceStatsQuery,
+  useGetWashServicePriceHistoryQuery,
   useUpdateWashServiceMutation,
 } from "@/redux/features/washService/washServiceApi";
-import { useCreateWashServiceSlotsMutation } from "@/redux/features/slots/slots";
 
 import { Button } from "@/components/ui/button";
+import { CompanyFeatureGate } from "@/components/layout/CompanyFeatureGate";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
+import RequestSoftDeleteAction from "@/components/layout/RequestSoftDeleteAction";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -52,6 +57,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
+import ListPagination from "@/components/ListPagination";
+import IconActionButton from "@/components/IconActionButton";
+import { isDecimalInput, parsePriceInput } from "@/utils/decimalInput";
 
 type TStatus = "Active" | "Inactive";
 type TMode = "add" | "edit" | "view";
@@ -62,6 +72,7 @@ type TWashService = {
   description?: string;
   price: number;
   durationMinutes: number;
+  requiresWater?: boolean;
   status: TStatus;
 };
 
@@ -70,6 +81,7 @@ type TForm = {
   description: string;
   price: string;
   durationMinutes: string;
+  requiresWater: boolean;
   status: TStatus;
 };
 
@@ -86,6 +98,7 @@ const initialForm: TForm = {
   description: "",
   price: "0",
   durationMinutes: "30",
+  requiresWater: true,
   status: "Active",
 };
 
@@ -128,17 +141,14 @@ const getErrorMessage = (error: unknown): string => {
 };
 
 const WashServicePage: React.FC = () => {
+  const { page, setPage, sortBy, sortOrder, sortByColumn, pageSize } =
+    useServerTable("name");
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
 
   const [formOpen, setFormOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [slotOpen, setSlotOpen] = useState(false);
-  const [slotService, setSlotService] = useState<TWashService | null>(null);
-  const [slotDate, setSlotDate] = useState("");
-  const [slotStartTime, setSlotStartTime] = useState("09:00");
-  const [slotEndTime, setSlotEndTime] = useState("19:00");
-  const [slotError, setSlotError] = useState("");
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [mode, setMode] = useState<TMode>("add");
 
   const [selectedService, setSelectedService] =
@@ -154,10 +164,15 @@ const WashServicePage: React.FC = () => {
     isError,
     refetch,
   } = useGetWashServicesQuery({
-    searchTerm,
-    page: 1,
-    limit: 100,
+    searchTerm: searchTerm.trim() || undefined,
+    status: statusFilter === "all" ? undefined : statusFilter,
+    page,
+    limit: pageSize,
+    sortBy,
+    sortOrder,
   });
+  const { data: serviceStats } = useGetWashServiceStatsQuery();
+  const [getWashServicesPage] = useLazyGetWashServicesQuery();
 
   const [createService, { isLoading: isCreating }] =
     useCreateWashServiceMutation();
@@ -167,8 +182,10 @@ const WashServicePage: React.FC = () => {
 
   const [deleteService, { isLoading: isDeleting }] =
     useDeleteWashServiceMutation();
-  const [createSlots, { isLoading: slotsCreating }] =
-    useCreateWashServiceSlotsMutation();
+  const priceHistoryQuery = useGetWashServicePriceHistoryQuery(
+    selectedService?._id ?? "",
+    { skip: !historyOpen || !selectedService },
+  );
 
   const services = useMemo(
     () => getServices(serviceResponse),
@@ -191,15 +208,15 @@ const WashServicePage: React.FC = () => {
     });
   }, [services, searchTerm, statusFilter]);
 
-  const activeCount = services.filter(
+  const activeCount = serviceStats?.data.active ?? services.filter(
     (service) => service.status === "Active"
   ).length;
 
-  const inactiveCount = services.filter(
+  const inactiveCount = serviceStats?.data.inactive ?? services.filter(
     (service) => service.status === "Inactive"
   ).length;
 
-  const totalValue = services.reduce(
+  const totalValue = serviceStats?.data.totalValue ?? services.reduce(
     (sum, service) => sum + Number(service.price || 0),
     0
   );
@@ -219,6 +236,7 @@ const WashServicePage: React.FC = () => {
       description: service.description || "",
       price: String(service.price ?? 0),
       durationMinutes: String(service.durationMinutes ?? 30),
+      requiresWater: service.requiresWater !== false,
       status: service.status,
     });
     setMode("edit");
@@ -233,6 +251,7 @@ const WashServicePage: React.FC = () => {
       description: service.description || "",
       price: String(service.price ?? 0),
       durationMinutes: String(service.durationMinutes ?? 30),
+      requiresWater: service.requiresWater !== false,
       status: service.status,
     });
     setMode("view");
@@ -246,7 +265,7 @@ const WashServicePage: React.FC = () => {
     event.preventDefault();
     setActionError("");
 
-    const price = Number(form.price);
+    const price = parsePriceInput(form.price);
     const durationMinutes = Number(form.durationMinutes);
 
     if (!form.name.trim()) {
@@ -254,7 +273,7 @@ const WashServicePage: React.FC = () => {
       return;
     }
 
-    if (!Number.isFinite(price) || price < 0) {
+    if (price === null) {
       setActionError("Enter a valid service price.");
       return;
     }
@@ -272,6 +291,7 @@ const WashServicePage: React.FC = () => {
       description: form.description.trim(),
       price,
       durationMinutes,
+      requiresWater: form.requiresWater,
       status: form.status,
     };
 
@@ -315,40 +335,29 @@ const WashServicePage: React.FC = () => {
     }
   };
 
-  const openSlotForm = (service: TWashService) => {
-    setSlotService(service);
-    setSlotDate("");
-    setSlotStartTime("09:00");
-    setSlotEndTime("19:00");
-    setSlotError("");
-    setSlotOpen(true);
-  };
-
-  const handleSlotSubmit = async (
-    event: React.FormEvent<HTMLFormElement>,
-  ) => {
-    event.preventDefault();
-    if (!slotService) return;
-    setSlotError("");
-
+  const exportCSV = async () => {
+    const allServices: TWashService[] = [];
+    let exportPage = 1;
+    let totalPages = 1;
     try {
-      const result = await createSlots({
-        washServiceId: slotService._id,
-        date: slotDate,
-        startTime: slotStartTime,
-        endTime: slotEndTime,
-      }).unwrap();
-      toast.success(
-        `${result.data.length} time slot${result.data.length === 1 ? "" : "s"} created.`,
-      );
-      setSlotOpen(false);
-      setSlotService(null);
-    } catch (error) {
-      setSlotError(getErrorMessage(error));
+      do {
+        const response = await getWashServicesPage({
+          searchTerm: searchTerm.trim() || undefined,
+          status: statusFilter === "all" ? undefined : statusFilter,
+          page: exportPage,
+          limit: pageSize,
+          sortBy,
+          sortOrder,
+        }).unwrap();
+        allServices.push(...getServices(response));
+        totalPages = response.meta?.totalPage ?? response.meta?.totalPages ?? 1;
+        exportPage += 1;
+      } while (exportPage <= totalPages);
+    } catch {
+      toast.error("Wash services could not be exported.");
+      return;
     }
-  };
 
-  const exportCSV = () => {
     const headers = [
       "Service Name",
       "Description",
@@ -357,7 +366,7 @@ const WashServicePage: React.FC = () => {
       "Status",
     ];
 
-    const rows = filteredServices.map((service) => [
+    const rows = allServices.map((service) => [
       service.name,
       service.description || "",
       service.price,
@@ -404,37 +413,42 @@ const WashServicePage: React.FC = () => {
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">
-            Wash Service Management
+            Wash Service Catalog
           </h1>
           <p className="text-sm text-muted-foreground">
-            Manage wash service types, prices, and estimated durations.
+            Each service is an individual wash option. Customers can pay per
+            wash or use an eligible purchased membership.
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={exportCSV}>
-            <Download className="mr-2 h-4 w-4" />
-            Export CSV
-          </Button>
+          <CompanyFeatureGate feature="dataImportExport">
+            <Button variant="outline" onClick={exportCSV}>
+              <Download className="mr-2 h-4 w-4" />
+              Export CSV
+            </Button>
+          </CompanyFeatureGate>
 
-          <Button onClick={openAddForm}>
-            <Plus className="mr-2 h-4 w-4" />
-            Add Service
-          </Button>
+          <SupportWriteAction>
+            <Button onClick={openAddForm}>
+              <Plus className="mr-2 h-4 w-4" />
+              Add Wash Service
+            </Button>
+          </SupportWriteAction>
         </div>
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="counter-card-grid">
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium">
-              Total Services
+              Total Wash Services
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex items-center justify-between">
-              <p className="text-2xl font-bold">{services.length}</p>
+              <p className="text-2xl font-bold">{serviceStats?.data.total ?? serviceResponse?.meta?.total ?? services.length}</p>
               <Droplets className="h-5 w-5 text-muted-foreground" />
             </div>
           </CardContent>
@@ -443,7 +457,7 @@ const WashServicePage: React.FC = () => {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium">
-              Active Services
+              Active Wash Services
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -456,7 +470,7 @@ const WashServicePage: React.FC = () => {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium">
-              Inactive Services
+              Inactive Wash Services
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -469,7 +483,7 @@ const WashServicePage: React.FC = () => {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium">
-              Combined Service Value
+              Combined Catalog Price
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -488,25 +502,33 @@ const WashServicePage: React.FC = () => {
 
       {/* Listing */}
       <Card>
-        <CardHeader>
-          <CardTitle>All Wash Services</CardTitle>
-        </CardHeader>
-
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <CollapsibleFilterPanel
+            title={<CardTitle>Individual Wash Services</CardTitle>}
+            hasActiveFilters={
+              Boolean(searchTerm.trim()) || statusFilter !== "all"
+            }
+          >
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div className="relative">
               <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
               <Input
                 className="pl-9"
                 placeholder="Search service name or description..."
                 value={searchTerm}
-                onChange={(event) => setSearchTerm(event.target.value)}
+                onChange={(event) => {
+                  setPage(1);
+                  setSearchTerm(event.target.value);
+                }}
               />
-            </div>
+              </div>
 
             <Select
               value={statusFilter}
-              onValueChange={setStatusFilter}
+              onValueChange={(value) => {
+                setPage(1);
+                setStatusFilter(value);
+              }}
             >
               <SelectTrigger>
                 <SelectValue placeholder="Filter by status" />
@@ -518,6 +540,7 @@ const WashServicePage: React.FC = () => {
               </SelectContent>
             </Select>
           </div>
+          </CollapsibleFilterPanel>
 
           {isLoading ? (
             <div className="py-10 text-center text-muted-foreground">
@@ -534,13 +557,15 @@ const WashServicePage: React.FC = () => {
             </div>
           ) : (
             <div className="overflow-x-auto rounded-md border">
-              <Table>
+              <Table className="min-w-[1000px]">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Service</TableHead>
-                    <TableHead>Price</TableHead>
-                    <TableHead>Duration</TableHead>
-                    <TableHead>Status</TableHead>
+                    <SortableTableHead label="Service" sortKey="name" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Description" sortKey="description" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Price" sortKey="price" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Duration" sortKey="durationMinutes" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Requires water" sortKey="requiresWater" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Status" sortKey="status" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                     <TableHead className="text-right">
                       Actions
                     </TableHead>
@@ -551,7 +576,7 @@ const WashServicePage: React.FC = () => {
                   {filteredServices.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={5}
+                        colSpan={7}
                         className="h-24 text-center text-muted-foreground"
                       >
                         No wash services found.
@@ -560,14 +585,8 @@ const WashServicePage: React.FC = () => {
                   ) : (
                     filteredServices.map((service) => (
                       <TableRow key={service._id}>
-                        <TableCell>
-                          <div className="font-medium">
-                            {service.name}
-                          </div>
-                          <div className="max-w-md truncate text-xs text-muted-foreground">
-                            {service.description || "—"}
-                          </div>
-                        </TableCell>
+                        <TableCell className="font-medium">{service.name}</TableCell>
+                        <TableCell className="max-w-md">{service.description || "—"}</TableCell>
 
                         <TableCell className="font-medium">
                           ₹{Number(service.price).toFixed(2)}
@@ -576,6 +595,8 @@ const WashServicePage: React.FC = () => {
                         <TableCell>
                           {service.durationMinutes} min
                         </TableCell>
+
+                        <TableCell>{service.requiresWater === false ? "No" : "Yes"}</TableCell>
 
                         <TableCell>
                           <span
@@ -589,48 +610,30 @@ const WashServicePage: React.FC = () => {
 
                         <TableCell>
                           <div className="flex justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="Create day slots"
-                              aria-label={`Create time slots for ${service.name}`}
-                              disabled={service.status !== "Active"}
-                              onClick={() => openSlotForm(service)}
-                            >
-                              <CalendarDays className="h-4 w-4" />
-                            </Button>
-
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="View Service"
-                              onClick={() => openViewForm(service)}
-                            >
-                              <Eye className="h-4 w-4" />
-                            </Button>
-
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="Edit Service"
-                              onClick={() => openEditForm(service)}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="Delete Service"
-                              className="text-red-600 hover:text-red-700"
+                            <IconActionButton
+                              label="Price history"
                               onClick={() => {
                                 setSelectedService(service);
-                                setActionError("");
-                                setDeleteOpen(true);
+                                setHistoryOpen(true);
                               }}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
+                            ><History className="h-4 w-4" /></IconActionButton>
+
+                            <IconActionButton
+                              label="View Service"
+                              onClick={() => openViewForm(service)}
+                            ><Eye className="h-4 w-4" /></IconActionButton>
+
+                            <SupportWriteAction>
+                              <IconActionButton
+                                label="Edit Service"
+                                onClick={() => openEditForm(service)}
+                              ><Pencil className="h-4 w-4" /></IconActionButton>
+                              <RequestSoftDeleteAction
+                                targetType="wash-service"
+                                targetId={service._id}
+                                recordLabel={service.name}
+                              />
+                            </SupportWriteAction>
                           </div>
                         </TableCell>
                       </TableRow>
@@ -645,6 +648,17 @@ const WashServicePage: React.FC = () => {
             <p className="text-xs text-muted-foreground">
               Refreshing data...
             </p>
+          )}
+          {!isLoading && !isError && (
+            <ListPagination
+              page={page}
+              totalPages={serviceResponse?.meta?.totalPage ?? serviceResponse?.meta?.totalPages ?? 1}
+              totalItems={serviceResponse?.meta?.total ?? services.length}
+              pageSize={pageSize}
+              isLoading={isFetching}
+              itemLabel="wash services"
+              onPageChange={setPage}
+            />
           )}
         </CardContent>
       </Card>
@@ -672,8 +686,8 @@ const WashServicePage: React.FC = () => {
             </DialogTitle>
             <DialogDescription>
               {mode === "view"
-                ? "Wash service details."
-                : "Enter the service information below."}
+                ? "Details for this individual wash option."
+                : "Set up one wash option that can be booked individually or included in a membership plan."}
             </DialogDescription>
           </DialogHeader>
 
@@ -704,16 +718,18 @@ const WashServicePage: React.FC = () => {
                 <Label htmlFor="servicePrice">Price (₹) *</Label>
                 <Input
                   id="servicePrice"
-                  type="number"
-                  min="0"
-                  step="0.01"
+                  type="text"
+                  inputMode="decimal"
+                  pattern="[0-9]*([.][0-9]{0,2})?"
                   value={form.price}
-                  onChange={(event) =>
-                    setForm((previous) => ({
-                      ...previous,
-                      price: event.target.value,
-                    }))
-                  }
+                  onChange={(event) => {
+                    if (isDecimalInput(event.target.value)) {
+                      setForm((previous) => ({
+                        ...previous,
+                        price: event.target.value,
+                      }));
+                    }
+                  }}
                   required
                   disabled={mode === "view"}
                 />
@@ -739,6 +755,20 @@ const WashServicePage: React.FC = () => {
                   disabled={mode === "view"}
                 />
               </div>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={form.requiresWater}
+                  onChange={(event) =>
+                    setForm((previous) => ({
+                      ...previous,
+                      requiresWater: event.target.checked,
+                    }))
+                  }
+                  disabled={mode === "view"}
+                />
+                Requires water (uncheck for waterless service)
+              </label>
 
               <h3 className="col-span-full border-b pb-2 text-sm font-semibold">
                 Availability and description
@@ -820,79 +850,41 @@ const WashServicePage: React.FC = () => {
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={slotOpen}
-        onOpenChange={(open) => {
-          setSlotOpen(open);
-          if (!open) {
-            setSlotService(null);
-            setSlotError("");
-          }
-        }}
-      >
-        <DialogContent className="form-dialog-panel">
+      <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+        <DialogContent className="sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>Create daily time slots</DialogTitle>
+            <DialogTitle>Price history: {selectedService?.name}</DialogTitle>
             <DialogDescription>
-              {slotService
-                ? `${slotService.name} — each slot is ${slotService.durationMinutes} minutes.`
-                : "Choose a date and service hours."}
+              Service price updates are recorded with the administrator and timestamp.
             </DialogDescription>
           </DialogHeader>
-
-          <form onSubmit={handleSlotSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="slot-date">Date *</Label>
-              <Input
-                id="slot-date"
-                type="date"
-                min={new Date().toLocaleDateString("en-CA")}
-                value={slotDate}
-                onChange={(event) => setSlotDate(event.target.value)}
-                required
-              />
+          {priceHistoryQuery.isError ? (
+            <p role="alert" className="text-sm text-red-600">
+              Price history could not be loaded.
+            </p>
+          ) : priceHistoryQuery.isLoading ? (
+            <p className="text-sm text-muted-foreground">Loading price history...</p>
+          ) : priceHistoryQuery.data?.data.length ? (
+            <div className="max-h-80 space-y-3 overflow-y-auto">
+              {priceHistoryQuery.data.data.map((entry) => (
+                <div key={entry._id} className="rounded-md border p-3 text-sm">
+                  <div className="font-medium">
+                    ₹{Number(entry.previousPrice).toFixed(2)} → ₹
+                    {Number(entry.newPrice).toFixed(2)}
+                  </div>
+                  <div className="text-muted-foreground">
+                    {entry.changedBy?.name || entry.changedBy?.email || "Administrator"}
+                    {" · "}
+                    {new Date(entry.createdAt).toLocaleString()}
+                  </div>
+                </div>
+              ))}
             </div>
-            <div className="form-fields-grid grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="slot-start">Start time *</Label>
-                <Input
-                  id="slot-start"
-                  type="time"
-                  value={slotStartTime}
-                  onChange={(event) => setSlotStartTime(event.target.value)}
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="slot-end">End time *</Label>
-                <Input
-                  id="slot-end"
-                  type="time"
-                  value={slotEndTime}
-                  onChange={(event) => setSlotEndTime(event.target.value)}
-                  required
-                />
-              </div>
-            </div>
-            {slotError && (
-              <p role="alert" className="text-sm text-red-600">
-                {slotError}
-              </p>
-            )}
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setSlotOpen(false)}
-                disabled={slotsCreating}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={slotsCreating}>
-                {slotsCreating ? "Creating..." : "Create time slots"}
-              </Button>
-            </DialogFooter>
-          </form>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              No price changes have been recorded.
+            </p>
+          )}
         </DialogContent>
       </Dialog>
 

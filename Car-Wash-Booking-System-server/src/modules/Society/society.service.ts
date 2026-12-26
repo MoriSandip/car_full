@@ -8,7 +8,10 @@ const createSocietyIntoDB = async (
   userRole: string,
   userId: string,
 ) => {
-  const isAdmin = userRole === "admin" || userRole === "ADMIN";
+  const isAdmin =
+    userRole === "admin" ||
+    userRole === "ADMIN" ||
+    userRole === "superadmin";
   const isCustomer = userRole === "CUSTOMER";
 
   if (!isAdmin && !isCustomer) {
@@ -18,11 +21,11 @@ const createSocietyIntoDB = async (
     );
   }
 
-  return Society.create({
+  const society = await Society.create({
     ...payload,
 
     // Never trust status sent by frontend.
-    status: isAdmin ? "VERIFIED" : "PENDING",
+    status: "VERIFIED",
 
     createdBy: userId,
     createdByRole: isAdmin ? "ADMIN" : "CUSTOMER",
@@ -37,19 +40,87 @@ const createSocietyIntoDB = async (
     verificationNote: undefined,
     isDeleted: false,
   });
+  return society;
 };
 
-const getAllSocietyFromDB = async () => {
-  const result = await Society.find({ isDeleted: { $ne: true } }).sort({
-    createdAt: -1,
-  });
+const getSocietyList = async (
+  filter: Record<string, unknown>,
+  query: Record<string, unknown>,
+) => {
+  const statusFilter = { ...filter };
+  if (typeof query.search === "string" && query.search.trim()) {
+    const search = query.search.trim();
+    filter.$or = [
+      { name: { $regex: search, $options: "i" } },
+      { address: { $regex: search, $options: "i" } },
+      { city: { $regex: search, $options: "i" } },
+      { state: { $regex: search, $options: "i" } },
+      { pincode: { $regex: search, $options: "i" } },
+      { contactPerson: { $regex: search, $options: "i" } },
+      { phone: { $regex: search, $options: "i" } },
+      { email: { $regex: search, $options: "i" } },
+    ];
+  }
+
+  const allowedSortFields = [
+    "name",
+    "address",
+    "city",
+    "state",
+    "contactPerson",
+    "phone",
+    "email",
+    "status",
+    "createdAt",
+  ];
+  const sortBy =
+    typeof query.sortBy === "string" &&
+    allowedSortFields.includes(query.sortBy)
+      ? query.sortBy
+      : "createdAt";
+  const sortDirection: 1 | -1 = query.sortOrder === "asc" ? 1 : -1;
+  const page = Math.max(1, Number(query.page) || 1);
+  const requestedLimit = Number(query.limit);
+  const limit =
+    Number.isFinite(requestedLimit) && requestedLimit > 0
+      ? Math.min(100, Math.floor(requestedLimit))
+      : undefined;
+  const sort = { [sortBy]: sortDirection, _id: sortDirection };
+
+  const [total, allTotal, pending, verified, rejected] = await Promise.all([
+    Society.countDocuments(filter),
+    Society.countDocuments(statusFilter),
+    Society.countDocuments({ ...statusFilter, status: "PENDING" }),
+    Society.countDocuments({ ...statusFilter, status: "VERIFIED" }),
+    Society.countDocuments({ ...statusFilter, status: "REJECTED" }),
+  ]);
+  let societiesQuery = Society.find(filter).sort(sort);
+  if (limit) {
+    societiesQuery = societiesQuery.skip((page - 1) * limit).limit(limit);
+  }
+  const result = await societiesQuery;
 
   return {
-    meta: {
-      total: result.length,
-    },
+    meta: limit
+      ? {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit),
+          allTotal,
+          pending,
+          verified,
+          rejected,
+        }
+      : { total, allTotal, pending, verified, rejected },
     result,
   };
+};
+
+const getAllSocietyFromDB = async (
+  query: Record<string, unknown> = {},
+) => {
+  return getSocietyList({ isDeleted: { $ne: true } }, query);
 };
 
 const getSingleSocietyFromDB = async (id: string) => {
@@ -69,6 +140,23 @@ const updateSocietyIntoDB = async (
   id: string,
   payload: Partial<TSociety>,
 ) => {
+  if ("latitude" in payload || "longitude" in payload) {
+    const current = await Society.findOne({
+      _id: id,
+      isDeleted: { $ne: true },
+    }).select("latitude longitude");
+    if (!current) throw new AppError(httpStatus.NOT_FOUND, "Society not found");
+    const latitude =
+      payload.latitude === undefined ? current.latitude : payload.latitude;
+    const longitude =
+      payload.longitude === undefined ? current.longitude : payload.longitude;
+    if ((latitude == null) !== (longitude == null)) {
+      throw new AppError(
+        httpStatus.BAD_REQUEST,
+        "Latitude and longitude must be set or cleared together.",
+      );
+    }
+  }
   const result = await Society.findOneAndUpdate(
     { _id: id, isDeleted: { $ne: true } },
     payload,
@@ -95,12 +183,18 @@ const deleteSocietyFromDB = async (id: string) => {
 
   return result;
 };
-const getMySocietiesFromDB = async (customerId: string) => {
-  return Society.find({
-    createdBy: customerId,
-    createdByRole: "CUSTOMER",
-    isDeleted: { $ne: true },
-  }).sort({ createdAt: -1 });
+const getMySocietiesFromDB = async (
+  customerId: string,
+  query: Record<string, unknown> = {},
+) => {
+  return getSocietyList(
+    {
+      createdBy: customerId,
+      createdByRole: "CUSTOMER",
+      isDeleted: { $ne: true },
+    },
+    query,
+  );
 };
 
 const verifySocietyIntoDB = async (

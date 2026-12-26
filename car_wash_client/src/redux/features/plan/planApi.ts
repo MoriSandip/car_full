@@ -14,6 +14,7 @@ export type TPlan = {
   price: number;
   includedWashes: number;
   validityDays: number;
+  dailyWashServiceId?: string | { _id: string; name: string };
   services: string[];
   status: TPlanStatus;
   isDeleted?: boolean;
@@ -29,6 +30,7 @@ export type TPlanPayload = {
   price: number;
   includedWashes: number;
   validityDays: number;
+  dailyWashServiceId?: string;
   services: string[];
   status: TPlanStatus;
 };
@@ -36,7 +38,15 @@ export type TPlanPayload = {
 export type TPlanListResponse = {
   success: boolean;
   message: string;
-  data: TPlan[] | { result: TPlan[]; total?: number };
+  data: TPlan[] | { result: TPlan[]; total?: number; meta?: TPlanListMeta };
+  meta?: TPlanListMeta;
+};
+
+export type TPlanListMeta = {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
 };
 
 export type TPlanMutationResponse = {
@@ -49,7 +59,15 @@ const PlanApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     getPlans: builder.query<
       TPlanListResponse,
-      { search?: string; societyId?: string; status?: TPlanStatus } | void
+      {
+        search?: string;
+        societyId?: string;
+        status?: TPlanStatus;
+        page?: number;
+        limit?: number;
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
+      } | void
     >({
       query: (params) => ({
         url: "/plans",
@@ -86,6 +104,7 @@ const PlanApi = baseApi.injectEndpoints({
 
 export const {
   useGetPlansQuery,
+  useLazyGetPlansQuery,
   useGetSinglePlanQuery,
   useCreatePlanMutation,
   useUpdatePlanMutation,

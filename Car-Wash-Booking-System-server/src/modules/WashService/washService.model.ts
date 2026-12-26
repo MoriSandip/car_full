@@ -1,6 +1,7 @@
 
 import { Schema, model } from "mongoose";
 import { IWashService } from "./washService.interface";
+import { applyTenantScope } from "../../app/tenancy/tenantContext";
 
 const washServiceSchema = new Schema<IWashService>(
   {
@@ -26,6 +27,7 @@ const washServiceSchema = new Schema<IWashService>(
       required: true,
       min: 1,
     },
+    requiresWater: { type: Boolean, default: true },
     status: {
       type: String,
       enum: ["Active", "Inactive"],
@@ -41,6 +43,8 @@ const washServiceSchema = new Schema<IWashService>(
 );
 
 washServiceSchema.index({ name: 1, isDeleted: 1 });
+
+applyTenantScope(washServiceSchema);
 
 const WashService = model<IWashService>(
   "WashService",

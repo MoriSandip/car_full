@@ -16,11 +16,12 @@ import {
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import ImagePreview from "@/components/ImagePreview";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
 import { Input } from "@/components/ui/input";
 import {
   Card,
   CardContent,
-  CardHeader,
   CardTitle,
 } from "@/components/ui/card";
 import {
@@ -46,6 +47,10 @@ import {
 
 import CCarForm from "./CCarForm";
 import ListImage from "@/components/ListImage";
+import ListPagination from "@/components/ListPagination";
+import SortableTableHead from "@/components/SortableTableHead";
+import IconActionButton from "@/components/IconActionButton";
+import useServerTable from "@/components/useServerTable";
 
 import {
   useGetMyCarsQuery,
@@ -55,6 +60,7 @@ import {
   type TCar,
   type TCarPayload,
 } from "@/redux/features/car/carApi";
+import { useGetMyCompanyFeaturesQuery } from "@/redux/features/settings/settingsApi";
 
 type TFormMode = "add" | "edit" | "view";
 
@@ -185,6 +191,48 @@ const extractCars = (response: unknown): TCarItem[] => {
   return [];
 };
 
+const getCarsTotal = (response: unknown, fallback: number): number => {
+  if (!response || typeof response !== "object") return fallback;
+  const body = response as {
+    data?: { total?: number; meta?: { total?: number } };
+    meta?: { total?: number };
+  };
+  return body.data?.meta?.total ?? body.data?.total ?? body.meta?.total ?? fallback;
+};
+
+const getCarCounts = (response: unknown, cars: TCarItem[]) => {
+  const body =
+    response && typeof response === "object"
+      ? (response as {
+          data?: {
+            meta?: {
+              allTotal?: number;
+              pending?: number;
+              verified?: number;
+              rejected?: number;
+            };
+          };
+        })
+      : undefined;
+  const meta = body?.data?.meta;
+  return {
+    total:
+      meta?.allTotal ??
+      cars.length,
+    pending:
+      meta?.pending ??
+      cars.filter((car) => getVerificationStatus(car) === "PENDING").length,
+    verified:
+      meta?.verified ??
+      cars.filter((car) =>
+        ["VERIFIED", "APPROVED"].includes(getVerificationStatus(car)),
+      ).length,
+    rejected:
+      meta?.rejected ??
+      cars.filter((car) => getVerificationStatus(car) === "REJECTED").length,
+  };
+};
+
 const CCar: React.FC = () => {
   const [search, setSearch] = useState("");
   const [verificationFilter, setVerificationFilter] = useState("ALL");
@@ -192,6 +240,11 @@ const CCar: React.FC = () => {
   const [mode, setMode] = useState<TFormMode>("add");
   const [selectedCar, setSelectedCar] = useState<TCar | undefined>();
   const [carQrTarget, setCarQrTarget] = useState<TCarItem | null>(null);
+  const table = useServerTable("createdAt");
+  const { data: companyFeaturesResponse } = useGetMyCompanyFeaturesQuery();
+  const canShowCarQr =
+    companyFeaturesResponse?.data.features.customerCarQr !== false &&
+    companyFeaturesResponse?.data.features.workerCarScan !== false;
 
   const {
     data: carsResponse,
@@ -199,7 +252,15 @@ const CCar: React.FC = () => {
     isFetching,
     isError,
     refetch,
-  } = useGetMyCarsQuery();
+  } = useGetMyCarsQuery({
+    page: table.page,
+    limit: table.pageSize,
+    search: search.trim() || undefined,
+    verificationStatus:
+      verificationFilter === "ALL" ? undefined : verificationFilter,
+    sortBy: table.sortBy,
+    sortOrder: table.sortOrder,
+  });
 
   const [createCar, { isLoading: isCreating }] = useCreateCarMutation();
   const [updateCar, { isLoading: isUpdating }] = useUpdateCarMutation();
@@ -211,6 +272,7 @@ const CCar: React.FC = () => {
     () => extractCars(carsResponse),
     [carsResponse],
   );
+  const carsTotal = getCarsTotal(carsResponse, cars.length);
 
   const filteredCars = useMemo(() => {
     const keyword = search.trim().toLowerCase();
@@ -240,23 +302,7 @@ const CCar: React.FC = () => {
     });
   }, [cars, search, verificationFilter]);
 
-  const counts = useMemo(
-    () => ({
-      total: cars.length,
-      pending: cars.filter(
-        (car) => getVerificationStatus(car) === "PENDING",
-      ).length,
-      verified: cars.filter((car) =>
-        ["VERIFIED", "APPROVED"].includes(
-          getVerificationStatus(car),
-        ),
-      ).length,
-      rejected: cars.filter(
-        (car) => getVerificationStatus(car) === "REJECTED",
-      ).length,
-    }),
-    [cars],
-  );
+  const counts = getCarCounts(carsResponse, cars);
 
   const openCreateDialog = () => {
     setSelectedCar(undefined);
@@ -358,7 +404,7 @@ const CCar: React.FC = () => {
       </div>
 
       {/* Summary cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="counter-card-grid">
         <Card>
           <CardContent className="flex items-center justify-between p-5">
             <div>
@@ -402,25 +448,31 @@ const CCar: React.FC = () => {
 
       {/* Cars list */}
       <Card>
-        <CardHeader>
-          <CardTitle>My Car List</CardTitle>
-        </CardHeader>
-
         <CardContent className="space-y-4">
-          <div className="flex flex-col gap-3 md:flex-row">
+          <CollapsibleFilterPanel
+            title={<CardTitle>My Car List</CardTitle>}
+            hasActiveFilters={Boolean(search.trim()) || verificationFilter !== "ALL"}
+          >
+            <div className="flex flex-col gap-3 md:flex-row">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
               <Input
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  table.setPage(1);
+                }}
                 placeholder="Search registration, make, model, society..."
                 className="pl-9"
               />
-            </div>
+              </div>
 
             <Select
               value={verificationFilter}
-              onValueChange={setVerificationFilter}
+              onValueChange={(value) => {
+                setVerificationFilter(value);
+                table.setPage(1);
+              }}
             >
               <SelectTrigger className="w-full md:w-48">
                 <SelectValue placeholder="Verification status" />
@@ -434,6 +486,7 @@ const CCar: React.FC = () => {
               </SelectContent>
             </Select>
           </div>
+          </CollapsibleFilterPanel>
 
           {isLoading ? (
             <div className="py-12 text-center text-gray-500">
@@ -476,17 +529,54 @@ const CCar: React.FC = () => {
           ) : (
             <>
               {/* Desktop table */}
-              <div className="hidden overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm md:block">
+              <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
                 <table className="list-table">
                   <thead>
                     <tr>
                       <th className="px-4 py-3">#</th>
                       <th className="px-4 py-3">Image</th>
-                      <th className="px-4 py-3">Registration</th>
-                      <th className="px-4 py-3">Car</th>
-                      <th className="px-4 py-3">Society</th>
-                      <th className="px-4 py-3">Flat</th>
-                      <th className="px-4 py-3">Verification</th>
+                      <SortableTableHead
+                        label="Registration"
+                        sortKey="registrationNumber"
+                        activeSortKey={table.sortBy}
+                        sortDirection={table.sortOrder}
+                        onSort={table.sortByColumn}
+                      />
+                      <SortableTableHead
+                        label="Make"
+                        sortKey="make"
+                        activeSortKey={table.sortBy}
+                        sortDirection={table.sortOrder}
+                        onSort={table.sortByColumn}
+                      />
+                      <SortableTableHead
+                        label="Model"
+                        sortKey="model"
+                        activeSortKey={table.sortBy}
+                        sortDirection={table.sortOrder}
+                        onSort={table.sortByColumn}
+                      />
+                      <SortableTableHead
+                        label="Society"
+                        sortKey="societyId"
+                        activeSortKey={table.sortBy}
+                        sortDirection={table.sortOrder}
+                        onSort={table.sortByColumn}
+                      />
+                      <SortableTableHead
+                        label="Flat"
+                        sortKey="flatId"
+                        activeSortKey={table.sortBy}
+                        sortDirection={table.sortOrder}
+                        onSort={table.sortByColumn}
+                      />
+                      <SortableTableHead
+                        label="Verification"
+                        sortKey="verificationStatus"
+                        activeSortKey={table.sortBy}
+                        sortDirection={table.sortOrder}
+                        onSort={table.sortByColumn}
+                      />
                       <th className="px-4 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
@@ -497,7 +587,9 @@ const CCar: React.FC = () => {
                         key={car._id || car.id || car.registrationNumber}
                         className="border-t hover:bg-gray-50"
                       >
-                        <td className="px-4 py-3">{index + 1}</td>
+                        <td className="px-4 py-3">
+                          {(table.page - 1) * table.pageSize + index + 1}
+                        </td>
                         <td className="px-4 py-3">
                           <ListImage
                             source={car.imageUrl}
@@ -510,11 +602,9 @@ const CCar: React.FC = () => {
                           {car.registrationNumber || "-"}
                         </td>
 
-                        <td className="px-4 py-3">
-                          {[car.make, car.model]
-                            .filter(Boolean)
-                            .join(" ") || "-"}
-                        </td>
+                        <td className="px-4 py-3">{car.make || "-"}</td>
+
+                        <td className="px-4 py-3">{car.model || "-"}</td>
 
                         <td className="px-4 py-3">
                           {getName(car.societyId)}
@@ -529,22 +619,30 @@ const CCar: React.FC = () => {
                         </td>
 
                         <td className="px-4 py-3 text-right">
+                          {canShowCarQr && ["VERIFIED", "APPROVED"].includes(
+                            getVerificationStatus(car),
+                          ) ? (
+                            <IconActionButton
+                              label={`Show QR code for ${car.registrationNumber || "car"}`}
+                              onClick={() => setCarQrTarget(car)}
+                            >
+                              <QrCode className="h-4 w-4" />
+                            </IconActionButton>
+                          ) : null}
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                title="More actions"
+                                aria-label={`More actions for ${car.registrationNumber || "car"}`}
+                              >
                                 <MoreHorizontal className="h-4 w-4" />
                               </Button>
                             </DropdownMenuTrigger>
 
                             <DropdownMenuContent align="end">
-                              {getVerificationStatus(car) === "VERIFIED" ? (
-                                <DropdownMenuItem
-                                  onClick={() => setCarQrTarget(car)}
-                                >
-                                  <QrCode className="mr-2 h-4 w-4" />
-                                  Show car QR
-                                </DropdownMenuItem>
-                              ) : null}
                               <DropdownMenuItem
                                 onClick={() => openViewDialog(car)}
                               >
@@ -571,78 +669,15 @@ const CCar: React.FC = () => {
                 </table>
               </div>
 
-              {/* Mobile cards */}
-              <div className="grid gap-3 md:hidden">
-                {filteredCars.map((car) => (
-                  <div
-                    key={car._id || car.id || car.registrationNumber}
-                    className="rounded-lg border p-4"
-                  >
-                    <ListImage
-                      source={car.imageUrl}
-                      alt={`${car.registrationNumber || "Car"} image`}
-                      className="mb-3 h-40 w-full"
-                    />
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="font-semibold">
-                          {car.registrationNumber || "No registration"}
-                        </p>
-
-                        <p className="mt-1 text-sm text-gray-500">
-                          {[car.make, car.model]
-                            .filter(Boolean)
-                            .join(" ") || "Car details"}
-                        </p>
-                      </div>
-
-                      {renderStatus(car)}
-                    </div>
-
-                    <p className="mt-3 text-sm text-gray-600">
-                      Society: {getName(car.societyId)}
-                    </p>
-
-                    <p className="text-sm text-gray-600">
-                      Flat: {getName(car.flatId)}
-                    </p>
-
-                    <div className="mt-4 flex gap-2">
-                      {getVerificationStatus(car) === "VERIFIED" ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setCarQrTarget(car)}
-                        >
-                          <QrCode className="mr-1 h-4 w-4" />
-                          Show QR
-                        </Button>
-                      ) : null}
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => openViewDialog(car)}
-                      >
-                        <Eye className="mr-1 h-4 w-4" />
-                        View
-                      </Button>
-
-                      {!["VERIFIED", "APPROVED"].includes(
-                        getVerificationStatus(car),
-                      ) && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => openEditDialog(car)}
-                        >
-                          <Pencil className="mr-1 h-4 w-4" />
-                          Edit
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <ListPagination
+                page={table.page}
+                totalPages={Math.max(1, Math.ceil(carsTotal / table.pageSize))}
+                totalItems={carsTotal}
+                pageSize={table.pageSize}
+                isLoading={isFetching}
+                itemLabel="cars"
+                onPageChange={table.setPage}
+              />
             </>
           )}
         </CardContent>
@@ -704,7 +739,7 @@ const CCar: React.FC = () => {
             </div>
           ) : (
             <div className="flex flex-col items-center gap-3">
-              <img
+              <ImagePreview
                 src={carQrQuery.data.data.qrCodeImage}
                 alt={`Verification QR for ${carQrQuery.data.data.registrationNumber}`}
                 className="h-64 w-64 rounded-md border bg-white p-2"

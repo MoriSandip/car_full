@@ -75,7 +75,7 @@ const CardDetailsPage = ({ bookings }: { bookings: TBooking[] }) => {
           <div className="flex justify-end">
             <Button
               onClick={handelPayment}
-              className="bg-black text-gray-100 hover:bg-gray-600"
+              className="bg-black text-white hover:bg-gray-800"
             >
               {isLoading ? "Loading..." : "Checkout"}
             </Button>

@@ -10,10 +10,17 @@ const societyFields = {
   phone: z.string().optional(),
   email: z.union([z.string().email("Invalid email"), z.literal("")]).optional(),
   description: z.string().optional(),
+  latitude: z.number().min(-90).max(90).nullable().optional(),
+  longitude: z.number().min(-180).max(180).nullable().optional(),
 };
 
 const createSocietySchema = z.object({
-  body: z.object(societyFields),
+  body: z.object(societyFields).refine(
+    ({ latitude, longitude }) =>
+      (latitude == null && longitude == null) ||
+      (latitude != null && longitude != null),
+    { message: "Latitude and longitude must be provided together." },
+  ),
 });
 
 const updateSocietySchema = z.object({
@@ -27,6 +34,8 @@ const updateSocietySchema = z.object({
     phone: societyFields.phone,
     email: societyFields.email,
     description: societyFields.description,
+    latitude: societyFields.latitude,
+    longitude: societyFields.longitude,
   }),
 });
 

@@ -38,10 +38,21 @@ const updateItem = catchAsync(async (req: Request, res: Response) => {
   respond(res, result, "Inventory item updated.");
 });
 
-const listSuppliers = catchAsync(async (_req: Request, res: Response) => {
+const listSuppliers = catchAsync(async (req: Request, res: Response) => {
+  const limit = req.query.limit ? Number(req.query.limit) : undefined;
   respond(
     res,
-    await InventoryService.getSuppliers(),
+    await InventoryService.getSuppliers({
+      page: req.query.page ? Number(req.query.page) : undefined,
+      limit,
+      sortBy: req.query.sortBy ? String(req.query.sortBy) : undefined,
+      sortOrder:
+        req.query.sortOrder === "asc"
+          ? "asc"
+          : req.query.sortOrder === "desc"
+            ? "desc"
+            : undefined,
+    }),
     "Inventory suppliers retrieved.",
   );
 });
@@ -57,7 +68,18 @@ const updateSupplier = catchAsync(async (req: Request, res: Response) => {
 });
 
 const getStock = catchAsync(async (req: Request, res: Response) => {
-  const result = await InventoryService.getStock(String(req.query.societyId));
+  const result = await InventoryService.getStock(String(req.query.societyId), {
+    search: req.query.search ? String(req.query.search) : undefined,
+    page: req.query.page ? Number(req.query.page) : undefined,
+    limit: req.query.limit ? Number(req.query.limit) : undefined,
+    sortBy: req.query.sortBy ? String(req.query.sortBy) : undefined,
+    sortOrder:
+      req.query.sortOrder === "asc"
+        ? "asc"
+        : req.query.sortOrder === "desc"
+          ? "desc"
+          : undefined,
+  });
   respond(res, result, "Society stock retrieved.");
 });
 
@@ -72,6 +94,8 @@ const getLedger = catchAsync(async (req: Request, res: Response) => {
     itemId: req.query.itemId ? String(req.query.itemId) : undefined,
     page: Number(req.query.page) || 1,
     limit: Number(req.query.limit) || 50,
+    sortBy: req.query.sortBy ? String(req.query.sortBy) : undefined,
+    sortOrder: req.query.sortOrder === "asc" ? "asc" : "desc",
   });
   respond(res, result, "Inventory ledger retrieved.");
 });
@@ -82,6 +106,8 @@ const listPurchaseOrders = catchAsync(async (req: Request, res: Response) => {
     status: req.query.status ? String(req.query.status) : undefined,
     page: Number(req.query.page) || 1,
     limit: Number(req.query.limit) || 20,
+    sortBy: req.query.sortBy ? String(req.query.sortBy) : undefined,
+    sortOrder: req.query.sortOrder === "asc" ? "asc" : "desc",
   });
   respond(res, result, "Purchase orders retrieved.");
 });

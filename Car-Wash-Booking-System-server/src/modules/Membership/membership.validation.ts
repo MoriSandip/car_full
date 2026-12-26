@@ -51,6 +51,9 @@ export const customerMembershipPurchaseValidationSchema = z.object({
       planId: objectId,
       offerId: objectId.optional(),
       startDate: z.coerce.date().optional(),
+      couponCode: z.string().trim().max(30).optional(),
+      referralCode: z.string().trim().max(30).optional(),
+      paymentMethod: z.enum(["Stripe", "Cash"]).optional(),
     })
     .strict(),
 });
@@ -96,6 +99,21 @@ export const membershipListQueryValidationSchema = z.object({
       planId: objectId.optional(),
       page: z.coerce.number().int().min(1).optional(),
       limit: z.coerce.number().int().min(1).max(100).optional(),
+      sortBy: z.enum([
+        "society",
+        "flat",
+        "car",
+        "plan",
+        "offer",
+        "startDate",
+        "endDate",
+        "completedWashes",
+        "scheduledWashes",
+        "amount",
+        "paymentStatus",
+        "status",
+      ]).optional(),
+      sortOrder: z.enum(["asc", "desc"]).optional(),
     })
     .default({}),
 });

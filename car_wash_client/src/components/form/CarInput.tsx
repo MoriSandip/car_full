@@ -1,3 +1,4 @@
+import type { InputHTMLAttributes } from "react";
 import {
   FormControl,
   FormField,
@@ -6,6 +7,7 @@ import {
   FormMessage,
 } from "../ui/form";
 import { Input } from "../ui/input";
+import { isDecimalInput } from "@/utils/decimalInput";
 type TInputProps = {
   type: string;
   name: string;
@@ -13,6 +15,7 @@ type TInputProps = {
   label?: string;
   disabled?: boolean;
   className?: string;
+  inputMode?: InputHTMLAttributes<HTMLInputElement>["inputMode"];
 };
 const CarInput = ({
   type,
@@ -21,6 +24,7 @@ const CarInput = ({
   disabled,
   placeholder,
   className = "",
+  inputMode,
 }: TInputProps) => {
   return (
     <FormField
@@ -32,6 +36,17 @@ const CarInput = ({
             <Input
               {...field}
               type={type}
+              inputMode={inputMode}
+              pattern={
+                name === "price"
+                  ? "(?:[0-9]+(?:\\.[0-9]{1,2})?|\\.[0-9]{1,2})"
+                  : undefined
+              }
+              onChange={(event) => {
+                if (name !== "price" || isDecimalInput(event.target.value)) {
+                  field.onChange(event);
+                }
+              }}
               id={name}
               required
               disabled={disabled}
@@ -45,5 +60,4 @@ const CarInput = ({
     />
   );
 };
-
 export default CarInput;

@@ -17,6 +17,10 @@ export type ReportSummary = {
   collectedRevenue: number;
   refundedAmount: number;
   successfulPayments: number;
+  walletRechargeAmount: number;
+  walletRechargeCount: number;
+  walletBookingAmount: number;
+  walletBookingCount: number;
 };
 
 export type ReportAnalytics = {
@@ -24,6 +28,7 @@ export type ReportAnalytics = {
   summary: ReportSummary;
   dailyBookings: { date: string; bookings: number; completed: number }[];
   dailyRevenue: { date: string; amount: number; transactions: number }[];
+  dailyWalletRecharges: { date: string; amount: number; transactions: number }[];
   servicePerformance: {
     service: string;
     bookings: number;
@@ -94,7 +99,12 @@ export const reportApi = baseApi.injectEndpoints({
     }),
     getReportBookings: builder.query<
       ApiResponse<ReportBookingsPage>,
-      ReportFilters & { page: number; limit: number }
+      ReportFilters & {
+        page: number;
+        limit: number;
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
+      }
     >({
       query: (params) => ({ url: "/reports/bookings", params }),
       providesTags: ["Reports"],

@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Loader2, UserRound, Mail, Phone, MapPin, Lock } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Loader2, UserRound, Mail, Phone, MapPin, Lock, Building2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import ImagePreview from "@/components/ImagePreview";
 import {
   Card,
   CardContent,
@@ -13,14 +14,23 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useRegisterCustomerMutation } from "@/redux/features/customer/customerApi";
- 
+import {
+  useGetPublicCompaniesQuery,
+  useGetPublicCompanyBrandingQuery,
+  useRegisterCustomerMutation,
+} from "@/redux/features/customer/customerApi";
+import { MAX_IMAGE_UPLOAD_SIZE_BYTES } from "@/utils/imageLimits";
+
 const CustomerRegister: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [registerCustomer, { isLoading }] = useRegisterCustomerMutation();
+  const companiesQuery = useGetPublicCompaniesQuery();
+  const profileImageInputRef = useRef<HTMLInputElement>(null);
 
   const [formData, setFormData] = useState({
     name: "",
+    companyId: new URLSearchParams(location.search).get("companyId") || "",
     email: "",
     phone: "",
     address: "",
@@ -29,6 +39,10 @@ const CustomerRegister: React.FC = () => {
   });
   const [profileImage, setProfileImage] = useState<File | null>(null);
   const [profilePreview, setProfilePreview] = useState("");
+  const brandingQuery = useGetPublicCompanyBrandingQuery(formData.companyId, {
+    skip: !formData.companyId,
+  });
+  const companyBranding = brandingQuery.data?.data;
 
   useEffect(() => {
     if (!profileImage) {
@@ -40,13 +54,41 @@ const CustomerRegister: React.FC = () => {
     return () => URL.revokeObjectURL(previewUrl);
   }, [profileImage]);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
+  ) => {
     const { name, value } = e.target;
 
     setFormData((prev) => ({
       ...prev,
       [name]: value,
     }));
+  };
+
+  const handleProfileImageChange = (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.target.files?.[0] ?? null;
+    if (
+      file &&
+      (!["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
+        file.size === 0 ||
+        file.size > MAX_IMAGE_UPLOAD_SIZE_BYTES)
+    ) {
+      toast.error("Choose a JPEG, PNG, or WebP profile photo up to 5 MB.");
+      event.currentTarget.value = "";
+      setProfileImage(null);
+      return;
+    }
+
+    setProfileImage(file);
+  };
+
+  const removeProfileImage = () => {
+    setProfileImage(null);
+    if (profileImageInputRef.current) {
+      profileImageInputRef.current.value = "";
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -64,7 +106,8 @@ const CustomerRegister: React.FC = () => {
     if (
       profileImage &&
       (!["image/jpeg", "image/png", "image/webp"].includes(profileImage.type) ||
-        profileImage.size > 5 * 1024 * 1024)
+        profileImage.size === 0 ||
+        profileImage.size > MAX_IMAGE_UPLOAD_SIZE_BYTES)
     ) {
       toast.error("Choose a JPEG, PNG, or WebP profile photo up to 5 MB.");
       return;
@@ -90,6 +133,7 @@ const CustomerRegister: React.FC = () => {
       }
       const response = await registerCustomer({
         name: formData.name.trim(),
+        companyId: formData.companyId,
         email: formData.email.trim().toLowerCase(),
         phone: formData.phone.trim(),
         address: formData.address.trim(),
@@ -99,10 +143,18 @@ const CustomerRegister: React.FC = () => {
 
       toast.success(response?.message || "Registration successful");
       navigate("/customer/login", { replace: true });
-    } catch (error: any) {
-      toast.error(
-        error?.data?.message || "Customer registration failed"
-      );
+    } catch (error: unknown) {
+      const message =
+        typeof error === "object" &&
+        error !== null &&
+        "data" in error &&
+        typeof error.data === "object" &&
+        error.data !== null &&
+        "message" in error.data &&
+        typeof error.data.message === "string"
+          ? error.data.message
+          : "Customer registration failed";
+      toast.error(message);
     }
   };
 
@@ -110,8 +162,8 @@ const CustomerRegister: React.FC = () => {
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
       <Card className="w-full max-w-lg border-slate-200 shadow-lg">
         <CardHeader className="space-y-2 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-sky-100">
-            <UserRound className="h-7 w-7 text-sky-700" />
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10">
+            <UserRound className="h-7 w-7 text-primary" />
           </div>
 
           <CardTitle className="text-2xl font-bold text-slate-900">
@@ -140,6 +192,66 @@ const CustomerRegister: React.FC = () => {
                   autoComplete="name"
                 />
               </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="companyId">Car wash company</Label>
+              <div className="relative">
+                <Building2 className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                <select
+                  id="companyId"
+                  name="companyId"
+                  value={formData.companyId}
+                  onChange={handleChange}
+                  className="h-10 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm"
+                  required
+                  disabled={companiesQuery.isLoading}
+                >
+                  <option value="">
+                    {companiesQuery.isLoading
+                      ? "Loading companies..."
+                      : "Select your car wash company"}
+                  </option>
+                  {(companiesQuery.data?.data ?? []).map((company) => (
+                    <option key={company._id} value={company._id}>
+                      {company.name}{company.city ? ` - ${company.city}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {companiesQuery.isError ? (
+                <p className="text-sm text-red-600">
+                  Companies could not be loaded. Please refresh and try again.
+                </p>
+              ) : null}
+              {companyBranding ? (
+                <div className="flex items-center gap-3 rounded-md border border-slate-200 bg-white p-3">
+                  {companyBranding.branding.logoUrl ? (
+                    <ImagePreview
+                      src={companyBranding.branding.logoUrl}
+                      alt={`${companyBranding.companyName} logo`}
+                      className="h-10 w-10 rounded object-contain"
+                    />
+                  ) : null}
+                  <div>
+                    <p className="font-medium text-slate-800">
+                      {companyBranding.branding.appName || companyBranding.companyName}
+                    </p>
+                    {companyBranding.branding.supportEmail ||
+                    companyBranding.branding.supportPhone ? (
+                      <p className="text-xs text-slate-500">
+                        Support:{" "}
+                        {[
+                          companyBranding.branding.supportEmail,
+                          companyBranding.branding.supportPhone,
+                        ]
+                          .filter(Boolean)
+                          .join(" / ")}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
             </div>
 
             <div className="space-y-2">
@@ -201,17 +313,37 @@ const CustomerRegister: React.FC = () => {
                 id="profileImage"
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                onChange={(event) =>
-                  setProfileImage(event.target.files?.[0] ?? null)
-                }
+                ref={profileImageInputRef}
+                onChange={handleProfileImageChange}
               />
               {profilePreview ? (
-                <img
-                  src={profilePreview}
-                  alt="Selected profile preview"
-                  className="h-20 w-20 rounded-full object-cover"
-                />
+                <div className="flex items-center gap-3">
+                  <ImagePreview
+                    src={profilePreview}
+                    alt="Selected profile preview"
+                    className="h-20 w-20 rounded-full object-cover"
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm text-slate-600">
+                      {profileImage?.name}
+                    </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={removeProfileImage}
+                      aria-label="Remove selected profile photo"
+                      className="mt-1"
+                    >
+                      <X className="mr-1 h-4 w-4" />
+                      Remove photo
+                    </Button>
+                  </div>
+                </div>
               ) : null}
+              <p className="text-xs text-slate-500">
+                JPEG, PNG, or WebP. Maximum file size: 5 MB.
+              </p>
             </div>
 
             <div className="space-y-2">
@@ -255,7 +387,7 @@ const CustomerRegister: React.FC = () => {
             <Button
               type="submit"
               disabled={isLoading}
-              className="w-full bg-sky-600 hover:bg-sky-700"
+              className="w-full bg-primary hover:bg-primary/90"
             >
               {isLoading ? (
                 <>
@@ -272,7 +404,7 @@ const CustomerRegister: React.FC = () => {
             Already have an account?{" "}
             <Link
               to="/customer/login"
-              className="font-semibold text-sky-700 hover:underline"
+              className="font-semibold text-primary hover:underline"
             >
               Customer Login
             </Link>

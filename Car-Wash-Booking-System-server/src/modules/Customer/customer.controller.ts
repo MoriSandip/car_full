@@ -4,9 +4,20 @@
  import sendResponse from '../../app/utils/sendResponse';
  import jwt from 'jsonwebtoken';
  import config from '../../app/config';
+ import { getPublicApiOrigin } from '../../app/utils/imageStorage';
 
 const registerCustomer = catchAsync(async (req, res) => {
-  const customer = await CustomerServices.registerCustomerIntoDB(req.body);
+   const customer = await CustomerServices.registerCustomerIntoDB(
+     req.body,
+     getPublicApiOrigin(req),
+   );
+  req.activityActor = {
+    id: String(customer._id),
+    name: customer.name,
+    email: customer.email,
+    role: 'CUSTOMER',
+    companyId: String(customer.companyId ?? ''),
+  };
 
   sendResponse(res, {
     success: true,
@@ -17,16 +28,28 @@ const registerCustomer = catchAsync(async (req, res) => {
 });
 
 const customerLogin = catchAsync(async (req, res) => {
+  req.activityActor = {
+    email: String(req.body.email ?? ''),
+    role: 'CUSTOMER',
+  };
   const { customer, customerData } =
     await CustomerServices.customerLoginFromDB(req.body.email, req.body.password);
+  req.activityActor = {
+    id: String(customer._id),
+    name: customer.name,
+    email: customer.email,
+    role: 'CUSTOMER',
+    companyId: String(customer.companyId ?? ''),
+  };
   const accessToken = jwt.sign(
     {
       sub: String(customer._id),
       role: 'CUSTOMER',
       email: customer.email,
+      sessionVersion: Number(customer.sessionVersion ?? 0),
     },
     config.jwt_access_secret as string,
-    { expiresIn: config.jwt_access_expires_in || '1d' },
+    { expiresIn: '1d' },
   );
 
   sendResponse(res, {
@@ -59,8 +82,33 @@ const getMyProfile = catchAsync(async (req, res) => {
   });
 });
 
+const updateMyProfile = catchAsync(async (req, res) => {
+  const customerId = String(req.user?.sub ?? '');
+  if (!customerId) {
+    const error = new Error('Customer authentication required') as Error & {
+      statusCode?: number;
+    };
+    error.statusCode = httpStatus.UNAUTHORIZED;
+    throw error;
+  }
+
+  const customer = await CustomerServices.updateMyCustomerProfile(
+    customerId,
+    req.body,
+  );
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: 'Customer profile updated successfully',
+    data: customer,
+  });
+});
+
 const createCustomer = catchAsync(async (req, res) => {
-  const customer = await CustomerServices.registerCustomerIntoDB(req.body);
+  const customer = await CustomerServices.registerCustomerIntoDB(
+    req.body,
+    getPublicApiOrigin(req),
+  );
   sendResponse(res, {
     success: true,
     statusCode: httpStatus.CREATED,
@@ -69,8 +117,8 @@ const createCustomer = catchAsync(async (req, res) => {
   });
 });
 
-const getAllCustomers = catchAsync(async (_req, res) => {
-  const customers = await CustomerServices.getAllCustomersFromDB();
+const getAllCustomers = catchAsync(async (req, res) => {
+  const customers = await CustomerServices.getAllCustomersFromDB(req.query);
   sendResponse(res, {
     success: true,
     statusCode: httpStatus.OK,
@@ -116,6 +164,7 @@ export const CustomerControllers = {
   registerCustomer,
   customerLogin,
   getMyProfile,
+  updateMyProfile,
   createCustomer,
   getAllCustomers,
   getSingleCustomer,

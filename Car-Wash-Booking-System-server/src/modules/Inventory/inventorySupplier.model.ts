@@ -1,4 +1,5 @@
 import { model, Schema } from "mongoose";
+import { applyTenantScope } from "../../app/tenancy/tenantContext";
 
 const inventorySupplierSchema = new Schema(
   {
@@ -14,6 +15,8 @@ const inventorySupplierSchema = new Schema(
 );
 
 inventorySupplierSchema.index({ name: 1, isDeleted: 1 });
+
+applyTenantScope(inventorySupplierSchema);
 
 export const InventorySupplier = model(
   "InventorySupplier",

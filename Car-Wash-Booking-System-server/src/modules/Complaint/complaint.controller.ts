@@ -1,12 +1,14 @@
 import httpStatus from "http-status";
 import catchAsync from "../../app/utils/catchAsync";
 import sendResponse from "../../app/utils/sendResponse";
+import { getPublicApiOrigin } from "../../app/utils/imageStorage";
 import { ComplaintService } from "./complaint.service";
 
 const createCustomerComplaint = catchAsync(async (req, res) => {
   const ticket = await ComplaintService.createCustomerComplaint(
     String(req.user?.sub ?? ""),
     req.body,
+    req.body.evidence?.length ? getPublicApiOrigin(req) : undefined,
   );
   sendResponse(res, {
     success: true,
@@ -43,6 +45,19 @@ const getCustomerComplaint = catchAsync(async (req, res) => {
     success: true,
     statusCode: httpStatus.OK,
     message: "Support ticket retrieved.",
+    data: ticket,
+  });
+});
+
+const markCustomerComplaintViewed = catchAsync(async (req, res) => {
+  const ticket = await ComplaintService.markCustomerComplaintViewed(
+    String(req.user?.sub ?? ""),
+    req.params.id,
+  );
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Support ticket marked as viewed.",
     data: ticket,
   });
 });
@@ -94,6 +109,16 @@ const getAdminComplaint = catchAsync(async (req, res) => {
   });
 });
 
+const markAdminComplaintViewed = catchAsync(async (req, res) => {
+  const ticket = await ComplaintService.markAdminComplaintViewed(req.params.id);
+  sendResponse(res, {
+    success: true,
+    statusCode: httpStatus.OK,
+    message: "Support ticket marked as viewed.",
+    data: ticket,
+  });
+});
+
 const replyAsAdmin = catchAsync(async (req, res) => {
   const ticket = await ComplaintService.replyAsAdmin(
     String(req.user?.sub ?? ""),
@@ -110,6 +135,7 @@ const replyAsAdmin = catchAsync(async (req, res) => {
 
 const updateAdminComplaint = catchAsync(async (req, res) => {
   const ticket = await ComplaintService.updateAdminComplaint(
+    String(req.user?.sub ?? ""),
     req.params.id,
     req.body,
   );
@@ -125,9 +151,11 @@ export const ComplaintController = {
   createCustomerComplaint,
   getCustomerComplaints,
   getCustomerComplaint,
+  markCustomerComplaintViewed,
   replyAsCustomer,
   getAdminComplaints,
   getAdminComplaint,
+  markAdminComplaintViewed,
   replyAsAdmin,
   updateAdminComplaint,
 };

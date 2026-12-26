@@ -4,14 +4,24 @@ import {
   useCreateMembershipMutation,
   useDeleteMembershipMutation,
   useGetMembershipsQuery,
+  useGetMembershipStatsQuery,
+  useLazyGetMembershipsQuery,
   useUpdateMembershipMutation,
   type TMembership,
   type TMembershipPayload,
 } from "@/redux/features/membership/membershipApi";
+import {
+  useGetSocietiesQuery,
+  type TSociety,
+} from "@/redux/features/society/societyApi";
+import { getApiList } from "@/utils/getApiList";
 
 import MembershipForm from "./MembershipForm";
 import { useRecordOfflineMembershipPaymentMutation } from "@/redux/features/payment/transactionsApi";
 import { toast } from "sonner";
+import useServerTable from "@/components/useServerTable";
+import ListPagination from "@/components/ListPagination";
+import IconActionButton from "@/components/IconActionButton";
 
 import {
   Card,
@@ -20,16 +30,12 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { CompanyFeatureGate } from "@/components/layout/CompanyFeatureGate";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
+import RequestSoftDeleteAction from "@/components/layout/RequestSoftDeleteAction";
 import { Input } from "@/components/ui/input";
 
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 
 import {
   Dialog,
@@ -56,13 +62,13 @@ import {
   Pencil,
   Plus,
   Search,
-  Trash2,
   Users,
+  CreditCard,
 } from "lucide-react";
 
 type TMode = "add" | "edit" | "view";
 
-const getId = (value: any): string => {
+const getId = (value: unknown): string => {
   if (value == null) return "";
 
   if (typeof value === "string" || typeof value === "number") {
@@ -70,18 +76,24 @@ const getId = (value: any): string => {
   }
 
   if (typeof value === "object") {
-    const id = value._id ?? value.id ?? value.$oid;
+    const record = value as Record<string, unknown>;
+    const id = record._id ?? record.id ?? record.$oid;
     return id == null || id === value ? "" : getId(id);
   }
 
   return "";
 };
 
-const getMemberships = (response: any): TMembership[] => {
-  if (Array.isArray(response?.data)) return response.data;
-  if (Array.isArray(response?.data?.data)) return response.data.data;
-  if (Array.isArray(response?.data?.result)) return response.data.result;
-  if (Array.isArray(response?.result)) return response.result;
+const getMemberships = (response: unknown): TMembership[] => {
+  if (!response || typeof response !== "object") return [];
+  const record = response as Record<string, unknown>;
+  const data = record.data as Record<string, unknown> | TMembership[] | undefined;
+  if (Array.isArray(data)) return data;
+  if (data && typeof data === "object") {
+    if (Array.isArray(data.data)) return data.data as TMembership[];
+    if (Array.isArray(data.result)) return data.result as TMembership[];
+  }
+  if (Array.isArray(record.result)) return record.result as TMembership[];
   return [];
 };
 
@@ -139,10 +151,14 @@ const getOfferName = (membership: TMembership) => {
   return offer?.title || "—";
 };
 
-const getErrorMessage = (error: any): string =>
-  error?.data?.message ||
-  error?.message ||
+const getErrorMessage = (error: unknown): string => {
+  const record = error && typeof error === "object"
+    ? error as { data?: { message?: string }; message?: string }
+    : undefined;
+  return record?.data?.message ||
+  record?.message ||
   "Something went wrong.";
+};
 
 const formatDate = (value?: string) => {
   if (!value) return "—";
@@ -189,6 +205,8 @@ const paymentClass = (status: string) => {
 };
 
 const Membership: React.FC = () => {
+  const { page, setPage, sortBy, sortOrder, pageSize } =
+    useServerTable("startDate");
   const [searchTerm, setSearchTerm] = useState("");
   const [societyFilter, setSocietyFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -211,7 +229,22 @@ const Membership: React.FC = () => {
     isFetching,
     isError,
     refetch,
-  } = useGetMembershipsQuery({});
+  } = useGetMembershipsQuery({
+    search: searchTerm.trim() || undefined,
+    societyId: societyFilter === "all" ? undefined : societyFilter,
+    status: statusFilter === "all" ? undefined : statusFilter as TMembership["status"],
+    paymentStatus: paymentFilter === "all" ? undefined : paymentFilter as TMembership["paymentStatus"],
+    page,
+    limit: pageSize,
+    sortBy,
+    sortOrder,
+  });
+  const { data: membershipStats } = useGetMembershipStatsQuery();
+  const [getMembershipsPage] = useLazyGetMembershipsQuery();
+  const {
+    data: societyResponse,
+    isError: societiesError,
+  } = useGetSocietiesQuery();
 
   const [createMembership, { isLoading: isCreating }] =
     useCreateMembershipMutation();
@@ -251,21 +284,10 @@ const Membership: React.FC = () => {
     [membershipResponse]
   );
 
-  const societyOptions = useMemo(() => {
-    const unique = new Map<string, any>();
-
-    memberships.forEach((membership) => {
-      const society = membership.societyId;
-
-      if (society && typeof society === "object") {
-        const id = getId(society);
-
-        if (id) unique.set(id, society);
-      }
-    });
-
-    return Array.from(unique.values());
-  }, [memberships]);
+  const societyOptions = useMemo(
+    () => getApiList<TSociety>(societyResponse),
+    [societyResponse],
+  );
 
   const filteredMemberships = useMemo(() => {
     const search = searchTerm.trim().toLowerCase();
@@ -314,6 +336,78 @@ const Membership: React.FC = () => {
     paymentFilter,
   ]);
 
+  const membershipRangeCards = useMemo(() => {
+    const sorted = [...filteredMemberships].sort((left, right) => {
+      const society = getSocietyName(left).localeCompare(getSocietyName(right));
+      if (society) return society;
+      const car = getCarName(left).localeCompare(getCarName(right));
+      if (car) return car;
+      return left.startDate.localeCompare(right.startDate);
+    });
+
+    type MembershipRange = {
+      key: string;
+      startDate: string;
+      endDate: string;
+      memberships: TMembership[];
+      membership: TMembership;
+    };
+    const cards: MembershipRange[] = [];
+
+    sorted.forEach((membership) => {
+      const identity = [
+        getId(membership.societyId),
+        getId(membership.flatId),
+        getId(membership.carId),
+        getPlanName(membership),
+      ].join("|");
+
+      const card = cards.find((item) => {
+        const latest = item.memberships[item.memberships.length - 1];
+        const latestEndDate = String(latest.endDate ?? "").slice(0, 10);
+        const latestNextDay = new Date(`${latestEndDate}T00:00:00Z`);
+        if (
+          !latestEndDate ||
+          Number.isNaN(latestNextDay.getTime())
+        ) {
+          return false;
+        }
+        latestNextDay.setUTCDate(latestNextDay.getUTCDate() + 1);
+        const nextDate = `${latestNextDay.getUTCFullYear()}-${String(
+          latestNextDay.getUTCMonth() + 1,
+        ).padStart(2, "0")}-${String(latestNextDay.getUTCDate()).padStart(
+          2,
+          "0",
+        )}`;
+        return (
+          item.key === identity &&
+          latest.status === membership.status &&
+          latest.paymentStatus === membership.paymentStatus &&
+          (membership.startDate === nextDate ||
+            membership.startDate === latest.startDate)
+        );
+      });
+
+      if (!card) {
+        cards.push({
+          key: identity,
+          startDate: membership.startDate,
+          endDate: membership.endDate,
+          memberships: [membership],
+          membership,
+        });
+      } else {
+        card.endDate =
+          membership.endDate > card.endDate
+            ? membership.endDate
+            : card.endDate;
+        card.memberships.push(membership);
+      }
+    });
+
+    return cards;
+  }, [filteredMemberships]);
+
   const openAddForm = () => {
     setSelectedMembership(null);
     setMode("add");
@@ -350,7 +444,7 @@ const Membership: React.FC = () => {
 
       setFormOpen(false);
       setSelectedMembership(null);
-    } catch (error: any) {
+    } catch (error: unknown) {
       const message = getErrorMessage(error);
       setActionError(message);
       throw error;
@@ -367,12 +461,36 @@ const Membership: React.FC = () => {
 
       setDeleteOpen(false);
       setSelectedMembership(null);
-    } catch (error: any) {
+    } catch (error: unknown) {
       setActionError(getErrorMessage(error));
     }
   };
 
-  const exportCSV = () => {
+  const exportCSV = async () => {
+    const allMemberships: TMembership[] = [];
+    let exportPage = 1;
+    let totalPages = 1;
+    try {
+      do {
+        const response = await getMembershipsPage({
+          search: searchTerm.trim() || undefined,
+          societyId: societyFilter === "all" ? undefined : societyFilter,
+          status: statusFilter === "all" ? undefined : statusFilter as TMembership["status"],
+          paymentStatus: paymentFilter === "all" ? undefined : paymentFilter as TMembership["paymentStatus"],
+          page: exportPage,
+          limit: pageSize,
+          sortBy,
+          sortOrder,
+        }).unwrap();
+        allMemberships.push(...response.data);
+        totalPages = response.meta?.totalPages ?? 1;
+        exportPage += 1;
+      } while (exportPage <= totalPages);
+    } catch {
+      toast.error("Memberships could not be exported.");
+      return;
+    }
+
     const headers = [
       "Society",
       "Flat",
@@ -387,7 +505,7 @@ const Membership: React.FC = () => {
       "Remarks",
     ];
 
-    const rows = filteredMemberships.map((membership) => [
+    const rows = allMemberships.map((membership) => [
       getSocietyName(membership),
       getFlatName(membership),
       getCarName(membership),
@@ -444,36 +562,41 @@ const Membership: React.FC = () => {
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">
-            Membership Management
+            Customer Memberships
           </h1>
           <p className="text-sm text-muted-foreground">
-            Manage car wash memberships, plans, validity and payments.
+            Manage customer plan purchases, payments and wash balances. Configure
+            the plans customers can buy under Membership Plans &amp; Pricing.
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={exportCSV}>
-            <Download className="mr-2 h-4 w-4" />
-            Export CSV
-          </Button>
+          <CompanyFeatureGate feature="dataImportExport">
+            <Button variant="outline" onClick={exportCSV}>
+              <Download className="mr-2 h-4 w-4" />
+              Export CSV
+            </Button>
+          </CompanyFeatureGate>
 
-          <Button onClick={openAddForm}>
-            <Plus className="mr-2 h-4 w-4" />
-            Add Membership
-          </Button>
+          <SupportWriteAction>
+            <Button onClick={openAddForm}>
+              <Plus className="mr-2 h-4 w-4" />
+              Create Customer Membership
+            </Button>
+          </SupportWriteAction>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="counter-card-grid">
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium">
-              Total Memberships
+              Customer Memberships
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex items-center justify-between">
-              <p className="text-2xl font-bold">{memberships.length}</p>
+              <p className="text-2xl font-bold">{membershipStats?.total ?? 0}</p>
               <Users className="h-5 w-5 text-muted-foreground" />
             </div>
           </CardContent>
@@ -485,7 +608,7 @@ const Membership: React.FC = () => {
           </CardHeader>
           <CardContent>
             <p className="text-2xl font-bold text-green-600">
-              {activeCount}
+              {membershipStats?.active ?? activeCount}
             </p>
           </CardContent>
         </Card>
@@ -496,7 +619,7 @@ const Membership: React.FC = () => {
           </CardHeader>
           <CardContent>
             <p className="text-2xl font-bold text-amber-600">
-              {pendingCount}
+              {membershipStats?.pending ?? pendingCount}
             </p>
           </CardContent>
         </Card>
@@ -507,7 +630,7 @@ const Membership: React.FC = () => {
           </CardHeader>
           <CardContent>
             <div className="flex items-center justify-between">
-              <p className="text-2xl font-bold">{expiredCount}</p>
+              <p className="text-2xl font-bold">              {membershipStats?.expired ?? expiredCount}</p>
               <CalendarDays className="h-5 w-5 text-muted-foreground" />
             </div>
           </CardContent>
@@ -522,7 +645,7 @@ const Membership: React.FC = () => {
           <CardContent>
             <div className="flex items-center justify-between">
               <p className="text-2xl font-bold text-green-600">
-                {paidCount}
+                {membershipStats?.paid ?? paidCount}
               </p>
               <CheckCircle2 className="h-5 w-5 text-muted-foreground" />
             </div>
@@ -531,25 +654,36 @@ const Membership: React.FC = () => {
       </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle>All Memberships</CardTitle>
-        </CardHeader>
-
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <CollapsibleFilterPanel
+            title={<CardTitle>All Customer Memberships</CardTitle>}
+            hasActiveFilters={
+              Boolean(searchTerm.trim()) ||
+              societyFilter !== "all" ||
+              statusFilter !== "all" ||
+              paymentFilter !== "all"
+            }
+          >
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
             <div className="relative">
               <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
               <Input
                 className="pl-9"
                 placeholder="Search car, flat, plan..."
                 value={searchTerm}
-                onChange={(event) => setSearchTerm(event.target.value)}
+                onChange={(event) => {
+                  setPage(1);
+                  setSearchTerm(event.target.value);
+                }}
               />
-            </div>
+              </div>
 
             <Select
               value={societyFilter}
-              onValueChange={setSocietyFilter}
+              onValueChange={(value) => {
+                setPage(1);
+                setSocietyFilter(value);
+              }}
             >
               <SelectTrigger>
                 <SelectValue placeholder="Filter by Society" />
@@ -568,8 +702,16 @@ const Membership: React.FC = () => {
                 })}
               </SelectContent>
             </Select>
+            {societiesError ? (
+              <p role="alert" className="text-sm text-red-600 md:col-span-2 xl:col-span-4">
+                Could not load society filter options.
+              </p>
+            ) : null}
 
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <Select value={statusFilter} onValueChange={(value) => {
+              setPage(1);
+              setStatusFilter(value);
+            }}>
               <SelectTrigger>
                 <SelectValue placeholder="Membership Status" />
               </SelectTrigger>
@@ -582,7 +724,10 @@ const Membership: React.FC = () => {
               </SelectContent>
             </Select>
 
-            <Select value={paymentFilter} onValueChange={setPaymentFilter}>
+            <Select value={paymentFilter} onValueChange={(value) => {
+              setPage(1);
+              setPaymentFilter(value);
+            }}>
               <SelectTrigger>
                 <SelectValue placeholder="Payment Status" />
               </SelectTrigger>
@@ -595,6 +740,7 @@ const Membership: React.FC = () => {
               </SelectContent>
             </Select>
           </div>
+          </CollapsibleFilterPanel>
 
           {isLoading ? (
             <div className="py-10 text-center text-muted-foreground">
@@ -610,108 +756,42 @@ const Membership: React.FC = () => {
               </Button>
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-md border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Society</TableHead>
-                    <TableHead>Flat</TableHead>
-                    <TableHead>Car</TableHead>
-                    <TableHead>Plan</TableHead>
-                    <TableHead>Offer</TableHead>
-                    <TableHead>Validity</TableHead>
-                    <TableHead>Wash progress / renewal</TableHead>
-                    <TableHead>Amount</TableHead>
-                    <TableHead>Payment</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
+            membershipRangeCards.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-300 py-10 text-center text-sm text-muted-foreground">
+                No customer memberships found.
+              </div>
+            ) : (
+              <div className="grid gap-4 lg:grid-cols-2">
+                {membershipRangeCards.map((range) => {
+                  const membership = range.membership;
+                  const completed = range.memberships.reduce(
+                    (sum, item) =>
+                      sum +
+                      Number(item.completedWashes ?? item.usedWashes ?? 0),
+                    0,
+                  );
+                  const scheduled = range.memberships.reduce(
+                    (sum, item) => sum + Number(item.reservedWashes ?? 0),
+                    0,
+                  );
+                  const amount = range.memberships.reduce(
+                    (sum, item) => sum + Number(item.totalAmount || 0),
+                    0,
+                  );
 
-                <TableBody>
-                  {filteredMemberships.length === 0 ? (
-                    <TableRow>
-                      <TableCell
-                        colSpan={11}
-                        className="h-24 text-center text-muted-foreground"
-                      >
-                        No Memberships found.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    filteredMemberships.map((membership) => (
-                      <TableRow key={membership._id}>
-                        <TableCell className="font-medium">
-                          {getSocietyName(membership)}
-                        </TableCell>
-
-                        <TableCell>{getFlatName(membership)}</TableCell>
-
-                        <TableCell>{getCarName(membership)}</TableCell>
-
-                        <TableCell>{getPlanName(membership)}</TableCell>
-                        <TableCell>{getOfferName(membership)}</TableCell>
-
-                        <TableCell className="whitespace-nowrap">
-                          <div>{formatDate(membership.startDate)}</div>
-                          <div className="text-xs text-muted-foreground">
-                            to {formatDate(membership.endDate)}
+                  return (
+                    <Card key={`${range.key}-${range.startDate}`} className="border-slate-200 shadow-sm">
+                      <CardContent className="p-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-slate-900">{getPlanName(membership)}</p>
+                            <p className="mt-1 text-xs text-slate-500">{getOfferName(membership)}</p>
                           </div>
-                        </TableCell>
-
-                        <TableCell className="whitespace-nowrap text-sm">
-                          <div>
-                            {membership.completedWashes ??
-                              membership.usedWashes ??
-                              0}
-                            /{membership.includedWashes ?? 0} completed ·{" "}
-                            {membership.reservedWashes ?? 0} scheduled
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            {membership.status === "Active"
-                              ? `${membership.daysRemaining ?? 0} days left · renew by `
-                              : "Renewal date: "}
-                            {formatDate(
-                              membership.renewalDueDate ||
-                                membership.endDate,
-                            )}
-                          </div>
-                        </TableCell>
-
-                        <TableCell className="font-semibold">
-                          ₹
-                          {Number(membership.totalAmount || 0).toLocaleString(
-                            "en-IN"
-                          )}
-                        </TableCell>
-
-                        <TableCell>
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${paymentClass(
-                              membership.paymentStatus
-                            )}`}
-                          >
-                            {membership.paymentStatus}
-                          </span>
-                        </TableCell>
-
-                        <TableCell>
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${statusClass(
-                              membership.status
-                            )}`}
-                          >
-                            {membership.status}
-                          </span>
-                        </TableCell>
-
-                        <TableCell>
-                          <div className="flex justify-end gap-1">
-                            {membership.paymentStatus !== "Paid" &&
-                              membership.status === "Pending" && (
-                                <Button
-                                  variant="outline"
-                                  size="sm"
+                          <SupportWriteAction>
+                            <div className="flex shrink-0 gap-1">
+                              {membership.paymentStatus !== "Paid" && membership.status === "Pending" ? (
+                                <IconActionButton
+                                  label="Record Cash / UPI"
                                   disabled={offlinePaymentState.isLoading}
                                   onClick={() => {
                                     setSelectedMembership(membership);
@@ -719,55 +799,62 @@ const Membership: React.FC = () => {
                                     setOfflinePaymentReference("");
                                     setOfflinePaymentOpen(true);
                                   }}
-                                >
-                                  Record Cash / UPI
-                                </Button>
-                              )}
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="View Membership"
-                              onClick={() => openViewForm(membership)}
-                            >
-                              <Eye className="h-4 w-4" />
-                            </Button>
+                                ><CreditCard className="h-4 w-4" /></IconActionButton>
+                              ) : null}
+                              <IconActionButton label="View Customer Membership" onClick={() => openViewForm(membership)}><Eye className="h-4 w-4" /></IconActionButton>
+                              <IconActionButton label="Edit Customer Membership" onClick={() => openEditForm(membership)}><Pencil className="h-4 w-4" /></IconActionButton>
+                              <RequestSoftDeleteAction targetType="membership" targetId={membership._id} recordLabel={`Membership ${membership._id}`} />
+                            </div>
+                          </SupportWriteAction>
+                        </div>
 
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="Edit Membership"
-                              onClick={() => openEditForm(membership)}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Button>
+                        <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3">
+                          <div><p className="text-xs text-slate-500">Society</p><p className="mt-1 text-sm font-medium">{getSocietyName(membership)}</p></div>
+                          <div><p className="text-xs text-slate-500">Flat</p><p className="mt-1 text-sm font-medium">{getFlatName(membership)}</p></div>
+                          <div className="col-span-2"><p className="text-xs text-slate-500">Car</p><p className="mt-1 text-sm font-medium">{getCarName(membership)}</p></div>
+                        </div>
 
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="Delete Membership"
-                              className="text-red-600 hover:text-red-700"
-                              onClick={() => {
-                                setSelectedMembership(membership);
-                                setActionError("");
-                                setDeleteOpen(true);
-                              }}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-3">
+                          <div>
+                            <p className="text-xs text-slate-500">Validity range</p>
+                            <p className="mt-1 text-sm font-semibold text-slate-900">
+                              {formatDate(range.startDate)} — {formatDate(range.endDate)}
+                            </p>
                           </div>
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </div>
+                          <div className="text-right">
+                            <p className="text-xs text-slate-500">Amount</p>
+                            <p className="mt-1 text-sm font-semibold">₹{amount.toLocaleString("en-IN")}</p>
+                          </div>
+                        </div>
+
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${paymentClass(membership.paymentStatus)}`}>{membership.paymentStatus}</span>
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusClass(membership.status)}`}>{membership.status}</span>
+                          <span className="text-xs text-slate-500">{completed} completed · {scheduled} scheduled</span>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            )
           )}
 
           {isFetching && !isLoading && (
             <p className="text-xs text-muted-foreground">
               Refreshing data...
             </p>
+          )}
+          {!isLoading && !isError && (
+            <ListPagination
+              page={page}
+              totalPages={membershipResponse?.meta?.totalPages ?? 1}
+              totalItems={membershipResponse?.meta?.total ?? memberships.length}
+              pageSize={pageSize}
+              isLoading={isFetching}
+              itemLabel="memberships"
+              onPageChange={setPage}
+            />
           )}
         </CardContent>
       </Card>
@@ -788,15 +875,15 @@ const Membership: React.FC = () => {
           <DialogHeader>
             <DialogTitle>
               {mode === "add"
-                ? "Add Membership"
+                ? "Create Customer Membership"
                 : mode === "edit"
-                  ? "Edit Membership"
-                  : "View Membership"}
+                  ? "Edit Customer Membership"
+                  : "View Customer Membership"}
             </DialogTitle>
             <DialogDescription>
               {mode === "view"
-                ? "Membership, car, plan and payment information."
-                : "Select the society, flat, car and plan details."}
+                ? "Customer purchase, car, plan and payment information."
+                : "Create a customer membership record from an available plan."}
             </DialogDescription>
           </DialogHeader>
 
@@ -816,7 +903,7 @@ const Membership: React.FC = () => {
           {mode === "view" && selectedMembership && (
             <section className="space-y-4 rounded-lg border p-4">
               <div>
-                <h3 className="font-semibold">Membership progress</h3>
+                <h3 className="font-semibold">Purchased plan progress</h3>
                 <p className="text-sm text-muted-foreground">
                   {selectedMembership.planNameSnapshot ||
                     getPlanName(selectedMembership)}{" "}
@@ -925,7 +1012,7 @@ const Membership: React.FC = () => {
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Delete Membership</DialogTitle>
+            <DialogTitle>Delete Customer Membership</DialogTitle>
             <DialogDescription>
               Are you sure you want to delete this membership for{" "}
               <strong>

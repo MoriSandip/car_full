@@ -1,0 +1,27 @@
+import { scale } from './scale';
+
+export const FontSize = {
+  FONT_5Px: scale(10),
+  FONT_6Px: scale(10),
+  FONT_9Px: scale(10),
+  FONT_10Px: scale(10),
+  FONT_11Px: scale(12),
+  FONT_14Px: scale(14),
+  FONT_16Px: scale(16),
+  FONT_18Px: scale(18),
+  FONT_17Px: scale(18),
+  FONT_12Px: scale(12),
+  FONT_13Px: scale(14),
+  FONT_20Px: scale(20),
+  FONT_21Px: scale(22),
+  FONT_22Px: scale(22),
+  FONT_24Px: scale(24),
+  FONT_15Px: scale(16),
+  FONT_19Px: scale(20),
+  FONT_30Px: scale(30),
+  FONT_40Px: scale(40),
+  FONT_45Px: scale(46),
+  FONT_26Px: scale(26),
+  FONT_28Px: scale(28),
+  FONT_91Px: scale(92),
+};

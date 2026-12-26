@@ -4,6 +4,7 @@ import validateRequest from "../../app/middlewares/validateRequest";
 import { USER_ROLE } from "../Auth/auth.constant";
 import { SocietyControllers } from "./society.controller";
 import { SocietyValidation } from "./society.validation";
+import { enforceCompanyQuota } from "../../app/middlewares/companyQuota";
 
 const route = express.Router();
 
@@ -26,6 +27,7 @@ route.get(
 route.post(
   "/",
   auth(USER_ROLE.admin, "CUSTOMER"),
+  enforceCompanyQuota("societies"),
   validateRequest(SocietyValidation.createSocietySchema),
   SocietyControllers.createSociety,
 );

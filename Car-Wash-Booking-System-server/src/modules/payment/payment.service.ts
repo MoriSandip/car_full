@@ -1,57 +1,77 @@
-import Stripe from 'stripe';
-import { STRIPE_API_VERSION, STRIPE_SECRET_KEY } from './payment.constant';
-import { Booking } from '../bookings/bookings.model';
-import { Service } from '../service/service.model';
+import { Types } from 'mongoose';
+import Booking from '../Booking/booking.model';
+import { AamarpayAttempt } from './aamarpayAttempt.model';
+import { initiatePayment, VerifyPayment } from './payment.utils';
 
-const stripe = new Stripe(STRIPE_SECRET_KEY, {
-  apiVersion: STRIPE_API_VERSION,
-});
-
-const createPaymentLink = async (userId: string) => {
-  try {
-    const bookings = await Booking.find({ userId });
-    const productIds = bookings.map((item) => item.serviceId);
-    const service = await Service.find({ _id: { $in: productIds } }).exec();
-    if (!bookings || bookings.length === 0) {
-      throw new Error('No bookings found for the user.');
-    }
-
-    const lineItems = bookings.map((booking) => {
-      const productD = service.find(
-        (product) => product._id.toString() === booking.serviceId.toString(),
-      );
-      const title = productD?.title || '';
-      const price = productD?.price || 0;
-      const image = productD?.image[0] || '';
-
-      return {
-        price_data: {
-          currency: 'usd',
-          product_data: {
-            name: title,
-            images: image ? [image] : [],
-          },
-          unit_amount: Math.round(price * 100), // Convert to cents
-        },
-        quantity: 1, // Assuming each booking is a single unit
-      };
-    });
-
-    const session = await stripe.checkout.sessions.create({
-      payment_method_types: ['card'],
-      line_items: lineItems,
-      mode: 'payment',
-      success_url: 'https://mechanical-keyboard-shop-ten.vercel.app/success',
-      cancel_url: 'https://mechanical-keyboard-shop-ten.vercel.app/error',
-    });
-
-    return session;
-  } catch (error) {
-    console.error('Error creating payment link:', error.message);
-    throw new Error('Failed to create payment link.');
+const amrPayPayment = async (input: {
+  userId: string;
+  email: string;
+  bookingIds: string[];
+}) => {
+  if (!Types.ObjectId.isValid(input.userId)) {
+    throw new Error('Invalid authenticated user.');
   }
+  const bookingIds = [...new Set(input.bookingIds)].filter((id) =>
+    Types.ObjectId.isValid(id),
+  );
+  if (bookingIds.length !== input.bookingIds.length) {
+    throw new Error('Invalid booking ID.');
+  }
+
+  const bookings = await Booking.find({
+    _id: {$in: bookingIds.map((id) => new Types.ObjectId(id))},
+    customerId: new Types.ObjectId(input.userId),
+    paymentStatus: 'Pending',
+  });
+  if (bookings.length !== bookingIds.length) {
+    throw new Error('One or more bookings are unavailable for payment.');
+  }
+
+  const totalPrice = bookings.reduce(
+    (sum, booking) => sum + Number(booking.amountPayable || 0),
+    0,
+  );
+  const totalHoursInDecimal = bookings.reduce(
+    (sum, booking) => sum + Number(booking.serviceDurationSnapshot || 0),
+    0,
+  ) / 60;
+  if (!Number.isFinite(totalPrice) || totalPrice <= 0) {
+    throw new Error('Invalid booking amount.');
+  }
+
+  const tranId = `CW-${Date.now()}-${new Types.ObjectId().toString().slice(-10)}`;
+  await AamarpayAttempt.create({
+    tranId,
+    userId: input.userId,
+    email: input.email,
+    bookingIds,
+    amount: totalPrice,
+    totalHoursInDecimal,
+    status: 'pending',
+  });
+
+  return initiatePayment({
+    totalPrice,
+    totalHoursInDecimal,
+    tranId,
+    user: {userId: input.userId, email: input.email},
+  });
+};
+
+const afterPaymentPageDB = async (tnxId: string) => {
+  const result = await VerifyPayment(tnxId);
+  const attempt = await AamarpayAttempt.findOne({tranId: tnxId});
+  if (!attempt) {
+    throw new Error('Payment attempt was not found.');
+  }
+  if (result?.pay_status === 'Successful') {
+    attempt.status = 'paid';
+    await attempt.save();
+  }
+  return result;
 };
 
 export const createPaymentLinkService = {
-  createPaymentLink,
+  amrPayPayment,
+  afterPaymentPageDB,
 };

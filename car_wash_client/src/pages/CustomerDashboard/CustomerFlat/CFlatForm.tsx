@@ -3,7 +3,6 @@ import {
   Building2,
   Layers3,
   Home,
-  Ruler,
   FileText,
   Loader2,
   Clock,
@@ -292,22 +291,6 @@ const CFlatForm: React.FC<CFlatFormProps> = ({
         "Enter a valid non-negative floor number.";
     }
 
-    if (
-      formData.area.trim() !== "" &&
-      (!Number.isFinite(Number(formData.area)) ||
-        Number(formData.area) < 0)
-    ) {
-      nextErrors.area = "Enter a valid area.";
-    }
-
-    if (!formData.flatType.trim()) {
-      nextErrors.flatType = "Please select a flat type.";
-    }
-
-    if (!formData.status) {
-      nextErrors.status = "Please select a flat status.";
-    }
-
     setErrors(nextErrors);
 
     return Object.keys(nextErrors).length === 0;
@@ -329,12 +312,11 @@ const CFlatForm: React.FC<CFlatFormProps> = ({
       flatNumber: formData.flatNumber.trim().toUpperCase(),
       block: formData.block.trim(),
       floorNumber: Number(formData.floorNumber),
-      flatType: formData.flatType,
-      area:
-        formData.area.trim() === ""
-          ? 0
-          : Number(formData.area),
-      status: formData.status,
+      flatType: formData.flatType || "2BHK",
+      ...(isEdit && formData.area.trim() !== ""
+        ? { area: Number(formData.area) }
+        : {}),
+      status: formData.status || "Available",
       description: formData.description.trim(),
     };
 
@@ -390,11 +372,6 @@ const CFlatForm: React.FC<CFlatFormProps> = ({
             </Badge>
           </div>
 
-          {verificationStatus === "PENDING" && (
-            <p className="mt-3 text-sm text-amber-700">
-              Your flat registration is waiting for admin approval.
-            </p>
-          )}
 
           {verificationStatus === "VERIFIED" && (
             <p className="mt-3 text-sm text-emerald-700">
@@ -585,91 +562,6 @@ const CFlatForm: React.FC<CFlatFormProps> = ({
                 {errors.floorNumber}
               </p>
             )}
-          </div>
-
-          {/* Flat type */}
-          <div className="space-y-2">
-            <Label htmlFor="flatType">Flat Type</Label>
-
-            <Select
-              value={formData.flatType}
-              onValueChange={(value) =>
-                handleChange("flatType", value)
-              }
-              disabled={isView || loading}
-            >
-              <SelectTrigger id="flatType">
-                <SelectValue placeholder="Select flat type" />
-              </SelectTrigger>
-
-              <SelectContent>
-                <SelectItem value="1RK">1RK</SelectItem>
-                <SelectItem value="1BHK">1BHK</SelectItem>
-                <SelectItem value="2BHK">2BHK</SelectItem>
-                <SelectItem value="3BHK">3BHK</SelectItem>
-                <SelectItem value="4BHK">4BHK</SelectItem>
-                <SelectItem value="Penthouse">Penthouse</SelectItem>
-                <SelectItem value="Studio">Studio</SelectItem>
-                <SelectItem value="Other">Other</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/* Area */}
-          <div className="space-y-2">
-            <Label htmlFor="area">Area (sq. ft.)</Label>
-
-            <div className="relative">
-              <Ruler className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-
-              <Input
-                id="area"
-                type="number"
-                min={0}
-                step="any"
-                value={formData.area}
-                onChange={(event) =>
-                  handleChange("area", event.target.value)
-                }
-                placeholder="e.g. 1200"
-                disabled={isView || loading}
-                aria-invalid={Boolean(errors.area)}
-                className={`pl-10 ${
-                  errors.area ? "border-red-500" : ""
-                }`}
-              />
-            </div>
-
-            {errors.area && (
-              <p role="alert" className="text-xs text-red-500">
-                {errors.area}
-              </p>
-            )}
-          </div>
-
-          {/* Occupancy status */}
-          <div className="space-y-2">
-            <Label htmlFor="status">Flat Status</Label>
-
-            <Select
-              value={formData.status}
-              onValueChange={(value) =>
-                handleChange("status", value as TFlatStatus)
-              }
-              disabled={isView || loading}
-            >
-              <SelectTrigger id="status">
-                <SelectValue placeholder="Select flat status" />
-              </SelectTrigger>
-
-              <SelectContent>
-                <SelectItem value="Available">Available</SelectItem>
-                <SelectItem value="Occupied">Occupied</SelectItem>
-                <SelectItem value="Maintenance">
-                  Maintenance
-                </SelectItem>
-              </SelectContent>
-            </Select>
           </div>
 
           {/* Description */}

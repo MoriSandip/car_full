@@ -17,6 +17,10 @@ import {
 import { Download, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
+import ListPagination from "@/components/ListPagination";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
 import {
   Card,
   CardContent,
@@ -33,8 +37,9 @@ import {
   useGetReportBookingsQuery,
   useLazyGetReportBookingsQuery,
 } from "@/redux/features/report/reportApi";
+import { useGetMyCompanyFeaturesQuery } from "@/redux/features/settings/settingsApi";
 
-const pageSize = 50;
+const pageSize = 25;
 const maxExportRows = 20_000;
 const chartColors = [
   "hsl(var(--chart-1))",
@@ -243,6 +248,10 @@ const createAnalyticsCsv = (report: ReportAnalytics): CsvCell[][] => {
     ["Collected revenue", summary.collectedRevenue],
     ["Refunded amount", summary.refundedAmount],
     ["Successful payments", summary.successfulPayments],
+    ["Wallet recharge amount", summary.walletRechargeAmount],
+    ["Wallet recharge count", summary.walletRechargeCount],
+    ["Wallet booking payments", summary.walletBookingAmount],
+    ["Wallet booking payment count", summary.walletBookingCount],
     [],
     ["Daily bookings"],
     ["Date", "Bookings", "Completed"],
@@ -251,6 +260,14 @@ const createAnalyticsCsv = (report: ReportAnalytics): CsvCell[][] => {
     ["Daily collected revenue"],
     ["Date", "Amount", "Transactions"],
     ...report.dailyRevenue.map((row) => [row.date, row.amount, row.transactions]),
+    [],
+    ["Daily wallet recharges"],
+    ["Date", "Amount", "Transactions"],
+    ...report.dailyWalletRecharges.map((row) => [
+      row.date,
+      row.amount,
+      row.transactions,
+    ]),
     [],
     ["Service performance"],
     ["Service", "Bookings", "Completed", "Paid booking value"],
@@ -329,10 +346,13 @@ const bookingCsvRows = (bookings: ReportBooking[]): CsvCell[][] => [
 ];
 
 export default function ReportsAnalytics() {
+  const { data: companyFeaturesResponse } = useGetMyCompanyFeaturesQuery();
+  const canImportExport =
+    companyFeaturesResponse?.data.features.dataImportExport !== false;
   const [from, setFrom] = useState(monthStartKey);
   const [to, setTo] = useState(() => localDateKey(new Date()));
   const [societyId, setSocietyId] = useState("");
-  const [page, setPage] = useState(1);
+  const table = useServerTable("bookingDate");
   const [isExportingBookings, setIsExportingBookings] = useState(false);
   const filters = useMemo<ReportFilters>(
     () => ({ from, to, societyId: societyId || undefined }),
@@ -343,7 +363,13 @@ export default function ReportsAnalytics() {
     skip: !from || !to,
   });
   const bookingsQuery = useGetReportBookingsQuery(
-    { ...filters, page, limit: pageSize },
+    {
+      ...filters,
+      page: table.page,
+      limit: pageSize,
+      sortBy: table.sortBy,
+      sortOrder: table.sortOrder,
+    },
     { skip: !from || !to },
   );
   const [fetchBookings] = useLazyGetReportBookingsQuery();
@@ -408,37 +434,43 @@ export default function ReportsAnalytics() {
 
   return (
     <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Reports & Analytics
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Booking trends, recorded revenue, society and worker performance.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={exportBookings}
-            disabled={!bookingsPage || bookingsPage.meta.total === 0 || isExportingBookings}
-          >
-            <Download className="mr-2 h-4 w-4" aria-hidden="true" />
-            {isExportingBookings ? "Preparing bookings…" : "Export bookings CSV"}
-          </Button>
-          <Button
-            type="button"
-            onClick={exportAnalytics}
-            disabled={!analytics}
-          >
-            <Download className="mr-2 h-4 w-4" aria-hidden="true" />
-            Export analytics CSV
-          </Button>
-        </div>
-      </header>
-
-      <section className="flex flex-col gap-3 rounded-xl border bg-white p-4 shadow-sm sm:flex-row sm:items-end">
+      <CollapsibleFilterPanel
+        title={
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h1 className="text-2xl font-bold text-slate-900">Reports & Analytics</h1>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Booking trends, recorded revenue, society and worker performance.
+              </p>
+            </div>
+            {canImportExport ? <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={exportBookings}
+                disabled={!bookingsPage || bookingsPage.meta.total === 0 || isExportingBookings}
+              >
+                <Download className="mr-2 h-4 w-4" aria-hidden="true" />
+                {isExportingBookings ? "Preparing bookings…" : "Export bookings CSV"}
+              </Button>
+              <Button
+                type="button"
+                onClick={exportAnalytics}
+                disabled={!analytics}
+              >
+                <Download className="mr-2 h-4 w-4" aria-hidden="true" />
+                Export analytics CSV
+              </Button>
+            </div> : null}
+          </div>
+        }
+        hasActiveFilters={
+          from !== monthStartKey() ||
+          to !== localDateKey(new Date()) ||
+          Boolean(societyId)
+        }
+      >
+      <section className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <label className="grid gap-1 text-sm font-medium">
           From
           <input
@@ -447,7 +479,7 @@ export default function ReportsAnalytics() {
             max={to || undefined}
             onChange={(event) => {
               setFrom(event.target.value);
-              setPage(1);
+              table.setPage(1);
             }}
             className="h-10 rounded-md border px-3"
           />
@@ -460,7 +492,7 @@ export default function ReportsAnalytics() {
             min={from || undefined}
             onChange={(event) => {
               setTo(event.target.value);
-              setPage(1);
+              table.setPage(1);
             }}
             className="h-10 rounded-md border px-3"
           />
@@ -471,7 +503,7 @@ export default function ReportsAnalytics() {
             value={societyId}
             onChange={(event) => {
               setSocietyId(event.target.value);
-              setPage(1);
+              table.setPage(1);
             }}
             className="h-10 min-w-48 rounded-md border bg-white px-3"
           >
@@ -503,6 +535,7 @@ export default function ReportsAnalytics() {
           Up to 366 days per report. Revenue uses payment transactions recorded within this date range.
         </p>
       </section>
+      </CollapsibleFilterPanel>
 
       {societiesQuery.isError ? (
         <p role="alert" className="rounded-md border border-destructive/40 p-3 text-sm text-destructive">
@@ -537,13 +570,26 @@ export default function ReportsAnalytics() {
 
       {analytics && summary ? (
         <>
-          <section aria-label="Report summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          <section aria-label="Report summary" className="counter-card-grid">
             <Metric label="Bookings" value={summary.totalBookings} caption="In selected period" />
             <Metric label="Completed" value={summary.completedBookings} caption={`${summary.cancelledBookings} cancelled`} />
             <Metric label="Collected revenue" value={money(summary.collectedRevenue)} caption={`${summary.successfulPayments} successful payments`} />
             <Metric label="Refunded" value={money(summary.refundedAmount)} caption="Refunded transactions" />
             <Metric label="Paid booking value" value={money(summary.paidBookingValue)} caption="Paid booking records" />
+            <Metric label="Wallet recharges" value={money(summary.walletRechargeAmount)} caption={`${summary.walletRechargeCount} successful top-ups`} />
+            <Metric label="Wallet booking payments" value={money(summary.walletBookingAmount)} caption={`${summary.walletBookingCount} bookings paid from wallet`} />
           </section>
+
+          <TableCard
+            title="Wallet recharge activity"
+            description="Successful wallet top-ups. Excluded from service revenue until the balance is spent."
+            headers={["Date", "Recharges", "Amount"]}
+            rows={analytics.dailyWalletRecharges.map((row) => [
+              dateLabel(row.date),
+              row.transactions,
+              money(row.amount),
+            ])}
+          />
 
           <section className="grid gap-6 xl:grid-cols-2">
             <Card>
@@ -634,7 +680,7 @@ export default function ReportsAnalytics() {
               />
               <TableCard
                 title="Revenue by type"
-                description="Booking and membership payments"
+                description="Booking, membership and wallet recharge payments"
                 headers={["Type", "Payments", "Amount"]}
                 rows={analytics.revenueByType.map((row) => [
                   row.type,
@@ -695,70 +741,61 @@ export default function ReportsAnalytics() {
                 : "Detailed bookings with payment and assignment status"}
             </CardDescription>
           </div>
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={page <= 1 || bookingsQuery.isFetching}
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
-            >
-              Previous
-            </Button>
-            <span className="text-sm text-muted-foreground">
-              {page} / {Math.max(1, bookingsPage?.meta.totalPages ?? 1)}
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={page >= (bookingsPage?.meta.totalPages ?? 1) || bookingsQuery.isFetching}
-              onClick={() => setPage((current) => current + 1)}
-            >
-              Next
-            </Button>
-          </div>
         </CardHeader>
         <CardContent>
           <div className="overflow-x-auto">
             <table className="list-table">
               <thead>
                 <tr className="border-b text-left text-xs uppercase text-muted-foreground">
-                  {["Date", "Society", "Service", "Car", "Worker", "Status", "Payment", "Amount"].map((header) => (
-                    <th key={header} className="px-3 py-3 font-medium">{header}</th>
-                  ))}
+                  <SortableTableHead label="Date" sortKey="bookingDate" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Time" sortKey="bookingTime" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Society" sortKey="societyId" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Service" sortKey="serviceNameSnapshot" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Car" sortKey="carId" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Worker" sortKey="workerId" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Status" sortKey="status" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Payment type" sortKey="paymentType" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Payment status" sortKey="paymentStatus" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Payment method" sortKey="paymentMethod" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
+                  <SortableTableHead label="Amount" sortKey="amountPayable" activeSortKey={table.sortBy} sortDirection={table.sortOrder} onSort={table.sortByColumn} />
                 </tr>
               </thead>
               <tbody>
                 {bookingsQuery.isLoading ? (
-                  <tr><td className="px-3 py-8 text-center text-muted-foreground" colSpan={8}>Loading booking report…</td></tr>
+                  <tr><td className="px-3 py-8 text-center text-muted-foreground" colSpan={11}>Loading booking report…</td></tr>
                 ) : bookings.length ? (
                   bookings.map((booking) => (
                     <tr key={booking._id} className="border-b last:border-0">
                       <td className="px-3 py-3">
                         {dateLabel(booking.bookingDate.slice(0, 10))}
-                        <div className="text-xs text-muted-foreground">{booking.bookingTime}</div>
                       </td>
+                      <td className="px-3 py-3">{booking.bookingTime}</td>
                       <td className="px-3 py-3">{referenceName(booking.societyId, "—")}</td>
                       <td className="px-3 py-3">{booking.serviceNameSnapshot}</td>
                       <td className="px-3 py-3">{referenceName(booking.carId, "—")}</td>
                       <td className="px-3 py-3">{referenceName(booking.workerId, "Unassigned")}</td>
                       <td className="px-3 py-3">{booking.status}</td>
-                      <td className="px-3 py-3">
-                        {booking.paymentStatus}
-                        <div className="text-xs text-muted-foreground">
-                          {booking.paymentMethod || booking.paymentType}
-                        </div>
-                      </td>
+                      <td className="px-3 py-3">{booking.paymentType}</td>
+                      <td className="px-3 py-3">{booking.paymentStatus}</td>
+                      <td className="px-3 py-3">{booking.paymentMethod || "—"}</td>
                       <td className="px-3 py-3 text-right tabular-nums">{money(booking.amountPayable)}</td>
                     </tr>
                   ))
                 ) : (
-                  <tr><td className="px-3 py-8 text-center text-muted-foreground" colSpan={8}>No bookings found for this period.</td></tr>
+                  <tr><td className="px-3 py-8 text-center text-muted-foreground" colSpan={11}>No bookings found for this period.</td></tr>
                 )}
               </tbody>
             </table>
           </div>
+          <ListPagination
+            page={table.page}
+            totalPages={Math.max(1, bookingsPage?.meta.totalPages ?? 1)}
+            totalItems={bookingsPage?.meta.total ?? 0}
+            pageSize={pageSize}
+            isLoading={bookingsQuery.isFetching}
+            itemLabel="bookings"
+            onPageChange={table.setPage}
+          />
         </CardContent>
       </Card>
     </main>

@@ -4,6 +4,7 @@ import {
     MembershipModel,
     TMembership,
 } from "./membership.interface";
+import { applyTenantScope } from "../../app/tenancy/tenantContext";
 
 const membershipSchema = new Schema<TMembership, MembershipModel>(
     {
@@ -50,6 +51,11 @@ const membershipSchema = new Schema<TMembership, MembershipModel>(
             enum: ["Pending", "Paid", "Failed", "Refunded"],
             default: "Pending",
         },
+        paymentReference: {
+            type: String,
+            trim: true,
+            maxlength: 120,
+        },
         status: {
             type: String,
             enum: ["Pending", "Active", "Expired", "Cancelled"],
@@ -86,8 +92,21 @@ const membershipSchema = new Schema<TMembership, MembershipModel>(
         planNameSnapshot: { type: String, trim: true, default: "" },
         planValidityDays: { type: Number, min: 1 },
         planServicesSnapshot: { type: [String], default: [] },
+        dailyWashServiceIdSnapshot: {
+            type: Schema.Types.ObjectId,
+            ref: "WashService",
+            default: null,
+        },
         reservedBookingDates: { type: [String], default: [] },
         usedBookingDates: { type: [String], default: [] },
+        monthlySchedulePendingDates: { type: [String], default: [] },
+        monthlyScheduleStatus: {
+            type: String,
+            enum: ["NotStarted", "Generating", "Generated"],
+            default: "NotStarted",
+        },
+        monthlyScheduleLockAt: { type: Date, default: null },
+        monthlyScheduleGeneratedAt: { type: Date, default: null },
         workerId: {
             type: Schema.Types.ObjectId,
             ref: "Worker",
@@ -117,6 +136,8 @@ membershipSchema.index({
 membershipSchema.index({ societyId: 1, flatId: 1 });
 membershipSchema.index({ status: 1, endDate: 1 });
 membershipSchema.index({ isDeleted: 1, createdAt: -1 });
+
+applyTenantScope(membershipSchema);
 
 const Membership = model<TMembership, MembershipModel>(
     "Membership",

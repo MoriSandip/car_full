@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   Download,
@@ -8,13 +8,22 @@ import {
   Eye,
   Plus,
   Search,
-  Trash2,
   RefreshCw,
+  XCircle,
+  WalletCards,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import ImagePreview from "@/components/ImagePreview";
+import { resolveImageUrl } from "@/utils/imageUrl";
+import CollapsibleFilterPanel from "@/components/ui/collapsible-filter-panel";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
+import RequestSoftDeleteAction from "@/components/layout/RequestSoftDeleteAction";
 import ListImage from "@/components/ListImage";
 import ListPagination from "@/components/ListPagination";
+import IconActionButton from "@/components/IconActionButton";
+import SortableTableHead from "@/components/SortableTableHead";
+import useServerTable from "@/components/useServerTable";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -51,25 +60,31 @@ import {
 import { useGetCarsQuery } from "@/redux/features/car/carApi";
 import { useGetFlatsQuery } from "@/redux/features/flat/flatApi";
 import { useGetWashServicesQuery } from "@/redux/features/washService/washServiceApi";
+import { useGetComplimentaryWashServicesQuery } from "@/redux/features/complimentaryWashService/complimentaryWashServiceApi";
 import { useGetSocietiesQuery } from "@/redux/features/society/societyApi";
 import { useGetMembershipsQuery } from "@/redux/features/membership/membershipApi";
+import { useGetMyCompanyFeaturesQuery } from "@/redux/features/settings/settingsApi";
 
 import {
   type BookingStatus,
   useChangeBookingStatusMutation,
-  useCreateBookingMutation,
+  useReviewCustomerNoShowMutation,
+  useCreateBookingsBatchMutation,
+  useCreateComplimentaryBookingMutation,
   useDeleteBookingMutation,
+  useGrantMembershipWashRecoveryMutation,
   useGetBookingsQuery,
+  useLazyGetBookingsQuery,
   useUpdateBookingMutation,
   useRecordOfflineBookingPaymentMutation,
 } from "@/redux/features/bookingNew/bookingNewApi";
-import { useGetWashServiceSlotsQuery } from "@/redux/features/slots/slots";
 
 // Dynamic API responses are normalized throughout this legacy page.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyRecord = Record<string, any>;
 type PaymentType = "Membership" | "Individual";
 type DialogMode = "add" | "view";
+type BookingFlow = "manage" | "individual" | "membership" | "complimentary";
 
 type BookingForm = {
   societyId: string;
@@ -79,6 +94,7 @@ type BookingForm = {
   membershipId: string;
   startDate: string;
   endDate: string;
+  bookingTime: string;
   paymentType: PaymentType;
   remarks: string;
 };
@@ -91,6 +107,7 @@ const initialForm: BookingForm = {
   membershipId: "",
   startDate: "",
   endDate: "",
+  bookingTime: "",
   paymentType: "Individual",
   remarks: "",
 };
@@ -153,6 +170,10 @@ const relationId = (item: AnyRecord, keys: string[]): string => {
 
   return "";
 };
+
+const membershipWashServiceId = (membership?: AnyRecord): string =>
+  idOf(membership?.dailyWashServiceIdSnapshot) ||
+  idOf(membership?.planId?.dailyWashServiceId);
 
 const labelOf = (item: AnyRecord, keys: string[]): string => {
   for (const key of keys) {
@@ -257,22 +278,46 @@ const statusClass = (status: string) => {
   }
 };
 
-const BookingPage: React.FC = () => {
+const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
+  const { data: companyFeaturesResponse } = useGetMyCompanyFeaturesQuery();
+  const canImportExport =
+    companyFeaturesResponse?.data.features.dataImportExport !== false;
+  const canReschedule =
+    companyFeaturesResponse?.data.features.taskRescheduling !== false;
   const [form, setForm] = useState<BookingForm>({ ...initialForm });
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
-  const [page, setPage] = useState(1);
+  const {
+    page,
+    setPage,
+    sortBy,
+    sortOrder,
+    sortByColumn,
+    pageSize,
+  } = useServerTable("bookingDate");
+  const [fetchBookings] = useLazyGetBookingsQuery();
 
   const [formOpen, setFormOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [offlinePaymentOpen, setOfflinePaymentOpen] = useState(false);
+  const [complimentaryOpen, setComplimentaryOpen] = useState(false);
+  const [complimentaryError, setComplimentaryError] = useState("");
+  const [complimentaryForm, setComplimentaryForm] = useState({
+    membershipId: "",
+    complimentaryServiceId: "",
+    bookingDate: "",
+    bookingTime: "09:00",
+  });
   const [offlinePaymentMethod, setOfflinePaymentMethod] =
     useState<"Cash" | "UPI">("Cash");
   const [offlinePaymentReference, setOfflinePaymentReference] = useState("");
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
   const [rescheduleDate, setRescheduleDate] = useState("");
-  const [rescheduleSlotId, setRescheduleSlotId] = useState("");
-  const [selectedSlotIds, setSelectedSlotIds] = useState<Record<string, string>>({});
+  const [rescheduleTime, setRescheduleTime] = useState("");
+  const [makeUpOpen, setMakeUpOpen] = useState(false);
+  const [makeUpDate, setMakeUpDate] = useState("");
+  const [makeUpTime, setMakeUpTime] = useState("09:00");
+  const [makeUpReason, setMakeUpReason] = useState("Worker unavailable");
   const [createdBookingDates, setCreatedBookingDates] = useState<string[]>([]);
   const [isCreatingDateRange, setIsCreatingDateRange] = useState(false);
   const [createSummary, setCreateSummary] = useState<{
@@ -285,6 +330,10 @@ const BookingPage: React.FC = () => {
     useState<AnyRecord | null>(null);
   const [actionError, setActionError] = useState("");
 
+  useEffect(() => {
+    if (flow === "complimentary") setComplimentaryOpen(true);
+  }, [flow]);
+
   const {
     data: bookingResponse,
     isLoading,
@@ -294,8 +343,16 @@ const BookingPage: React.FC = () => {
   } = useGetBookingsQuery({
     searchTerm,
     status: statusFilter === "All" ? undefined : statusFilter,
+    paymentType:
+      flow === "individual"
+        ? "Individual"
+        : flow === "membership"
+          ? "Membership"
+          : undefined,
     page,
-    limit: 10,
+    limit: pageSize,
+    sortBy,
+    sortOrder,
   });
 
   const { data: societyResponse, isLoading: societiesLoading } =
@@ -331,77 +388,42 @@ const BookingPage: React.FC = () => {
     limit: 100,
   });
 
-  const [createBooking, createState] = useCreateBookingMutation();
+  const [createBookingsBatch, createBatchState] =
+    useCreateBookingsBatchMutation();
+  const [createComplimentaryBooking, complimentaryState] =
+    useCreateComplimentaryBookingMutation();
+  const { data: bonusMembershipResponse, isLoading: bonusMembershipsLoading } =
+    useGetMembershipsQuery({
+      status: "Active",
+      paymentStatus: "Paid",
+      page: 1,
+      limit: 100,
+    });
+  const {
+    data: complimentaryServiceResponse,
+    isLoading: complimentaryServicesLoading,
+    isError: complimentaryServicesError,
+    refetch: refetchComplimentaryServices,
+  } = useGetComplimentaryWashServicesQuery(
+    { status: "Active", page: 1, limit: 100 },
+    { skip: flow !== "complimentary" },
+  );
   const bookingDates = useMemo(
     () => getDateRange(form.startDate, form.endDate),
     [form.startDate, form.endDate],
   );
-  const {
-    data: bookingSlotsResponse,
-    isFetching: bookingSlotsLoading,
-    isError: bookingSlotsError,
-  } = useGetWashServiceSlotsQuery(
-    {
-      serviceId: form.serviceId,
-      from: form.startDate,
-      to: form.endDate,
-    },
-    {
-      skip:
-        !form.serviceId ||
-        !form.startDate ||
-        !form.endDate ||
-        bookingDates.length === 0,
-    },
-  );
-  const availableSlotsByDate = useMemo(() => {
-    const slotsByDate: Record<string, AnyRecord[]> = {};
-    for (const slot of getArray(bookingSlotsResponse)) {
-      if (slot.isBooked !== "available" || !idOf(slot) || !slot.date) continue;
-      const date = String(slot.date).slice(0, 10);
-      slotsByDate[date] = [...(slotsByDate[date] ?? []), slot];
-    }
-    return slotsByDate;
-  }, [bookingSlotsResponse]);
-  const selectedBookingDates = useMemo(
-    () =>
-      bookingDates.filter((date) =>
-        (availableSlotsByDate[date] ?? []).some(
-          (slot) => idOf(slot) === selectedSlotIds[date],
-        ),
-      ),
-    [availableSlotsByDate, bookingDates, selectedSlotIds],
-  );
-  const availableBookingDates = bookingDates.filter(
-    (date) => (availableSlotsByDate[date] ?? []).length > 0,
-  );
-  const skippedBookingDates = bookingDates.length - availableBookingDates.length;
 
   const [changeStatus, changeStatusState] =
     useChangeBookingStatusMutation();
+  const [reviewCustomerNoShow, reviewNoShowState] =
+    useReviewCustomerNoShowMutation();
 
   const [deleteBooking, deleteState] = useDeleteBookingMutation();
   const [updateBooking, updateBookingState] = useUpdateBookingMutation();
+  const [grantMakeUpWash, makeUpState] =
+    useGrantMembershipWashRecoveryMutation();
   const [recordOfflinePayment, offlinePaymentState] =
     useRecordOfflineBookingPaymentMutation();
-  const selectedServiceId = selectedBooking
-    ? idOf(selectedBooking.serviceId)
-    : "";
-  const {
-    data: rescheduleSlotsResponse,
-    isFetching: rescheduleSlotsLoading,
-    isError: rescheduleSlotsError,
-  } = useGetWashServiceSlotsQuery(
-    { serviceId: selectedServiceId, date: rescheduleDate },
-    { skip: !rescheduleOpen || !selectedServiceId || !rescheduleDate },
-  );
-  const rescheduleSlots = useMemo(
-    () =>
-      getArray(rescheduleSlotsResponse).filter(
-        (slot) => slot.isBooked === "available",
-      ),
-    [rescheduleSlotsResponse],
-  );
 
   const societies = useMemo(
     () => getArray(societyResponse),
@@ -428,10 +450,75 @@ const BookingPage: React.FC = () => {
     [membershipResponse],
   );
 
+  const bonusMemberships = useMemo(
+    () =>
+      getArray(bonusMembershipResponse).filter(
+        (membership) => membership.planId?.billingCycle === "Monthly",
+      ),
+    [bonusMembershipResponse],
+  );
+
   const bookings = useMemo(
     () => getArray(bookingResponse),
     [bookingResponse],
   );
+  const bookingRangeCards = useMemo(() => {
+    const sorted = [...bookings].sort((left, right) => {
+      const leftKey = [
+        relationId(left, ["customerId", "customer"]),
+        relationId(left, ["societyId", "society"]),
+        relationId(left, ["flatId", "flat"]),
+        relationId(left, ["carId", "car"]),
+        String(left.serviceNameSnapshot ?? left.serviceId?.name ?? ""),
+        String(left.bookingTime ?? ""),
+      ].join("|");
+      const rightKey = [
+        relationId(right, ["customerId", "customer"]),
+        relationId(right, ["societyId", "society"]),
+        relationId(right, ["flatId", "flat"]),
+        relationId(right, ["carId", "car"]),
+        String(right.serviceNameSnapshot ?? right.serviceId?.name ?? ""),
+        String(right.bookingTime ?? ""),
+      ].join("|");
+      if (leftKey !== rightKey) return leftKey.localeCompare(rightKey);
+      return String(left.bookingDate).localeCompare(String(right.bookingDate));
+    });
+
+    type Range = {
+      key: string;
+      startDate: string;
+      endDate: string;
+      bookings: AnyRecord[];
+      booking: AnyRecord;
+    };
+    const cards: Range[] = [];
+
+    sorted.forEach((booking) => {
+      const key = [
+        relationId(booking, ["customerId", "customer"]),
+        relationId(booking, ["societyId", "society"]),
+        relationId(booking, ["flatId", "flat"]),
+        relationId(booking, ["carId", "car"]),
+        String(booking.serviceNameSnapshot ?? booking.serviceId?.name ?? ""),
+        String(booking.bookingTime ?? ""),
+      ].join("|");
+      const date = String(booking.bookingDate).slice(0, 10);
+      const card = cards.find((item) => {
+        if (item.key !== key) return false;
+        const end = new Date(`${item.endDate}T00:00:00Z`);
+        end.setUTCDate(end.getUTCDate() + 1);
+        return end.toISOString().slice(0, 10) === date;
+      });
+      if (!card) {
+        cards.push({ key, startDate: date, endDate: date, bookings: [booking], booking });
+      } else {
+        card.endDate = date;
+        card.bookings.push(booking);
+      }
+    });
+
+    return cards;
+  }, [bookings]);
 
   const meta =
     (bookingResponse as AnyRecord | undefined)?.meta ??
@@ -469,8 +556,10 @@ const BookingPage: React.FC = () => {
 
   const openAddForm = () => {
     setSelectedBooking(null);
-    setForm({ ...initialForm });
-    setSelectedSlotIds({});
+    setForm({
+      ...initialForm,
+      paymentType: flow === "membership" ? "Membership" : "Individual",
+    });
     setCreatedBookingDates([]);
     setCreateSummary(null);
     setDialogMode("add");
@@ -488,7 +577,6 @@ const BookingPage: React.FC = () => {
   const closeForm = () => {
     setFormOpen(false);
     setSelectedBooking(null);
-    setSelectedSlotIds({});
     setCreatedBookingDates([]);
     setCreateSummary(null);
     setActionError("");
@@ -500,13 +588,21 @@ const BookingPage: React.FC = () => {
     event.preventDefault();
     setActionError("");
 
+    const selectedMembership = filteredMemberships.find(
+      (membership) => idOf(membership) === form.membershipId,
+    );
+    const bookingServiceId =
+      form.paymentType === "Membership"
+        ? membershipWashServiceId(selectedMembership)
+        : form.serviceId;
+
     if (
       !form.societyId ||
       !form.flatId ||
       !form.carId ||
-      !form.serviceId ||
       !form.startDate ||
-      !form.endDate
+      !form.endDate ||
+      !form.bookingTime
     ) {
       setActionError("Complete all required fields.");
       return;
@@ -517,12 +613,8 @@ const BookingPage: React.FC = () => {
       return;
     }
 
-    if (bookingSlotsLoading || bookingSlotsError) {
-      setActionError(
-        bookingSlotsLoading
-          ? "Wait for availability to finish loading."
-          : "Unable to load slot availability. Change the date range or try again.",
-      );
+    if (form.paymentType === "Individual" && !form.serviceId) {
+      setActionError("Please select a wash service.");
       return;
     }
 
@@ -534,24 +626,19 @@ const BookingPage: React.FC = () => {
       return;
     }
 
-    if (selectedBookingDates.length < availableBookingDates.length) {
+    if (form.paymentType === "Membership" && !bookingServiceId) {
       setActionError(
-        "Choose an available time slot for every date that has availability. Dates with no slots will be skipped.",
+        "The selected membership has no daily wash service configured. Contact support.",
       );
       return;
     }
 
-    if (selectedBookingDates.length === 0) {
-      setCreateSummary({
-        created: createdBookingDates.length,
-        skipped: skippedBookingDates,
-        failed: 0,
-      });
-      setActionError("No dates in this range have an available slot. No bookings were created.");
+    if (bookingDates.length === 0) {
+      setActionError("Choose a valid date range.");
       return;
     }
 
-    const datesToBook = selectedBookingDates.filter(
+    const datesToBook = bookingDates.filter(
       (date) => !createdBookingDates.includes(date),
     );
     if (datesToBook.length === 0) {
@@ -560,9 +647,6 @@ const BookingPage: React.FC = () => {
     }
 
     if (form.paymentType === "Membership") {
-      const selectedMembership = filteredMemberships.find(
-        (membership) => idOf(membership) === form.membershipId,
-      );
       const remainingWashes = selectedMembership
         ? Math.max(
             0,
@@ -585,42 +669,37 @@ const BookingPage: React.FC = () => {
 
     setIsCreatingDateRange(true);
     try {
-      for (const date of datesToBook) {
-        const selectedSlot = (availableSlotsByDate[date] ?? []).find(
-          (slot) => idOf(slot) === selectedSlotIds[date],
-        );
-        if (!selectedSlot) continue;
-
-        try {
-          await createBooking({
-            societyId: form.societyId,
-            flatId: form.flatId,
-            carId: form.carId,
-            serviceId: form.serviceId,
-            slotId: idOf(selectedSlot),
-            membershipId:
-              form.paymentType === "Membership"
-                ? form.membershipId
-                : undefined,
-            bookingDate: date,
-            bookingTime: String(selectedSlot.startTime),
-            paymentType: form.paymentType,
-            remarks: form.remarks.trim(),
-          }).unwrap();
-          createdDates.add(date);
-          newlyCreated += 1;
-        } catch (error: unknown) {
-          failedDates.push({
-            date,
-            message: errorMessage(error, "Booking could not be created."),
-          });
-        }
+      const result = await createBookingsBatch({
+        bookings: datesToBook.map((date) => ({
+          societyId: form.societyId,
+          flatId: form.flatId,
+          carId: form.carId,
+          serviceId: bookingServiceId,
+          membershipId:
+            form.paymentType === "Membership"
+              ? form.membershipId
+              : undefined,
+          bookingDate: date,
+          bookingTime: form.bookingTime,
+          paymentType: form.paymentType,
+          remarks: form.remarks.trim(),
+        })),
+      }).unwrap();
+      for (const booking of result.data.created) {
+        createdDates.add(booking.bookingDate.slice(0, 10));
       }
+      newlyCreated = result.data.created.length;
+      failedDates.push(
+        ...result.data.failures.map(({ bookingDate, message }) => ({
+          date: bookingDate,
+          message,
+        })),
+      );
 
       setCreatedBookingDates(Array.from(createdDates));
       const summary = {
         created: createdDates.size,
-        skipped: skippedBookingDates,
+        skipped: 0,
         failed: failedDates.length,
       };
       setCreateSummary(summary);
@@ -668,6 +747,28 @@ const BookingPage: React.FC = () => {
     }
   };
 
+  const handleNoShowReview = async (
+    bookingId: string,
+    decision: "confirm" | "clear",
+  ) => {
+    const note = window.prompt(
+      decision === "confirm"
+        ? "Add the reason for confirming the customer no-show:"
+        : "Add the reason for clearing the customer no-show report:",
+    );
+    if (!note?.trim()) return;
+    try {
+      await reviewCustomerNoShow({
+        id: bookingId,
+        body: { decision, note: note.trim() },
+      }).unwrap();
+      toast.success("Customer availability report reviewed.");
+      refetch();
+    } catch (error: unknown) {
+      toast.error(errorMessage(error, "Unable to review this no-show report."));
+    }
+  };
+
   const submitOfflinePayment = async () => {
     const bookingId = idOf(selectedBooking);
     if (!bookingId) return;
@@ -694,11 +795,8 @@ const BookingPage: React.FC = () => {
 
   const submitReschedule = async () => {
     const bookingId = selectedBooking ? idOf(selectedBooking) : "";
-    const selectedSlot = rescheduleSlots.find(
-      (slot) => idOf(slot) === rescheduleSlotId,
-    );
-    if (!bookingId || !selectedSlot || !rescheduleDate) {
-      toast.error("Choose an available date and time slot.");
+    if (!bookingId || !rescheduleDate || !rescheduleTime) {
+      toast.error("Choose a date and time.");
       return;
     }
     try {
@@ -706,16 +804,46 @@ const BookingPage: React.FC = () => {
         id: bookingId,
         body: {
           bookingDate: rescheduleDate,
-          bookingTime: String(selectedSlot.startTime),
-          slotId: rescheduleSlotId,
+          bookingTime: rescheduleTime,
         },
       }).unwrap();
       toast.success("Booking rescheduled.");
       setRescheduleOpen(false);
-      setRescheduleSlotId("");
       refetch();
     } catch (error) {
       toast.error(errorMessage(error, "Unable to reschedule booking."));
+    }
+  };
+
+  const submitMakeUpWash = async () => {
+    const bookingId = selectedBooking ? idOf(selectedBooking) : "";
+    if (!bookingId || !makeUpDate || !makeUpTime || !makeUpReason.trim()) {
+      toast.error("Choose a make-up date, time, and reason.");
+      return;
+    }
+
+    try {
+      const response = await grantMakeUpWash({
+        id: bookingId,
+        body: {
+          bookingDate: makeUpDate,
+          bookingTime: makeUpTime,
+          reason: makeUpReason.trim(),
+        },
+      }).unwrap();
+      const recoveryHistory = response.data?.serviceRecoveryHistory ?? [];
+      const extendedUntil =
+        recoveryHistory[recoveryHistory.length - 1]?.membershipExtendedUntil;
+      toast.success(
+        extendedUntil
+          ? `Make-up wash scheduled. Membership extended through ${formatDate(extendedUntil)}.`
+          : "Make-up wash scheduled; the paid wash has been preserved.",
+      );
+      setMakeUpOpen(false);
+      setSelectedBooking(null);
+      refetch();
+    } catch (error) {
+      toast.error(errorMessage(error, "Unable to schedule the make-up wash."));
     }
   };
 
@@ -750,7 +878,43 @@ const BookingPage: React.FC = () => {
     }
   };
 
-  const exportCSV = () => {
+  const exportCSV = async () => {
+    let exportBookings: AnyRecord[] = [];
+    try {
+      const filters = {
+        searchTerm,
+        status: statusFilter === "All" ? undefined : statusFilter,
+        paymentType:
+          flow === "individual"
+            ? "Individual"
+            : flow === "membership"
+              ? "Membership"
+              : undefined,
+        limit: 100,
+        sortBy,
+        sortOrder,
+      };
+      const firstPage = await fetchBookings({
+        ...filters,
+        page: 1,
+      }).unwrap();
+      exportBookings = getArray(firstPage);
+      const response = firstPage as AnyRecord;
+      const meta = response.meta ?? response.data?.meta ?? {};
+      const totalPages = Math.max(1, Number(meta.totalPage ?? meta.totalPages ?? 1));
+
+      for (let exportPage = 2; exportPage <= totalPages; exportPage += 1) {
+        const pageResponse = await fetchBookings({
+          ...filters,
+          page: exportPage,
+        }).unwrap();
+        exportBookings.push(...getArray(pageResponse));
+      }
+    } catch (error: unknown) {
+      toast.error(errorMessage(error, "Unable to export bookings."));
+      return;
+    }
+
     const headers = [
       "Booking ID",
       "Booking Date",
@@ -762,7 +926,7 @@ const BookingPage: React.FC = () => {
       "Booking Status",
     ];
 
-    const rows = bookings.map((booking) => [
+    const rows = exportBookings.map((booking) => [
       idOf(booking),
       booking.bookingDate ?? "",
       booking.bookingTime ?? "",
@@ -849,6 +1013,14 @@ const BookingPage: React.FC = () => {
       (!carId || carId === form.carId)
     );
   });
+  const selectedMembership = filteredMemberships.find(
+    (membership) => idOf(membership) === form.membershipId,
+  );
+  const selectedMembershipWashServiceId =
+    membershipWashServiceId(selectedMembership);
+  const selectedMembershipWashService = services.find(
+    (service) => idOf(service) === selectedMembershipWashServiceId,
+  );
 
   const loadingOptions =
     societiesLoading ||
@@ -884,27 +1056,94 @@ const BookingPage: React.FC = () => {
     return `${registrationNumber} | ${planName} | ${remainingWashes} washes left`;
   };
 
+  const handleAllocateComplimentary = async () => {
+    setComplimentaryError("");
+    if (
+      !complimentaryForm.membershipId ||
+      !complimentaryForm.complimentaryServiceId ||
+      !complimentaryForm.bookingDate ||
+      !complimentaryForm.bookingTime
+    ) {
+      setComplimentaryError("Choose a membership, service, weekend date, and time.");
+      return;
+    }
+
+    const weekday = new Date(
+      `${complimentaryForm.bookingDate}T00:00:00`,
+    ).getDay();
+    if (weekday !== 0 && weekday !== 6) {
+      setComplimentaryError("Complimentary service dates must be Saturday or Sunday.");
+      return;
+    }
+
+    try {
+      const response = await createComplimentaryBooking({
+        ...complimentaryForm,
+      }).unwrap();
+      toast.success(
+        response.data.workerId
+          ? "Free service allocated and an experienced worker was assigned."
+          : "Free service allocated. Assign an experienced worker from Worker Assignments.",
+      );
+      setComplimentaryOpen(false);
+      setComplimentaryForm({
+        membershipId: "",
+        complimentaryServiceId: "",
+        bookingDate: "",
+        bookingTime: "09:00",
+      });
+      refetch();
+    } catch (error) {
+      setComplimentaryError(
+        errorMessage(error, "Unable to allocate the complimentary service."),
+      );
+    }
+  };
+
   return (
     <div className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">
-            Booking Management
+            {flow === "individual"
+              ? "Single Wash Bookings"
+              : flow === "membership"
+                ? "Membership Wash Bookings"
+                : flow === "complimentary"
+                  ? "Complimentary Services"
+                  : "Booking Management"}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Manage wash bookings, appointments and booking statuses.
+            {flow === "individual"
+              ? "Create and manage one-time paid wash bookings."
+              : flow === "membership"
+                ? "Create and manage washes covered by customer memberships."
+                : flow === "complimentary"
+                  ? "Allocate complimentary services to eligible memberships."
+                  : "Review wash bookings, appointments and booking statuses."}
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button
+          {flow === "complimentary" ? <SupportWriteAction>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setComplimentaryError("");
+                setComplimentaryOpen(true);
+              }}
+            >
+              Allocate free plan service
+            </Button>
+          </SupportWriteAction> : null}
+          {canImportExport ? <Button
             variant="outline"
             onClick={exportCSV}
             disabled={bookings.length === 0}
           >
             <Download className="mr-2 h-4 w-4" />
             Export CSV
-          </Button>
+          </Button> : null}
 
           <Button
             variant="outline"
@@ -915,14 +1154,16 @@ const BookingPage: React.FC = () => {
             Refresh
           </Button>
 
-          <Button onClick={openAddForm}>
-            <Plus className="mr-2 h-4 w-4" />
-            Add Booking
-          </Button>
+          {flow === "individual" || flow === "membership" ? <SupportWriteAction>
+            <Button onClick={openAddForm}>
+              <Plus className="mr-2 h-4 w-4" />
+              {flow === "membership" ? "Add Membership Wash" : "Add Single Wash"}
+            </Button>
+          </SupportWriteAction> : null}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="counter-card-grid">
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium">
@@ -984,12 +1225,14 @@ const BookingPage: React.FC = () => {
       </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle>All Bookings</CardTitle>
-        </CardHeader>
-
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <CollapsibleFilterPanel
+            title={<CardTitle>All Bookings</CardTitle>}
+            hasActiveFilters={
+              Boolean(searchTerm.trim()) || statusFilter !== "All"
+            }
+          >
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div className="relative">
               <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
               <Input
@@ -1001,7 +1244,7 @@ const BookingPage: React.FC = () => {
                   setPage(1);
                 }}
               />
-            </div>
+              </div>
 
             <Select
               value={statusFilter}
@@ -1023,6 +1266,7 @@ const BookingPage: React.FC = () => {
               </SelectContent>
             </Select>
           </div>
+          </CollapsibleFilterPanel>
 
           {isLoading ? (
             <div className="py-10 text-center text-muted-foreground">
@@ -1038,17 +1282,67 @@ const BookingPage: React.FC = () => {
               </Button>
             </div>
           ) : (
+            <>
+            {bookingRangeCards.length ? (
+              <div className="grid gap-4 lg:grid-cols-2">
+                {bookingRangeCards.map((range) => {
+                  const booking = range.booking;
+                  const carName =
+                    typeof booking.carId === "string"
+                      ? booking.carId
+                      : labelOf(booking.carId, ["registrationNumber", "carNumber", "name"]);
+                  return (
+                    <Card key={`${range.key}-${range.startDate}`} className="border-slate-200 shadow-sm">
+                      <CardContent className="p-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-slate-900">
+                              {booking.serviceNameSnapshot ?? booking.serviceId?.name ?? "Wash booking"}
+                            </p>
+                            <p className="mt-1 text-xs text-slate-500">{carName}</p>
+                          </div>
+                          <IconActionButton label="View booking range" onClick={() => openViewForm(booking)}>
+                            <Eye className="h-4 w-4" />
+                          </IconActionButton>
+                        </div>
+                        <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3">
+                          <p className="text-xs text-slate-500">Booking date range</p>
+                          <p className="mt-1 text-sm font-semibold text-slate-900">
+                            {formatDate(range.startDate)} — {formatDate(range.endDate)}
+                          </p>
+                          <p className="mt-2 text-sm text-slate-700">
+                            {booking.bookingTime || "—"} · {range.bookings.length} booking{range.bookings.length === 1 ? "" : "s"}
+                          </p>
+                        </div>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusClass(booking.status || "Pending")}`}>
+                            {booking.status || "Pending"}
+                          </span>
+                          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+                            {booking.paymentType === "Membership" ? "Membership" : "Single wash"}
+                          </span>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            ) : null}
             <div className="overflow-x-auto rounded-md border">
-              <Table>
+              <Table className="min-w-[1550px] w-full">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Date / Time</TableHead>
-                    <TableHead>Car</TableHead>
-                    <TableHead>Service</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Amount</TableHead>
-                    <TableHead>Payment</TableHead>
-                    <TableHead>Status</TableHead>
+                    <SortableTableHead label="Booking ID" sortKey="_id" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Date" sortKey="bookingDate" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Time" sortKey="bookingTime" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Car" sortKey="carId" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Service" sortKey="serviceNameSnapshot" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Booking Kind" sortKey="bookingKind" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Payment Type" sortKey="paymentType" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Amount" sortKey="amountPayable" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Payment Status" sortKey="paymentStatus" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Status" sortKey="status" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
+                    <SortableTableHead label="Work Status" sortKey="workStatus" activeSortKey={sortBy} sortDirection={sortOrder} onSort={sortByColumn} />
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -1057,7 +1351,7 @@ const BookingPage: React.FC = () => {
                   {bookings.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={8}
+                        colSpan={12}
                         className="h-24 text-center text-muted-foreground"
                       >
                         No bookings found.
@@ -1068,13 +1362,25 @@ const BookingPage: React.FC = () => {
                       const bookingId = idOf(booking);
 
                       return (
-                        <TableRow key={bookingId || index}>
+                        <TableRow
+                          key={bookingId || index}
+                          className={
+                            booking.bookingKind === "Complimentary"
+                              ? "bg-fuchsia-50 hover:bg-fuchsia-100"
+                              : undefined
+                          }
+                        >
+                          <TableCell className="font-medium">
+                            {booking.bookingNumber
+                              ? `#${booking.bookingNumber}`
+                              : bookingId}
+                          </TableCell>
+
                           <TableCell>
                             {formatDate(booking.bookingDate)}
-                            <div className="text-xs text-muted-foreground">
-                              {booking.bookingTime || "—"}
-                            </div>
                           </TableCell>
+
+                          <TableCell>{booking.bookingTime || "—"}</TableCell>
 
                           <TableCell>
                             <div className="flex items-center gap-2">
@@ -1103,22 +1409,34 @@ const BookingPage: React.FC = () => {
                                 booking.serviceId?.name ??
                                 "—"}
                             </div>
-                            <div className="text-xs text-muted-foreground">
-                              {booking.bookingNumber
-                                ? `#${booking.bookingNumber}`
-                                : bookingId}
-                            </div>
                           </TableCell>
 
                           <TableCell>
-                            {booking.paymentType || "—"}
+                            {booking.bookingKind === "Complimentary"
+                              ? "Complimentary"
+                              : "Standard"}
+                            {booking.bookingKind === "Complimentary" && (
+                              <span className="mt-1 inline-flex rounded-full bg-fuchsia-200 px-2 py-0.5 text-xs font-semibold text-fuchsia-900">
+                                FREE PLAN
+                              </span>
+                            )}
+                            {booking.serviceRecoveryHistory?.length > 0 && (
+                              <span className="mt-1 inline-flex rounded-full bg-cyan-100 px-2 py-0.5 text-xs font-semibold text-cyan-900">
+                                MAKE-UP WASH
+                              </span>
+                            )}
                           </TableCell>
 
                           <TableCell>
-                            ₹
-                            {Number(
-                              booking.amountPayable ?? 0,
-                            ).toFixed(2)}
+                            {booking.paymentType === "Membership"
+                              ? "Membership-covered wash"
+                              : booking.paymentType === "Individual"
+                                ? "One-time wash"
+                                : "—"}
+                          </TableCell>
+
+                          <TableCell>
+                            ₹{Number(booking.amountPayable ?? 0).toFixed(2)}
                           </TableCell>
 
                           <TableCell>
@@ -1133,106 +1451,173 @@ const BookingPage: React.FC = () => {
                             >
                               {booking.status || "Pending"}
                             </span>
+                          </TableCell>
+
+                          <TableCell>
+                            {String(booking.workStatus || "NotStarted")
+                              .replace("NotStarted", "Not started")
+                              .replace("Working", "In progress")}
                             <div className="mt-1 text-xs text-muted-foreground">
-                              Cleaning: {String(booking.workStatus || "NotStarted")
-                                .replace("NotStarted", "Not started")
-                                .replace("Working", "In progress")}
+                              {booking.customerAttendanceStatus === "NoShowReported"
+                                ? "No-show review pending"
+                                : booking.paymentType === "Membership" &&
+                                    booking.bookingKind !== "Complimentary" &&
+                                    !idOf(booking.workerId) &&
+                                    !["Completed", "Cancelled"].includes(booking.status)
+                                  ? "Needs worker coverage"
+                                  : ""}
                             </div>
                           </TableCell>
 
                           <TableCell>
-                            <div className="flex flex-wrap justify-end gap-1">
+                            <div className="flex min-w-[300px] flex-wrap justify-end gap-1">
+                              {booking.customerAttendanceStatus ===
+                                "NoShowReported" && (
+                                <>
+                                  <IconActionButton
+                                    label="Confirm no-show"
+                                    disabled={reviewNoShowState.isLoading}
+                                    onClick={() =>
+                                      void handleNoShowReview(
+                                        bookingId,
+                                        "confirm",
+                                      )
+                                    }
+                                  >
+                                  <CheckCircle2 className="h-4 w-4" />
+                                  </IconActionButton>
+                                  <IconActionButton
+                                  label="Clear no-show report"
+                                    disabled={reviewNoShowState.isLoading}
+                                    onClick={() =>
+                                      void handleNoShowReview(
+                                        bookingId,
+                                        "clear",
+                                      )
+                                    }
+                                  >
+                                  <XCircle className="h-4 w-4" />
+                                  </IconActionButton>
+                                </>
+                              )}
                               {booking.paymentType === "Individual" &&
                                 booking.paymentStatus !== "Paid" &&
                                 !["Cancelled", "Completed"].includes(
                                   booking.status,
                                 ) && (
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={offlinePaymentState.isLoading}
-                                    onClick={() => {
-                                      setSelectedBooking(booking);
-                                      setOfflinePaymentMethod("Cash");
-                                      setOfflinePaymentReference("");
-                                      setOfflinePaymentOpen(true);
-                                    }}
-                                  >
-                                    Record Cash / UPI
-                                  </Button>
+                                  <SupportWriteAction>
+                                    <IconActionButton
+                                      label="Record Cash / UPI"
+                                      disabled={offlinePaymentState.isLoading}
+                                      onClick={() => {
+                                        setSelectedBooking(booking);
+                                        setOfflinePaymentMethod("Cash");
+                                        setOfflinePaymentReference("");
+                                        setOfflinePaymentOpen(true);
+                                      }}
+                                    >
+                                      <WalletCards className="h-4 w-4" />
+                                    </IconActionButton>
+                                  </SupportWriteAction>
                                 )}
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="View Booking"
+                              <IconActionButton
+                                label="View booking"
                                 onClick={() => openViewForm(booking)}
                               >
                                 <Eye className="h-4 w-4" />
-                              </Button>
+                              </IconActionButton>
 
-                              {!["Completed", "Cancelled", "InProgress"].includes(
-                                booking.status,
-                              ) && (
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => {
-                                    setSelectedBooking(booking);
-                                    setRescheduleDate(
-                                      new Date(booking.bookingDate)
-                                        .toISOString()
-                                        .slice(0, 10),
-                                    );
-                                    setRescheduleSlotId("");
-                                    setRescheduleOpen(true);
-                                  }}
-                                >
-                                  Reschedule
-                                </Button>
-                              )}
-
-                              <Select
-                                value={booking.status || "Pending"}
-                                onValueChange={(value: BookingStatus) =>
-                                  handleStatusChange(bookingId, value)
-                                }
-                                disabled={
-                                  !bookingId ||
-                                  changeStatusState.isLoading ||
-                                  ["Completed", "Cancelled"].includes(
+                              <SupportWriteAction>
+                                {!["Completed", "Cancelled", "InProgress"].includes(
+                                  booking.status,
+                                ) && canReschedule && (
+                                  <IconActionButton
+                                    label="Reschedule booking"
+                                    onClick={() => {
+                                      setSelectedBooking(booking);
+                                      setRescheduleDate(
+                                        new Date(booking.bookingDate)
+                                          .toISOString()
+                                          .slice(0, 10),
+                                      );
+                                      setRescheduleTime(booking.bookingTime);
+                                      setRescheduleOpen(true);
+                                    }}
+                                  >
+                                    <CalendarCheck className="h-4 w-4" />
+                                  </IconActionButton>
+                                )}
+                                {booking.paymentType === "Membership" &&
+                                  booking.bookingKind !== "Complimentary" &&
+                                  !["Completed", "Cancelled", "InProgress"].includes(
                                     booking.status,
-                                  )
-                                }
-                              >
-                                <SelectTrigger className="h-8 w-36">
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {bookingStatuses.map((status) => (
-                                    <SelectItem
-                                      key={status}
-                                      value={status}
+                                  ) &&
+                                  (!booking.workStatus ||
+                                    booking.workStatus === "NotStarted") && (
+                                    <IconActionButton
+                                      label="Schedule make-up wash"
+                                      disabled={makeUpState.isLoading}
+                                      onClick={() => {
+                                        const defaultDate = new Date();
+                                        defaultDate.setHours(0, 0, 0, 0);
+                                        defaultDate.setDate(defaultDate.getDate() + 1);
+                                        const originalDate = new Date(
+                                          `${String(booking.bookingDate).slice(0, 10)}T00:00:00`,
+                                        );
+                                        if (
+                                          !Number.isNaN(originalDate.getTime()) &&
+                                          originalDate >= defaultDate
+                                        ) {
+                                          originalDate.setDate(
+                                            originalDate.getDate() + 1,
+                                          );
+                                          defaultDate.setTime(originalDate.getTime());
+                                        }
+                                        setSelectedBooking(booking);
+                                        setMakeUpDate(localDateInputValue(defaultDate));
+                                        setMakeUpTime(booking.bookingTime || "09:00");
+                                        setMakeUpReason("Worker unavailable");
+                                        setMakeUpOpen(true);
+                                      }}
                                     >
-                                      {status}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
+                                      <Clock className="h-4 w-4" />
+                                    </IconActionButton>
+                                  )}
 
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="Delete Booking"
-                                className="text-red-600 hover:text-red-700"
-                                disabled={!bookingId || deleteState.isLoading}
-                                onClick={() => {
-                                  setSelectedBooking(booking);
-                                  setActionError("");
-                                  setDeleteOpen(true);
-                                }}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
+                                <Select
+                                  value={booking.status || "Pending"}
+                                  onValueChange={(value: BookingStatus) =>
+                                    handleStatusChange(bookingId, value)
+                                  }
+                                  disabled={
+                                    !bookingId ||
+                                    changeStatusState.isLoading ||
+                                    ["Completed", "Cancelled"].includes(
+                                      booking.status,
+                                    )
+                                  }
+                                >
+                                  <SelectTrigger className="h-8 w-36">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {bookingStatuses.map((status) => (
+                                      <SelectItem
+                                        key={status}
+                                        value={status}
+                                      >
+                                        {status}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+
+                                <RequestSoftDeleteAction
+                                  targetType="booking"
+                                  targetId={bookingId}
+                                  recordLabel={`Booking ${bookingId}`}
+                                />
+                              </SupportWriteAction>
                             </div>
                           </TableCell>
                         </TableRow>
@@ -1242,13 +1627,14 @@ const BookingPage: React.FC = () => {
                 </TableBody>
               </Table>
             </div>
+            </>
           )}
 
           <ListPagination
             page={Number(meta.page ?? page)}
             totalPages={totalPages}
             totalItems={totalRecords}
-            pageSize={10}
+            pageSize={pageSize}
             isLoading={isFetching}
             itemLabel="bookings"
             onPageChange={setPage}
@@ -1270,7 +1656,7 @@ const BookingPage: React.FC = () => {
             </DialogTitle>
             <DialogDescription>
               {dialogMode === "add"
-                ? "Choose an inclusive date range and an available slot for each booking date."
+                ? "Choose an inclusive date range and the preferred booking time."
                 : "Review the selected booking information."}
             </DialogDescription>
           </DialogHeader>
@@ -1413,43 +1799,55 @@ const BookingPage: React.FC = () => {
                   </Select>
                 </div>
 
-                <div className="space-y-2">
-                  <Label>Wash Service *</Label>
-                  <Select
-                    value={form.serviceId}
-                    onValueChange={(value) => {
-                      updateForm("serviceId", value);
-                      setSelectedSlotIds({});
-                      setCreateSummary(null);
-                      setActionError("");
-                    }}
-                    disabled={servicesLoading}
-                  >
-                    <SelectTrigger>
-                      <SelectValue
-                        placeholder={
-                          servicesLoading
-                            ? "Loading services..."
-                            : "Select wash service"
-                        }
-                      />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {services.map((service, index) => {
-                        const id = idOf(service);
-                        if (!id) return null;
+                {form.paymentType === "Membership" ? (
+                  <div className="space-y-2">
+                    <Label>Included Wash Service</Label>
+                    <p className="rounded-md border bg-muted/30 p-3 text-sm text-muted-foreground">
+                      {selectedMembershipWashService
+                        ? `${labelOf(selectedMembershipWashService, ["name", "title"])} is included with the selected membership.`
+                        : form.membershipId && !selectedMembershipWashServiceId
+                          ? "The selected membership has no daily wash service configured. Contact support."
+                          : "The wash service is selected automatically from the membership plan."}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <Label>Wash Service *</Label>
+                    <Select
+                      value={form.serviceId}
+                      onValueChange={(value) => {
+                        updateForm("serviceId", value);
+                        setCreateSummary(null);
+                        setActionError("");
+                      }}
+                      disabled={servicesLoading}
+                    >
+                      <SelectTrigger>
+                        <SelectValue
+                          placeholder={
+                            servicesLoading
+                              ? "Loading services..."
+                              : "Select wash service"
+                          }
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {services.map((service, index) => {
+                          const id = idOf(service);
+                          if (!id) return null;
 
-                        return (
-                          <SelectItem key={id || index} value={id}>
-                            {labelOf(service, ["name", "title"])} — ₹
-                            {Number(service.price ?? 0).toFixed(2)} (
-                            {service.durationMinutes ?? "—"} min)
-                          </SelectItem>
-                        );
-                      })}
-                    </SelectContent>
-                  </Select>
-                </div>
+                          return (
+                            <SelectItem key={id || index} value={id}>
+                              {labelOf(service, ["name", "title"])} — ₹
+                              {Number(service.price ?? 0).toFixed(2)} (
+                              {service.durationMinutes ?? "—"} min)
+                            </SelectItem>
+                          );
+                        })}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
 
                 <div className="space-y-2">
                   <Label htmlFor="booking-start-date">Start date *</Label>
@@ -1460,7 +1858,6 @@ const BookingPage: React.FC = () => {
                     min={localDateInputValue(new Date())}
                     onChange={(event) => {
                       updateForm("startDate", event.target.value);
-                      setSelectedSlotIds({});
                       setCreateSummary(null);
                       setActionError("");
                     }}
@@ -1477,7 +1874,6 @@ const BookingPage: React.FC = () => {
                     min={form.startDate || localDateInputValue(new Date())}
                     onChange={(event) => {
                       updateForm("endDate", event.target.value);
-                      setSelectedSlotIds({});
                       setCreateSummary(null);
                       setActionError("");
                     }}
@@ -1485,14 +1881,24 @@ const BookingPage: React.FC = () => {
                   />
                 </div>
 
-                <div className="space-y-3 sm:col-span-2 xl:col-span-3">
+                <div className="space-y-3 sm:col-span-2">
                   <div>
-                    <Label>Time slot for each date</Label>
+                    <Label htmlFor="booking-time">Preferred time *</Label>
                     <p className="text-sm text-muted-foreground">
-                      Every date in the range is included. Dates without an available slot are skipped.
+                      Every date in the selected range will be booked at this time.
                     </p>
                   </div>
-
+                  <Input
+                    id="booking-time"
+                    type="time"
+                    value={form.bookingTime}
+                    onChange={(event) => {
+                      updateForm("bookingTime", event.target.value);
+                      setCreateSummary(null);
+                      setActionError("");
+                    }}
+                    required
+                  />
                   {form.startDate &&
                     form.endDate &&
                     bookingDates.length === 0 && (
@@ -1500,80 +1906,11 @@ const BookingPage: React.FC = () => {
                         Choose a valid range with the start date on or before the end date.
                       </p>
                     )}
-                  {bookingSlotsLoading && (
-                    <p className="text-sm text-muted-foreground">
-                      Loading available slots for these dates…
-                    </p>
-                  )}
-                  {bookingSlotsError && (
-                    <p role="alert" className="text-sm text-red-600">
-                      Could not load slots. Change the range or try again.
-                    </p>
-                  )}
-
-                  {bookingDates.map((date) => {
-                    const slots = availableSlotsByDate[date] ?? [];
-                    return (
-                      <div
-                        key={date}
-                        className="flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div>
-                          <p className="font-medium">
-                            {new Date(`${date}T12:00:00`).toLocaleDateString()}
-                          </p>
-                          {slots.length === 0 &&
-                            !bookingSlotsLoading &&
-                            !bookingSlotsError && (
-                              <p className="text-sm text-amber-700">
-                                Unavailable — this date will be skipped.
-                              </p>
-                            )}
-                        </div>
-                        {slots.length > 0 ? (
-                          <Select
-                            value={selectedSlotIds[date] ?? ""}
-                            onValueChange={(slotId) => {
-                              setSelectedSlotIds((current) => ({
-                                ...current,
-                                [date]: slotId,
-                              }));
-                              setCreateSummary(null);
-                              setActionError("");
-                            }}
-                            disabled={bookingSlotsLoading || bookingSlotsError}
-                          >
-                            <SelectTrigger className="sm:w-64">
-                              <SelectValue placeholder="Choose an available time" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {slots.map((slot) => (
-                                <SelectItem key={idOf(slot)} value={idOf(slot)}>
-                                  {slot.startTime} – {slot.endTime}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        ) : (
-                          <p className="text-sm text-muted-foreground">
-                            {bookingSlotsLoading
-                              ? "Checking availability…"
-                              : bookingSlotsError
-                                ? "Availability unavailable"
-                                : "No available slots"}
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })}
-
-                  {bookingDates.length > 0 && !bookingSlotsLoading && !bookingSlotsError && (
+                  {bookingDates.length > 0 && (
                     <p className="rounded-md bg-muted p-3 text-sm">
-                      Booking summary: {selectedBookingDates.length} of{" "}
-                      {availableBookingDates.length} available date
-                      {availableBookingDates.length === 1 ? "" : "s"} selected;{" "}
-                      {skippedBookingDates} date
-                      {skippedBookingDates === 1 ? "" : "s"} skipped.
+                      {bookingDates.length} booking
+                      {bookingDates.length === 1 ? "" : "s"} will be created at{" "}
+                      {form.bookingTime || "the selected time"}.
                     </p>
                   )}
                   {createSummary && (
@@ -1595,31 +1932,33 @@ const BookingPage: React.FC = () => {
                   )}
                 </div>
 
-                <div className="space-y-2">
-                  <Label>Booking Type *</Label>
-                  <Select
-                    value={form.paymentType}
-                    onValueChange={(value: PaymentType) =>
-                      setForm((current) => ({
-                        ...current,
-                        paymentType: value,
-                        membershipId: "",
-                      }))
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Individual">
-                        Individual paid booking
-                      </SelectItem>
-                      <SelectItem value="Membership">
-                        Membership-included wash
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+                {flow === "manage" && (
+                  <div className="space-y-2">
+                    <Label>How is this wash paid? *</Label>
+                    <Select
+                      value={form.paymentType}
+                      onValueChange={(value: PaymentType) =>
+                        setForm((current) => ({
+                          ...current,
+                          paymentType: value,
+                          membershipId: "",
+                        }))
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Individual">
+                          Individual paid booking
+                        </SelectItem>
+                        <SelectItem value="Membership">
+                          Membership-included wash
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
 
                 {form.paymentType === "Membership" && (
                   <div className="space-y-2 sm:col-span-2">
@@ -1741,14 +2080,13 @@ const BookingPage: React.FC = () => {
                   type="submit"
                   disabled={
                     isCreatingDateRange ||
-                    createState.isLoading ||
-                    bookingSlotsLoading ||
+                    createBatchState.isLoading ||
                     loadingOptions ||
                     (form.paymentType === "Membership" &&
                       membershipDropdownLoading)
                   }
                 >
-                  {isCreatingDateRange || createState.isLoading
+                  {isCreatingDateRange || createBatchState.isLoading
                     ? "Creating..."
                     : "Create Selected Bookings"}
                 </Button>
@@ -1795,6 +2133,34 @@ const BookingPage: React.FC = () => {
                 ))}
               </div>
 
+              {(selectedBooking?.serviceRecoveryHistory?.length ?? 0) > 0 && (
+                <section className="space-y-3 rounded-lg border border-cyan-200 bg-cyan-50 p-4">
+                  <h3 className="font-semibold text-cyan-950">
+                    Make-up wash history
+                  </h3>
+                  <ul className="space-y-2 text-sm">
+                    {selectedBooking?.serviceRecoveryHistory?.map(
+                      (recovery: AnyRecord, index: number) => (
+                        <li key={`${recovery.grantedAt ?? index}-${index}`}>
+                          <p className="font-medium">
+                            {formatDate(recovery.originalBookingDate)}{" "}
+                            {recovery.originalBookingTime} →{" "}
+                            {formatDate(recovery.recoveryBookingDate)}{" "}
+                            {recovery.recoveryBookingTime}
+                          </p>
+                          <p className="text-muted-foreground">
+                            Reason: {recovery.reason}
+                            {recovery.membershipExtendedUntil
+                              ? ` · Membership extended through ${formatDate(recovery.membershipExtendedUntil)}`
+                              : ""}
+                          </p>
+                        </li>
+                      ),
+                    )}
+                  </ul>
+                </section>
+              )}
+
               <section className="space-y-4 rounded-lg border p-4">
                 <div>
                   <h3 className="font-semibold">Worker cleaning progress</h3>
@@ -1813,8 +2179,8 @@ const BookingPage: React.FC = () => {
                     <figure key={label} className="space-y-2">
                       <figcaption className="text-sm font-medium">{label}</figcaption>
                       {typeof photo === "string" && photo ? (
-                        <a href={photo} target="_blank" rel="noreferrer">
-                          <img
+                        <a href={resolveImageUrl(photo)} target="_blank" rel="noreferrer">
+                          <ImagePreview
                             src={photo}
                             alt={`${label} vehicle`}
                             className="h-48 w-full rounded-md border object-cover"
@@ -2005,15 +2371,14 @@ const BookingPage: React.FC = () => {
         open={rescheduleOpen}
         onOpenChange={(open) => {
           setRescheduleOpen(open);
-          if (!open) setRescheduleSlotId("");
         }}
       >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Reschedule booking</DialogTitle>
             <DialogDescription>
-              Select an available slot. The current slot stays reserved unless
-              the new booking time is saved successfully.
+              Admins can reschedule to a future time, including outside
+              operating hours. System-wide closures still apply.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
@@ -2024,49 +2389,17 @@ const BookingPage: React.FC = () => {
                 type="date"
                 min={new Date().toLocaleDateString("en-CA")}
                 value={rescheduleDate}
-                onChange={(event) => {
-                  setRescheduleDate(event.target.value);
-                  setRescheduleSlotId("");
-                }}
+                onChange={(event) => setRescheduleDate(event.target.value)}
               />
             </div>
             <div className="space-y-2">
-              <Label>Available time</Label>
-              <Select
-                value={rescheduleSlotId}
-                onValueChange={setRescheduleSlotId}
-                disabled={
-                  rescheduleSlotsLoading ||
-                  rescheduleSlotsError ||
-                  rescheduleSlots.length === 0
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue
-                    placeholder={
-                      rescheduleSlotsLoading
-                        ? "Loading available slots..."
-                        : rescheduleSlotsError
-                          ? "Unable to load slots"
-                          : rescheduleSlots.length
-                            ? "Select an available time"
-                            : "No available slots"
-                    }
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  {rescheduleSlots.map((slot, index) => (
-                    <SelectItem key={idOf(slot) || index} value={idOf(slot)}>
-                      {slot.startTime} – {slot.endTime}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {rescheduleSlotsError ? (
-                <p className="text-sm text-red-600">
-                  Could not load slots. Change the date and retry.
-                </p>
-              ) : null}
+              <Label htmlFor="reschedule-time">New time</Label>
+              <Input
+                id="reschedule-time"
+                type="time"
+                value={rescheduleTime}
+                onChange={(event) => setRescheduleTime(event.target.value)}
+              />
             </div>
           </div>
           <DialogFooter>
@@ -2079,13 +2412,257 @@ const BookingPage: React.FC = () => {
             </Button>
             <Button
               onClick={submitReschedule}
-              disabled={
-                !rescheduleSlotId ||
-                updateBookingState.isLoading ||
-                rescheduleSlotsLoading
-              }
+              disabled={!rescheduleDate || !rescheduleTime || updateBookingState.isLoading}
             >
               {updateBookingState.isLoading ? "Saving..." : "Save new schedule"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={makeUpOpen}
+        onOpenChange={(open) => {
+          setMakeUpOpen(open);
+          if (!open) setMakeUpReason("Worker unavailable");
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Schedule a make-up wash</DialogTitle>
+            <DialogDescription>
+              The original paid membership wash will move to this date. If the
+              date is beyond the current membership period, the membership will
+              be extended through the make-up date. The wash quota is not
+              charged again.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="make-up-date">New date</Label>
+              <Input
+                id="make-up-date"
+                type="date"
+                min={localDateInputValue(new Date())}
+                value={makeUpDate}
+                onChange={(event) => setMakeUpDate(event.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="make-up-time">New time</Label>
+              <Input
+                id="make-up-time"
+                type="time"
+                value={makeUpTime}
+                onChange={(event) => setMakeUpTime(event.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="make-up-reason">Reason</Label>
+              <Textarea
+                id="make-up-reason"
+                value={makeUpReason}
+                onChange={(event) => setMakeUpReason(event.target.value)}
+                maxLength={500}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setMakeUpOpen(false)}
+              disabled={makeUpState.isLoading}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={submitMakeUpWash}
+              disabled={
+                !makeUpDate ||
+                !makeUpTime ||
+                !makeUpReason.trim() ||
+                makeUpState.isLoading
+              }
+            >
+              {makeUpState.isLoading ? "Scheduling..." : "Confirm make-up wash"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={complimentaryOpen}
+        onOpenChange={(open) => {
+          setComplimentaryOpen(open);
+          if (!open) setComplimentaryError("");
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Allocate complimentary service</DialogTitle>
+            <DialogDescription>
+              Select an active paid membership and schedule one free service on
+              Saturday or Sunday. This does not consume a membership wash.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            {complimentaryError && (
+              <p role="alert" className="text-sm text-red-600">
+                {complimentaryError}
+              </p>
+            )}
+            <div className="space-y-2">
+              <Label>Eligible membership *</Label>
+              <Select
+                value={complimentaryForm.membershipId}
+                onValueChange={(membershipId) =>
+                  setComplimentaryForm((current) => ({
+                    ...current,
+                    membershipId,
+                  }))
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue
+                    placeholder={
+                      bonusMembershipsLoading
+                        ? "Loading memberships..."
+                        : "Choose an active paid membership"
+                    }
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {bonusMemberships.map((membership) => (
+                    <SelectItem
+                      key={idOf(membership)}
+                      value={idOf(membership)}
+                    >
+                      {membershipLabel(membership)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {!bonusMembershipsLoading && bonusMemberships.length === 0 && (
+                <p className="text-xs text-muted-foreground">
+                  No active, paid memberships are available.
+                </p>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label>Free wash service *</Label>
+              <Select
+                value={complimentaryForm.complimentaryServiceId}
+                onValueChange={(complimentaryServiceId) =>
+                  setComplimentaryForm((current) => ({
+                    ...current,
+                    complimentaryServiceId,
+                  }))
+                }
+                disabled={
+                  complimentaryServicesLoading || complimentaryServicesError
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue
+                    placeholder={
+                      complimentaryServicesLoading
+                        ? "Loading free services..."
+                        : complimentaryServicesError
+                          ? "Unable to load free services"
+                        : "Choose a free wash service"
+                    }
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {(complimentaryServiceResponse?.data ?? []).map((service) => (
+                    <SelectItem key={idOf(service)} value={idOf(service)}>
+                      {service.name} · {service.durationMinutes} min
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {complimentaryServicesError ? (
+                <div className="flex items-center gap-2 text-xs text-red-600">
+                  <span>Unable to load free wash services.</span>
+                  <Button
+                    type="button"
+                    variant="link"
+                    className="h-auto p-0 text-xs"
+                    onClick={() => refetchComplimentaryServices()}
+                  >
+                    Retry
+                  </Button>
+                </div>
+              ) : null}
+              {!complimentaryServicesLoading &&
+                !complimentaryServicesError &&
+                (complimentaryServiceResponse?.data ?? []).length === 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    Add an active service from the Free Wash Services page first.
+                  </p>
+                )}
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="complimentary-date">Weekend date *</Label>
+                <Input
+                  id="complimentary-date"
+                  type="date"
+                  min={new Date().toISOString().slice(0, 10)}
+                  value={complimentaryForm.bookingDate}
+                  onChange={(event) =>
+                    setComplimentaryForm((current) => ({
+                      ...current,
+                      bookingDate: event.target.value,
+                    }))
+                  }
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="complimentary-time">Time *</Label>
+                <Input
+                  id="complimentary-time"
+                  type="time"
+                  value={complimentaryForm.bookingTime}
+                  onChange={(event) =>
+                    setComplimentaryForm((current) => ({
+                      ...current,
+                      bookingTime: event.target.value,
+                    }))
+                  }
+                />
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              An available experienced worker in the same society will be
+              assigned automatically. If none is available, assign one in
+              Worker Assignments.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setComplimentaryOpen(false)}
+              disabled={complimentaryState.isLoading}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={() => void handleAllocateComplimentary()}
+              disabled={
+                complimentaryState.isLoading ||
+                bonusMembershipsLoading ||
+                complimentaryServicesLoading ||
+                complimentaryServicesError
+              }
+            >
+              {complimentaryState.isLoading
+                ? "Allocating..."
+                : "Allocate free service"}
             </Button>
           </DialogFooter>
         </DialogContent>

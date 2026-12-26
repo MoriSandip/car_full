@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import ImagePreview from "@/components/ImagePreview";
 
 const ProfileDropdown = ({
   image,
@@ -31,7 +32,7 @@ const ProfileDropdown = ({
         aria-label="Open account menu"
         className="w-9 h-9 md:w-14 md:h-14 rounded-full overflow-hidden focus:outline-none"
       >
-        <img
+        <ImagePreview
           src={image}
           alt="Profile Image"
           width={40}
@@ -51,7 +52,7 @@ const ProfileDropdown = ({
               Profile
             </Link>
           ) : null}
-          {role === "admin" ? (
+          {role === "admin" || role === "superadmin" ? (
             <Link
               to="/dashboard"
               onClick={() => setIsOpen(false)}

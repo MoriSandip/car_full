@@ -30,6 +30,22 @@ export type TOffer = {
   updatedAt?: string;
 };
 
+export type TReferralCustomer =
+  | string
+  | { _id?: string; name?: string; email?: string; phone?: string };
+
+export type TReferral = {
+  _id: string;
+  referrerId: TReferralCustomer;
+  referredId: TReferralCustomer;
+  code: string;
+  status: "Pending" | "Completed" | "Cancelled";
+  rewardAmount: number;
+  membershipId?: string;
+  completedAt?: string;
+  createdAt: string;
+};
+
 export type TOfferPayload = {
   planId: string;
   title: string;
@@ -48,6 +64,15 @@ type TOfferResponse = {
   success: boolean;
   message: string;
   data: TOffer | { result: TOffer[]; total: number };
+  meta?: { page: number; limit: number; total: number; totalPages: number };
+};
+
+export type TOfferListQuery = {
+  page: number;
+  limit: number;
+  sortBy: string;
+  sortOrder: "asc" | "desc";
+  search?: string;
 };
 
 export const offerApi = baseApi.injectEndpoints({
@@ -91,15 +116,22 @@ export const offerApi = baseApi.injectEndpoints({
       invalidatesTags: ["Offer"],
     }),
     getReferrals: builder.query<
-      { success: boolean; data: unknown[] },
-      void
+      {
+        success: boolean;
+        data: TReferral[];
+        meta?: { page: number; limit: number; total: number; totalPages: number };
+      },
+      TOfferListQuery | void
     >({
-      query: () => ({ url: "/offers/referrals" }),
+      query: (params) => ({ url: "/offers/referrals", params: params || undefined }),
       providesTags: ["Offer"],
     }),
     getOffers: builder.query<
       TOfferResponse,
-      { planId?: string; status?: TOfferStatus; search?: string } | void
+      (Partial<TOfferListQuery> & {
+        planId?: string;
+        status?: TOfferStatus;
+      }) | void
     >({
       query: (params) => ({
         url: "/offers",

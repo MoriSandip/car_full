@@ -33,6 +33,12 @@ router.get(
   ComplaintController.getCustomerComplaint,
 );
 router.post(
+  "/mine/:id/viewed",
+  auth("CUSTOMER"),
+  validateRequest(complaintIdSchema),
+  ComplaintController.markCustomerComplaintViewed,
+);
+router.post(
   "/mine/:id/replies",
   auth("CUSTOMER"),
   validateRequest(replyToComplaintSchema),
@@ -50,6 +56,12 @@ router.get(
   auth("admin"),
   validateRequest(complaintIdSchema),
   ComplaintController.getAdminComplaint,
+);
+router.post(
+  "/:id/viewed",
+  auth("admin"),
+  validateRequest(complaintIdSchema),
+  ComplaintController.markAdminComplaintViewed,
 );
 router.patch(
   "/:id",

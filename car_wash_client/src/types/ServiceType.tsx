@@ -31,7 +31,7 @@ export type TBooking = {
   _id: string;
   userId: TUser;
   serviceId: TService;
-  slotId: TSlot;
+  slotId?: TSlot;
   date: string;
   payment: string;
   status: string;

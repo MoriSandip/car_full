@@ -6,7 +6,7 @@ import { verifyToken } from "@/utils/VeryfiedToken";
 
 type TProtectedRoute = {
   children: ReactNode;
-  role: string | undefined;
+  role: string | string[] | undefined;
 };
 
 const ProtectedRoute = ({ children, role }: TProtectedRoute): JSX.Element => {
@@ -23,7 +23,8 @@ const ProtectedRoute = ({ children, role }: TProtectedRoute): JSX.Element => {
       return <Navigate to="/" replace />;
     }
   }
-  if (!token || (role && user?.role !== role)) {
+  const allowedRoles = Array.isArray(role) ? role : role ? [role] : [];
+  if (!token || (allowedRoles.length > 0 && !allowedRoles.includes(user?.role ?? ""))) {
     dispatch(logout());
     return <Navigate to="/" replace />;
   }

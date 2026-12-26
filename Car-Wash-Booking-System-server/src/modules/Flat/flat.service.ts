@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import Flat from "./flat.model";
 import { Society } from "../Society/society.model";
+import { Car } from "../Car/car.model";
 
 type TFlatPayload = {
   societyId?: string;
@@ -76,23 +77,88 @@ const createFlat = async (
 
   const isAdmin = isAdminRole(userRole);
 
-  return Flat.create({
+  const flat = await Flat.create({
     ...normalized,
     createdBy: new Types.ObjectId(userId),
     createdByRole: isAdmin ? "admin" : "CUSTOMER",
-    verificationStatus: isAdmin ? "VERIFIED" : "PENDING",
+    verificationStatus: "VERIFIED",
     verifiedBy: isAdmin ? new Types.ObjectId(userId) : null,
     verifiedAt: isAdmin ? new Date() : null,
     verificationNote: "",
     isDeleted: false,
   });
+
+
+  return flat;
+};
+
+const getFlatList = async (
+  filter: Record<string, unknown>,
+  query: Record<string, unknown>,
+  statusFilter: Record<string, unknown> = filter,
+) => {
+  const allowedSortFields = [
+    "flatNumber",
+    "block",
+    "floorNumber",
+    "flatType",
+    "area",
+    "status",
+    "verificationStatus",
+    "verificationNote",
+    "createdAt",
+    "societyId",
+  ];
+  const sortBy =
+    typeof query.sortBy === "string" &&
+    allowedSortFields.includes(query.sortBy)
+      ? query.sortBy
+      : "createdAt";
+  const sortDirection: 1 | -1 = query.sortOrder === "asc" ? 1 : -1;
+  const page = Math.max(1, Number(query.page) || 1);
+  const requestedLimit = Number(query.limit);
+  const limit =
+    Number.isFinite(requestedLimit) && requestedLimit > 0
+      ? Math.min(100, Math.floor(requestedLimit))
+      : undefined;
+  const sort = { [sortBy]: sortDirection, _id: sortDirection };
+  const [total, allTotal, pending, verified, rejected] = await Promise.all([
+    Flat.countDocuments(filter),
+    Flat.countDocuments(statusFilter),
+    Flat.countDocuments({ ...statusFilter, verificationStatus: "PENDING" }),
+    Flat.countDocuments({ ...statusFilter, verificationStatus: "VERIFIED" }),
+    Flat.countDocuments({ ...statusFilter, verificationStatus: "REJECTED" }),
+  ]);
+
+  let flatsQuery = Flat.find(filter).sort(sort);
+  if (limit) {
+    flatsQuery = flatsQuery.skip((page - 1) * limit).limit(limit);
+  }
+  const result = await flatsQuery
+    .populate("societyId", "name city")
+    .populate("createdBy", "name email")
+    .populate("verifiedBy", "name email");
+
+  return {
+    result,
+    total,
+    meta: limit
+      ? {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit),
+          allTotal,
+          pending,
+          verified,
+          rejected,
+        }
+      : undefined,
+  };
 };
 
 const getAllFlats = async (query: Record<string, unknown>) => {
-  const filter: Record<string, unknown> = {
-    isDeleted: false,
-  };
-
+  const filter: Record<string, unknown> = { isDeleted: false };
   if (typeof query.societyId === "string" && query.societyId) {
     if (!Types.ObjectId.isValid(query.societyId)) {
       throw new Error("Invalid Society ID");
@@ -135,26 +201,43 @@ const getAllFlats = async (query: Record<string, unknown>) => {
     ];
   }
 
-  return Flat.find(filter)
-    .populate("societyId", "name city")
-    .populate("createdBy", "name email")
-    .populate("verifiedBy", "name email")
-    .sort({ createdAt: -1 });
+  return getFlatList(filter, query);
 };
 
-const getMyFlats = async (customerId: string) => {
+const getMyFlats = async (
+  customerId: string,
+  query: Record<string, unknown> = {},
+) => {
   if (!Types.ObjectId.isValid(customerId)) {
     throw new Error("Invalid customer ID");
   }
 
-  return Flat.find({
+  const statusFilter: Record<string, unknown> = {
     createdBy: new Types.ObjectId(customerId),
     createdByRole: { $in: ["customer", "CUSTOMER"] },
     isDeleted: { $ne: true },
-  })
-    .populate("societyId", "name city")
-    .populate("verifiedBy", "name email")
-    .sort({ createdAt: -1 });
+  };
+  const filter: Record<string, unknown> = { ...statusFilter };
+  if (
+    typeof query.verificationStatus === "string" &&
+    ["PENDING", "VERIFIED", "REJECTED"].includes(query.verificationStatus)
+  ) {
+    filter.verificationStatus = query.verificationStatus;
+  }
+  if (typeof query.search === "string" && query.search.trim()) {
+    const search = query.search.trim();
+    const societyIds = await Society.find({
+      name: { $regex: search, $options: "i" },
+      isDeleted: { $ne: true },
+    }).distinct("_id");
+    filter.$or = [
+      { flatNumber: { $regex: search, $options: "i" } },
+      { block: { $regex: search, $options: "i" } },
+      { flatType: { $regex: search, $options: "i" } },
+      { societyId: { $in: societyIds } },
+    ];
+  }
+  return getFlatList(filter, query, statusFilter);
 };
 
 const getSingleFlat = async (id: string) => {
@@ -196,6 +279,16 @@ const updateFlat = async (
   if (!flat) {
     throw new Error("Flat not found");
   }
+  if (role === "CUSTOMER") {
+    const verifiedCar = await Car.exists({
+      flatId: flat._id,
+      verificationStatus: "VERIFIED",
+      isDeleted: false,
+    });
+    if (verifiedCar) {
+      throw new Error("Flat cannot be edited after a car in it is verified.");
+    }
+  }
 
   // Do not let editing a flat silently bypass verification.
   const normalized = normalizePayload(payload);
@@ -216,7 +309,7 @@ const updateFlat = async (
   delete updateData.verificationNote;
   delete updateData.isDeleted;
 
-  return Flat.findOneAndUpdate(
+  const rejected = await Flat.findOneAndUpdate(
     { _id: id, isDeleted: false, ...ownerFilter(userId, role) },
     updateData,
     {
@@ -227,6 +320,28 @@ const updateFlat = async (
     .populate("societyId", "name city")
     .populate("createdBy", "name email")
     .populate("verifiedBy", "name email");
+
+  if (rejected?.createdBy) {
+    await NotificationService.notifyUsers(
+      {
+        eventKey: `flat.rejected:${id}`,
+        type: "flat.rejected",
+        title: "Flat rejected",
+        body: `Your flat ${rejected.flatNumber} was rejected. Reason: ${note}`,
+        actorId: adminId,
+        actorRole: "ADMIN",
+        referenceId: id,
+        referenceType: "Flat",
+        action: "flat.rejected",
+        deepLink: "/customer/flats",
+      },
+      [{
+        id: String((rejected.createdBy as any)._id ?? rejected.createdBy),
+        role: "CUSTOMER",
+      }],
+    );
+  }
+  return rejected;
 };
 
 const verifyFlat = async (id: string, adminId: string) => {
@@ -251,7 +366,7 @@ const verifyFlat = async (id: string, adminId: string) => {
     throw new Error("Only pending flats can be verified");
   }
 
-  return Flat.findOneAndUpdate(
+  const verified = await Flat.findOneAndUpdate(
     {
       _id: id,
       isDeleted: false,
@@ -270,6 +385,28 @@ const verifyFlat = async (id: string, adminId: string) => {
     .populate("societyId", "name city")
     .populate("createdBy", "name email")
     .populate("verifiedBy", "name email");
+
+  if (verified?.createdBy) {
+    await NotificationService.notifyUsers(
+      {
+        eventKey: `flat.verified:${id}`,
+        type: "flat.verified",
+        title: "Flat verified",
+        body: `Your flat ${verified.flatNumber} was verified by the admin.`,
+        actorId: adminId,
+        actorRole: "ADMIN",
+        referenceId: id,
+        referenceType: "Flat",
+        action: "flat.verified",
+        deepLink: "/customer/flats",
+      },
+      [{
+        id: String((verified.createdBy as any)._id ?? verified.createdBy),
+        role: "CUSTOMER",
+      }],
+    );
+  }
+  return verified;
 };
 
 const rejectFlat = async (
@@ -332,6 +469,25 @@ const deleteFlat = async (
 ) => {
   if (!Types.ObjectId.isValid(id)) {
     throw new Error("Invalid Flat ID");
+  }
+
+  const existingFlat = await Flat.findOne({
+    _id: id,
+    isDeleted: false,
+    ...ownerFilter(userId, role),
+  });
+  if (!existingFlat) {
+    throw new Error("Flat not found");
+  }
+  if (role === "CUSTOMER") {
+    const verifiedCar = await Car.exists({
+      flatId: existingFlat._id,
+      verificationStatus: "VERIFIED",
+      isDeleted: false,
+    });
+    if (verifiedCar) {
+      throw new Error("Flat cannot be deleted after a car in it is verified.");
+    }
   }
 
   const flat = await Flat.findOneAndUpdate(

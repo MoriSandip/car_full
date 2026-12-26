@@ -1,4 +1,5 @@
 import { model, Schema } from "mongoose";
+import { applyTenantScope } from "../../app/tenancy/tenantContext";
 
 const purchaseOrderLineSchema = new Schema(
   {
@@ -19,7 +20,7 @@ const purchaseOrderLineSchema = new Schema(
 
 const inventoryPurchaseOrderSchema = new Schema(
   {
-    orderNumber: { type: String, required: true, unique: true },
+    orderNumber: { type: String, required: true },
     societyId: {
       type: Schema.Types.ObjectId,
       ref: "Society",
@@ -56,6 +57,12 @@ const inventoryPurchaseOrderSchema = new Schema(
 );
 
 inventoryPurchaseOrderSchema.index({ societyId: 1, createdAt: -1 });
+inventoryPurchaseOrderSchema.index(
+  { companyId: 1, orderNumber: 1 },
+  { unique: true, name: "unique_purchase_order_number_per_company" },
+);
+
+applyTenantScope(inventoryPurchaseOrderSchema);
 
 export const InventoryPurchaseOrder = model(
   "InventoryPurchaseOrder",

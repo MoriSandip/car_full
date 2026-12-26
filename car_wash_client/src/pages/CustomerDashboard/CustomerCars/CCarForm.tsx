@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   CarFront,
   MapPin,
@@ -15,11 +15,16 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import ImagePreview from "@/components/ImagePreview";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import imageUpload from "@/utils/ImageUp";
+import {
+  getSupportedImageMimeType,
+  MAX_IMAGE_UPLOAD_SIZE_BYTES,
+} from "@/utils/imageLimits";
 
 import {
   Select,
@@ -410,6 +415,7 @@ const CCarForm: React.FC<CCarFormProps> = ({
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState("");
   const [imageUploading, setImageUploading] = useState(false);
+  const imageInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!imageFile) {
@@ -542,9 +548,6 @@ const CCarForm: React.FC<CCarFormProps> = ({
         "Enter a valid registration number.";
     }
 
-    if (!formData.make.trim()) {
-      nextErrors.make = "Car make is required.";
-    }
 
     if (!formData.model.trim()) {
       nextErrors.model = "Car model is required.";
@@ -611,10 +614,14 @@ const CCarForm: React.FC<CCarFormProps> = ({
         const uploaded = (await imageUpload(imageFile)) as {
           data?: { url?: string };
         };
-        if (!uploaded.data?.url) {
+        const imageUrl = uploaded.data?.url;
+        if (!imageUrl) {
           throw new Error("Car image upload failed. Please try again.");
         }
-        payload.imageUrl = uploaded.data.url;
+        payload.imageUrl = imageUrl;
+        setFormData((previous) => ({ ...previous, imageUrl }));
+        setImageFile(null);
+        if (imageInputRef.current) imageInputRef.current.value = "";
       }
       await onSubmit(payload);
     } catch (error: unknown) {
@@ -1015,33 +1022,6 @@ const CCarForm: React.FC<CCarFormProps> = ({
           </div>
 
           {/* Make */}
-          <div className="space-y-2">
-            <Label htmlFor="make">
-              Make / Brand{" "}
-              <span className="text-red-500">*</span>
-            </Label>
-
-            <Input
-              id="make"
-              value={formData.make}
-              onChange={(event) =>
-                handleChange("make", event.target.value)
-              }
-              placeholder="e.g. Maruti Suzuki"
-              disabled={isView || loading}
-              aria-invalid={Boolean(errors.make)}
-              className={
-                errors.make ? "border-red-500" : ""
-              }
-            />
-
-            {errors.make && (
-              <p role="alert" className="text-xs text-red-500">
-                {errors.make}
-              </p>
-            )}
-          </div>
-
           {/* Model */}
           <div className="space-y-2">
             <Label htmlFor="model">
@@ -1178,12 +1158,13 @@ const CCarForm: React.FC<CCarFormProps> = ({
             <Label htmlFor="carImage">Car Image (Optional)</Label>
             <Input
               id="carImage"
+              ref={imageInputRef}
               type="file"
               accept="image/jpeg,image/png,image/webp"
               disabled={isView || loading || imageUploading}
               onChange={(event) => {
                 const file = event.target.files?.[0] ?? null;
-                if (file && (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 5 * 1024 * 1024)) {
+                if (file && (!getSupportedImageMimeType(file) || file.size > MAX_IMAGE_UPLOAD_SIZE_BYTES)) {
                   setSubmitError("Choose a JPEG, PNG, or WebP image up to 5 MB.");
                   event.target.value = "";
                   return;
@@ -1193,11 +1174,32 @@ const CCarForm: React.FC<CCarFormProps> = ({
               }}
             />
             {imagePreview ? (
-              <img
-                src={imagePreview}
-                alt="Car preview"
-                className="h-40 w-full rounded-md border object-cover md:max-w-sm"
-              />
+              <div className="space-y-2">
+                <ImagePreview
+                  src={imagePreview}
+                  alt="Car preview"
+                  className="h-40 w-full rounded-md border object-cover md:max-w-sm"
+                />
+                {imagePreview ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setImageFile(null);
+                      setFormData((previous) => ({
+                        ...previous,
+                        imageUrl: "",
+                      }));
+                      if (imageInputRef.current) {
+                        imageInputRef.current.value = "";
+                      }
+                    }}
+                  >
+                    Remove image
+                  </Button>
+                ) : null}
+              </div>
             ) : (
               <p className="text-xs text-muted-foreground">No car image uploaded.</p>
             )}

@@ -4,6 +4,7 @@ import sendResponse from "../../app/utils/sendResponse";
 import { SocietyServices } from "./society.service";
 import AppError from "../../app/errors/AppError";
 import { Society } from "./society.model";
+import { NotificationService } from "../Notification/notification.service";
 
 const createSociety = catchAsync(async (req, res) => {
   const userRole = String(req.user?.role ?? "");
@@ -32,13 +33,13 @@ const createSociety = catchAsync(async (req, res) => {
     message:
       result.status === "VERIFIED"
         ? "Society created and verified successfully"
-        : "Society submitted successfully. Waiting for admin verification.",
+        : "Society created successfully.",
     data: result,
   });
 });
 
-const getAllSociety = catchAsync(async (_req, res) => {
-  const result = await SocietyServices.getAllSocietyFromDB();
+const getAllSociety = catchAsync(async (req, res) => {
+  const result = await SocietyServices.getAllSocietyFromDB(req.query);
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
@@ -166,7 +167,7 @@ const getMySocieties = catchAsync(async (req, res) => {
   }
 
   const result =
-    await SocietyServices.getMySocietiesFromDB(customerId);
+    await SocietyServices.getMySocietiesFromDB(customerId, req.query);
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
@@ -194,6 +195,23 @@ const verifySociety = catchAsync(async (req, res) => {
     req.params.id,
     adminId,
   );
+  if (result.createdBy) {
+    await NotificationService.notifyUsers(
+      {
+        eventKey: `society.verified:${req.params.id}`,
+        type: "society.verified",
+        title: "Society verified",
+        body: `Your society ${result.name} was verified by the admin.`,
+        actorId: adminId,
+        actorRole: "ADMIN",
+        referenceId: req.params.id,
+        referenceType: "Society",
+        action: "society.verified",
+        deepLink: "/customer/societies",
+      },
+      [{ id: String(result.createdBy), role: "CUSTOMER" }],
+    );
+  }
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
@@ -231,6 +249,23 @@ const rejectSociety = catchAsync(async (req, res) => {
     adminId,
     note,
   );
+  if (result.createdBy) {
+    await NotificationService.notifyUsers(
+      {
+        eventKey: `society.rejected:${req.params.id}`,
+        type: "society.rejected",
+        title: "Society rejected",
+        body: `Your society ${result.name} was rejected. Reason: ${note}`,
+        actorId: adminId,
+        actorRole: "ADMIN",
+        referenceId: req.params.id,
+        referenceType: "Society",
+        action: "society.rejected",
+        deepLink: "/customer/societies",
+      },
+      [{ id: String(result.createdBy), role: "CUSTOMER" }],
+    );
+  }
 
   sendResponse(res, {
     statusCode: httpStatus.OK,

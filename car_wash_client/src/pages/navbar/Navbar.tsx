@@ -8,6 +8,8 @@ import { ShoppingCart } from "lucide-react";
 import { Sheet, SheetTrigger } from "@/components/ui/sheet";
 import { CartSheet } from "../CardSheet/CardSheet";
 import { useGetMyBookingQuery } from "@/redux/features/booking/booking";
+import { useLogoutSuperAdminSessionMutation } from "@/redux/features/auth/authApi";
+import { toast } from "sonner";
 
 const Navbar = () => {
   const links = [
@@ -20,7 +22,15 @@ const Navbar = () => {
 
   const user = useAppSelector(selectCurrentUser);
   const dispatch = useAppDispatch();
-  const handelLogout = () => {
+  const [logoutSuperAdminSession] = useLogoutSuperAdminSessionMutation();
+  const handelLogout = async () => {
+    if (user?.role === "superadmin") {
+      try {
+        await logoutSuperAdminSession().unwrap();
+      } catch {
+        toast.error("Could not revoke the server session; signing out locally.");
+      }
+    }
     dispatch(logout());
   };
 

@@ -1,10 +1,15 @@
-import { Types } from "mongoose";
+import mongoose, { Types } from "mongoose";
 import Plan from "../PlanCharges/plan.model";
 import { TOffer } from "./offer.interface";
 import Offer from "./offer.model";
 import CouponRedemption from "./couponRedemption.model";
 import Referral from "./referral.model";
 import { Customer } from "../Customer/customer.model";
+import { currentTenantContext } from "../../app/tenancy/tenantContext";
+import { Car } from "../Car/car.model";
+import AppError from "../../app/errors/AppError";
+import Booking from "../Booking/booking.model";
+import { CouponCustomerUsage } from "./couponCustomerUsage.model";
 
 type TOfferPayload = {
   planId?: string;
@@ -31,6 +36,15 @@ const ensurePlan = async (planId: string) => {
   if (!plan) throw new Error("Active plan not found");
 };
 
+const getAllowedPlanIds = async () => {
+  const societyIds = currentTenantContext()?.societyIds;
+  if (!societyIds) return undefined;
+  return Plan.distinct("_id", {
+    societyId: { $in: societyIds },
+    isDeleted: false,
+  });
+};
+
 const createOffer = async (payload: TOfferPayload) => {
   if (!payload.planId) throw new Error("Plan is required");
   await ensurePlan(payload.planId);
@@ -50,9 +64,18 @@ const createOffer = async (payload: TOfferPayload) => {
 
 const getOffers = async (query: Record<string, unknown>) => {
   const filter: Record<string, unknown> = { isDeleted: false };
+  const allowedPlanIds = await getAllowedPlanIds();
   if (typeof query.planId === "string" && query.planId) {
     if (!Types.ObjectId.isValid(query.planId)) throw new Error("Invalid Plan ID");
+    if (
+      allowedPlanIds &&
+      !allowedPlanIds.some((id) => String(id) === query.planId)
+    ) {
+      throw new AppError(403, "The selected plan is outside your society access.");
+    }
     filter.planId = query.planId;
+  } else if (allowedPlanIds) {
+    filter.planId = { $in: allowedPlanIds };
   }
   if (
     typeof query.status === "string" &&
@@ -62,23 +85,61 @@ const getOffers = async (query: Record<string, unknown>) => {
   }
   if (typeof query.search === "string" && query.search.trim()) {
     const search = query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const matchingPlans = await Plan.find({
+      name: { $regex: search, $options: "i" },
+      isDeleted: false,
+    }).distinct("_id");
     filter.$or = [
       { title: { $regex: search, $options: "i" } },
       { description: { $regex: search, $options: "i" } },
+      ...(matchingPlans.length ? [{ planId: { $in: matchingPlans } }] : []),
     ];
   }
-  return Offer.find(filter)
+  const sortFields: Record<string, string> = {
+    title: "title",
+    description: "description",
+    planId: "planId",
+    discountType: "discountType",
+    discountValue: "discountValue",
+    startDate: "startDate",
+    endDate: "endDate",
+    status: "status",
+  };
+  const sortBy =
+    typeof query.sortBy === "string" && sortFields[query.sortBy]
+      ? sortFields[query.sortBy]
+      : "createdAt";
+  const sortOrder: 1 | -1 = query.sortOrder === "asc" ? 1 : -1;
+  const paginated = query.page !== undefined || query.limit !== undefined;
+  const offersQuery = Offer.find(filter)
     .populate({
       path: "planId",
       select: "name price societyId status",
       populate: { path: "societyId", select: "name city" },
     })
-    .sort({ createdAt: -1 });
+    .sort({ [sortBy]: sortOrder, _id: 1 });
+  if (!paginated) return offersQuery;
+
+  const page = Math.max(1, Number(query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(query.limit) || 25));
+  const [result, total] = await Promise.all([
+    offersQuery.skip((page - 1) * limit).limit(limit),
+    Offer.countDocuments(filter),
+  ]);
+  return {
+    result,
+    meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+  };
 };
 
 const getOffer = async (id: string) => {
   if (!Types.ObjectId.isValid(id)) throw new Error("Invalid Offer ID");
-  const offer = await Offer.findOne({ _id: id, isDeleted: false }).populate(
+  const allowedPlanIds = await getAllowedPlanIds();
+  const offer = await Offer.findOne({
+    _id: id,
+    isDeleted: false,
+    ...(allowedPlanIds ? { planId: { $in: allowedPlanIds } } : {}),
+  }).populate(
     "planId",
     "name price societyId",
   );
@@ -88,7 +149,12 @@ const getOffer = async (id: string) => {
 
 const updateOffer = async (id: string, payload: TOfferPayload) => {
   if (!Types.ObjectId.isValid(id)) throw new Error("Invalid Offer ID");
-  const existing = await Offer.findOne({ _id: id, isDeleted: false });
+  const allowedPlanIds = await getAllowedPlanIds();
+  const existing = await Offer.findOne({
+    _id: id,
+    isDeleted: false,
+    ...(allowedPlanIds ? { planId: { $in: allowedPlanIds } } : {}),
+  });
   if (!existing) throw new Error("Offer not found");
   if (
     payload.planId &&
@@ -135,7 +201,11 @@ const updateOffer = async (id: string, payload: TOfferPayload) => {
     updateOperations.$unset = { usageLimit: 1 };
   }
   return Offer.findOneAndUpdate(
-    { _id: id, isDeleted: false },
+    {
+      _id: id,
+      isDeleted: false,
+      ...(allowedPlanIds ? { planId: { $in: allowedPlanIds } } : {}),
+    },
     updateOperations,
     { new: true, runValidators: true },
   ).populate("planId", "name price societyId");
@@ -143,8 +213,13 @@ const updateOffer = async (id: string, payload: TOfferPayload) => {
 
 const deleteOffer = async (id: string) => {
   if (!Types.ObjectId.isValid(id)) throw new Error("Invalid Offer ID");
+  const allowedPlanIds = await getAllowedPlanIds();
   const offer = await Offer.findOneAndUpdate(
-    { _id: id, isDeleted: false },
+    {
+      _id: id,
+      isDeleted: false,
+      ...(allowedPlanIds ? { planId: { $in: allowedPlanIds } } : {}),
+    },
     { $set: { isDeleted: true, status: "Inactive" } },
     { new: true },
   );
@@ -177,6 +252,7 @@ const validateCoupon = async (
     const customerUses = await CouponRedemption.countDocuments({
       offerId: offer._id,
       customerId,
+      status: { $ne: "Released" },
     });
     if (customerUses >= offer.perCustomerLimit) {
       throw new Error("You have already used this coupon");
@@ -202,8 +278,133 @@ const recordCouponRedemption = async (
   offerId: string,
   membershipId: string,
 ) => {
-  await CouponRedemption.create({ customerId, offerId, membershipId });
-  await Offer.findByIdAndUpdate(offerId, { $inc: { redeemedCount: 1 } });
+  if (
+    !Types.ObjectId.isValid(customerId) ||
+    !Types.ObjectId.isValid(offerId) ||
+    !Types.ObjectId.isValid(membershipId)
+  ) {
+    throw new AppError(400, "Invalid coupon redemption reference.");
+  }
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const existing = await CouponRedemption.findOne({ membershipId }).session(
+        session,
+      );
+      if (existing) return;
+      const now = new Date();
+      const offer = await Offer.findOneAndUpdate(
+        {
+          _id: offerId,
+          status: "Active",
+          isDeleted: false,
+          startDate: { $lte: now },
+          endDate: { $gte: now },
+          $expr: {
+            $or: [
+              { $eq: [{ $ifNull: ["$usageLimit", null] }, null] },
+              { $lt: ["$redeemedCount", "$usageLimit"] },
+            ],
+          },
+        },
+        { $inc: { redeemedCount: 1 } },
+        { new: true, session, runValidators: true },
+      );
+      if (!offer) {
+        throw new AppError(409, "Coupon usage limit has been reached.");
+      }
+
+      const perCustomerLimit = offer.perCustomerLimit ?? 1;
+      const usage = await CouponCustomerUsage.findOneAndUpdate(
+        {
+          offerId: offer._id,
+          customerId: new Types.ObjectId(customerId),
+          usageCount: { $lt: perCustomerLimit },
+        },
+        { $inc: { usageCount: 1 } },
+        { new: true, session, runValidators: true },
+      );
+      if (!usage) {
+        const existingUses = await CouponRedemption.countDocuments({
+          offerId: offer._id,
+          customerId,
+          status: { $ne: "Released" },
+        }).session(session);
+        if (existingUses >= perCustomerLimit) {
+          throw new AppError(409, "You have already used this coupon.");
+        }
+        await CouponCustomerUsage.create(
+          [
+            {
+              offerId: offer._id,
+              customerId: new Types.ObjectId(customerId),
+              usageCount: existingUses + 1,
+            },
+          ],
+          { session },
+        );
+      }
+      await CouponRedemption.create(
+        [
+          {
+            customerId,
+            offerId: offer._id,
+            membershipId,
+            status: "Reserved",
+          },
+        ],
+        { session },
+      );
+    });
+  } finally {
+    await session.endSession();
+  }
+};
+
+const consumeCouponRedemption = async (membershipId: string) => {
+  if (!Types.ObjectId.isValid(membershipId)) {
+    throw new AppError(400, "Invalid membership ID.");
+  }
+  await CouponRedemption.updateOne(
+    { membershipId, status: "Reserved" },
+    { $set: { status: "Consumed" } },
+  );
+};
+
+const releaseCouponRedemption = async (membershipId: string) => {
+  if (!Types.ObjectId.isValid(membershipId)) {
+    throw new AppError(400, "Invalid membership ID.");
+  }
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const redemption = await CouponRedemption.findOneAndUpdate(
+        { membershipId, status: "Reserved" },
+        { $set: { status: "Released" } },
+        { new: true, session },
+      );
+      if (!redemption) return;
+      const offerUpdate = await Offer.updateOne(
+        { _id: redemption.offerId, redeemedCount: { $gt: 0 } },
+        { $inc: { redeemedCount: -1 } },
+        { session },
+      );
+      const customerUsageUpdate = await CouponCustomerUsage.updateOne(
+        {
+          offerId: redemption.offerId,
+          customerId: redemption.customerId,
+          usageCount: { $gt: 0 },
+        },
+        { $inc: { usageCount: -1 } },
+        { session },
+      );
+      if (!offerUpdate.modifiedCount || !customerUsageUpdate.modifiedCount) {
+        throw new AppError(409, "Coupon usage counters could not be released.");
+      }
+    });
+  } finally {
+    await session.endSession();
+  }
 };
 
 const generateReferralCode = async (customerId: string) => {
@@ -246,6 +447,64 @@ const getReferralSummary = async (customerId: string) => {
   };
 };
 
+const getReferralList = async (query: Record<string, unknown> = {}) => {
+  const societyIds = currentTenantContext()?.societyIds;
+  let filter: Record<string, unknown> = {};
+  if (societyIds) {
+    const [carCustomerIds, bookingCustomerIds] = await Promise.all([
+      Car.distinct("createdBy", {
+        societyId: { $in: societyIds },
+        createdByRole: "CUSTOMER",
+        isDeleted: false,
+      }),
+      Booking.distinct("customerId", {
+        societyId: { $in: societyIds },
+        isDeleted: { $ne: true },
+      }),
+    ]);
+    const customerIds = [...new Set([...carCustomerIds, ...bookingCustomerIds])];
+    filter = {
+      referrerId: { $in: customerIds },
+      referredId: { $in: customerIds },
+    };
+  }
+  const sortFields: Record<string, string> = {
+    referrerId: "referrerId",
+    referredId: "referredId",
+    code: "code",
+    rewardAmount: "rewardAmount",
+    status: "status",
+    createdAt: "createdAt",
+  };
+  const sortBy =
+    typeof query.sortBy === "string" && sortFields[query.sortBy]
+      ? sortFields[query.sortBy]
+      : "createdAt";
+  const sortOrder: 1 | -1 = query.sortOrder === "asc" ? 1 : -1;
+  const paginated = query.page !== undefined || query.limit !== undefined;
+  const referralsQuery = Referral.find(filter)
+    .populate("referrerId", "name email phone")
+    .populate("referredId", "name email phone")
+    .sort({ [sortBy]: sortOrder, _id: 1 });
+  if (paginated) {
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 25));
+    const [result, total] = await Promise.all([
+      referralsQuery.skip((page - 1) * limit).limit(limit).lean(),
+      Referral.countDocuments(filter),
+    ]);
+    return {
+      result,
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  if (!societyIds) {
+    return referralsQuery.lean();
+  }
+  return referralsQuery.lean();
+};
+
 const redeemReferralCode = async (referredId: string, rawCode: string) => {
   if (!Types.ObjectId.isValid(referredId)) throw new Error("Invalid customer");
   const code = rawCode.trim().toUpperCase();
@@ -258,24 +517,30 @@ const redeemReferralCode = async (referredId: string, rawCode: string) => {
   return Referral.create({ referrerId: referrer._id, referredId, code });
 };
 
-const applyCompletedReferralReward = async (
+const applyReferralDiscount = async (
   referredId: string,
   membershipId: string,
   amount: number,
 ) => {
-  const referral = await Referral.findOne({ referredId, status: "Pending" });
+  if (!Types.ObjectId.isValid(membershipId)) {
+    throw new AppError(400, "Invalid membership ID");
+  }
+  const membershipObjectId = new Types.ObjectId(membershipId);
+  const referral = await Referral.findOneAndUpdate(
+    {
+      referredId,
+      status: "Pending",
+      $or: [
+        { membershipId: { $exists: false } },
+        { membershipId: null },
+        { membershipId: membershipObjectId },
+      ],
+    },
+    { $set: { membershipId: membershipObjectId } },
+    { new: true },
+  );
   if (!referral) return { amount, referralReward: 0 };
   const referralReward = Math.min(Number(referral.rewardAmount || 100), amount);
-  await Referral.updateOne(
-    { _id: referral._id, status: "Pending" },
-    {
-      $set: {
-        status: "Completed",
-        membershipId,
-        completedAt: new Date(),
-      },
-    },
-  );
   return { amount: Math.max(0, amount - referralReward), referralReward };
 };
 
@@ -287,7 +552,10 @@ export const OfferServices = {
   deleteOffer,
   validateCoupon,
   recordCouponRedemption,
+  consumeCouponRedemption,
+  releaseCouponRedemption,
   getReferralSummary,
+  getReferralList,
   redeemReferralCode,
-  applyCompletedReferralReward,
+  applyReferralDiscount,
 };

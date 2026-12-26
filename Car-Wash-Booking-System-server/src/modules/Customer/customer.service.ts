@@ -4,14 +4,38 @@ import { Customer } from './customer.model';
 import { TCustomer } from './customer.interface';
 import mongoose from 'mongoose';
 import { ImageUploadService } from '../Upload/imageUpload.service';
+import { Company } from '../Company/company.model';
+import { currentTenantContext } from '../../app/tenancy/tenantContext';
+import { Car } from '../Car/car.model';
+import Booking from '../Booking/booking.model';
+
+const societyCustomerFilter = async () => {
+  const societyIds = currentTenantContext()?.societyIds;
+  if (!societyIds) return undefined;
+  const [carCustomerIds, bookingCustomerIds] = await Promise.all([
+    Car.distinct('createdBy', {
+      societyId: { $in: societyIds },
+      createdByRole: 'CUSTOMER',
+      isDeleted: false,
+    }),
+    Booking.distinct('customerId', {
+      societyId: { $in: societyIds },
+      isDeleted: { $ne: true },
+    }),
+  ]);
+  const customerIds = [...new Set([...carCustomerIds, ...bookingCustomerIds])];
+  return { _id: { $in: customerIds } };
+};
 
 const registerCustomerIntoDB = async (
   payload: Pick<TCustomer, 'name' | 'email' | 'phone' | 'password' | 'address'> & {
+    companyId?: string;
     profileImage?: {
       image: string;
       mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
     };
   },
+  publicApiOrigin: string,
 ) => {
   const email = payload.email.trim().toLowerCase();
   const phone = payload.phone.trim();
@@ -36,9 +60,21 @@ const registerCustomerIntoDB = async (
         await ImageUploadService.uploadImage(
           payload.profileImage.image,
           payload.profileImage.mimeType,
+          publicApiOrigin,
         )
       ).url
     : '';
+  const tenantCompanyId = currentTenantContext()?.companyId;
+  const requestedCompanyId = tenantCompanyId ?? payload.companyId;
+  const company = requestedCompanyId
+    ? await Company.findOne({
+        _id: requestedCompanyId,
+        status: 'ACTIVE',
+      }).select('_id')
+    : await Company.findOne({ isDefault: true, status: 'ACTIVE' }).select('_id');
+  if (!company) {
+    throw new Error('An active company is required to register this customer.');
+  }
 
   // Role and status are not taken from the public request.
   const customer = await Customer.create({
@@ -49,6 +85,7 @@ const registerCustomerIntoDB = async (
     address: payload.address ?? '',
     imageUrl,
     status: 'ACTIVE',
+    companyId: company._id,
   });
 
   const { password: _password, ...customerData } = customer.toObject();
@@ -72,6 +109,17 @@ const customerLoginFromDB = async (email: string, password: string) => {
 
   if (customer.status !== 'ACTIVE') {
     const error = new Error('Your account is inactive. Contact Admin.') as Error & {
+      statusCode?: number;
+    };
+    error.statusCode = httpStatus.FORBIDDEN;
+    throw error;
+  }
+  const company = await Company.findOne({
+    _id: customer.companyId,
+    status: 'ACTIVE',
+  }).select('_id');
+  if (!company) {
+    const error = new Error('Your company is inactive. Contact Admin.') as Error & {
       statusCode?: number;
     };
     error.statusCode = httpStatus.FORBIDDEN;
@@ -111,8 +159,69 @@ const getMyCustomerProfile = async (customerId: string) => {
   return customer;
 };
 
-const getAllCustomersFromDB = async () => {
-  return Customer.find().select('-password').sort({ createdAt: -1 });
+const getAllCustomersFromDB = async (
+  query: Record<string, unknown> = {},
+) => {
+  const societyFilter = await societyCustomerFilter();
+  const countFilter: Record<string, unknown> = { ...(societyFilter ?? {}) };
+  const filter: Record<string, unknown> = { ...countFilter };
+  if (
+    typeof query.status === "string" &&
+    ["ACTIVE", "INACTIVE"].includes(query.status)
+  ) {
+    filter.status = query.status;
+  }
+  if (typeof query.search === "string" && query.search.trim()) {
+    const search = query.search.trim();
+    filter.$or = [
+      { name: { $regex: search, $options: "i" } },
+      { email: { $regex: search, $options: "i" } },
+      { phone: { $regex: search, $options: "i" } },
+      { address: { $regex: search, $options: "i" } },
+      { status: { $regex: search, $options: "i" } },
+    ];
+  }
+
+  const allowedSortFields = ["name", "email", "phone", "address", "status", "createdAt"];
+  const sortBy =
+    typeof query.sortBy === "string" && allowedSortFields.includes(query.sortBy)
+      ? query.sortBy
+      : "createdAt";
+  const sortDirection: 1 | -1 = query.sortOrder === "asc" ? 1 : -1;
+  const page = Math.max(1, Number(query.page) || 1);
+  const requestedLimit = Number(query.limit);
+  const limit =
+    Number.isFinite(requestedLimit) && requestedLimit > 0
+      ? Math.min(100, Math.floor(requestedLimit))
+      : undefined;
+  const sort = { [sortBy]: sortDirection, _id: sortDirection };
+
+  let customersQuery = Customer.find(filter).select("-password").sort(sort);
+  if (limit) {
+    customersQuery = customersQuery.skip((page - 1) * limit).limit(limit);
+  }
+
+  if (!limit) return customersQuery;
+
+  const [customers, total, allTotal, active, inactive] = await Promise.all([
+    customersQuery,
+    Customer.countDocuments(filter),
+    Customer.countDocuments(countFilter),
+    Customer.countDocuments({ ...countFilter, status: "ACTIVE" }),
+    Customer.countDocuments({ ...countFilter, status: "INACTIVE" }),
+  ]);
+  return {
+    result: customers,
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+      allTotal,
+      active,
+      inactive,
+    },
+  };
 };
 
 const getSingleCustomerFromDB = async (id: string) => {
@@ -124,7 +233,10 @@ const getSingleCustomerFromDB = async (id: string) => {
     throw error;
   }
 
-  const customer = await Customer.findById(id).select('-password');
+  const customer = await Customer.findOne({
+    _id: id,
+    ...(await societyCustomerFilter()),
+  }).select('-password');
   if (!customer) {
     const error = new Error('Customer not found') as Error & {
       statusCode?: number;
@@ -148,7 +260,10 @@ const updateCustomerInDB = async (
     throw error;
   }
 
-  const customer = await Customer.findById(id);
+  const customer = await Customer.findOne({
+    _id: id,
+    ...(await societyCustomerFilter()),
+  });
   if (!customer) {
     const error = new Error('Customer not found') as Error & {
       statusCode?: number;
@@ -190,6 +305,11 @@ const updateCustomerInDB = async (
   return customer;
 };
 
+const updateMyCustomerProfile = async (
+  id: string,
+  payload: Partial<Pick<TCustomer, 'name' | 'email' | 'phone' | 'address' | 'imageUrl'>>,
+) => updateCustomerInDB(id, payload);
+
 const deleteCustomerFromDB = async (id: string) => {
   if (!mongoose.Types.ObjectId.isValid(id)) {
     const error = new Error('Invalid customer ID') as Error & {
@@ -199,7 +319,10 @@ const deleteCustomerFromDB = async (id: string) => {
     throw error;
   }
 
-  const customer = await Customer.findByIdAndDelete(id).select('-password');
+  const customer = await Customer.findOneAndDelete({
+    _id: id,
+    ...(await societyCustomerFilter()),
+  }).select('-password');
   if (!customer) {
     const error = new Error('Customer not found') as Error & {
       statusCode?: number;
@@ -218,5 +341,6 @@ export const CustomerServices = {
   getAllCustomersFromDB,
   getSingleCustomerFromDB,
   updateCustomerInDB,
+  updateMyCustomerProfile,
   deleteCustomerFromDB,
 };

@@ -17,7 +17,6 @@ router.post(
 
 router.post(
   '/register',
-  loginRateLimiter,
   validateRequest(CustomerValidation.registerCustomerValidationSchema),
   CustomerControllers.registerCustomer,
 );
@@ -31,6 +30,12 @@ router.post(
 
 // Protected route
 router.get('/me', auth('CUSTOMER'), CustomerControllers.getMyProfile);
+router.patch(
+  '/me',
+  auth('CUSTOMER'),
+  validateRequest(CustomerValidation.updateMyProfileValidationSchema),
+  CustomerControllers.updateMyProfile,
+);
 
 // Admin customer management
 router.get('/', auth('admin'), CustomerControllers.getAllCustomers);

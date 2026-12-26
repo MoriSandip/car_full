@@ -11,7 +11,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useAppDispatch } from "@/redux/hooks";
 import imageUpload from "@/utils/ImageUp";
 import { verifyToken } from "@/utils/VeryfiedToken";
@@ -22,7 +22,25 @@ import {
   useLoginMutation,
 } from "@/redux/features/auth/authApi";
 
+const getErrorMessage = (error: unknown) => {
+  if (typeof error === "object" && error !== null && "data" in error) {
+    const data = error.data;
+    if (
+      typeof data === "object" &&
+      data !== null &&
+      "message" in data &&
+      typeof data.message === "string"
+    ) {
+      return data.message;
+    }
+  }
+  return error instanceof Error
+    ? error.message
+    : "Registration failed. Please try again.";
+};
+
 const Register = () => {
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
   const defaultValues = {
     full_name: "",
     phoneNo: "",
@@ -42,8 +60,9 @@ const Register = () => {
     const photoFile = data?.image;
 
     try {
-      const image = await imageUpload(photoFile);
-      const imageUrl = image.data.url;
+      const imageUrl = photoFile
+        ? (await imageUpload(photoFile)).data.url
+        : "";
       const createUserData = {
         name: data.full_name,
         phone: data.phoneNo,
@@ -53,7 +72,7 @@ const Register = () => {
       };
       const userCreate = await createUser(createUserData);
       if (userCreate?.error) {
-        setRegisterError((userCreate?.error as any)?.data?.message);
+        setRegisterError(getErrorMessage(userCreate.error));
       }
       if (userCreate?.data?.success) {
         const email = data?.email;
@@ -67,8 +86,8 @@ const Register = () => {
         const redirectTo = location.state?.from || "/";
         navigate(redirectTo, { replace: true });
       }
-    } catch {
-      setRegisterError("Registration failed. Please try again.");
+    } catch (error: unknown) {
+      setRegisterError(getErrorMessage(error));
     }
   };
 
@@ -128,12 +147,36 @@ const Register = () => {
                             <Input
                               type="file"
                               accept="image/*"
+                              ref={(element) => {
+                                field.ref(element);
+                                imageInputRef.current = element;
+                              }}
                               onChange={(e) => {
                                 const file = e.target.files?.[0];
                                 field.onChange(file);
                               }}
                             />
                           </FormControl>
+                          {field.value instanceof File ? (
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="truncate text-sm text-muted-foreground">
+                                {field.value.name}
+                              </span>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  field.onChange(undefined);
+                                  if (imageInputRef.current) {
+                                    imageInputRef.current.value = "";
+                                  }
+                                }}
+                              >
+                                Remove image
+                              </Button>
+                            </div>
+                          ) : null}
                           <FormMessage />
                         </FormItem>
                       )}

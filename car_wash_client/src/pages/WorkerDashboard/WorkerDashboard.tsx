@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   CalendarDays,
   ArrowRight,
-  RefreshCw,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useGetWorkerDashboardQuery } from "@/redux/features/worker/workerApi";
@@ -18,16 +17,41 @@ import {
 } from "@/components/ui/table";
 import ListImage from "@/components/ListImage";
 
+type WorkerRecentBooking = {
+  _id: string;
+  societyId?: { name?: string; societyName?: string } | string;
+  flatId?: { flatNumber?: string; name?: string } | string;
+  carId?: {
+    imageUrl?: string;
+    registrationNumber?: string;
+    carNumber?: string;
+    vehicleNumber?: string;
+  } | string;
+  serviceId?: { name?: string } | string;
+  bookingDate?: string;
+  bookingTime?: string;
+  serviceNameSnapshot?: string;
+  status?: string;
+  amountPayable?: number;
+};
+
+type WorkerDashboardData = {
+  recentBookings?: WorkerRecentBooking[];
+  assignedBookings?: number;
+  pendingJobs?: number;
+  completedJobs?: number;
+  todayJobs?: number;
+};
+
 const WorkerDashboard = () => {
   const {
     data: response,
     isLoading,
-    isFetching,
     isError,
     refetch,
-  } = useGetWorkerDashboardQuery(undefined);
+  } = useGetWorkerDashboardQuery(undefined, { pollingInterval: 30_000 });
 
-  const dashboard = response?.data;
+  const dashboard = response?.data as WorkerDashboardData | undefined;
 
   const stats = [
     {
@@ -64,8 +88,15 @@ const WorkerDashboard = () => {
 
   return (
     <div className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
-      {/* Page heading */}
-     
+      <header>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          Worker Dashboard
+        </h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Review your assigned car-wash jobs, today&apos;s schedule and work
+          progress.
+        </p>
+      </header>
 
       {/* API error */}
       {isError && (
@@ -90,7 +121,7 @@ const WorkerDashboard = () => {
       )}
 
       {/* Statistics */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="counter-card-grid">
         {stats.map((item) => {
           const Icon = item.icon;
 
@@ -139,7 +170,7 @@ const WorkerDashboard = () => {
 
           <Link
             to="/bookings"
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-sky-700"
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-primary/90"
           >
             View All Bookings
             <ArrowRight className="h-4 w-4" />
@@ -181,7 +212,7 @@ const WorkerDashboard = () => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {recentBookings.map((booking: any) => {
+                    {recentBookings.map((booking) => {
               const society =
                 typeof booking.societyId === "object"
                   ? booking.societyId
@@ -241,7 +272,7 @@ const WorkerDashboard = () => {
                     <TableCell>
                       <span
                         className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
-                          statusClass[booking.status] ||
+                          statusClass[booking.status ?? "Pending"] ||
                           "bg-slate-100 text-slate-700"
                         }`}
                       >
@@ -264,7 +295,7 @@ const WorkerDashboard = () => {
           <div className="border-t border-slate-100 p-4 text-center">
             <Link
               to="/bookings"
-              className="inline-flex items-center gap-2 text-sm font-semibold text-sky-700 hover:text-sky-800"
+              className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:text-primary/80"
             >
               See all bookings
               <ArrowRight className="h-4 w-4" />

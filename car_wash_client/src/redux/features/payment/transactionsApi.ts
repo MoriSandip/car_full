@@ -2,6 +2,7 @@ import { baseApi } from "@/redux/api/baseApi";
 
 export type PaymentTransaction = {
   _id: string;
+  purpose?: "Booking" | "Membership" | "WalletRecharge";
   bookingId?: {
     _id: string;
     bookingDate: string;
@@ -22,15 +23,49 @@ export type PaymentTransaction = {
   recordedByWorker?: { name?: string };
   customerId?: { name?: string; email?: string; phone?: string };
   amount: number;
+  refundedAmount?: number;
   currency: string;
-  provider: "Stripe" | "Cash" | "UPI";
+  provider: "Stripe" | "Cash" | "UPI" | "Wallet";
   status: "Pending" | "Paid" | "Failed" | "Refunded";
   reference?: string;
   refundReference?: string;
   refundReason?: string;
+  refundRequestStatus?: "Pending" | "Approved" | "Rejected";
+  refundRequestReason?: string;
+  refundRequestDecisionReason?: string;
   createdAt: string;
   verifiedAt?: string;
   refundedAt?: string;
+  refundHistory?: Array<{
+    amount: number;
+    reference: string;
+    reason: string;
+    createdAt: string;
+  }>;
+};
+
+export type WalletTransaction = {
+  _id: string;
+  type: "Recharge" | "BookingPayment" | "ReferralReward" | "LoyaltyEarn" | "LoyaltyRedemption" | "Refund";
+  balanceChange: number;
+  pointsChange: number;
+  balanceAfter: number;
+  pointsAfter: number;
+  description: string;
+  bookingId?: {
+    _id: string;
+    bookingDate: string;
+    bookingTime: string;
+    serviceNameSnapshot: string;
+  };
+  createdAt: string;
+};
+
+export type CustomerWallet = {
+  balance: number;
+  loyaltyPoints: number;
+  transactions: WalletTransaction[];
+  meta: { page: number; limit: number; total: number; totalPages: number };
 };
 
 type TransactionList = {
@@ -47,6 +82,7 @@ export type CustomerPaymentHistory = {
     totalPages: number;
     summary?: {
       paidAmount: number;
+      refundedAmount: number;
       pendingAmount: number;
       cashPaidAmount: number;
       onlinePaidAmount: number;
@@ -62,6 +98,20 @@ export type CashCollectionBooking = {
   paymentStatus: string;
   cashCollectionStatus?: "NotRecorded" | "Received" | "NotReceived";
   cashCollectionUpdatedAt?: string;
+  cashCollectionReportedStatus?: "NotRecorded" | "Received" | "NotReceived";
+  cashCollectionReportedAt?: string;
+  cashCollectionReportedByWorker?: { name?: string; email?: string };
+  cashSettlementStatus?: "Verified" | "Disputed";
+  cashSettlementUpdatedAt?: string;
+  cashSettlementUpdatedBy?: { name?: string; email?: string };
+  cashSettlementReference?: string;
+  cashSettlementNote?: string;
+  cashSettlementHistory?: Array<{
+    status: "Verified" | "Disputed";
+    note: string;
+    reference?: string;
+    createdAt: string;
+  }>;
   serviceNameSnapshot: string;
   customerId?: { name?: string; email?: string; phone?: string };
   workerId?: { name?: string; email?: string };
@@ -86,6 +136,8 @@ export type CashCollectionList = {
       outstandingAmount: number;
       receivedCount: number;
       notReceivedCount: number;
+      verifiedSettlementCount: number;
+      disputedSettlementCount: number;
     };
   };
 };
@@ -97,9 +149,61 @@ const recordOf = (value: unknown): Record<string, unknown> =>
 
 export const transactionsApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
+    getMyWallet: builder.query<
+      CustomerWallet,
+      { page?: number; limit?: number } | void
+    >({
+      query: (params) => ({ url: "/payment/wallet", params: params || {} }),
+      transformResponse: (response: unknown): CustomerWallet =>
+        recordOf(response).data as CustomerWallet,
+      providesTags: ["Wallet"],
+    }),
+    createWalletRechargeCheckout: builder.mutation<
+      { url: string | null; sessionId: string; alreadyPaid?: boolean },
+      { amount: number }
+    >({
+      query: (body) => ({
+        url: "/payment/wallet/recharge-checkout",
+        method: "POST",
+        body,
+      }),
+      transformResponse: (response: unknown) =>
+        recordOf(recordOf(response).data) as { url: string; sessionId: string },
+    }),
+    redeemWalletLoyaltyPoints: builder.mutation<
+      WalletTransaction,
+      { points: number; requestId: string }
+    >({
+      query: (body) => ({
+        url: "/payment/wallet/redeem-points",
+        method: "POST",
+        body,
+      }),
+      transformResponse: (response: unknown) =>
+        recordOf(recordOf(response).data) as WalletTransaction,
+      invalidatesTags: ["Wallet"],
+    }),
+    payBookingWithWallet: builder.mutation<
+      unknown,
+      { bookingId: string }
+    >({
+      query: (body) => ({
+        url: "/payment/wallet/pay-booking",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["Wallet", "PaymentTransactions", "BookingNew"],
+    }),
     getPaymentTransactions: builder.query<
       TransactionList,
-      { page?: number; limit?: number; status?: string; provider?: string } | void
+      {
+        page?: number;
+        limit?: number;
+        status?: string;
+        provider?: string;
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
+      } | void
     >({
       query: (params) => ({ url: "/payment/transactions", params: params || {} }),
       transformResponse: (response: unknown): TransactionList => {
@@ -122,6 +226,8 @@ export const transactionsApi = baseApi.injectEndpoints({
         provider?: string;
         from?: string;
         to?: string;
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
       } | void
     >({
       query: (params) => ({
@@ -147,6 +253,8 @@ export const transactionsApi = baseApi.injectEndpoints({
         status?: string;
         from?: string;
         to?: string;
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
       } | void
     >({
       query: (params) => ({
@@ -177,7 +285,12 @@ export const transactionsApi = baseApi.injectEndpoints({
     }),
     refundPaymentTransaction: builder.mutation<
       PaymentTransaction,
-      { transactionId: string; reason: string; refundReference?: string }
+      {
+        transactionId: string;
+        reason: string;
+        refundReference?: string;
+        amount?: number;
+      }
     >({
       query: ({ transactionId, ...body }) => ({
         url: `/payment/transactions/${transactionId}/refund`,
@@ -187,6 +300,32 @@ export const transactionsApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown): PaymentTransaction =>
         recordOf(response).data as PaymentTransaction,
       invalidatesTags: ["PaymentTransactions", "BookingNew", "membership"],
+    }),
+    requestPaymentRefund: builder.mutation<
+      PaymentTransaction,
+      { transactionId: string; reason: string }
+    >({
+      query: ({ transactionId, ...body }) => ({
+        url: `/payment/transactions/${transactionId}/refund-request`,
+        method: "POST",
+        body,
+      }),
+      transformResponse: (response: unknown): PaymentTransaction =>
+        recordOf(response).data as PaymentTransaction,
+      invalidatesTags: ["PaymentTransactions"],
+    }),
+    rejectPaymentRefundRequest: builder.mutation<
+      PaymentTransaction,
+      { transactionId: string; reason: string }
+    >({
+      query: ({ transactionId, ...body }) => ({
+        url: `/payment/transactions/${transactionId}/refund-request/reject`,
+        method: "POST",
+        body,
+      }),
+      transformResponse: (response: unknown): PaymentTransaction =>
+        recordOf(response).data as PaymentTransaction,
+      invalidatesTags: ["PaymentTransactions"],
     }),
     recordOfflineMembershipPayment: builder.mutation<
       unknown,
@@ -210,15 +349,42 @@ export const transactionsApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["PaymentTransactions", "BookingNew"],
     }),
+    reconcileCashSettlement: builder.mutation<
+      CashCollectionBooking,
+      {
+        bookingId: string;
+        body: {
+          status: "Verified" | "Disputed";
+          note: string;
+          reference?: string;
+        };
+      }
+    >({
+      query: ({ bookingId, body }) => ({
+        url: `/payment/bookings/${bookingId}/cash-settlement`,
+        method: "POST",
+        body,
+      }),
+      transformResponse: (response: unknown) =>
+        recordOf(response).data as CashCollectionBooking,
+      invalidatesTags: ["PaymentTransactions"],
+    }),
   }),
 });
 
 export const {
+  useGetMyWalletQuery,
+  useCreateWalletRechargeCheckoutMutation,
+  useRedeemWalletLoyaltyPointsMutation,
+  usePayBookingWithWalletMutation,
   useGetPaymentTransactionsQuery,
   useGetMyPaymentTransactionsQuery,
   useGetCashCollectionsQuery,
   useCreateCashReceiptLinkMutation,
   useRefundPaymentTransactionMutation,
+  useRequestPaymentRefundMutation,
+  useRejectPaymentRefundRequestMutation,
   useRecordOfflineMembershipPaymentMutation,
   useRecordOfflineBookingPaymentMutation,
+  useReconcileCashSettlementMutation,
 } = transactionsApi;

@@ -45,5 +45,21 @@ export const reportBookingsQuerySchema = z
     ...dateRange,
     page: z.coerce.number().int().min(1).default(1),
     limit: z.coerce.number().int().min(1).max(500).default(50),
+    sortBy: z
+      .enum([
+        "bookingDate",
+        "bookingTime",
+        "societyId",
+        "serviceNameSnapshot",
+        "carId",
+        "workerId",
+        "status",
+        "paymentType",
+        "paymentStatus",
+        "paymentMethod",
+        "amountPayable",
+      ])
+      .optional(),
+    sortOrder: z.enum(["asc", "desc"]).optional(),
   })
   .superRefine(validateDateRange);

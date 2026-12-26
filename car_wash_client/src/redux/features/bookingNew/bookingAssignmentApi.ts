@@ -7,22 +7,50 @@ export type TAssignmentWorker = {
   phone?: string;
   mobileNumber?: string;
   status?: string;
+  isExperienced?: boolean;
+  societyIds?: Array<string | { _id?: string }>;
+};
+
+export type TAssignmentWorkerAvailability = TAssignmentWorker & {
+  isAvailable: boolean;
+  availabilityStatus: string;
+  tasks: {
+    bookingId: string;
+    bookingTime: string;
+    serviceNameSnapshot: string;
+    status: string;
+  }[];
 };
 
 export type TAssignmentBooking = {
   _id: string;
   bookingDate: string;
   bookingTime: string;
+  schedulingPreference?: "Any" | "Window" | "Fixed";
+  preferredTimeStart?: string;
+  preferredTimeEnd?: string;
+  scheduleOffer?: {
+    proposedBookingDate: string;
+    proposedBookingTime: string;
+    reason: string;
+    expiresAt: string;
+    status: "Pending" | "Accepting" | "Accepted" | "Declined" | "Expired";
+  };
   serviceNameSnapshot: string;
   servicePriceSnapshot: number;
   amountPayable: number;
   paymentType: string;
+  bookingKind?: "Standard" | "Complimentary";
+  serviceRecoveryHistory?: { reason: string }[];
   paymentStatus: string;
   status: string;
+  customerId?: any;
   workerId?: TAssignmentWorker | string | null;
   membershipId?: string | {
     _id?: string;
     workerId?: TAssignmentWorker | string | null;
+    startDate?: string;
+    endDate?: string;
   };
   carId?: any;
   flatId?: any;
@@ -31,7 +59,19 @@ export type TAssignmentBooking = {
 
 type TBookingListResponse = {
   data: TAssignmentBooking[];
-  meta?: { page?: number; limit?: number; total?: number; totalPage?: number };
+  meta?: {
+    page?: number;
+    limit?: number;
+    total?: number;
+    totalPage?: number;
+    summary?: {
+      total?: number;
+      assigned?: number;
+      active?: number;
+      completed?: number;
+    };
+    dailyCounts?: Record<string, number>;
+  };
 };
 
 type TListEnvelope = {
@@ -41,17 +81,10 @@ type TListEnvelope = {
   meta?: TBookingListResponse["meta"];
 };
 
-type TMembershipAssignmentResult = {
-  membershipId: string;
-  workerId: string;
-  assignedCount: number;
-  futureBookingsAutoAssigned: boolean;
-};
-
-type TMembershipUnassignmentResult = {
-  membershipId: string;
-  unassignedCount: number;
-  futureBookingsAutoUnassigned: boolean;
+type TAutoAssignmentResult = {
+  scanned: number;
+  assigned: number;
+  unassigned: number;
 };
 
 const getArray = <T,>(response: unknown): T[] => {
@@ -83,45 +116,28 @@ export const bookingAssignmentApi = baseApi.injectEndpoints({
         searchTerm?: string;
         from?: string;
         toExclusive?: string;
+        selectedDate?: string;
+        status?: string;
+        assigned?: "assigned" | "unassigned";
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
       }
     >({
-      async queryFn(params, _queryApi, _extraOptions, baseQuery) {
-        const pageSize = 100;
-        const data: TAssignmentBooking[] = [];
-        let page = 1;
-        let meta: TBookingListResponse["meta"];
-
-        while (true) {
-          const response = await baseQuery({
-            url: "/bookings",
-            method: "GET",
-            params: { ...params, page, limit: pageSize },
-          });
-
-          if (response.error) return { error: response.error };
-
-          const body = response.data as TListEnvelope;
-          const pageData = getArray<TAssignmentBooking>(body);
-          data.push(...pageData);
-          const nestedMeta =
-            body.data &&
-            typeof body.data === "object" &&
-            !Array.isArray(body.data)
-              ? (body.data as TListEnvelope).meta
-              : undefined;
-          meta = body.meta ?? nestedMeta ?? meta;
-
-          const totalPages = Number(meta?.totalPage);
-          if (
-            pageData.length < pageSize ||
-            (Number.isFinite(totalPages) && totalPages > 0 && page >= totalPages)
-          ) {
-            break;
-          }
-          page += 1;
-        }
-
-        return { data: { data, meta } };
+      query: (params) => ({
+        url: "/bookings",
+        method: "GET",
+        params,
+      }),
+      transformResponse: (response: unknown): TBookingListResponse => {
+        const envelope = response as TListEnvelope;
+        const nested =
+          envelope.data && typeof envelope.data === "object"
+            ? (envelope.data as TListEnvelope)
+            : envelope;
+        return {
+          data: getArray<TAssignmentBooking>(response),
+          meta: nested.meta ?? envelope.meta,
+        };
       },
       providesTags: ["Booking"],
     }),
@@ -137,6 +153,22 @@ export const bookingAssignmentApi = baseApi.injectEndpoints({
       providesTags: ["Worker"],
     }),
 
+    getBookingWorkerRoster: builder.query<
+      TAssignmentWorkerAvailability[],
+      { bookingId: string; crossSociety?: boolean }
+    >({
+      query: ({ bookingId, crossSociety }) => ({
+        url: `/bookings/${bookingId}/worker-roster`,
+        method: "GET",
+        params: crossSociety ? { crossSociety: "true" } : undefined,
+      }),
+      transformResponse: (response: unknown) =>
+        getArray<TAssignmentWorkerAvailability>(response),
+      providesTags: (_result, _error, arg) => [
+        { type: "Booking", id: arg.bookingId },
+      ],
+    }),
+
     assignWorkerToBooking: builder.mutation<
       any,
       { bookingId: string; workerId: string }
@@ -148,34 +180,75 @@ export const bookingAssignmentApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["Booking"],
     }),
-
-    assignWorkerToMembershipBookings: builder.mutation<
-      { data: TMembershipAssignmentResult },
-      { membershipId: string; workerId: string }
+    assignWorkerToMembershipRange: builder.mutation<
+      {
+        data: {
+          assignedCount: number;
+          pauseRequestCount: number;
+          unassignedCount: number;
+          unassignedDates: string[];
+        };
+      },
+      {
+        membershipId: string;
+        workerId: string;
+        startDate: string;
+        endDate: string;
+      }
     >({
-      query: ({ membershipId, workerId }) => ({
+      query: ({ membershipId, ...body }) => ({
         url: `/bookings/memberships/${membershipId}/assign-worker`,
         method: "PATCH",
-        body: { workerId },
+        body,
       }),
       invalidatesTags: ["Booking"],
     }),
-
-    unassignWorkerFromMembershipBookings: builder.mutation<
-      { data: TMembershipUnassignmentResult },
-      string
+    assignWorkerToBookingRange: builder.mutation<
+      {
+        data: {
+          assignedCount: number;
+          pauseRequestCount: number;
+          failedCount: number;
+          failedBookings: Array<{ bookingId: string; reason: string }>;
+        };
+      },
+      {
+        bookingIds: string[];
+        workerId: string;
+        startDate: string;
+        endDate: string;
+      }
     >({
-      query: (membershipId) => ({
-        url: `/bookings/memberships/${membershipId}/unassign-worker`,
+      query: (body) => ({
+        url: "/bookings/assign-worker/range",
         method: "PATCH",
+        body,
       }),
       invalidatesTags: ["Booking"],
     }),
+    createBookingScheduleOffer: builder.mutation<
+      any,
+      {
+        bookingId: string;
+        body: { bookingDate: string; bookingTime: string; reason: string };
+      }
+    >({
+      query: ({ bookingId, body }) => ({
+        url: `/bookings/${bookingId}/schedule-offer`,
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["Booking", "BookingNew"],
+    }),
 
-    unassignWorkerFromBooking: builder.mutation<any, string>({
-      query: (bookingId) => ({
-        url: `/bookings/${bookingId}/unassign-worker`,
-        method: "PATCH",
+    autoAssignUnassignedBookings: builder.mutation<
+      { data: TAutoAssignmentResult },
+      { from: string; to: string }
+    >({
+      query: (body) => ({
+        url: "/bookings/auto-assign",
+        method: "POST",
+        body,
       }),
       invalidatesTags: ["Booking"],
     }),
@@ -184,9 +257,12 @@ export const bookingAssignmentApi = baseApi.injectEndpoints({
 
 export const {
   useGetBookingsForAssignmentQuery,
+  useLazyGetBookingsForAssignmentQuery,
   useGetWorkersForAssignmentQuery,
+  useGetBookingWorkerRosterQuery,
   useAssignWorkerToBookingMutation,
-  useAssignWorkerToMembershipBookingsMutation,
-  useUnassignWorkerFromMembershipBookingsMutation,
-  useUnassignWorkerFromBookingMutation,
+  useAssignWorkerToMembershipRangeMutation,
+  useAssignWorkerToBookingRangeMutation,
+  useCreateBookingScheduleOfferMutation,
+  useAutoAssignUnassignedBookingsMutation,
 } = bookingAssignmentApi;

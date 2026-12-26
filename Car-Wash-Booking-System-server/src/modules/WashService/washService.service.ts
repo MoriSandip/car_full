@@ -1,13 +1,20 @@
 
-import { FilterQuery } from "mongoose";
+import mongoose, { FilterQuery, Types } from "mongoose";
 import WashService from "./washService.model";
 import { IWashService } from "./washService.interface";
+import AppError from "../../app/errors/AppError";
+import { WashServicePriceAudit } from "./washServicePriceAudit.model";
+import { SettingsService } from "../Settings/settings.service";
+import { getLocationServicePrice } from "../Booking/bookingOperations.utils";
 
 type ListParams = {
   searchTerm?: string;
   page?: number;
   limit?: number;
   status?: string;
+  societyId?: string;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
 };
 
 const escapeRegex = (value: string) =>
@@ -31,6 +38,19 @@ const createWashService = async (payload: IWashService) => {
 const getWashServices = async (params: ListParams) => {
   const page = Math.max(1, Number(params.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(params.limit) || 10));
+  const sortFields: Record<string, string> = {
+    name: "name",
+    description: "description",
+    price: "price",
+    durationMinutes: "durationMinutes",
+    requiresWater: "requiresWater",
+    status: "status",
+  };
+  const sortBy =
+    params.sortBy && sortFields[params.sortBy]
+      ? sortFields[params.sortBy]
+      : "createdAt";
+  const sortDirection = params.sortOrder === "asc" ? 1 : -1;
 
   const filter: FilterQuery<IWashService> = {
     isDeleted: false,
@@ -54,14 +74,26 @@ const getWashServices = async (params: ListParams) => {
 
   const [data, total] = await Promise.all([
     WashService.find(filter)
-      .sort({ createdAt: -1 })
+      .sort({ [sortBy]: sortDirection, _id: 1 })
       .skip((page - 1) * limit)
       .limit(limit),
     WashService.countDocuments(filter),
   ]);
 
+  const operations = params.societyId
+    ? (await SettingsService.getPublicSettings(params.societyId)).operations
+    : null;
   return {
-    data,
+    data: operations
+      ? data.map((service) => ({
+          ...service.toObject(),
+          price: getLocationServicePrice(
+            Number(service.price),
+            String(service._id),
+            operations,
+          ),
+        }))
+      : data,
     meta: {
       page,
       limit,
@@ -84,8 +116,12 @@ const getWashServiceById = async (id: string) => {
 
 const updateWashService = async (
   id: string,
-  payload: Partial<IWashService>
+  payload: Partial<IWashService>,
+  adminId: string,
 ) => {
+  if (!Types.ObjectId.isValid(id) || !Types.ObjectId.isValid(adminId)) {
+    throw new AppError(400, "Invalid wash service or administrator ID");
+  }
   if (payload.name) {
     const exists = await WashService.findOne({
       _id: { $ne: id },
@@ -103,15 +139,55 @@ const updateWashService = async (
     payload.name = payload.name.trim();
   }
 
-  const updated = await WashService.findOneAndUpdate(
-    { _id: id, isDeleted: false },
-    { $set: payload },
-    { new: true, runValidators: true }
-  );
-
-  if (!updated) throw new Error("Wash service not found");
-
+  const session = await mongoose.startSession();
+  let updated: Awaited<ReturnType<typeof WashService.findById>> = null;
+  try {
+    await session.withTransaction(async () => {
+      const current = await WashService.findOne({
+        _id: id,
+        isDeleted: false,
+      }).session(session);
+      if (!current) throw new Error("Wash service not found");
+      updated = await WashService.findOneAndUpdate(
+        { _id: id, isDeleted: false, price: current.price },
+        { $set: payload },
+        { new: true, runValidators: true, session },
+      );
+      if (!updated) {
+        throw new AppError(
+          409,
+          "Wash service changed concurrently; refresh and try again.",
+        );
+      }
+      if (payload.price !== undefined && payload.price !== current.price) {
+        await WashServicePriceAudit.create(
+          [
+            {
+              washServiceId: current._id,
+              previousPrice: current.price,
+              newPrice: payload.price,
+              changedBy: new Types.ObjectId(adminId),
+            },
+          ],
+          { session },
+        );
+      }
+    });
+  } finally {
+    await session.endSession();
+  }
   return updated;
+};
+
+const getWashServicePriceHistory = async (id: string) => {
+  if (!Types.ObjectId.isValid(id)) {
+    throw new AppError(400, "Invalid wash service ID");
+  }
+  const service = await WashService.findOne({ _id: id, isDeleted: false }).select("_id");
+  if (!service) throw new Error("Wash service not found");
+  return WashServicePriceAudit.find({ washServiceId: service._id })
+    .populate("changedBy", "name email")
+    .sort({ createdAt: -1 });
 };
 
 const deleteWashService = async (id: string) => {
@@ -127,7 +203,7 @@ const deleteWashService = async (id: string) => {
 };
 
 const getWashServiceStats = async () => {
-  const [total, active, inactive] = await Promise.all([
+  const [total, active, inactive, totalValue] = await Promise.all([
     WashService.countDocuments({ isDeleted: false }),
     WashService.countDocuments({
       isDeleted: false,
@@ -137,9 +213,13 @@ const getWashServiceStats = async () => {
       isDeleted: false,
       status: "Inactive",
     }),
+    WashService.aggregate([
+      { $match: { isDeleted: false } },
+      { $group: { _id: null, total: { $sum: "$price" } } },
+    ]).then(([result]) => Number(result?.total ?? 0)),
   ]);
 
-  return { total, active, inactive };
+  return { total, active, inactive, totalValue };
 };
 
 export const WashServiceService = {
@@ -147,6 +227,7 @@ export const WashServiceService = {
   getWashServices,
   getWashServiceById,
   updateWashService,
+  getWashServicePriceHistory,
   deleteWashService,
   getWashServiceStats,
 };

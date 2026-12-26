@@ -1,4 +1,5 @@
 import { model, Schema, Types } from "mongoose";
+import { applyTenantScope } from "../../app/tenancy/tenantContext";
 
 export type TPayroll = {
   workerId: Types.ObjectId;
@@ -12,6 +13,10 @@ export type TPayroll = {
   overtimeHours: number;
   overtimePay: number;
   deductions: number;
+  incentiveAmount: number;
+  incentiveNote?: string;
+  additionalDeductionAmount: number;
+  deductionNote?: string;
   grossPay: number;
   netPay: number;
   currency: string;
@@ -21,6 +26,7 @@ export type TPayroll = {
   paidBy?: Types.ObjectId;
   paidAt?: Date;
   paymentReference?: string;
+  isDeleted?: boolean;
 };
 
 const payrollSchema = new Schema<TPayroll>(
@@ -36,6 +42,15 @@ const payrollSchema = new Schema<TPayroll>(
     overtimeHours: { type: Number, required: true, min: 0 },
     overtimePay: { type: Number, required: true, min: 0 },
     deductions: { type: Number, required: true, min: 0 },
+    incentiveAmount: { type: Number, required: true, min: 0, default: 0 },
+    incentiveNote: { type: String, trim: true, maxlength: 500, default: '' },
+    additionalDeductionAmount: {
+      type: Number,
+      required: true,
+      min: 0,
+      default: 0,
+    },
+    deductionNote: { type: String, trim: true, maxlength: 500, default: '' },
     grossPay: { type: Number, required: true, min: 0 },
     netPay: { type: Number, required: true, min: 0 },
     currency: { type: String, default: "INR", required: true },
@@ -45,10 +60,13 @@ const payrollSchema = new Schema<TPayroll>(
     paidBy: { type: Schema.Types.ObjectId, ref: "User" },
     paidAt: Date,
     paymentReference: { type: String, trim: true, maxlength: 120 },
+    isDeleted: { type: Boolean, default: false, index: true },
   },
   { timestamps: true, versionKey: false },
 );
 
 payrollSchema.index({ workerId: 1, periodStart: 1, periodEnd: 1 }, { unique: true });
+
+applyTenantScope(payrollSchema);
 
 export const Payroll = model<TPayroll>("Payroll", payrollSchema);

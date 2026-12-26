@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "522063888297",
+    "project_id": "cromi-4dd1f",
+    "storage_bucket": "cromi-4dd1f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:522063888297:android:a7c7abfbf84c5fae14ceb8",
+        "android_client_info": {
+          "package_name": "com.cwapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDQgXd-a8onkPK4ZR-1856_W_WnHpe3bE8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

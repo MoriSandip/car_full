@@ -2,6 +2,8 @@ import { FormEvent, useState } from "react";
 import { ArrowLeft, LifeBuoy, Plus, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import ImagePreview from "@/components/ImagePreview";
+import { resolveImageUrl } from "@/utils/imageUrl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
@@ -29,8 +31,10 @@ import {
   useCreateCustomerComplaintMutation,
   useGetCustomerComplaintQuery,
   useGetCustomerComplaintsQuery,
+  useMarkCustomerComplaintViewedMutation,
   useReplyToCustomerComplaintMutation,
 } from "@/redux/features/complaint/complaintApi";
+import { useGetBookingsQuery } from "@/redux/features/bookingNew/bookingNewApi";
 import { useGetPublicAppSettingsQuery } from "@/redux/features/settings/settingsApi";
 
 const dateTime = (value: string) =>
@@ -56,13 +60,25 @@ const errorMessage = (error: unknown) => {
   return error instanceof Error ? error.message : "Support request failed.";
 };
 
+const bookingOf = (ticket?: ComplaintTicket) =>
+  !ticket?.bookingId || typeof ticket.bookingId === "string"
+    ? undefined
+    : ticket.bookingId;
+
 const CustomerSupport = () => {
   const [selectedId, setSelectedId] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [category, setCategory] = useState<ComplaintCategory>("Booking");
   const [subject, setSubject] = useState("");
   const [initialMessage, setInitialMessage] = useState("");
+  const [relatedBookingId, setRelatedBookingId] = useState("");
+  const [evidence, setEvidence] = useState<string[]>([]);
   const [reply, setReply] = useState("");
+  const bookingsQuery = useGetBookingsQuery({ page: 1, limit: 100 });
+  const bookings = bookingsQuery.data?.data.data ?? [];
+  const supportBookings = ["Damage claim", "Re-service"].includes(category)
+    ? bookings.filter((booking) => booking.status === "Completed")
+    : bookings;
   const ticketsQuery = useGetCustomerComplaintsQuery({ page: 1, limit: 100 });
   const publicSettingsQuery = useGetPublicAppSettingsQuery();
   const ticketQuery = useGetCustomerComplaintQuery(
@@ -70,22 +86,76 @@ const CustomerSupport = () => {
     { skip: !selectedId },
   );
   const [createTicket, createState] = useCreateCustomerComplaintMutation();
+  const [markViewed] = useMarkCustomerComplaintViewedMutation();
   const [replyToTicket, replyState] = useReplyToCustomerComplaintMutation();
   const tickets = ticketsQuery.data?.data.data ?? [];
   const ticket = ticketQuery.data?.data;
+  const linkedBooking = bookingOf(ticket);
+  const linkedCar =
+    linkedBooking?.carId && typeof linkedBooking.carId !== "string"
+      ? linkedBooking.carId
+      : undefined;
   const supportContact = publicSettingsQuery.data?.data.general;
+  const selectTicket = (id: string) => {
+    setSelectedId(id);
+    void markViewed({ id })
+      .unwrap()
+      .catch((error: unknown) => toast.error(errorMessage(error)));
+  };
+
+  const selectEvidence = async (files: FileList | null) => {
+    if (!files?.length) return;
+    if (evidence.length + files.length > 2) {
+      toast.error("Attach no more than two damage photos.");
+      return;
+    }
+    const dataUrls: string[] = [];
+    for (const file of Array.from(files)) {
+      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+        toast.error("Damage evidence must be a JPEG, PNG, or WebP image.");
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        toast.error("Each damage photo must be 5 MB or smaller.");
+        return;
+      }
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () =>
+          typeof reader.result === "string"
+            ? resolve(reader.result)
+            : reject(new Error("Could not read the selected photo."));
+        reader.onerror = () => reject(new Error("Could not read the selected photo."));
+        reader.readAsDataURL(file);
+      }).catch((error: unknown) => {
+        toast.error(error instanceof Error ? error.message : "Could not read the selected photo.");
+        return "";
+      });
+      if (!dataUrl) return;
+      dataUrls.push(dataUrl);
+    }
+    setEvidence((current) => [...current, ...dataUrls]);
+  };
 
   const submitTicket = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (["Damage claim", "Re-service"].includes(category) && !relatedBookingId) {
+      toast.error("Choose the booking related to this request.");
+      return;
+    }
     try {
       const result = await createTicket({
         category,
         subject: subject.trim(),
         message: initialMessage.trim(),
+        ...(relatedBookingId ? { bookingId: relatedBookingId } : {}),
+        ...(evidence.length ? { evidence } : {}),
       }).unwrap();
       setSelectedId(result.data._id);
       setSubject("");
       setInitialMessage("");
+      setRelatedBookingId("");
+      setEvidence([]);
       setCreateOpen(false);
       toast.success("Your support ticket was submitted.");
     } catch (error) {
@@ -106,7 +176,7 @@ const CustomerSupport = () => {
   };
 
   return (
-    <div className="space-y-6 p-4 md:p-8">
+    <div className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Complaints & Support</h1>
@@ -126,7 +196,17 @@ const CustomerSupport = () => {
               <DialogHeader>
                 <DialogTitle>Submit a support ticket</DialogTitle>
                 <DialogDescription>
-                  Include enough detail for our team to help you.
+                  {category === "Add-on billing"
+                    ? "Describe the extra work you want. Support will confirm the price and get your approval before it is added."
+                    : category === "Location change"
+                      ? "Request a change to the service location. It will not be changed until support confirms worker coverage and approves it."
+                    : category === "Booking modification"
+                      ? "Request a package or booking change. Your booking stays unchanged until support confirms it."
+                      : category === "Damage claim"
+                        ? "Link the booking and attach up to two photos showing the reported damage. The team will review the evidence before deciding next steps."
+                        : category === "Re-service"
+                          ? "Link the completed booking and explain what was missed. Support will review before scheduling a re-service."
+                          : "Include enough detail for our team to help you."}
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-2">
@@ -159,6 +239,70 @@ const CustomerSupport = () => {
                 />
               </div>
               <div className="space-y-2">
+                <Label htmlFor="complaint-booking">
+                  Related booking
+                  {["Damage claim", "Re-service"].includes(category)
+                    ? " (required)"
+                    : " (optional)"}
+                </Label>
+                <Select
+                  value={relatedBookingId || "none"}
+                  onValueChange={(value) =>
+                    setRelatedBookingId(value === "none" ? "" : value)
+                  }
+                >
+                  <SelectTrigger id="complaint-booking">
+                    <SelectValue placeholder="Choose a booking" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No related booking</SelectItem>
+                    {supportBookings.map((booking) => (
+                      <SelectItem key={booking._id} value={booking._id}>
+                        {booking.serviceNameSnapshot} ·{" "}
+                        {new Date(booking.bookingDate).toLocaleDateString()}{" "}
+                        {booking.bookingTime}
+                      </SelectItem>
+                    ))}
+                    {supportBookings.length === 0 ? (
+                      <SelectItem value="no-completed-bookings" disabled>
+                        No completed bookings available
+                      </SelectItem>
+                    ) : null}
+                  </SelectContent>
+                </Select>
+                {bookingsQuery.isError ? (
+                  <p className="text-xs text-amber-700">
+                    Booking links are unavailable; you can still submit a request.
+                  </p>
+                ) : null}
+              </div>
+              {category === "Damage claim" ? (
+                <div className="space-y-2">
+                  <Label htmlFor="damage-evidence">Damage evidence photos</Label>
+                  <Input
+                    id="damage-evidence"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    multiple
+                    onChange={(event) => {
+                      void selectEvidence(event.target.files);
+                      event.currentTarget.value = "";
+                    }}
+                  />
+                  <p className="text-xs text-slate-500">
+                    Up to 2 JPEG, PNG, or WebP images; 5 MB each.
+                  </p>
+                  {evidence.map((image, index) => (
+                    <div key={index} className="flex items-center gap-2">
+                      <ImagePreview src={image} alt={`Damage evidence ${index + 1}`} className="h-14 w-20 rounded object-cover" />
+                      <Button type="button" size="sm" variant="outline" onClick={() => setEvidence((current) => current.filter((_, itemIndex) => itemIndex !== index))}>
+                        Remove photo
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              <div className="space-y-2">
                 <Label htmlFor="complaint-message">Message</Label>
                 <Textarea
                   id="complaint-message"
@@ -183,7 +327,7 @@ const CustomerSupport = () => {
           Need urgent help?{" "}
           {supportContact.supportEmail ? (
             <a
-              className="font-medium text-sky-700 hover:underline"
+              className="font-medium text-primary hover:underline"
               href={`mailto:${supportContact.supportEmail}`}
             >
               {supportContact.supportEmail}
@@ -192,7 +336,7 @@ const CustomerSupport = () => {
           {supportContact.supportEmail && supportContact.supportPhone ? " · " : ""}
           {supportContact.supportPhone ? (
             <a
-              className="font-medium text-sky-700 hover:underline"
+              className="font-medium text-primary hover:underline"
               href={`tel:${supportContact.supportPhone}`}
             >
               {supportContact.supportPhone}
@@ -243,13 +387,66 @@ const CustomerSupport = () => {
             </div>
           </CardHeader>
           <CardContent className="space-y-5">
+            {linkedBooking ? (
+              <div className="rounded-lg border bg-slate-50 p-4">
+                <p className="font-medium">Related booking</p>
+                <p className="mt-1 text-sm text-slate-600">
+                  {linkedBooking.serviceNameSnapshot || "Wash"}
+                  {linkedBooking.bookingDate
+                    ? ` · ${new Date(linkedBooking.bookingDate).toLocaleDateString()}`
+                    : ""}
+                  {linkedBooking.bookingTime
+                    ? ` at ${linkedBooking.bookingTime}`
+                    : ""}
+                  {linkedCar?.registrationNumber
+                    ? ` · ${linkedCar.registrationNumber}`
+                    : ""}
+                </p>
+                {linkedBooking.beforePhoto || linkedBooking.afterPhoto ? (
+                  <div className="mt-3 flex flex-wrap gap-3 text-sm">
+                    {linkedBooking.beforePhoto ? (
+                      <a
+                        href={resolveImageUrl(linkedBooking.beforePhoto)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-primary underline"
+                      >
+                        Before-service photo
+                      </a>
+                    ) : null}
+                    {linkedBooking.afterPhoto ? (
+                      <a
+                        href={resolveImageUrl(linkedBooking.afterPhoto)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-primary underline"
+                      >
+                        After-service photo
+                      </a>
+                    ) : null}
+                  </div>
+                ) : null}
+                {ticket.evidenceUrls?.length ? (
+                  <div className="rounded-lg border bg-slate-50 p-4">
+                    <p className="font-medium">Claim evidence</p>
+                    <div className="mt-2 flex flex-wrap gap-3">
+                      {ticket.evidenceUrls.map((url, index) => (
+                        <a key={`${url}-${index}`} href={resolveImageUrl(url)} target="_blank" rel="noreferrer">
+                          <ImagePreview src={url} alt={`Claim evidence ${index + 1}`} className="h-24 w-32 rounded object-cover" />
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             <div className="space-y-3">
               {ticket.messages.map((item) => (
                 <div
                   key={item._id}
                   className={`max-w-3xl rounded-xl p-4 ${
                     item.senderRole === "CUSTOMER"
-                      ? "ml-auto bg-sky-50"
+                      ? "ml-auto bg-primary/5"
                       : "bg-slate-100"
                   }`}
                 >
@@ -291,7 +488,14 @@ const CustomerSupport = () => {
       ) : (
         <Card>
           <CardHeader>
-            <CardTitle>Your tickets</CardTitle>
+            <CardTitle className="flex flex-wrap items-center gap-2">
+              Your tickets
+              {(ticketsQuery.data?.data.meta.adminUpdates ?? 0) > 0 ? (
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                  {ticketsQuery.data?.data.meta.adminUpdates} new support updates
+                </span>
+              ) : null}
+            </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             {ticketsQuery.isLoading ? (
@@ -309,7 +513,7 @@ const CustomerSupport = () => {
                 <button
                   key={item._id}
                   type="button"
-                  onClick={() => setSelectedId(item._id)}
+                  onClick={() => selectTicket(item._id)}
                   className="flex w-full flex-wrap items-center justify-between gap-3 rounded-lg border p-4 text-left transition hover:bg-slate-50"
                 >
                   <span>
@@ -321,6 +525,18 @@ const CustomerSupport = () => {
                   <span className={`rounded-full px-3 py-1 text-xs font-semibold ${statusClass[item.status]}`}>
                     {item.status === "InProgress" ? "In progress" : item.status}
                   </span>
+                  {item.adminLastViewedAt ? (
+                    <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+                      Admin viewed
+                    </span>
+                  ) : null}
+                  {item.lastAdminActivityAt &&
+                  new Date(item.lastAdminActivityAt).getTime() >
+                    new Date(item.customerLastViewedAt ?? 0).getTime() ? (
+                    <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
+                      New support update
+                    </span>
+                  ) : null}
                 </button>
               ))
             )}

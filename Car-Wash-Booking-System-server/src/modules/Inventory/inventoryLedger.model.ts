@@ -1,4 +1,5 @@
 import { model, Schema } from "mongoose";
+import { applyTenantScope } from "../../app/tenancy/tenantContext";
 
 const inventoryLedgerSchema = new Schema(
   {
@@ -30,6 +31,7 @@ const inventoryLedgerSchema = new Schema(
     },
     referenceId: { type: Schema.Types.ObjectId, default: null },
     note: { type: String, trim: true, maxlength: 500, default: "" },
+    isDeleted: { type: Boolean, default: false, index: true },
     performedBy: {
       type: Schema.Types.ObjectId,
       ref: "User",
@@ -41,6 +43,8 @@ const inventoryLedgerSchema = new Schema(
 
 inventoryLedgerSchema.index({ societyId: 1, createdAt: -1 });
 inventoryLedgerSchema.index({ itemId: 1, societyId: 1, createdAt: -1 });
+
+applyTenantScope(inventoryLedgerSchema);
 
 export const InventoryLedger = model(
   "InventoryLedger",

@@ -1,12 +1,7 @@
 import { baseApi } from "@/redux/api/baseApi";
 
- 
 export type BookingStatus =
-  | "Pending"
-  | "Confirmed"
-  | "InProgress"
-  | "Completed"
-  | "Cancelled";
+  "Pending" | "Confirmed" | "InProgress" | "Completed" | "Cancelled";
 
 export type BookingReference =
   | string
@@ -15,6 +10,10 @@ export type BookingReference =
       id?: string;
       name?: string;
       city?: string;
+      state?: string;
+      pincode?: string;
+      latitude?: number | null;
+      longitude?: number | null;
       flatNumber?: string;
       block?: string;
       registrationNumber?: string;
@@ -37,20 +36,53 @@ export type BookingNew = {
   carId: BookingReference;
   customerId?: BookingReference;
   workerId?: BookingReference;
-  serviceId: BookingReference;
+  serviceId?: BookingReference;
+  complimentaryServiceId?: BookingReference;
   membershipId?: BookingReference;
   bookingDate: string;
   bookingTime: string;
+  schedulingPreference?: "Any" | "Window" | "Fixed";
+  preferredTimeStart?: string;
+  preferredTimeEnd?: string;
+  scheduleOffer?: {
+    originalBookingDate: string;
+    originalBookingTime: string;
+    proposedBookingDate: string;
+    proposedBookingTime: string;
+    reason: string;
+    expiresAt: string;
+    status: "Pending" | "Accepting" | "Accepted" | "Declined" | "Expired";
+  };
   paymentType: "Membership" | "Individual";
+  bookingKind?: "Standard" | "Complimentary";
   serviceNameSnapshot: string;
   servicePriceSnapshot: number;
   amountPayable: number;
+  serviceRecoveryHistory?: {
+    originalBookingDate: string;
+    originalBookingTime: string;
+    recoveryBookingDate: string;
+    recoveryBookingTime: string;
+    reason: string;
+    grantedBy: string;
+    grantedAt: string;
+    membershipExtendedUntil?: string | null;
+  }[];
   paymentStatus: "Pending" | "Paid" | "Failed" | "Refunded";
-  paymentMethod?: "Stripe" | "Cash" | "UPI";
+  paymentMethod?: "Stripe" | "Cash" | "UPI" | "Wallet";
   cashCollectionStatus?: "NotRecorded" | "Received" | "NotReceived";
   cashCollectionUpdatedAt?: string;
   status: BookingStatus;
+  customerAttendanceStatus?:
+    | "Pending"
+    | "Present"
+    | "NoShowReported"
+    | "NoShowConfirmed";
+  customerNoShowReportedAt?: string | null;
+  customerNoShowReviewNote?: string;
   remarks?: string;
+  workerEtaAt?: string | null;
+  workerEtaUpdatedAt?: string | null;
   workStatus?: "NotStarted" | "Working" | "Paused" | "Completed";
   currentWorkStartedAt?: string | null;
   workCompletedAt?: string | null;
@@ -72,6 +104,20 @@ export type BookingNew = {
   workerNotes?: string;
   customerRating?: number;
   customerReview?: string;
+  customerSatisfactionStatus?: "Pending" | "Satisfied" | "NeedsFollowUp";
+  customerSatisfactionNote?: string;
+  customerSatisfactionAt?: string | null;
+};
+
+export type MonthlyBookingReminder = {
+  _id: string;
+  sourceBookingId: string;
+  serviceNameSnapshot: string;
+  bookingTime: string;
+  nextOccurrenceDate: string;
+  nextReminderAt: string;
+  endDate: string;
+  status: "Active" | "Cancelled" | "Completed";
 };
 
 export type BookingPayload = {
@@ -82,10 +128,27 @@ export type BookingPayload = {
   slotId?: string;
   membershipId?: string;
   bookingDate: string;
-  bookingTime: string;
+  bookingTime?: string;
+  schedulingPreference?: "Any" | "Window" | "Fixed";
+  preferredTimeStart?: string;
+  preferredTimeEnd?: string;
   paymentType: "Membership" | "Individual";
-  paymentMethod?: "Stripe" | "Cash";
+  paymentMethod?: "Stripe" | "Cash" | "UPI";
   remarks?: string;
+};
+
+export type BookingBatchResult = {
+  created: BookingNew[];
+  failures: { bookingDate: string; message: string }[];
+};
+
+export type CustomerAvailableSlot = {
+  _id: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  isBooked: "available" | "booked" | "canceled";
+  isVirtual?: boolean;
 };
 
 export type BookingStats = {
@@ -109,6 +172,11 @@ type ListResponse = {
     limit: number;
     total: number;
     totalPage: number;
+    summary?: {
+      total?: number;
+      active?: number;
+      completed?: number;
+    };
   };
 };
 
@@ -119,6 +187,49 @@ type BookingListApiResponse = {
 
 export const bookingNewApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
+    getCustomerAvailableSlots: builder.query<
+      { data: CustomerAvailableSlot[] },
+      { societyId: string; serviceId: string; from: string; to: string }
+    >({
+      query: (params) => ({
+        url: "/bookings/availability",
+        method: "GET",
+        params,
+      }),
+      providesTags: ["Slot"],
+    }),
+
+    getMonthlyBookingReminders: builder.query<
+      { data: MonthlyBookingReminder[] },
+      void
+    >({
+      query: () => ({ url: "/bookings/recurring-reminders/mine" }),
+      providesTags: ["BookingNew"],
+    }),
+
+    createMonthlyBookingReminder: builder.mutation<
+      { data: MonthlyBookingReminder },
+      { bookingId: string; endDate: string }
+    >({
+      query: (body) => ({
+        url: "/bookings/recurring-reminders",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["BookingNew"],
+    }),
+
+    cancelMonthlyBookingReminder: builder.mutation<
+      { data: MonthlyBookingReminder },
+      string
+    >({
+      query: (id) => ({
+        url: `/bookings/recurring-reminders/${id}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["BookingNew"],
+    }),
+
     getBookings: builder.query<
       BookingListApiResponse,
       {
@@ -130,6 +241,9 @@ export const bookingNewApi = baseApi.injectEndpoints({
         societyId?: string;
         from?: string;
         to?: string;
+        toExclusive?: string;
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
       } | void
     >({
       query: (params) => ({
@@ -140,10 +254,18 @@ export const bookingNewApi = baseApi.injectEndpoints({
       providesTags: ["BookingNew"],
     }),
 
-    getBookingStats: builder.query<
-      { data: BookingStats },
+    getMyScheduleOffers: builder.query<
+      { data: BookingNew[] },
       void
     >({
+      query: () => ({
+        url: "/bookings/schedule-offers/mine",
+        method: "GET",
+      }),
+      providesTags: ["BookingNew"],
+    }),
+
+    getBookingStats: builder.query<{ data: BookingStats }, void>({
       query: () => ({
         url: "/bookings/stats",
         method: "GET",
@@ -151,10 +273,7 @@ export const bookingNewApi = baseApi.injectEndpoints({
       providesTags: ["BookingNew"],
     }),
 
-    createBooking: builder.mutation<
-      { data: BookingNew },
-      BookingPayload
-    >({
+    createBooking: builder.mutation<{ data: BookingNew }, BookingPayload>({
       query: (body) => ({
         url: "/bookings",
         method: "POST",
@@ -163,13 +282,58 @@ export const bookingNewApi = baseApi.injectEndpoints({
       invalidatesTags: ["BookingNew", "Slot"],
     }),
 
+    createBookingsBatch: builder.mutation<
+      { data: BookingBatchResult },
+      { bookings: BookingPayload[] }
+    >({
+      query: (body) => ({
+        url: "/bookings/batch",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["BookingNew", "Slot"],
+    }),
+
+    createComplimentaryBooking: builder.mutation<
+      { data: BookingNew },
+      {
+        membershipId: string;
+        complimentaryServiceId: string;
+        bookingDate: string;
+        bookingTime: string;
+        remarks?: string;
+      }
+    >({
+      query: (body) => ({
+        url: "/bookings/complimentary",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["BookingNew", "Booking", "membership"],
+    }),
+
+    grantMembershipWashRecovery: builder.mutation<
+      { data: BookingNew },
+      {
+        id: string;
+        body: { bookingDate: string; bookingTime: string; reason: string };
+      }
+    >({
+      query: ({ id, body }) => ({
+        url: `/bookings/${id}/make-up`,
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["BookingNew", "Booking", "membership"],
+    }),
+
     updateBooking: builder.mutation<
       { data: BookingNew },
       {
         id: string;
         body: Partial<
           Pick<BookingNew, "bookingDate" | "bookingTime" | "remarks"> & {
-            slotId: string;
+            slotId?: string;
           }
         >;
       }
@@ -179,7 +343,18 @@ export const bookingNewApi = baseApi.injectEndpoints({
         method: "PATCH",
         body,
       }),
-      invalidatesTags: ["BookingNew"],
+      invalidatesTags: ["BookingNew", "Slot"],
+    }),
+    respondToBookingScheduleOffer: builder.mutation<
+      { data: BookingNew },
+      { id: string; decision: "accept" | "decline" }
+    >({
+      query: ({ id, decision }) => ({
+        url: `/bookings/${id}/schedule-offer/response`,
+        method: "PATCH",
+        body: { decision },
+      }),
+      invalidatesTags: ["BookingNew", "Booking"],
     }),
 
     submitBookingReview: builder.mutation<
@@ -188,6 +363,27 @@ export const bookingNewApi = baseApi.injectEndpoints({
     >({
       query: ({ id, ...body }) => ({
         url: `/bookings/${id}/review`,
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["BookingNew"],
+    }),
+    requestBookingCompletionCode: builder.mutation<
+      { data: { code: string; expiresAt: string } },
+      string
+    >({
+      query: (id) => ({
+        url: `/bookings/${id}/completion-code`,
+        method: "POST",
+        body: {},
+      }),
+    }),
+    submitBookingSatisfaction: builder.mutation<
+      { data: BookingNew },
+      { id: string; status: "Satisfied" | "NeedsFollowUp"; note?: string }
+    >({
+      query: ({ id, ...body }) => ({
+        url: `/bookings/${id}/satisfaction`,
         method: "POST",
         body,
       }),
@@ -212,13 +408,35 @@ export const bookingNewApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["BookingNew"],
     }),
+    reviewCustomerNoShow: builder.mutation<
+      { data: BookingNew },
+      { id: string; body: { decision: "confirm" | "clear"; note: string } }
+    >({
+      query: ({ id, body }) => ({
+        url: `/bookings/${id}/customer-no-show-review`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: ["BookingNew"],
+    }),
 
     startStripeBookingCheckout: builder.mutation<
-      { data: { url: string; sessionId: string } },
+      { data: { url: string | null; sessionId: string; alreadyPaid?: boolean } },
       { bookingId: string }
     >({
       query: (body) => ({
         url: "/payment/stripe/booking-checkout",
+        method: "POST",
+        body,
+      }),
+    }),
+
+    startStripeBookingsCheckout: builder.mutation<
+      { data: { url: string | null; sessionId: string; alreadyPaid?: boolean } },
+      { bookingIds: string[] }
+    >({
+      query: (body) => ({
+        url: "/payment/stripe/bookings-checkout",
         method: "POST",
         body,
       }),
@@ -263,13 +481,27 @@ export const bookingNewApi = baseApi.injectEndpoints({
 });
 
 export const {
+  useGetCustomerAvailableSlotsQuery,
+  useGetMonthlyBookingRemindersQuery,
+  useCreateMonthlyBookingReminderMutation,
+  useCancelMonthlyBookingReminderMutation,
   useGetBookingsQuery,
+  useGetMyScheduleOffersQuery,
+  useLazyGetBookingsQuery,
   useGetBookingStatsQuery,
   useCreateBookingMutation,
+  useCreateBookingsBatchMutation,
+  useCreateComplimentaryBookingMutation,
+  useGrantMembershipWashRecoveryMutation,
   useUpdateBookingMutation,
+  useRespondToBookingScheduleOfferMutation,
   useSubmitBookingReviewMutation,
+  useRequestBookingCompletionCodeMutation,
+  useSubmitBookingSatisfactionMutation,
   useChangeBookingStatusMutation,
+  useReviewCustomerNoShowMutation,
   useStartStripeBookingCheckoutMutation,
+  useStartStripeBookingsCheckoutMutation,
   useConfirmStripeBookingPaymentMutation,
   useRecordOfflineBookingPaymentMutation,
   useDeleteBookingMutation,

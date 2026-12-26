@@ -45,6 +45,67 @@ type TReceiveInput = {
   lines: { itemId: string; quantity: number }[];
 };
 
+type TListOptions = {
+  page?: number;
+  limit?: number;
+  maxLimit?: number;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
+};
+
+const compareValues = (
+  left: unknown,
+  right: unknown,
+  direction: "asc" | "desc",
+) => {
+  if (left == null || right == null) {
+    if (left == null && right == null) return 0;
+    return left == null ? 1 : -1;
+  }
+  const comparison =
+    typeof left === "number" && typeof right === "number"
+      ? left - right
+      : typeof left === "boolean" && typeof right === "boolean"
+        ? Number(left) - Number(right)
+        : left instanceof Date && right instanceof Date
+          ? left.getTime() - right.getTime()
+          : String(left).localeCompare(String(right), undefined, {
+              numeric: true,
+              sensitivity: "base",
+            });
+  return comparison * (direction === "asc" ? 1 : -1);
+};
+const populatedField = (value: unknown, key: string) =>
+  typeof value === "object" && value !== null && key in value
+    ? (value as Record<string, unknown>)[key]
+    : "";
+
+const sortAndPaginate = <T>(
+  records: T[],
+  getValue: (record: T) => unknown,
+  options: TListOptions = {},
+) => {
+  const direction = options.sortOrder ?? "asc";
+  const sorted = [...records].sort((left, right) =>
+    compareValues(getValue(left), getValue(right), direction),
+  );
+  if (options.limit === undefined) return { data: sorted };
+  const page = Math.max(1, Math.floor(options.page ?? 1));
+  const limit = Math.min(
+    options.maxLimit ?? 100,
+    Math.max(1, Math.floor(options.limit)),
+  );
+  return {
+    data: sorted.slice((page - 1) * limit, page * limit),
+    meta: {
+      page,
+      limit,
+      total: sorted.length,
+      totalPages: Math.ceil(sorted.length / limit),
+    },
+  };
+};
+
 const ensureSociety = async (societyId: string, session?: ClientSession) => {
   if (!Types.ObjectId.isValid(societyId)) {
     throw new AppError(400, "Society ID is invalid.");
@@ -159,8 +220,18 @@ const updateItem = async (itemId: string, payload: Partial<TItemInput> & { isAct
   return item;
 };
 
-const getSuppliers = async () =>
-  InventorySupplier.find({ isDeleted: false }).sort({ name: 1 }).lean();
+const getSuppliers = async (
+  options: TListOptions = {},
+) => {
+  const suppliers = await InventorySupplier.find({ isDeleted: false }).lean();
+  const sortBy = options.sortBy ?? "name";
+  const sorted = sortAndPaginate(
+    suppliers,
+    (supplier) => supplier[sortBy as keyof typeof supplier],
+    options,
+  );
+  return options.limit === undefined ? sorted.data : sorted;
+};
 
 const createSupplier = async (payload: TSupplierInput) =>
   InventorySupplier.create(payload);
@@ -191,7 +262,10 @@ const updateSupplier = async (
   return supplier;
 };
 
-const getStock = async (societyId: string) => {
+const getStock = async (
+  societyId: string,
+  options: TListOptions & { search?: string } = {},
+) => {
   await ensureSociety(societyId);
   const [items, balances] = await Promise.all([
     InventoryItem.find({ isDeleted: false }).sort({ name: 1 }).lean(),
@@ -220,6 +294,25 @@ const getStock = async (societyId: string) => {
     };
   });
   const lowStock = stock.filter((item) => item.lowStock).length;
+  const search = options.search?.trim().toLocaleLowerCase();
+  const filteredStock = search
+    ? stock.filter((item) =>
+        [item.sku, item.name, item.category].some((value) =>
+          value.toLocaleLowerCase().includes(search),
+        ),
+      )
+    : stock;
+  const sortBy = options.sortBy ?? "name";
+  const sorted = sortAndPaginate(
+    filteredStock,
+    (item) => {
+      if (sortBy === "status") {
+        return !item.isActive ? "Inactive" : item.lowStock ? "Low stock" : "In stock";
+      }
+      return item[sortBy as keyof typeof item];
+    },
+    options,
+  );
   return {
     societyId,
     summary: {
@@ -227,7 +320,8 @@ const getStock = async (societyId: string) => {
       lowStockCount: lowStock,
       totalStockValue: stock.reduce((total, item) => total + item.stockValue, 0),
     },
-    data: stock,
+    data: sorted.data,
+    ...("meta" in sorted ? { meta: sorted.meta } : {}),
   };
 };
 
@@ -383,6 +477,8 @@ const getPurchaseOrders = async (filters: {
   status?: string;
   page: number;
   limit: number;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
 }) => {
   const page = Math.max(1, Math.floor(filters.page));
   const limit = Math.min(100, Math.max(1, Math.floor(filters.limit)));
@@ -390,17 +486,40 @@ const getPurchaseOrders = async (filters: {
     ...(filters.societyId ? { societyId: filters.societyId } : {}),
     ...(filters.status ? { status: filters.status } : {}),
   };
-  const [data, total] = await Promise.all([
+  const [records, total] = await Promise.all([
     InventoryPurchaseOrder.find(query)
       .populate("societyId", "name")
       .populate("supplierId", "name")
-      .sort({ createdAt: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit)
       .lean(),
     InventoryPurchaseOrder.countDocuments(query),
   ]);
-  return { data, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+  const sortBy = filters.sortBy ?? "createdAt";
+  const sorted = sortAndPaginate(
+    records,
+    (order) => {
+      if (sortBy === "supplierName") {
+        return populatedField(order.supplierId, "name");
+      }
+      if (sortBy === "itemCount") return order.lines.length;
+      if (sortBy === "totalCost") {
+        return order.lines.reduce(
+          (sum, line) => sum + line.orderedQuantity * line.unitCost,
+          0,
+        );
+      }
+      return order[sortBy as keyof typeof order];
+    },
+    {
+      ...filters,
+      page,
+      limit,
+      sortOrder: filters.sortOrder ?? "desc",
+    },
+  );
+  return {
+    data: sorted.data,
+    meta: { ...sorted.meta, total },
+  };
 };
 
 const placePurchaseOrder = async (actorId: string, orderId: string) => {
@@ -528,6 +647,8 @@ const getLedger = async (filters: {
   itemId?: string;
   page: number;
   limit: number;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
 }) => {
   await ensureSociety(filters.societyId);
   const page = Math.max(1, Math.floor(filters.page));
@@ -536,17 +657,37 @@ const getLedger = async (filters: {
     societyId: filters.societyId,
     ...(filters.itemId ? { itemId: filters.itemId } : {}),
   };
-  const [data, total] = await Promise.all([
+  const [records, total] = await Promise.all([
     InventoryLedger.find(query)
       .populate("itemId", "name sku unit")
       .populate("performedBy", "name email")
-      .sort({ createdAt: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit)
       .lean(),
     InventoryLedger.countDocuments(query),
   ]);
-  return { data, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+  const sortBy = filters.sortBy ?? "createdAt";
+  const sorted = sortAndPaginate(
+    records,
+    (entry) => {
+      if (sortBy === "itemName" || sortBy === "itemSku") {
+        return populatedField(
+          entry.itemId,
+          sortBy === "itemName" ? "name" : "sku",
+        );
+      }
+      return entry[sortBy as keyof typeof entry];
+    },
+    {
+      ...filters,
+      page,
+      limit,
+      maxLimit: 200,
+      sortOrder: filters.sortOrder ?? "desc",
+    },
+  );
+  return {
+    data: sorted.data,
+    meta: { ...sorted.meta, total },
+  };
 };
 
 export const InventoryService = {

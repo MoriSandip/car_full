@@ -1,7 +1,7 @@
 import { model, Schema } from 'mongoose';
 
 export type TLoginOtp = {
-  role: 'admin' | 'customer' | 'worker';
+  role: 'admin' | 'superadmin' | 'customer' | 'worker';
   channel: 'email' | 'phone';
   identifier: string;
   userId: string;
@@ -12,7 +12,11 @@ export type TLoginOtp = {
 
 const loginOtpSchema = new Schema<TLoginOtp>(
   {
-    role: { type: String, enum: ['admin', 'customer', 'worker'], required: true },
+    role: {
+      type: String,
+      enum: ['admin', 'superadmin', 'customer', 'worker'],
+      required: true,
+    },
     channel: { type: String, enum: ['email', 'phone'], required: true },
     identifier: { type: String, required: true },
     userId: { type: String, required: true },

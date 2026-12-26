@@ -110,12 +110,6 @@ const ensureSocietyAndFlat = async (
     throw new Error("Flat not found in selected Society");
   }
 
-  if (
-    role === "CUSTOMER" &&
-    flat.verificationStatus !== "VERIFIED"
-  ) {
-    throw new Error("Selected Flat is not verified by admin yet");
-  }
 };
 
 const populateCar = (query: any) =>
@@ -182,8 +176,6 @@ const createCar = async (
     verifiedBy: isAdmin ? new Types.ObjectId(userId) : null,
     verifiedAt: isAdmin ? new Date() : null,
     verificationNote: "",
-    qrToken: isAdmin ? randomBytes(32).toString("hex") : undefined,
-
     isDeleted: false,
   });
 
@@ -227,20 +219,82 @@ const getAllCars = async (query: Record<string, unknown>) => {
   if (typeof query.search === "string" && query.search.trim()) {
     const search = query.search.trim();
 
+    const [societyIds, flatIds] = await Promise.all([
+      Society.find({ name: { $regex: search, $options: "i" } })
+        .select("_id")
+        .distinct("_id"),
+      Flat.find({
+        $or: [
+          { flatNumber: { $regex: search, $options: "i" } },
+          { block: { $regex: search, $options: "i" } },
+        ],
+      })
+        .select("_id")
+        .distinct("_id"),
+    ]);
+
     filter.$or = [
       { ownerName: { $regex: search, $options: "i" } },
+      { ownerEmail: { $regex: search, $options: "i" } },
       { ownerPhone: { $regex: search, $options: "i" } },
       { registrationNumber: { $regex: search, $options: "i" } },
       { make: { $regex: search, $options: "i" } },
       { model: { $regex: search, $options: "i" } },
       { color: { $regex: search, $options: "i" } },
       { parkingSlot: { $regex: search, $options: "i" } },
+      { societyId: { $in: societyIds } },
+      { flatId: { $in: flatIds } },
     ];
   }
 
-  return populateCar(
-    Car.find(filter).sort({ createdAt: -1 }),
-  );
+  const allowedSortFields = [
+    "registrationNumber",
+    "make",
+    "model",
+    "color",
+    "carType",
+    "ownerName",
+    "ownerEmail",
+    "ownerPhone",
+    "status",
+    "verificationStatus",
+    "verificationNote",
+    "createdAt",
+    "societyId",
+    "flatId",
+  ];
+  const sortBy =
+    typeof query.sortBy === "string" &&
+    allowedSortFields.includes(query.sortBy)
+      ? query.sortBy
+      : "createdAt";
+  const sortDirection: 1 | -1 = query.sortOrder === "asc" ? 1 : -1;
+  const page = Math.max(1, Number(query.page) || 1);
+  const requestedLimit = Number(query.limit);
+  const limit =
+    Number.isFinite(requestedLimit) && requestedLimit > 0
+      ? Math.min(100, Math.floor(requestedLimit))
+      : undefined;
+  const sort = { [sortBy]: sortDirection, _id: sortDirection };
+
+  if (!limit) {
+    return populateCar(Car.find(filter).sort(sort));
+  }
+
+  const [result, total] = await Promise.all([
+    populateCar(
+      Car.find(filter)
+        .sort(sort)
+        .skip((page - 1) * limit)
+        .limit(limit),
+    ),
+    Car.countDocuments(filter),
+  ]);
+  return {
+    result,
+    total,
+    meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+  };
 };
 
 const getMyCarQr = async (carId: string, userId: string) => {
@@ -292,16 +346,86 @@ const getMyCarQr = async (carId: string, userId: string) => {
 /**
  * GET LOGGED-IN CUSTOMER'S CARS
  */
-const getMyCars = async (userId: string) => {
+const getMyCars = async (
+  userId: string,
+  query: Record<string, unknown> = {},
+) => {
   validateObjectId(userId, "User");
 
-  return populateCar(
-    Car.find({
-      createdBy: new Types.ObjectId(userId),
-      createdByRole: "CUSTOMER",
-      isDeleted: false,
-    }).sort({ createdAt: -1 }),
-  );
+  const filter: Record<string, unknown> = {
+    createdBy: new Types.ObjectId(userId),
+    createdByRole: "CUSTOMER",
+    isDeleted: false,
+  };
+  const statusFilter = { ...filter };
+  if (
+    typeof query.verificationStatus === "string" &&
+    ["PENDING", "VERIFIED", "REJECTED"].includes(query.verificationStatus)
+  ) {
+    filter.verificationStatus = query.verificationStatus;
+  }
+  if (typeof query.search === "string" && query.search.trim()) {
+    const search = query.search.trim();
+    filter.$or = [
+      { registrationNumber: { $regex: search, $options: "i" } },
+      { make: { $regex: search, $options: "i" } },
+      { model: { $regex: search, $options: "i" } },
+      { color: { $regex: search, $options: "i" } },
+      { parkingSlot: { $regex: search, $options: "i" } },
+    ];
+  }
+
+  const allowedSortFields = [
+    "registrationNumber",
+    "make",
+    "model",
+    "color",
+    "createdAt",
+    "verificationStatus",
+    "societyId",
+    "flatId",
+  ];
+  const sortBy =
+    typeof query.sortBy === "string" &&
+    allowedSortFields.includes(query.sortBy)
+      ? query.sortBy
+      : "createdAt";
+  const sortDirection: 1 | -1 = query.sortOrder === "asc" ? 1 : -1;
+  const page = Math.max(1, Number(query.page) || 1);
+  const requestedLimit = Number(query.limit);
+  const limit =
+    Number.isFinite(requestedLimit) && requestedLimit > 0
+      ? Math.min(100, Math.floor(requestedLimit))
+      : undefined;
+  const sort = { [sortBy]: sortDirection, _id: sortDirection };
+
+  const [total, allTotal, pending, verified, rejected] = await Promise.all([
+    Car.countDocuments(filter),
+    Car.countDocuments(statusFilter),
+    Car.countDocuments({ ...statusFilter, verificationStatus: "PENDING" }),
+    Car.countDocuments({ ...statusFilter, verificationStatus: "VERIFIED" }),
+    Car.countDocuments({ ...statusFilter, verificationStatus: "REJECTED" }),
+  ]);
+  let carsQuery = Car.find(filter).sort(sort);
+  if (limit) {
+    carsQuery = carsQuery.skip((page - 1) * limit).limit(limit);
+  }
+  const result = await populateCar(carsQuery);
+
+  return {
+    result,
+    total,
+    meta: {
+      page,
+      limit: limit ?? allTotal,
+      total,
+      totalPages: limit ? Math.ceil(total / limit) : 1,
+      allTotal,
+      pending,
+      verified,
+      rejected,
+    },
+  };
 };
 
 /**
@@ -410,8 +534,23 @@ const updateCar = async (
   delete updateData.verificationNote;
   delete updateData.isDeleted;
 
-  // Customer edits require admin re-verification.
-  if (role === "CUSTOMER") {
+  const identityFields = [
+    "registrationNumber",
+    "make",
+    "model",
+    "color",
+    "carType",
+    "societyId",
+    "flatId",
+  ] as const;
+  const vehicleIdentityChanged = identityFields.some(
+    (field) =>
+      normalized[field] !== undefined &&
+      String(normalized[field]) !== String(existingCar[field]),
+  );
+
+  // Vehicle identity changes invalidate the previous approval and QR.
+  if (role === "CUSTOMER" || vehicleIdentityChanged) {
     updateData.verificationStatus = "PENDING";
     updateData.verifiedBy = null;
     updateData.verifiedAt = null;
@@ -423,7 +562,9 @@ const updateCar = async (
       filter,
       {
         $set: updateData,
-        ...(role === "CUSTOMER" ? { $unset: { qrToken: 1 } } : {}),
+        ...(role === "CUSTOMER" || vehicleIdentityChanged
+          ? { $unset: { qrToken: 1 } }
+          : {}),
       },
       { new: true, runValidators: true },
     ),
@@ -463,7 +604,6 @@ const verifyCar = async (id: string, adminId: string) => {
           verifiedBy: new Types.ObjectId(adminId),
           verifiedAt: new Date(),
           verificationNote: "",
-          qrToken: randomBytes(32).toString("hex"),
         },
       },
       { new: true, runValidators: true },
@@ -541,6 +681,14 @@ const deleteCar = async (
     validateObjectId(userId, "User");
     filter.createdBy = new Types.ObjectId(userId);
     filter.createdByRole = "CUSTOMER";
+  }
+
+  const existingCar = await Car.findOne(filter);
+  if (!existingCar) {
+    throw new Error("Car not found");
+  }
+  if (role === "CUSTOMER" && existingCar.verificationStatus === "VERIFIED") {
+    throw new Error("Verified car cannot be deleted. Contact admin");
   }
 
   const car = await Car.findOneAndUpdate(

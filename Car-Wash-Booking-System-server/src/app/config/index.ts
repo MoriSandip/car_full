@@ -25,5 +25,12 @@ export default {
   smtp_user: process.env.SMTP_USER,
   smtp_password: process.env.SMTP_PASSWORD,
   smtp_from: process.env.SMTP_FROM,
-  imgbb_api_key: process.env.IMGBB_API_KEY,
+  brevo_api_key: process.env.BREVO_API_KEY,
+  brevo_sender_name: process.env.BREVO_SENDER_NAME || 'Deverp',
+  brevo_sender_email: process.env.BREVO_SENDER_EMAIL,
+  cron_secret: process.env.CRON_SECRET,
+  super_admin_setup_secret: process.env.SUPER_ADMIN_SETUP_SECRET,
+  fcm_project_id: process.env.FCM_PROJECT_ID,
+  fcm_client_email: process.env.FCM_CLIENT_EMAIL,
+  fcm_private_key: process.env.FCM_PRIVATE_KEY?.replace(/\\n/g, '\n'),
 };

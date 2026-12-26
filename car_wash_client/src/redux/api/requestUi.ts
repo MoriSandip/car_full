@@ -39,7 +39,7 @@ export const subscribeToRequestUi = (listener: () => void) => {
 export const getRequestUiSnapshot = () => snapshot;
 
 export const beginApiRequest = () => {
-  snapshot = {...snapshot, activeRequests: snapshot.activeRequests + 1};
+  snapshot = { ...snapshot, activeRequests: snapshot.activeRequests + 1 };
   listeners.forEach((listener) => listener());
 
   let finished = false;
@@ -54,9 +54,7 @@ export const beginApiRequest = () => {
   };
 };
 
-export const requestApiConfirmation = (
-  endpoint: string,
-): Promise<boolean> =>
+export const requestApiConfirmation = (endpoint: string): Promise<boolean> =>
   new Promise((resolve) => {
     const actionLabel = endpoint
       .replace(/Mutation$/, "")
@@ -76,27 +74,34 @@ export const requestApiConfirmation = (
 
 const endpointsWithoutConfirmation = new Set([
   "login",
+  "logoutSuperAdminSession",
   "registerCustomer",
   "customerLogin",
   "workerLogin",
   "requestLoginOtp",
+  "resendLoginOtp",
   "verifyLoginOtp",
   "forgotPassword",
+  "resendPasswordOtp",
+  "verifyPasswordOtp",
   "resetPassword",
   // BookingPage provides its own form or confirmation dialog for these actions.
   "createBooking",
+  "createBookingsBatch",
   "deleteBooking",
   "updateBooking",
   "recordOfflineBookingPayment",
+  "recordActivityPageView",
 ]);
 
 export const requiresApiConfirmation = (endpoint: string) =>
   !endpoint.startsWith("confirmStripe") &&
   !endpointsWithoutConfirmation.has(endpoint);
 
-export const resolveApiConfirmation = (confirmed: boolean) => {
-  const pending = confirmationQueue.shift();
-  if (!pending) return;
+export const resolveApiConfirmation = (id: number, confirmed: boolean) => {
+  const pending = confirmationQueue[0];
+  if (!pending || pending.request.id !== id) return;
+  confirmationQueue.shift();
   pending.resolve(confirmed);
   publish();
 };

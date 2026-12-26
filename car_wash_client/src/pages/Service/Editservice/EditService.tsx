@@ -5,6 +5,8 @@ import CarForm from "@/components/form/CarForm";
 import CarInput from "@/components/form/CarInput";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
+import { SupportWriteAction } from "@/components/layout/SupportModeContext";
+import { parsePriceInput } from "@/utils/decimalInput";
 
 interface ServiceFormProps {
   onSubmit: (data: any) => void;
@@ -42,10 +44,12 @@ const EditService: React.FC<ServiceFormProps> = ({
   };
 
   const handleFormSubmit = (data: any) => {
+    const price = parsePriceInput(String(data.price ?? ""));
+    if (price === null) return;
     const payload = {
       title: String(data.title || "").trim(),
       description: message.trim(),
-      price: String(data.price ?? ""),
+      price,
       duration: Number(data.duration),
       image: imageInput
         .split(",")
@@ -57,7 +61,7 @@ const EditService: React.FC<ServiceFormProps> = ({
   };
 
   return (
-    <Card className="w-[80%] mx-auto mt-4 p-6">
+    <Card className="mx-auto w-[80%] p-6">
       <CarForm
         onSubmit={handleFormSubmit}
         defaultValues={defaultValues}
@@ -67,17 +71,18 @@ const EditService: React.FC<ServiceFormProps> = ({
           <CarInput
             type="text"
             name="title"
-            label="Title"
-            placeholder="Title"
+            label="Listing title"
+            placeholder="Website listing title"
           />
         </div>
 
         <div>
           <CarInput
-            type="number"
+            type="text"
             name="price"
-            label="Price"
-            placeholder="Price"
+            inputMode="decimal"
+            label="Display price"
+            placeholder="Display price"
           />
         </div>
 
@@ -85,8 +90,8 @@ const EditService: React.FC<ServiceFormProps> = ({
           <CarInput
             type="number"
             name="duration"
-            label="Duration (minutes)"
-            placeholder="Duration"
+            label="Estimated duration (minutes)"
+            placeholder="Estimated duration"
           />
         </div>
 
@@ -112,13 +117,15 @@ const EditService: React.FC<ServiceFormProps> = ({
           />
         </div>
 
-        <Button
-          type="submit"
-          className="w-full"
-          disabled={UpdateLoading}
-        >
-          {UpdateLoading ? "Loading..." : "Submit"}
-        </Button>
+        <SupportWriteAction>
+          <Button
+            type="submit"
+            className="w-full"
+            disabled={UpdateLoading}
+          >
+            {UpdateLoading ? "Saving..." : "Save Listing"}
+          </Button>
+        </SupportWriteAction>
       </CarForm>
     </Card>
   );

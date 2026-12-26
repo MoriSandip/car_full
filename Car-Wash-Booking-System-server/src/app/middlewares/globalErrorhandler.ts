@@ -51,7 +51,10 @@ const globalErrorHandler: ErrorRequestHandler = (err, req, res, next) => {
       },
     ];
   } else if (err instanceof Error) {
-    console.error(`Unhandled server error (${err.name}).`);
+    console.error("Unhandled server error:", err);
+    if (process.env.NODE_ENV !== "production") {
+      message = err.message || message;
+    }
   }
 
   return res.status(statusCode).json({

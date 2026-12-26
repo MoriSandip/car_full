@@ -50,6 +50,7 @@ export type InventoryStockResponse = {
     totalStockValue: number;
   };
   data: InventoryStockRow[];
+  meta?: { page: number; limit: number; total: number; totalPages: number };
 };
 
 export type InventoryOrderLine = {
@@ -100,6 +101,12 @@ type Paginated<T> = {
   data: T[];
   meta: { page: number; limit: number; total: number; totalPages: number };
 };
+type TableParams = {
+  page: number;
+  limit: number;
+  sortBy: string;
+  sortOrder: "asc" | "desc";
+};
 
 export type CreateInventoryItem = Omit<InventoryItem, "_id" | "isActive">;
 export type CreateInventorySupplier = Omit<InventorySupplier, "_id" | "isActive">;
@@ -135,6 +142,13 @@ export const inventoryApi = baseApi.injectEndpoints({
       query: () => ({ url: "/inventory/suppliers" }),
       providesTags: ["Inventory"],
     }),
+    getInventorySuppliersPage: builder.query<
+      ApiResponse<Paginated<InventorySupplier>>,
+      TableParams
+    >({
+      query: (params) => ({ url: "/inventory/suppliers", params }),
+      providesTags: ["Inventory"],
+    }),
     createInventorySupplier: builder.mutation<
       ApiResponse<InventorySupplier>,
       CreateInventorySupplier
@@ -155,7 +169,14 @@ export const inventoryApi = baseApi.injectEndpoints({
     }),
     getInventoryStock: builder.query<
       ApiResponse<InventoryStockResponse>,
-      { societyId: string }
+      {
+        societyId: string;
+        search?: string;
+        page?: number;
+        limit?: number;
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
+      }
     >({
       query: (params) => ({ url: "/inventory/stock", params }),
       providesTags: ["Inventory"],
@@ -176,7 +197,14 @@ export const inventoryApi = baseApi.injectEndpoints({
     }),
     getInventoryLedger: builder.query<
       ApiResponse<Paginated<InventoryLedgerEntry>>,
-      { societyId: string; itemId?: string; page: number; limit: number }
+      {
+        societyId: string;
+        itemId?: string;
+        page: number;
+        limit: number;
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
+      }
     >({
       query: (params) => ({ url: "/inventory/ledger", params }),
       providesTags: ["Inventory"],
@@ -188,6 +216,8 @@ export const inventoryApi = baseApi.injectEndpoints({
         status?: InventoryPurchaseOrder["status"];
         page: number;
         limit: number;
+        sortBy?: string;
+        sortOrder?: "asc" | "desc";
       }
     >({
       query: (params) => ({ url: "/inventory/orders", params }),
@@ -245,9 +275,11 @@ export const {
   useCreateInventoryItemMutation,
   useUpdateInventoryItemMutation,
   useGetInventorySuppliersQuery,
+  useGetInventorySuppliersPageQuery,
   useCreateInventorySupplierMutation,
   useUpdateInventorySupplierMutation,
   useGetInventoryStockQuery,
+  useLazyGetInventoryStockQuery,
   useAdjustInventoryStockMutation,
   useGetInventoryLedgerQuery,
   useGetInventoryOrdersQuery,

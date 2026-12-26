@@ -14,6 +14,8 @@ export type TSociety = {
   phone?: string;
   email?: string;
   description?: string;
+  latitude?: number | null;
+  longitude?: number | null;
   status?: TSocietyStatus;
   verificationNote?: string;
   verifiedAt?: string | null;
@@ -31,6 +33,27 @@ export type TSocietyPayload = {
   phone?: string;
   email?: string;
   description?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+};
+
+export interface TSocietyListMeta {
+  page?: number;
+  limit?: number;
+  total?: number;
+  totalPages?: number;
+  allTotal?: number;
+  pending?: number;
+  verified?: number;
+  rejected?: number;
+}
+
+type TSocietyListData = {
+  data?: TSociety[];
+  result?: TSociety[];
+  societies?: TSociety[];
+  total?: number;
+  meta?: TSocietyListMeta;
 };
 
 type TSocietyApiResponse = {
@@ -39,17 +62,27 @@ type TSocietyApiResponse = {
   data?:
     | TSociety
     | TSociety[]
-    | { data?: TSociety[]; result?: TSociety[]; societies?: TSociety[] };
+    | TSocietyListData;
   result?: TSociety[];
+  meta?: TSocietyListMeta;
 };
+
+export interface TSocietyListParams {
+  page?: number;
+  limit?: number;
+  search?: string;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
+}
 
 const SocietyApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     // Admin: get all societies
-    getSocieties: builder.query<TSocietyApiResponse, void>({
-      query: () => ({
+    getSocieties: builder.query<TSocietyApiResponse, TSocietyListParams | void>({
+      query: (params) => ({
         url: "/societies",
         method: "GET",
+        params: params ?? undefined,
       }),
       providesTags: ["society"],
     }),
@@ -73,7 +106,7 @@ const SocietyApi = baseApi.injectEndpoints({
         method: "POST",
         body: payload,
       }),
-      invalidatesTags: ["society"],
+      invalidatesTags: ["society", "AdminAccess"],
     }),
 
     // Update society
@@ -107,10 +140,11 @@ const SocietyApi = baseApi.injectEndpoints({
       invalidatesTags: ["society"],
     }),
 
-    getMySocieties: builder.query<TSocietyApiResponse, void>({
-      query: () => ({
+    getMySocieties: builder.query<TSocietyApiResponse, TSocietyListParams | void>({
+      query: (params) => ({
         url: "/societies/my",
         method: "GET",
+        params: params ?? undefined,
       }),
       providesTags: ["society"],
     }),
@@ -131,6 +165,7 @@ const SocietyApi = baseApi.injectEndpoints({
 
 export const {
   useGetSocietiesQuery,
+  useLazyGetSocietiesQuery,
   useGetMySocietiesQuery,
   useGetSingleSocietyQuery,
   useCreateSocietyMutation,

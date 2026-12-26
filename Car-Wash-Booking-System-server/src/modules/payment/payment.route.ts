@@ -6,8 +6,10 @@ import { USER_ROLE } from '../Auth/auth.constant';
 import { StripePaymentController } from './stripe.controller';
 import {
   bookingCheckoutValidationSchema,
+  bookingBatchCheckoutValidationSchema,
   bookingReceiptValidationSchema,
   cashCollectionListValidationSchema,
+  cashSettlementValidationSchema,
   customerPaymentListValidationSchema,
   confirmCheckoutValidationSchema,
   membershipCheckoutValidationSchema,
@@ -15,6 +17,11 @@ import {
   offlineMembershipPaymentValidationSchema,
   paymentListValidationSchema,
   refundPaymentValidationSchema,
+  refundRequestDecisionValidationSchema,
+  refundRequestValidationSchema,
+  walletListValidationSchema,
+  walletRechargeValidationSchema,
+  walletRedemptionValidationSchema,
 } from './stripe.validation';
 import { z } from 'zod';
 const router = express.Router();
@@ -43,10 +50,40 @@ router.post(
   StripePaymentController.createBookingCheckout,
 );
 router.post(
+  '/stripe/bookings-checkout',
+  auth('CUSTOMER'),
+  validateRequest(bookingBatchCheckoutValidationSchema),
+  StripePaymentController.createBookingBatchCheckout,
+);
+router.post(
   '/stripe/membership-checkout',
   auth('CUSTOMER'),
   validateRequest(membershipCheckoutValidationSchema),
   StripePaymentController.createMembershipCheckout,
+);
+router.get(
+  '/wallet',
+  auth(USER_ROLE.customer),
+  validateRequest(walletListValidationSchema),
+  StripePaymentController.getWallet,
+);
+router.post(
+  '/wallet/recharge-checkout',
+  auth(USER_ROLE.customer),
+  validateRequest(walletRechargeValidationSchema),
+  StripePaymentController.createWalletRechargeCheckout,
+);
+router.post(
+  '/wallet/redeem-points',
+  auth(USER_ROLE.customer),
+  validateRequest(walletRedemptionValidationSchema),
+  StripePaymentController.redeemLoyaltyPoints,
+);
+router.post(
+  '/wallet/pay-booking',
+  auth(USER_ROLE.customer),
+  validateRequest(bookingCheckoutValidationSchema),
+  StripePaymentController.payBookingWithWallet,
 );
 router.post(
   '/stripe/confirm',
@@ -85,6 +122,12 @@ router.get(
   StripePaymentController.listCashCollections,
 );
 router.post(
+  '/bookings/:bookingId/cash-settlement',
+  auth(USER_ROLE.admin),
+  validateRequest(cashSettlementValidationSchema),
+  StripePaymentController.reconcileCashSettlement,
+);
+router.post(
   '/bookings/:bookingId/receipt-link',
   auth(USER_ROLE.customer),
   validateRequest(bookingReceiptValidationSchema),
@@ -99,6 +142,18 @@ router.post(
   auth(USER_ROLE.admin),
   validateRequest(refundPaymentValidationSchema),
   StripePaymentController.refundPayment,
+);
+router.post(
+  '/transactions/:transactionId/refund-request',
+  auth(USER_ROLE.customer),
+  validateRequest(refundRequestValidationSchema),
+  StripePaymentController.requestPaymentRefund,
+);
+router.post(
+  '/transactions/:transactionId/refund-request/reject',
+  auth(USER_ROLE.admin),
+  validateRequest(refundRequestDecisionValidationSchema),
+  StripePaymentController.rejectPaymentRefundRequest,
 );
 
 export const PaymentRoutes = router;

@@ -11,7 +11,9 @@ import { carRoute } from '../../modules/Car/car.route';
 import { planRoute } from '../../modules/PlanCharges/plan.route';
 import { membershipRoute } from '../../modules/Membership/membership.route';
 import { bookingNewRoute } from '../../modules/Booking/booking.route';
+import { BookingController } from '../../modules/Booking/booking.controller';
 import { washServiceRoute } from '../../modules/WashService/washService.route';
+import { complimentaryWashServiceRoute } from '../../modules/ComplimentaryWashService/complimentaryWashService.route';
 import { workerRoutes } from '../../modules/Worker/worker.route';
 import { customerRoutes } from '../../modules/Customer/customer.route';
 import { offerRoute } from '../../modules/Offer/offer.route';
@@ -20,10 +22,20 @@ import { reportRoute } from '../../modules/Report/report.route';
 import { inventoryRoute } from '../../modules/Inventory/inventory.route';
 import { complaintRoute } from '../../modules/Complaint/complaint.route';
 import { settingsRoute } from '../../modules/Settings/settings.route';
+import { companyRoute } from '../../modules/Company/company.route';
+import { activityRoute } from '../../modules/Settings/activity.route';
+import { NotificationRoutes } from '../../modules/Notification/notification.route';
 
 const router = Router();
 
 const moduleRoutes = [
+  {
+    path: '/cron',
+    route: Router().get(
+      '/booking-reminders',
+      BookingController.runScheduledReminders,
+    ),
+  },
   // {
   //   path: '/',
   //   route: bookingRoutes,
@@ -43,6 +55,10 @@ const moduleRoutes = [
   {
     path: '/uploads',
     route: ImageUploadRoutes,
+  },
+  {
+    path: '/notifications',
+    route: NotificationRoutes,
   },
   {
     path: '/services',
@@ -81,6 +97,10 @@ const moduleRoutes = [
     route: washServiceRoute,
   },
   {
+    path: '/complimentary-wash-services',
+    route: complimentaryWashServiceRoute,
+  },
+  {
     path: '/bookings',
     route: bookingNewRoute,
   },
@@ -111,6 +131,14 @@ const moduleRoutes = [
   {
     path: '/settings',
     route: settingsRoute,
+  },
+  {
+    path: '/activity',
+    route: activityRoute,
+  },
+  {
+    path: '/companies',
+    route: companyRoute,
   },
 
 ];

@@ -31,7 +31,6 @@ import { useGetSocietiesQuery } from "@/redux/features/society/societyApi";
 import type {
   TFlat,
   TFlatPayload,
-  TFlatStatus,
   TFlatVerificationStatus,
 } from "@/redux/features/flat/flatApi";
 
@@ -216,18 +215,6 @@ const FlatForm: React.FC<FlatFormProps> = ({
       nextErrors.floorNumber = "Enter a valid floor number.";
     }
 
-    if (
-      formData.area === undefined ||
-      !Number.isFinite(Number(formData.area)) ||
-      Number(formData.area) < 0
-    ) {
-      nextErrors.area = "Enter a valid area.";
-    }
-
-    if (!formData.status) {
-      nextErrors.status = "Please select a flat status.";
-    }
-
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   };
@@ -250,7 +237,7 @@ const FlatForm: React.FC<FlatFormProps> = ({
         block: formData.block?.trim() || "",
         floorNumber: Number(formData.floorNumber ?? 0),
         flatType: formData.flatType?.trim() || "2BHK",
-        area: Number(formData.area ?? 0),
+        ...(isEdit ? { area: Number(formData.area ?? 0) } : {}),
         status: formData.status,
         description: formData.description?.trim() || "",
       });
@@ -475,103 +462,6 @@ const FlatForm: React.FC<FlatFormProps> = ({
               {errors.floorNumber && (
                 <p role="alert" className="text-sm text-red-500">
                   {errors.floorNumber}
-                </p>
-              )}
-            </div>
-
-            {/* Flat Type */}
-            <div className="space-y-2">
-              <label className="text-sm font-medium">
-                Flat Type
-              </label>
-
-              <Select
-                value={formData.flatType || "2BHK"}
-                onValueChange={(value) =>
-                  updateField("flatType", value)
-                }
-                disabled={isView}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select flat type" />
-                </SelectTrigger>
-
-                <SelectContent>
-                  <SelectItem value="1RK">1RK</SelectItem>
-                  <SelectItem value="1BHK">1BHK</SelectItem>
-                  <SelectItem value="2BHK">2BHK</SelectItem>
-                  <SelectItem value="3BHK">3BHK</SelectItem>
-                  <SelectItem value="4BHK">4BHK</SelectItem>
-                  <SelectItem value="Penthouse">Penthouse</SelectItem>
-                  <SelectItem value="Studio">Studio</SelectItem>
-                  <SelectItem value="Other">Other</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Area */}
-            <div className="space-y-2">
-              <label className="text-sm font-medium">
-                Area (sq. ft.)
-              </label>
-
-              <Input
-                type="number"
-                min={0}
-                step="any"
-                value={formData.area ?? 0}
-                onChange={(event) =>
-                  updateField(
-                    "area",
-                    event.target.value === ""
-                      ? ("" as unknown as number)
-                      : Number(event.target.value),
-                  )
-                }
-                placeholder="e.g. 1200"
-                disabled={isView}
-              />
-
-              {errors.area && (
-                <p role="alert" className="text-sm text-red-500">
-                  {errors.area}
-                </p>
-              )}
-            </div>
-
-            {/* Flat Status */}
-            <div className="space-y-2">
-              <label className="text-sm font-medium">
-                Flat Status
-              </label>
-
-              <Select
-                value={formData.status}
-                onValueChange={(value) =>
-                  updateField("status", value as TFlatStatus)
-                }
-                disabled={isView}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select flat status" />
-                </SelectTrigger>
-
-                <SelectContent>
-                  <SelectItem value="Available">
-                    Available
-                  </SelectItem>
-                  <SelectItem value="Occupied">
-                    Occupied
-                  </SelectItem>
-                  <SelectItem value="Maintenance">
-                    Maintenance
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-
-              {errors.status && (
-                <p className="text-sm text-red-500">
-                  {errors.status}
                 </p>
               )}
             </div>

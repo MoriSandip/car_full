@@ -1,4 +1,5 @@
 import { model, Schema } from 'mongoose';
+import { applyTenantScope } from '../../app/tenancy/tenantContext';
 import { TPaymentDetails } from './payment.interface';
 
 const PaymentDetailsSchema = new Schema<TPaymentDetails>(
@@ -39,6 +40,8 @@ const PaymentDetailsSchema = new Schema<TPaymentDetails>(
   },
   { timestamps: true },
 ); // Optionally include timestamps
+
+applyTenantScope(PaymentDetailsSchema);
 
 export const PaymentDetails = model<TPaymentDetails>(
   'PaymentDetails',
