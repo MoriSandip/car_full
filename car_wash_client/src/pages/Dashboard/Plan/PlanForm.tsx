@@ -144,9 +144,22 @@ const PlanForm: React.FC<Props> = ({
       Number(form.includedWashes) < Number(form.validityDays)
     )
       return setError("A monthly plan must include at least one wash for every validity day.");
-    if (form.billingCycle === "Monthly" && !form.dailyWashServiceId)
-      return setError("Select the daily WashService for this monthly plan.");
+    if (!form.dailyWashServiceId)
+      return setError("Select the membership WashService for this plan.");
     if (services.length === 0) return setError("Enter at least one cleaning service.");
+
+    const selectedWashService = washServices.find(
+      (service) => service._id === form.dailyWashServiceId,
+    );
+    if (
+      selectedWashService &&
+      !services.some(
+        (service) =>
+          service.toLowerCase() === selectedWashService.name.toLowerCase(),
+      )
+    ) {
+      services.push(selectedWashService.name);
+    }
 
     try {
       await onSubmit({
@@ -246,31 +259,29 @@ const PlanForm: React.FC<Props> = ({
             required disabled={isView} />
         </div>
 
-        {form.billingCycle === "Monthly" && (
-          <div className="space-y-2">
-            <Label htmlFor="dailyWashServiceId">Daily wash option *</Label>
-            <Select
-              value={form.dailyWashServiceId || ""}
-              onValueChange={(value) => updateField("dailyWashServiceId", value)}
-              disabled={isView || washServicesLoading}
-            >
-              <SelectTrigger id="dailyWashServiceId">
-                <SelectValue placeholder={washServicesLoading ? "Loading services..." : "Select daily service"} />
-              </SelectTrigger>
-              <SelectContent>
-                {washServices.map((service) => (
-                  <SelectItem key={service._id} value={service._id}>
-                    {service.name} ({service.durationMinutes} min)
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p className="text-xs text-muted-foreground">
-              Select an individual wash option from the Wash Service Catalog.
-              It will be scheduled automatically for each validity day.
-            </p>
-          </div>
-        )}
+        <div className="space-y-2">
+          <Label htmlFor="dailyWashServiceId">Membership wash service *</Label>
+          <Select
+            value={form.dailyWashServiceId || ""}
+            onValueChange={(value) => updateField("dailyWashServiceId", value)}
+            disabled={isView || washServicesLoading}
+          >
+            <SelectTrigger id="dailyWashServiceId">
+              <SelectValue placeholder={washServicesLoading ? "Loading services..." : "Select membership wash service"} />
+            </SelectTrigger>
+            <SelectContent>
+              {washServices.map((service) => (
+                <SelectItem key={service._id} value={service._id}>
+                  {service.name} ({service.durationMinutes} min)
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">
+            Select the catalog wash this membership can use. Monthly plans
+            schedule this wash automatically for each validity day.
+          </p>
+        </div>
 
         <div className="space-y-2">
           <Label htmlFor="status">Status *</Label>
@@ -286,12 +297,16 @@ const PlanForm: React.FC<Props> = ({
         </div>
 
         <div className="space-y-2 md:col-span-2 xl:col-span-3">
-          <Label htmlFor="services">Included Cleaning Services *</Label>
+          <Label htmlFor="services">Plan service description *</Label>
           <Textarea id="services" value={servicesText}
             onChange={(e) => setServicesText(e.target.value)}
             placeholder="Exterior Wash, Interior Cleaning, Dashboard, Tyre Dressing"
             rows={3} disabled={isView} />
-          <p className="text-xs text-muted-foreground">Separate services with commas or new lines.</p>
+          <p className="text-xs text-muted-foreground">
+            Informational plan description. Separate items with commas or new
+            lines. The selected membership wash service above is the
+            enforceable catalog service for bookings.
+          </p>
         </div>
 
         <div className="space-y-2 md:col-span-2 xl:col-span-3">

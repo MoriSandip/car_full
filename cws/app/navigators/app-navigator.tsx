@@ -351,12 +351,12 @@ const CustomerFlow = ({features}: {features: CompanyFeatures}) => {
     {features.bookings && (
       <Stack.Screen name="CustomerStatus" component={CustomerStatusScreen} />
     )}
-    {features.memberships && (
+    {/* {features.memberships && (
       <Stack.Screen
         name="CustomerMemberships"
         component={CustomerMembershipsScreen}
       />
-    )}
+    )} */}
     {features.support && (
       <Stack.Screen name="CustomerSupport" component={CustomerSupportScreen} />
     )}

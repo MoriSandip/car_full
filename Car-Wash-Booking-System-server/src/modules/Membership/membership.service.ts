@@ -363,6 +363,8 @@ async function validateRelations(
         400
       );
     }
+  }
+  {
     const hasActiveDailyService = Boolean(
       dailyWashServiceId &&
         mongoose.isValidObjectId(dailyWashServiceId) &&
@@ -402,6 +404,12 @@ async function validateRelations(
         });
       }
     }
+  }
+  if (!dailyWashServiceId) {
+    throw serviceError(
+      "No active membership wash service is available for this plan",
+      400,
+    );
   }
 
   return {

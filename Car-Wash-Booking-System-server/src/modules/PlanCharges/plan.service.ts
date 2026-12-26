@@ -47,34 +47,45 @@ const validatePlanSchedule = async (plan: {
   validityDays?: number;
   dailyWashServiceId?: string;
 }) => {
-  if (plan.billingCycle !== "Monthly" || plan.status === "Inactive") return;
+  if (plan.status === "Inactive") return undefined;
   if (
-    !Number.isInteger(plan.validityDays) ||
-    !Number.isInteger(plan.includedWashes) ||
-    Number(plan.includedWashes) < Number(plan.validityDays)
+    plan.billingCycle === "Monthly" &&
+    (
+      !Number.isInteger(plan.validityDays) ||
+      !Number.isInteger(plan.includedWashes) ||
+      Number(plan.includedWashes) < Number(plan.validityDays)
+    )
   ) {
     throw new Error("Monthly plans must include at least one wash for every validity day");
   }
   if (!plan.dailyWashServiceId || !Types.ObjectId.isValid(plan.dailyWashServiceId)) {
-    throw new Error("Daily WashService is required for a monthly plan");
+    throw new Error("A membership wash service is required for every active plan");
   }
   const service = await WashService.findOne({
     _id: plan.dailyWashServiceId,
     status: "Active",
     isDeleted: false,
-  }).select("_id");
-  if (!service) throw new Error("Active daily WashService not found");
+  }).select("_id name");
+  if (!service) throw new Error("Active membership WashService not found");
+  return String(service.name);
 };
 
 const createPlan = async (payload: TPlanPayload) => {
   const normalized = normalizePayload(payload);
   if (!normalized.societyId) throw new Error("Society is required");
   await ensureActiveSociety(normalized.societyId);
-  await validatePlanSchedule({
+  const washServiceName = await validatePlanSchedule({
     ...normalized,
     status: normalized.status ?? "Active",
   });
-  return Plan.create(normalized);
+  const services = normalized.services || [];
+  if (
+    washServiceName &&
+    !services.some((service) => service.toLowerCase() === washServiceName.toLowerCase())
+  ) {
+    services.push(washServiceName);
+  }
+  return Plan.create({ ...normalized, services });
 };
 
 const getAllPlans = async (query: Record<string, unknown>) => {
@@ -160,7 +171,7 @@ const updatePlan = async (id: string, payload: TPlanPayload) => {
   await ensureActiveSociety(
     normalized.societyId || String(existing.societyId),
   );
-  await validatePlanSchedule({
+  const washServiceName = await validatePlanSchedule({
     billingCycle: normalized.billingCycle ?? existing.billingCycle,
     status: normalized.status ?? existing.status,
     includedWashes: normalized.includedWashes ?? existing.includedWashes,
@@ -168,7 +179,20 @@ const updatePlan = async (id: string, payload: TPlanPayload) => {
     dailyWashServiceId:
       normalized.dailyWashServiceId ?? String(existing.dailyWashServiceId ?? ""),
   });
-  return Plan.findByIdAndUpdate(id, normalized, { new: true, runValidators: true })
+  const services = normalized.services
+    ? [...normalized.services]
+    : [...(existing.services || [])];
+  if (
+    washServiceName &&
+    !services.some((service) => service.toLowerCase() === washServiceName.toLowerCase())
+  ) {
+    services.push(washServiceName);
+  }
+  return Plan.findByIdAndUpdate(
+    id,
+    { ...normalized, services },
+    { new: true, runValidators: true },
+  )
     .populate("societyId", "name city")
     .populate("dailyWashServiceId", "name price durationMinutes status");
 };
