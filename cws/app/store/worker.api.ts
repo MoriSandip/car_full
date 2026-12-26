@@ -383,7 +383,11 @@ export const workerApi = api.injectEndpoints({
     }),
     updateWorkerProfile: builder.mutation<
       ApiResponse<WorkerProfile>,
-      Partial<Pick<WorkerProfile, 'name' | 'email' | 'phone' | 'address' | 'imageUrl'>>
+      Partial<Pick<WorkerProfile, 'name' | 'email' | 'phone' | 'address' | 'imageUrl'>> & {
+        currentPassword?: string;
+        newPassword?: string;
+        confirmPassword?: string;
+      }
     >({
       query: body => ({url: '/workers/me', method: 'PATCH', body}),
       invalidatesTags: ['Profile'],
@@ -394,6 +398,7 @@ export const workerApi = api.injectEndpoints({
 export const {
   useGetWorkerDashboardQuery,
   useGetAssignedBookingsQuery,
+  useLazyGetAssignedBookingsQuery,
   usePerformWorkActionMutation,
   useRespondToAssignmentMutation,
   useVerifyAssignedVehicleQrMutation,

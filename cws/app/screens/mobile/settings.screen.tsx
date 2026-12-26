@@ -6,6 +6,7 @@ import {
   Card,
   Page,
   PageTitle,
+  showGlobalError,
 } from '../../components/mobile/ui';
 import { useMobileSettings } from '../../settings/mobile-settings';
 import { requestApiConfirmation } from '../../store/request-ui';
@@ -13,8 +14,18 @@ import { useLogoutMutation } from '../../store/auth.api';
 import { logout } from '../../store/store';
 import {useLoadingPress} from '../../components/mobile/use-loading-press';
 import MotionAwareActivityIndicator from '../../components/mobile/motion-aware-activity-indicator';
+import {useAppSelector} from '../../store/hooks';
+import {
+  useGetCustomerProfileQuery,
+  useUpdateCustomerProfileMutation,
+} from '../../store/customer.api';
 
 const SettingsScreen = () => {
+  const user = useAppSelector(state => state.auth.user);
+  const isCustomer = user?.role === 'CUSTOMER';
+  const customerProfile = useGetCustomerProfileQuery(undefined, {skip: !isCustomer});
+  const [updateCustomerProfile, updateCustomerState] =
+    useUpdateCustomerProfileMutation();
   const {
     language,
     themeMode,
@@ -24,6 +35,22 @@ const SettingsScreen = () => {
     t,
   } = useMobileSettings();
   const [logoutMutation] = useLogoutMutation();
+  const hideOffersAndAds = Boolean(
+    customerProfile.data?.data.hideOffersAndAds,
+  );
+
+  const toggleOffersAndAds = async () => {
+    try {
+      await updateCustomerProfile({
+        hideOffersAndAds: !hideOffersAndAds,
+      }).unwrap();
+    } catch (error) {
+      showGlobalError(
+        (error as {data?: {message?: string}})?.data?.message ||
+          'Could not update your Offers & Ads preference.',
+      );
+    }
+  };
 
   const handleLogout = async () => {
     const confirmed = await requestApiConfirmation('logout');
@@ -93,6 +120,62 @@ const SettingsScreen = () => {
           ))}
         </View>
       </Card>
+
+      {isCustomer ? (
+        <Card style={styles.card}>
+          <View style={styles.sectionHeading}>
+            <View style={[styles.iconBox, {backgroundColor: palette.paleBlue}]}>
+              <Feather name="volume-x" size={18} color={palette.primary} />
+            </View>
+            <View style={styles.sectionCopy}>
+              <Text style={[styles.sectionTitle, {color: palette.ink}]}>
+                Hide Offers & Ads
+              </Text>
+              <Text style={[styles.sectionSubtitle, {color: palette.muted}]}>
+                Prevent promotional popups on this account
+              </Text>
+            </View>
+          </View>
+          <TouchableOpacity
+            accessibilityRole="switch"
+            accessibilityState={{
+              checked: hideOffersAndAds,
+              disabled:
+                updateCustomerState.isLoading ||
+                customerProfile.isLoading ||
+                customerProfile.isError,
+            }}
+            disabled={
+              updateCustomerState.isLoading ||
+              customerProfile.isLoading ||
+              customerProfile.isError
+            }
+            onPress={toggleOffersAndAds}
+            style={styles.preferenceRow}
+          >
+            <Text style={[styles.optionText, {color: palette.muted}]}>
+              {hideOffersAndAds ? 'Hidden' : 'Visible'}
+            </Text>
+            <View
+              style={[
+                styles.switchTrack,
+                {
+                  backgroundColor: hideOffersAndAds
+                    ? palette.primary
+                    : palette.border,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.switchThumb,
+                  hideOffersAndAds && styles.switchThumbOn,
+                ]}
+              />
+            </View>
+          </TouchableOpacity>
+        </Card>
+      ) : null}
 
       <Card style={styles.card}>
         <View style={styles.sectionHeading}>
@@ -200,6 +283,26 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 16, fontWeight: '800' },
   sectionSubtitle: { fontSize: 12, lineHeight: 18 },
   optionRow: { flexDirection: 'row', gap: 10 },
+  preferenceRow: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  switchTrack: {
+    width: 48,
+    height: 28,
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+    borderRadius: 16,
+  },
+  switchThumb: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#FFFFFF',
+  },
+  switchThumbOn: { alignSelf: 'flex-end' },
   option: {
     flex: 1,
     minHeight: 48,

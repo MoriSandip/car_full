@@ -23,6 +23,7 @@ import {
   BarChart3,
   LifeBuoy,
   Settings,
+  Bell,
   ShieldCheck,
   Activity,
   ScrollText,
@@ -105,6 +106,16 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
         icon: UserRound,
       },
       { title: "All Users", href: "/dashboard/allUser", icon: Users2 },
+    ],
+  },
+  {
+    title: "Communications",
+    items: [
+      {
+        title: "Notification Management",
+        href: "/dashboard/announcements",
+        icon: Bell,
+      },
     ],
   },
   {
@@ -370,6 +381,7 @@ const permissionForPath = (path: string): PermissionModule => {
     return "memberships";
   }
   if (path.includes("/offers")) return "offers";
+  if (path.includes("/announcements")) return "announcements";
   if (path.includes("/payment") || path.includes("/cash-collections")) {
     return "payments";
   }
@@ -447,6 +459,15 @@ const Sidebar: React.FC = () => {
           );
         }
         if (item.superAdminOnly) return false;
+        if (item.href === "/dashboard/announcements") {
+          const permission = access?.permissions.announcements;
+          return (
+            access?.isSuperAdmin === false &&
+            access.supportMode !== true &&
+            !hasDisabledCompanyFeature(access?.features, item.href) &&
+            (permission?.view || permission?.manage)
+          );
+        }
         if (item.href === "/dashboard/company") {
           return access?.isSuperAdmin === false && !access.supportMode;
         }

@@ -26,6 +26,7 @@ import {
   useCreateCustomerBookingMutation,
   useCreateCustomerBookingsBatchMutation,
   useGetAvailableSlotsQuery,
+  useGetMyBookingsQuery,
   useGetMyCarsQuery,
   useGetMyMembershipsQuery,
   useGetPublicAppSettingsQuery,
@@ -117,7 +118,8 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [success, setSuccess] = useState('');
   const [bookingStep, setBookingStep] = useState<BookingStep>('details');
-  const bookingFormScrollRef = useRef<ScrollView>(null);
+  const bookingFormScrollRef =
+    useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   useEffect(() => {
     setBookingMode(routeBookingMode);
@@ -190,6 +192,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
   const cars = (carsQuery.data?.data ?? []).filter(
     car => car.status === 'Active' && car.verificationStatus === 'VERIFIED',
   );
+  const existingBookingsQuery = useGetMyBookingsQuery({page: 1, limit: 100});
   const selectedCar = cars.find(car => car._id === carId);
   const selectedSocietyId = idOf(selectedCar?.societyId);
   const servicesQuery = useGetWashServicesQuery(
@@ -308,6 +311,27 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
     ];
   }, [month]);
   const today = localDate(new Date());
+  const hasExistingCarBooking = (date: string) =>
+    Boolean(
+      selectedCar &&
+        existingBookingsQuery.data?.data.some(booking => {
+          if (
+            idOf(booking.carId) !== selectedCar._id ||
+            booking.status === 'Cancelled'
+          ) {
+            return false;
+          }
+          const bookingStart = (booking.startDate ?? booking.bookingDate).slice(
+            0,
+            10,
+          );
+          const bookingEnd = (booking.endDate ?? booking.bookingDate).slice(
+            0,
+            10,
+          );
+          return bookingStart <= date && date <= bookingEnd;
+        }),
+    );
 
   const changeMonth = (direction: number) => {
     setMonth(
@@ -346,6 +370,20 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
       ) {
         errors.startDate =
           'Single Wash bookings are available only from today through the next 3 days.';
+      }
+      if (
+        paymentType === 'Individual' &&
+        startDate &&
+        existingBookingsQuery.isFetching
+      ) {
+        errors.startDate = 'Wait for existing bookings to finish loading.';
+      } else if (
+        paymentType === 'Individual' &&
+        startDate &&
+        hasExistingCarBooking(startDate)
+      ) {
+        errors.startDate =
+          'This car already has a booking on that date. Choose another date.';
       }
       if (
         schedulingPreference === 'Fixed' &&
@@ -993,8 +1031,13 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
               const beyondSingleWashLimit =
                 paymentType === 'Individual' &&
                 date > addLocalDays(today, 3);
+              const alreadyBooked =
+                paymentType === 'Individual' && hasExistingCarBooking(date);
               const enabled =
-                Boolean(serviceId) && !isPast && !beyondSingleWashLimit;
+                Boolean(serviceId) &&
+                !isPast &&
+                !beyondSingleWashLimit &&
+                !alreadyBooked;
               return (
                 <TouchableOpacity
                   key={date}
@@ -1002,7 +1045,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
                   accessibilityRole="button"
                   accessibilityLabel={`${date}${
                     hasSlots ? ', service hours available' : ''
-                  }`}
+                  }${alreadyBooked ? ', already booked for this car' : ''}`}
                   accessibilityState={{
                     selected: isRangeEndpoint || isInRange,
                     disabled: !enabled,

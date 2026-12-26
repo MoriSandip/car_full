@@ -3,12 +3,14 @@ import type {NavigatorScreenParams} from '@react-navigation/native';
 export type CustomerTabParamList = {
   ['CustomerDashboard']: undefined;
   ['CustomerBooking']: {mode?: 'Individual' | 'Membership'} | undefined;
+  ['CustomerOffers']: undefined;
   ['CustomerProfile']: undefined;
 };
 
 export type WorkerTabParamList = {
   ['WorkerDashboard']: undefined;
   ['WorkerJobs']: undefined;
+  ['WorkerMemberships']: undefined;
   ['WorkerAttendance']: undefined;
 };
 
@@ -38,6 +40,7 @@ export type NavigatorParamList = {
   ['CustomerDashboard']: undefined;
   ['CustomerMain']: NavigatorScreenParams<CustomerTabParamList> | undefined;
   ['CustomerBooking']: {mode?: 'Individual' | 'Membership'} | undefined;
+  ['CustomerOffers']: undefined;
   ['CustomerBookings']: undefined;
   ['CustomerScheduleRequests']: undefined;
   ['CustomerTransactions']: undefined;
@@ -53,6 +56,7 @@ export type NavigatorParamList = {
   ['WorkerDashboard']: undefined;
   ['WorkerMain']: NavigatorScreenParams<WorkerTabParamList> | undefined;
   ['WorkerJobs']: undefined;
+  ['WorkerMemberships']: undefined;
   ['WorkerAttendance']: undefined;
   ['WorkerAttendanceReport']: undefined;
   ['WorkerCashTransactions']: undefined;

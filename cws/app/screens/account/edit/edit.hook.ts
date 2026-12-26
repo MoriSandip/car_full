@@ -4,7 +4,7 @@ import {
   ImageLibraryOptions,
   launchImageLibrary,
 } from 'react-native-image-picker';
-import { Alert } from 'react-native';
+import { showGlobalError } from '../../../components/mobile/ui';
 import { IEditProps } from './IEdit.props';
 import { describeImageAsset } from '../../../utils/mobile-image';
 
@@ -25,8 +25,7 @@ export const useEdit = (): IEditProps => {
         return;
       }
       if (response.errorCode || response.errorMessage) {
-        Alert.alert(
-          'Image selection failed',
+        showGlobalError(
           `${response.errorCode || 'unknown'}: ${
             response.errorMessage || 'No additional details were returned.'
           }`,
@@ -35,13 +34,12 @@ export const useEdit = (): IEditProps => {
       }
       const asset = response.assets?.[0];
       if (!asset) {
-        Alert.alert('Image selection failed', describeImageAsset());
+        showGlobalError(describeImageAsset());
         return;
       }
       setPhoto(asset);
     } catch (error) {
-      Alert.alert(
-        'Image selection failed',
+      showGlobalError(
         error instanceof Error ? error.message : 'The image picker failed.',
       );
     }

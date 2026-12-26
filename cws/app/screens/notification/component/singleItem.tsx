@@ -35,7 +35,7 @@ const SingleItem = ({
       </View>
       <View style={styles.textContainer}>
         <View style={styles.notificationHeader}>
-          <Text style={styles.notificationTitle} numberOfLines={1}>
+          <Text style={styles.notificationTitle}>
             {notification.title}
           </Text>
           {unRead && <View style={styles.badge} />}
@@ -45,10 +45,7 @@ const SingleItem = ({
             {new Date(notification.createdAt).toLocaleString()}
           </Text>
         </View>
-        <Text
-          style={styles.notificationText}
-          ellipsizeMode="tail"
-          numberOfLines={3}>
+        <Text style={styles.notificationText}>
           {notification.body}
         </Text>
       </View>

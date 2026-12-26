@@ -127,14 +127,15 @@ export const createStyles = (theme: MobilePalette, unRead = false) =>
     },
     notificationTitle: {
       flex: 1,
+      flexShrink: 1,
       color: theme.ink,
       fontSize: scale(14),
-      fontWeight: '700',
+      fontWeight: '800',
     },
     notificationText: {
       color: theme.muted,
-      fontSize: scale(12),
-      lineHeight: scale(18),
+      fontSize: scale(13),
+      lineHeight: scale(20),
     },
     textContainer: {
       flex: 1,

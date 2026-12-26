@@ -36,6 +36,7 @@ import {
   useGetMembershipPlansQuery,
   useGetMyCarsQuery,
   useGetMyMembershipsQuery,
+  useLazyGetMyMembershipsQuery,
   useGetMyReferralQuery,
   usePurchaseMembershipMutation,
   useStartStripeMembershipCheckoutMutation,
@@ -52,6 +53,10 @@ const labelOf = (value: RelatedEntity | undefined) =>
   typeof value === 'string'
     ? value
     : value?.registrationNumber ?? value?.name ?? 'Car';
+const vehicleNameOf = (value: RelatedEntity | undefined) =>
+  value && typeof value === 'object'
+    ? [value.make, value.model].filter(Boolean).join(' ')
+    : '';
 const errorText = (error: unknown) => {
   const value = error as { data?: { message?: string }; message?: string };
   return (
@@ -94,6 +99,13 @@ const CustomerMembershipsScreen = () => {
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [page, setPage] = useState(1);
   const [memberships, setMemberships] = useState<Membership[]>([]);
+  const [activeMembershipRecords, setActiveMembershipRecords] = useState<
+    Membership[]
+  >([]);
+  const [isLoadingActiveMembershipRecords, setIsLoadingActiveMembershipRecords] =
+    useState(true);
+  const [activeMembershipLoadError, setActiveMembershipLoadError] =
+    useState('');
   const dateStyles = useDefaultStyles();
   const carsQuery = useGetMyCarsQuery(undefined, {
     skip: !canLoadSocietyData,
@@ -104,6 +116,11 @@ const CustomerMembershipsScreen = () => {
   );
   const offersQuery = useGetMembershipOffersQuery(planId, { skip: !planId });
   const membershipsQuery = useGetMyMembershipsQuery({ page, limit: 20 });
+  const activeMembershipSummaryQuery = useGetMyMembershipsQuery({
+    page: 1,
+    limit: 100,
+  });
+  const [fetchMembershipPage] = useLazyGetMyMembershipsQuery();
   const referralQuery = useGetMyReferralQuery();
   const [purchase, purchaseState] = usePurchaseMembershipMutation();
   const [startCheckout, checkoutState] =
@@ -138,6 +155,44 @@ const CustomerMembershipsScreen = () => {
           ],
     );
   }, [membershipsQuery.data?.data, page]);
+  useEffect(() => {
+    let isCurrent = true;
+    const firstPage = activeMembershipSummaryQuery.data;
+    if (!firstPage) return;
+    setIsLoadingActiveMembershipRecords(true);
+
+    const loadAllMembershipPages = async () => {
+      try {
+        const allMemberships = [...firstPage.data];
+        const totalPages = Math.max(1, firstPage.meta?.totalPage ?? 1);
+        for (let summaryPage = 2; summaryPage <= totalPages; summaryPage += 1) {
+          const response = await fetchMembershipPage({
+            page: summaryPage,
+            limit: 100,
+          }).unwrap();
+          allMemberships.push(...response.data);
+        }
+        if (isCurrent) {
+          setActiveMembershipRecords(allMemberships);
+          setActiveMembershipLoadError('');
+        }
+      } catch {
+        if (isCurrent) {
+          setActiveMembershipRecords([]);
+          setActiveMembershipLoadError(
+            'Additional active membership records could not be loaded.',
+          );
+        }
+      } finally {
+        if (isCurrent) setIsLoadingActiveMembershipRecords(false);
+      }
+    };
+
+    void loadAllMembershipPages();
+    return () => {
+      isCurrent = false;
+    };
+  }, [activeMembershipSummaryQuery.data, fetchMembershipPage]);
   const visibleMemberships = useMemo(() => {
     const term = search.trim().toLowerCase();
     const filtered = memberships.filter(membership => {
@@ -250,6 +305,18 @@ const CustomerMembershipsScreen = () => {
     }
   };
   const shareReferralAction = useLoadingPress(shareReferralCode);
+  const todayKey = localDate(new Date());
+  const activeMemberships =
+    activeMembershipRecords.filter(
+      membership =>
+        membership.status === 'Active' &&
+        membership.paymentStatus === 'Paid' &&
+        membership.startDate.slice(0, 10) <= todayKey &&
+        membership.endDate.slice(0, 10) >= todayKey,
+    ) ?? [];
+  const activeCarCount = new Set(
+    activeMemberships.map(membership => idOf(membership.carId)).filter(Boolean),
+  ).size;
 
   return (
     <Page
@@ -327,6 +394,27 @@ const CustomerMembershipsScreen = () => {
         </TouchableOpacity>
       }
     >
+      <Card style={styles.purchaseCard}>
+        <Text style={styles.sectionTitle}>Active memberships</Text>
+        {activeMembershipSummaryQuery.isError || activeMembershipLoadError ? (
+          <InfoMessage
+            text={
+              activeMembershipLoadError ||
+              'Active memberships could not be loaded.'
+            }
+            variant="error"
+          />
+        ) : activeMembershipSummaryQuery.isLoading ||
+          isLoadingActiveMembershipRecords ? (
+          <Text style={styles.body}>Loading active memberships...</Text>
+        ) : (
+          <Text style={styles.body}>
+            {activeMemberships.length} active plan
+            {activeMemberships.length === 1 ? '' : 's'} across {activeCarCount}{' '}
+            {activeCarCount === 1 ? 'car' : 'cars'}
+          </Text>
+        )}
+      </Card>
       <Card style={styles.purchaseCard}>
         <Text style={styles.sectionTitle}>Offers & Referral Rewards</Text>
         <Text style={styles.body}>
@@ -814,7 +902,9 @@ const MembershipHistoryCard = ({
                 {membership.planNameSnapshot || labelOf(membership.planId)}
               </Text>
               <Text style={styles.body} numberOfLines={1}>
-                {labelOf(membership.carId)}
+                {[vehicleNameOf(membership.carId), labelOf(membership.carId)]
+                  .filter(Boolean)
+                  .join(' · ')}
               </Text>
             </View>
             <View style={[styles.membershipStatus, statusStyle]}>

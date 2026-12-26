@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertCircle } from "lucide-react";
 
+import { GLOBAL_ERROR_EVENT } from "@/components/form/globalError";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,6 +18,9 @@ type TFormControl =
   | HTMLTextAreaElement;
 
 type TMessageSource = "validation" | "form";
+
+const errorCopyPattern =
+  /\b(could not|cannot|can't|unable|failed|failure|error|invalid|required|unavailable|not found|try again|rejected)\b/i;
 
 const isFormControl = (element: Element): element is TFormControl =>
   element instanceof HTMLInputElement ||
@@ -191,6 +195,7 @@ const FormValidationMonitor = () => {
   const [messageSource, setMessageSource] =
     useState<TMessageSource>("validation");
   const [open, setOpen] = useState(false);
+  const openRef = useRef(false);
 
   useEffect(() => {
     const pendingInvalidForms = new Set<HTMLFormElement>();
@@ -200,35 +205,63 @@ const FormValidationMonitor = () => {
       source: TMessageSource = "validation",
     ) => {
       if (!nextMessages.length) return;
-      setMessages((current) =>
-        open ? Array.from(new Set([...current, ...nextMessages])) : nextMessages,
-      );
-      if (!open) setMessageSource(source);
+      if (openRef.current) {
+        setMessages((current) =>
+          Array.from(new Set([...current, ...nextMessages])),
+        );
+      } else {
+        openRef.current = true;
+        setMessageSource(source);
+        setMessages(Array.from(new Set(nextMessages)));
+      }
       setOpen(true);
     };
 
-    const showInlineAlerts = (form: HTMLFormElement) => {
-      const inlineAlerts = Array.from(
-        form.querySelectorAll<HTMLElement>('[role="alert"]'),
+    const showInlineAlert = (alert: HTMLElement) => {
+      const message = alert.textContent?.trim();
+      if (!message) return;
+
+      if (alert.dataset.validationMessage !== message) {
+        alert.dataset.validationMessage = message;
+        delete alert.dataset.validationHidden;
+      }
+
+      if (alert.dataset.validationHidden === "true") return;
+
+      alert.dataset.validationHidden = "true";
+      showMessages([message], "form");
+    };
+
+    const isInlineErrorNotice = (element: HTMLElement) => {
+      if (element.tagName !== "P" || element.closest('[role="alert"]')) {
+        return false;
+      }
+      const className =
+        typeof element.className === "string" ? element.className : "";
+      const message = element.textContent?.trim() || "";
+      return (
+        /text-(red|rose|destructive)(?:-|\s|$)/.test(className) &&
+        message.length > 12 &&
+        errorCopyPattern.test(message) &&
+        !/^[^:]{1,30}:\s*\d+$/.test(message)
       );
-      const nextMessages: string[] = [];
+    };
 
-      inlineAlerts.forEach((alert) => {
-        const message = alert.textContent?.trim();
-        if (!message) return;
-
-        if (alert.dataset.validationMessage !== message) {
-          alert.dataset.validationMessage = message;
-          delete alert.dataset.validationHidden;
-        }
-
-        if (alert.dataset.validationHidden === "true") return;
-
-        alert.dataset.validationHidden = "true";
-        nextMessages.push(message);
-      });
-
-      showMessages(nextMessages, "form");
+    const showInlineAlerts = (root: ParentNode) => {
+      if (
+        root instanceof HTMLElement &&
+        root.matches('[role="alert"]')
+      ) {
+        showInlineAlert(root);
+      }
+      root
+        .querySelectorAll<HTMLElement>('[role="alert"]')
+        .forEach(showInlineAlert);
+      root
+        .querySelectorAll<HTMLElement>("p")
+        .forEach((element) => {
+          if (isInlineErrorNotice(element)) showInlineAlert(element);
+        });
     };
 
     const handleInvalid = (event: Event) => {
@@ -264,6 +297,11 @@ const FormValidationMonitor = () => {
       window.setTimeout(() => showInlineAlerts(form), 0);
     };
 
+    const handleGlobalError = (event: Event) => {
+      const detail = (event as CustomEvent<string[]>).detail;
+      showMessages(Array.isArray(detail) ? detail : [], "form");
+    };
+
     const handleChange = (event: Event) => {
       const target = event.target;
       const form =
@@ -281,14 +319,15 @@ const FormValidationMonitor = () => {
             : record.target.parentElement;
         if (!element) return;
 
-        const alert =
-          element.closest<HTMLElement>('[role="alert"]') ||
-          Array.from(record.addedNodes).find(
-            (node): node is HTMLElement =>
-              node instanceof HTMLElement && node.matches('[role="alert"]'),
-          );
-        const form = alert?.closest<HTMLFormElement>("form");
-        if (form) showInlineAlerts(form);
+        const alert = element.closest<HTMLElement>('[role="alert"]');
+        if (alert) showInlineAlert(alert);
+        const errorNotice = element.closest<HTMLElement>("p");
+        if (errorNotice && isInlineErrorNotice(errorNotice)) {
+          showInlineAlert(errorNotice);
+        }
+        record.addedNodes.forEach((node) => {
+          if (node instanceof HTMLElement) showInlineAlerts(node);
+        });
 
         if (record.attributeName === "data-placeholder") {
           const trigger = element.closest<HTMLElement>(
@@ -305,6 +344,8 @@ const FormValidationMonitor = () => {
     document.addEventListener("submit", handleSubmit, true);
     document.addEventListener("input", handleChange, true);
     document.addEventListener("change", handleChange, true);
+    window.addEventListener(GLOBAL_ERROR_EVENT, handleGlobalError);
+    showInlineAlerts(document);
     observer.observe(document.body, {
       attributes: true,
       attributeFilter: ["data-placeholder"],
@@ -318,14 +359,16 @@ const FormValidationMonitor = () => {
       document.removeEventListener("submit", handleSubmit, true);
       document.removeEventListener("input", handleChange, true);
       document.removeEventListener("change", handleChange, true);
+      window.removeEventListener(GLOBAL_ERROR_EVENT, handleGlobalError);
       observer.disconnect();
     };
-  }, [open]);
+  }, []);
 
   return (
     <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
+        openRef.current = nextOpen;
         setOpen(nextOpen);
         if (!nextOpen) {
           setMessages([]);

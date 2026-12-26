@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 
 
 import {
@@ -169,11 +169,50 @@ const statusClass = (status: string) => {
   }
 };
 
+const availabilityLabel = (status?: TTaskAvailabilityStatus) => {
+  switch (status) {
+    case "checking":
+      return "Checking availability";
+    case "available":
+      return "Worker available";
+    case "other-society":
+      return "Other-society worker available";
+    case "unavailable":
+      return "No worker available";
+    case "error":
+      return "Availability check failed";
+    default:
+      return "Availability not checked";
+  }
+};
+
+const availabilityClass = (status?: TTaskAvailabilityStatus) => {
+  switch (status) {
+    case "available":
+      return "bg-blue-100 text-blue-700";
+    case "other-society":
+      return "bg-indigo-100 text-indigo-700";
+    case "unavailable":
+    case "error":
+      return "bg-red-100 text-red-700";
+    case "checking":
+    default:
+      return "bg-amber-100 text-amber-800";
+  }
+};
+
 type TPendingAssignment = {
   booking: TAssignmentBooking;
   reason: string;
   workerId: string;
 };
+
+type TTaskAvailabilityStatus =
+  | "checking"
+  | "available"
+  | "other-society"
+  | "unavailable"
+  | "error";
 
 type TAvailableTaskWorkerAssignmentProps = {
   bookingId: string;
@@ -181,11 +220,22 @@ type TAvailableTaskWorkerAssignmentProps = {
   isBusy: boolean;
   onWorkerChange: (workerId: string) => void;
   onAssign: () => void;
+  onAvailabilityChange: (
+    bookingId: string,
+    status: TTaskAvailabilityStatus,
+  ) => void;
 };
 
 const AvailableTaskWorkerAssignment: React.FC<
   TAvailableTaskWorkerAssignmentProps
-> = ({ bookingId, selectedWorkerId, isBusy, onWorkerChange, onAssign }) => {
+> = ({
+  bookingId,
+  selectedWorkerId,
+  isBusy,
+  onWorkerChange,
+  onAssign,
+  onAvailabilityChange,
+}) => {
   const {
     data: roster = [],
     isLoading,
@@ -195,6 +245,7 @@ const AvailableTaskWorkerAssignment: React.FC<
   const {
     data: crossSocietyRoster = [],
     isLoading: isCrossSocietyLoading,
+    isError: isCrossSocietyError,
   } = useGetBookingWorkerRosterQuery(
     { bookingId, crossSociety: true },
     { skip: false },
@@ -206,6 +257,21 @@ const AvailableTaskWorkerAssignment: React.FC<
   const selectedWorkerIsAvailable = availableWorkers.some(
     (worker) => worker._id === selectedWorkerId,
   );
+  const availabilityStatus: TTaskAvailabilityStatus = isError
+    ? "error"
+    : isLoading || (!availableWorkers.length && isCrossSocietyLoading)
+      ? "checking"
+      : availableWorkers.length
+        ? "available"
+        : isCrossSocietyError
+          ? "error"
+          : crossSocietyWorkers.length
+            ? "other-society"
+            : "unavailable";
+
+  useEffect(() => {
+    onAvailabilityChange(bookingId, availabilityStatus);
+  }, [availabilityStatus, bookingId, onAvailabilityChange]);
 
   if (isLoading) {
     return (
@@ -346,6 +412,15 @@ const BookingAssignment: React.FC = () => {
     Record<string, string>
   >({});
   const [pendingTasks, setPendingTasks] = useState<TPendingAssignment[]>([]);
+  const [availabilityByBooking, setAvailabilityByBooking] = useState<
+    Record<string, TTaskAvailabilityStatus>
+  >({});
+  const [monthlyBookingsForSummary, setMonthlyBookingsForSummary] = useState<
+    TAssignmentBooking[]
+  >([]);
+  const [isLoadingMonthlySummary, setIsLoadingMonthlySummary] = useState(true);
+  const [monthlySummaryError, setMonthlySummaryError] = useState("");
+  const [monthlySummaryRefreshKey, setMonthlySummaryRefreshKey] = useState(0);
   const [scheduleOfferInputs, setScheduleOfferInputs] = useState<
     Record<string, { bookingDate: string; bookingTime: string; reason: string }>
   >({});
@@ -387,6 +462,16 @@ const BookingAssignment: React.FC = () => {
 
   const [autoAssignBookings, { isLoading: isAutoAssigning }] =
     useAutoAssignUnassignedBookingsMutation();
+  const updateAvailabilityStatus = useCallback(
+    (bookingId: string, status: TTaskAvailabilityStatus) => {
+      setAvailabilityByBooking((previous) =>
+        previous[bookingId] === status
+          ? previous
+          : { ...previous, [bookingId]: status },
+      );
+    },
+    [],
+  );
   const { data: companyFeaturesResponse } = useGetMyCompanyFeaturesQuery();
   const features = companyFeaturesResponse?.data.features;
   const canAutoAssign = features?.automaticTaskAssignment !== false;
@@ -396,7 +481,62 @@ const BookingAssignment: React.FC = () => {
     () => getList(bookingResponse),
     [bookingResponse]
   );
-  const summary = bookingResponse?.meta?.summary;
+  useEffect(() => {
+    let isCurrent = true;
+    setIsLoadingMonthlySummary(true);
+    setMonthlySummaryError("");
+
+    const loadMonthlyBookings = async () => {
+      try {
+        const from = format(monthStart, "yyyy-MM-dd");
+        const toExclusive = format(nextMonthStart, "yyyy-MM-dd");
+        const firstPage = await fetchBookings({
+          page: 1,
+          limit: 100,
+          from,
+          toExclusive,
+        }).unwrap();
+        const allBookings = getList(firstPage);
+        const totalPages = Math.max(
+          1,
+          Number(firstPage.meta?.totalPage ?? 1),
+        );
+
+        for (let summaryPage = 2; summaryPage <= totalPages; summaryPage += 1) {
+          const response = await fetchBookings({
+            page: summaryPage,
+            limit: 100,
+            from,
+            toExclusive,
+          }).unwrap();
+          allBookings.push(...getList(response));
+        }
+
+        if (isCurrent) setMonthlyBookingsForSummary(allBookings);
+      } catch (error) {
+        if (isCurrent) {
+          setMonthlySummaryError(getErrorMessage(error));
+          setMonthlyBookingsForSummary([]);
+        }
+      } finally {
+        if (isCurrent) setIsLoadingMonthlySummary(false);
+      }
+    };
+
+    void loadMonthlyBookings();
+    return () => {
+      isCurrent = false;
+    };
+  }, [fetchBookings, monthlySummaryRefreshKey, selectedMonth]);
+
+  const assignmentTaskBookings = useMemo(
+    () =>
+      monthlyBookingsForSummary.filter((booking) =>
+        ["Pending", "Confirmed"].includes(booking.status),
+      ),
+    [monthlyBookingsForSummary],
+  );
+  const totalTaskCount = assignmentTaskBookings.length;
 
   const activeWorkers = useMemo(
     () =>
@@ -408,10 +548,12 @@ const BookingAssignment: React.FC = () => {
     [workers]
   );
 
-  const assignedCount = Number(summary?.assigned ?? 0);
+  const assignedCount = assignmentTaskBookings.filter((booking) =>
+    Boolean(getId(booking.workerId)),
+  ).length;
   const unassignedCount = Math.max(
     0,
-    Number(summary?.total ?? 0) - assignedCount,
+    totalTaskCount - assignedCount,
   );
 
   const selectedDayBookings = useMemo(
@@ -600,6 +742,7 @@ const BookingAssignment: React.FC = () => {
       } catch (error) {
         setActionError(getErrorMessage(error));
       }
+      setMonthlySummaryRefreshKey((current) => current + 1);
       await refetchBookings();
       return;
     }
@@ -639,6 +782,7 @@ const BookingAssignment: React.FC = () => {
     } catch (error) {
       setActionError(getErrorMessage(error));
     }
+    setMonthlySummaryRefreshKey((current) => current + 1);
     await refetchBookings();
   };
 
@@ -658,6 +802,7 @@ const BookingAssignment: React.FC = () => {
         previous.filter((task) => task.booking._id !== pendingTask.booking._id),
       );
       setActionSuccess("Pending task assigned successfully.");
+      setMonthlySummaryRefreshKey((current) => current + 1);
       await refetchBookings();
     } catch (error) {
       const reason = getErrorMessage(error);
@@ -714,6 +859,7 @@ const BookingAssignment: React.FC = () => {
   };
 
   const handleRefresh = () => {
+    setMonthlySummaryRefreshKey((current) => current + 1);
     refetchBookings();
     refetchWorkers();
   };
@@ -736,6 +882,8 @@ const BookingAssignment: React.FC = () => {
       setActionSuccess(
         `Automatic assignment checked ${result.scanned} booking(s): ${result.assigned} assigned, ${result.unassigned} still unassigned because no worker had a matching shift and free time.`,
       );
+      setMonthlySummaryRefreshKey((current) => current + 1);
+      await refetchBookings();
     } catch (error) {
       setActionError(getErrorMessage(error));
     }
@@ -822,6 +970,30 @@ const BookingAssignment: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
+  const pendingDateKeys = [
+    ...new Set(
+      assignmentTaskBookings
+        .filter((booking) => !getId(booking.workerId))
+        .map((booking) => String(booking.bookingDate ?? "").slice(0, 10)),
+    ),
+  ].filter(Boolean).sort();
+  const assignmentStatus =
+    isLoadingMonthlySummary
+      ? "Loading"
+      : monthlySummaryError
+        ? "Unavailable"
+        : totalTaskCount === 0 || assignedCount === 0
+            ? "Not Started"
+            : unassignedCount === 0
+              ? "Completed"
+              : "Pending";
+  const assignmentCardClass =
+    assignmentStatus === "Completed"
+      ? "border-green-200 bg-green-50"
+      : assignmentStatus === "Pending"
+        ? "border-amber-200 bg-amber-50"
+        : "border-slate-200 bg-slate-50";
+
   return (
     <div className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -883,13 +1055,13 @@ const BookingAssignment: React.FC = () => {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium">
-              Total Bookings
+              Total Tasks
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex items-center justify-between">
               <p className="text-2xl font-bold">
-                {Number(summary?.total ?? 0)}
+                {isLoadingMonthlySummary ? "…" : totalTaskCount}
               </p>
               <CalendarDays className="h-5 w-5 text-muted-foreground" />
             </div>
@@ -899,32 +1071,61 @@ const BookingAssignment: React.FC = () => {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium">
-              Assigned Bookings
+              Assigned Tasks
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex items-center justify-between">
               <p className="text-2xl font-bold text-green-600">
-                {assignedCount}
+                {isLoadingMonthlySummary ? "…" : assignedCount}
               </p>
               <UserRoundCheck className="h-5 w-5 text-muted-foreground" />
             </div>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className={assignmentCardClass}>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium">
-              Unassigned Bookings
+              Pending Tasks
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex items-center justify-between">
-              <p className="text-2xl font-bold text-amber-600">
-                {unassignedCount}
+              <p className={
+                assignmentStatus === "Completed"
+                  ? "text-2xl font-bold text-green-700"
+                  : assignmentStatus === "Pending"
+                    ? "text-2xl font-bold text-amber-700"
+                    : "text-2xl font-bold text-slate-700"
+              }>
+                {isLoadingMonthlySummary ? "…" : unassignedCount}
               </p>
               <UserRoundX className="h-5 w-5 text-muted-foreground" />
             </div>
+            <p className="mt-2 text-xs font-medium">
+              Status: {isLoadingMonthlySummary ? "Loading…" : assignmentStatus}
+            </p>
+            {monthlySummaryError ? (
+              <p role="alert" className="mt-2 text-xs text-red-700">
+                Could not load pending task dates: {monthlySummaryError}
+              </p>
+            ) : isLoadingMonthlySummary ? (
+              <p className="mt-2 text-xs text-slate-500">
+                Loading pending task dates…
+              </p>
+            ) : pendingDateKeys.length ? (
+              <div className="mt-2">
+                <p className="text-xs text-slate-500">Pending dates</p>
+                <p className="mt-1 text-xs font-medium text-amber-800">
+                  {pendingDateKeys.map((date) => formatDate(date)).join(", ")}
+                </p>
+              </div>
+            ) : (
+              <p className="mt-2 text-xs text-slate-500">
+                No pending assignment dates
+              </p>
+            )}
           </CardContent>
         </Card>
       </div>
@@ -1115,6 +1316,65 @@ const BookingAssignment: React.FC = () => {
                           <p className="mt-2 text-xs font-medium text-slate-700">
                             {pendingAssignmentCount} pending to assign · {assignedRangeCount} assigned · {range.bookings.length} total in this range
                           </p>
+                          <div className="mt-3 rounded-md border border-slate-200 bg-white">
+                            <p className="border-b border-slate-100 px-3 py-2 text-xs font-semibold text-slate-700">
+                              Assignment by date
+                            </p>
+                            <div className="max-h-56 divide-y divide-slate-100 overflow-y-auto px-3">
+                              {range.bookings.map((dayTask) => {
+                                const dayWorkerId = getId(dayTask.workerId);
+                                const needsAssignment =
+                                  !dayWorkerId &&
+                                  ["Pending", "Confirmed"].includes(dayTask.status);
+                                const availability =
+                                  availabilityByBooking[dayTask._id];
+                                const terminalStatus = [
+                                  "Completed",
+                                  "Cancelled",
+                                ].includes(dayTask.status);
+                                const badgeLabel = terminalStatus
+                                  ? dayTask.status
+                                  : dayWorkerId
+                                    ? "Assigned"
+                                    : needsAssignment
+                                      ? availabilityLabel(availability)
+                                      : dayTask.status;
+                                const badgeClass = terminalStatus
+                                  ? statusClass(dayTask.status)
+                                  : dayWorkerId
+                                    ? "bg-green-100 text-green-700"
+                                    : needsAssignment
+                                      ? availabilityClass(availability)
+                                      : statusClass(dayTask.status);
+
+                                return (
+                                  <div
+                                    key={dayTask._id}
+                                    className="flex items-center justify-between gap-3 py-2"
+                                  >
+                                    <div className="min-w-0">
+                                      <p className="text-xs font-semibold text-slate-800">
+                                        {formatDate(dayTask.bookingDate)} ·{" "}
+                                        {dayTask.bookingTime || "Time pending"}
+                                      </p>
+                                      <p className="mt-0.5 truncate text-xs text-slate-600">
+                                        {dayWorkerId
+                                          ? `Worker: ${getWorkerName(dayTask.workerId)}`
+                                          : needsAssignment
+                                            ? "Worker: Pending assignment"
+                                            : `Worker: — · ${dayTask.status}`}
+                                      </p>
+                                    </div>
+                                    <span
+                                      className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold ${badgeClass}`}
+                                    >
+                                      {badgeLabel}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
                           {hasMembershipDates ? (
                             <>
                               <p className="mt-2 text-xs text-slate-500">
@@ -1134,7 +1394,8 @@ const BookingAssignment: React.FC = () => {
                         </div>
                         <div className="mt-4 space-y-2">
                           <p className="text-xs text-slate-500">
-                            Current worker: <span className="font-medium text-slate-800">{assignedWorker}</span>
+                            Worker on {formatDate(range.booking.bookingDate)}:{" "}
+                            <span className="font-medium text-slate-800">{assignedWorker}</span>
                           </p>
                           {societyWorkers.length ? (
                             <div className="flex gap-2">
@@ -1237,6 +1498,7 @@ const BookingAssignment: React.FC = () => {
                         <AvailableTaskWorkerAssignment
                           bookingId={task.booking._id}
                           selectedWorkerId={pendingWorkerId}
+                          onAvailabilityChange={updateAvailabilityStatus}
                           isBusy={
                             isAssigning ||
                             isAssigningMembership ||

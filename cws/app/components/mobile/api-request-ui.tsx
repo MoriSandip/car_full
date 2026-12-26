@@ -18,6 +18,7 @@ import { translateText } from '../../settings/translations';
 import Feather from 'react-native-vector-icons/Feather';
 import MotionAwareActivityIndicator from './motion-aware-activity-indicator';
 import {motion, useReducedMotion} from './motion';
+import {showGlobalError} from './ui';
 
 const ApiRequestUi = () => {
   const {palette, language} = useMobileSettings();
@@ -40,6 +41,11 @@ const ApiRequestUi = () => {
 
   useEffect(() => {
     if (!outcome) return;
+    if (!outcome.success) {
+      showGlobalError([outcome.title, outcome.message]);
+      dismissApiOutcome();
+      return;
+    }
     const timer = setTimeout(dismissApiOutcome, 2000);
     return () => clearTimeout(timer);
   }, [outcome]);
@@ -87,6 +93,7 @@ const ApiRequestUi = () => {
   }, [mode, outcome, outcomeProgress, reduceMotion]);
 
   if (mode === 'hidden') return null;
+  if (mode === 'outcome' && outcome && !outcome.success) return null;
 
   if (mode === 'loading') {
     return (

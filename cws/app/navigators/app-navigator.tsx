@@ -42,9 +42,11 @@ import CustomerWalletScreen from '../screens/mobile/customer-wallet.screen';
 import CustomerStatusScreen from '../screens/mobile/customer-status.screen';
 import CustomerAssetsScreen from '../screens/mobile/customer-assets.screen';
 import CustomerMembershipsScreen from '../screens/mobile/customer-memberships.screen';
+import CustomerOffersScreen from '../screens/mobile/customer-offers.screen';
 import CustomerSupportScreen from '../screens/mobile/customer-support.screen';
 import WorkerHomeScreen from '../screens/mobile/worker-home.screen';
 import WorkerJobsScreen from '../screens/mobile/worker-jobs.screen';
+import WorkerMembershipsScreen from '../screens/mobile/worker-memberships.screen';
 import WorkerAttendanceScreen from '../screens/mobile/worker-attendance.screen';
 import WorkerAttendanceReportScreen from '../screens/mobile/worker-attendance-report.screen';
 import WorkerCashTransactionsScreen from '../screens/mobile/worker-cash-transactions.screen';
@@ -56,11 +58,16 @@ import SettingsScreen from '../screens/mobile/settings.screen';
 import OnboardingScreen from '../screens/mobile/onboarding.screen';
 import ApiRequestUi from '../components/mobile/api-request-ui';
 import PaymentReturnHandler from '../components/mobile/payment-return-handler';
-import {MobileDrawerProvider} from '../components/mobile/ui';
+import {
+  GlobalErrorBottomSheet,
+  InfoMessage,
+  MobileDrawerProvider,
+} from '../components/mobile/ui';
 import MotionAwareActivityIndicator from '../components/mobile/motion-aware-activity-indicator';
 import {activityApi} from '../store/activity.api';
 import {useGetMyCompanyFeaturesQuery} from '../store/company.api';
 import type {CompanyFeatures} from '../store/company.api';
+import {useGetCustomerPromotionsQuery} from '../store/customer.api';
 import NotificationScreen from '../screens/notification/notification.screen';
 import {subscribeToPushTaps} from '../notifications/push-notifications';
 import {getNotificationRoute} from '../notifications/navigation';
@@ -136,6 +143,12 @@ const ProfileTabIcon = (props: {color: string; size: number; focused: boolean}) 
 const ScheduleTabIcon = (props: {color: string; size: number; focused: boolean}) => (
   <AnimatedTabIcon name="calendar" {...props} />
 );
+const MembershipTabIcon = (props: {color: string; size: number; focused: boolean}) => (
+  <AnimatedTabIcon name="award" {...props} />
+);
+const OffersTabIcon = (props: {color: string; size: number; focused: boolean}) => (
+  <AnimatedTabIcon name="tag" {...props} />
+);
 const ClockTabIcon = (props: {color: string; size: number; focused: boolean}) => (
   <AnimatedTabIcon name="clock" {...props} />
 );
@@ -172,6 +185,8 @@ const trackMobileRoute = (
 const CustomerTabs = ({features}: {features: CompanyFeatures}) => {
   const {palette} = useMobileSettings();
   const insets = useSafeAreaInsets();
+  const promotionsQuery = useGetCustomerPromotionsQuery();
+  const hasActivePromotions = (promotionsQuery.data?.data.length ?? 0) > 0;
   const tabBarHeight = 72 + insets.bottom;
   const tabBarBottom = 12;
   return (
@@ -205,6 +220,17 @@ const CustomerTabs = ({features}: {features: CompanyFeatures}) => {
           title: 'Home',
           tabBarLabel: 'Home',
           tabBarIcon: HomeTabIcon,
+        }}
+      />
+    )}
+    {hasActivePromotions && (
+      <Tab.Screen
+        name="CustomerOffers"
+        component={CustomerOffersScreen}
+        options={{
+          title: 'Offers & Ads',
+          tabBarLabel: 'Offers',
+          tabBarIcon: OffersTabIcon,
         }}
       />
     )}
@@ -286,6 +312,17 @@ const WorkerTabs = ({features}: {features: CompanyFeatures}) => {
         }}
       />
     )}
+    {features.workers && features.bookings && features.memberships && (
+      <Tab.Screen
+        name="WorkerMemberships"
+        component={WorkerMembershipsScreen}
+        options={{
+          title: 'Active memberships',
+          tabBarLabel: 'Memberships',
+          tabBarIcon: MembershipTabIcon,
+        }}
+      />
+    )}
     {features.workers && (
       <Tab.Screen
         name="WorkerAttendance"
@@ -351,12 +388,12 @@ const CustomerFlow = ({features}: {features: CompanyFeatures}) => {
     {features.bookings && (
       <Stack.Screen name="CustomerStatus" component={CustomerStatusScreen} />
     )}
-    {/* {features.memberships && (
+    {features.memberships && (
       <Stack.Screen
         name="CustomerMemberships"
         component={CustomerMembershipsScreen}
       />
-    )} */}
+    )}
     {features.support && (
       <Stack.Screen name="CustomerSupport" component={CustomerSupportScreen} />
     )}
@@ -539,9 +576,10 @@ const AppFlow = () => {
     if (featuresQuery.isError) {
       return (
         <View style={[styles.loading, {backgroundColor: palette.canvas}]}>
-          <Text style={[styles.loadingText, {color: palette.muted}]}>
-            Could not load company modules.
-          </Text>
+          <InfoMessage
+            text="Could not load company modules."
+            variant="error"
+          />
           <TouchableOpacity onPress={() => featuresQuery.refetch()}>
             <Text style={[styles.loadingText, {color: palette.primary}]}>
               Tap to retry
@@ -582,6 +620,7 @@ const AppShell = () => {
       <StatusBar
         barStyle={themeMode === 'dark' ? 'light-content' : 'dark-content'}
       />
+      <GlobalErrorBottomSheet />
       <NavigationContainer
         onReady={() => {
           lastTrackedMobileRoute = '';

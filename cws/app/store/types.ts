@@ -133,6 +133,12 @@ export type Booking = {
   cashCollectionUpdatedByAdmin?: RelatedEntity;
   membershipId?: string | {
     _id?: string;
+    planId?: RelatedEntity;
+    planNameSnapshot?: string;
+    startDate?: string;
+    endDate?: string;
+    status?: string;
+    paymentStatus?: string;
     includedWashes?: number;
     usedWashes?: number;
     reservedWashes?: number;

@@ -1,7 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Text,
   TouchableOpacity,
@@ -20,6 +19,7 @@ import {
 } from '../../store/notification.api';
 import {useMobilePalette} from '../../theme/mobile-theme';
 import {useAppSelector} from '../../store/hooks';
+import {showGlobalError} from '../../components/mobile/ui';
 import type {NavigatorParamList} from '../../navigators/navigation-route';
 import {getNotificationRoute} from '../../notifications/navigation';
 
@@ -108,10 +108,7 @@ const NotificationScreen = () => {
             markAllRead()
               .unwrap()
               .catch(() =>
-                Alert.alert(
-                  'Notifications',
-                  'Could not mark notifications as read.',
-                ),
+                  showGlobalError('Could not mark notifications as read.'),
               );
           }}
           style={styles.markAllRead}>
@@ -143,8 +140,7 @@ const NotificationScreen = () => {
                   markRead(item._id)
                     .unwrap()
                     .catch(() =>
-                      Alert.alert(
-                        'Notifications',
+                      showGlobalError(
                         'Could not mark this notification as read.',
                       ),
                     );

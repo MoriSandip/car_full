@@ -57,13 +57,15 @@ import {
 import {
   CalendarDays,
   CheckCircle2,
+  CreditCard,
   Download,
   Eye,
   Pencil,
   Plus,
   Search,
   Users,
-  CreditCard,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react";
 
 type TMode = "add" | "edit" | "view";
@@ -151,6 +153,14 @@ const getOfferName = (membership: TMembership) => {
   return offer?.title || "—";
 };
 
+const getCustomerName = (membership: TMembership) => {
+  const car = membership.carId;
+  if (car && typeof car === "object") {
+    return car.ownerName?.trim() || "Unknown Customer";
+  }
+  return "Unknown Customer";
+};
+
 const getErrorMessage = (error: unknown): string => {
   const record = error && typeof error === "object"
     ? error as { data?: { message?: string }; message?: string }
@@ -222,6 +232,7 @@ const Membership: React.FC = () => {
   const [offlinePaymentMethod, setOfflinePaymentMethod] =
     useState<"Cash" | "UPI">("Cash");
   const [offlinePaymentReference, setOfflinePaymentReference] = useState("");
+  const [expandedCustomers, setExpandedCustomers] = useState<Set<string>>(new Set());
 
   const {
     data: membershipResponse,
@@ -336,76 +347,36 @@ const Membership: React.FC = () => {
     paymentFilter,
   ]);
 
-  const membershipRangeCards = useMemo(() => {
-    const sorted = [...filteredMemberships].sort((left, right) => {
-      const society = getSocietyName(left).localeCompare(getSocietyName(right));
-      if (society) return society;
-      const car = getCarName(left).localeCompare(getCarName(right));
-      if (car) return car;
-      return left.startDate.localeCompare(right.startDate);
+  const customerGroups = useMemo(() => {
+    const groups = new Map<string, TMembership[]>();
+
+    filteredMemberships.forEach((membership) => {
+      const customerName = getCustomerName(membership);
+      const car = membership.carId;
+      const carId =
+        car && typeof car === "object" ? getId(car) : getId(membership.carId);
+      const ownerPhone =
+        car && typeof car === "object" ? car.ownerPhone?.trim() : undefined;
+      const customerKey = ownerPhone
+        ? `phone:${ownerPhone}`
+        : customerName !== "Unknown Customer"
+          ? `name:${customerName.toLowerCase()}`
+          : `car:${carId}`;
+      const key = `customer:${customerKey}`;
+      const existing = groups.get(key) ?? [];
+      existing.push(membership);
+      groups.set(key, existing);
     });
 
-    type MembershipRange = {
-      key: string;
-      startDate: string;
-      endDate: string;
-      memberships: TMembership[];
-      membership: TMembership;
-    };
-    const cards: MembershipRange[] = [];
-
-    sorted.forEach((membership) => {
-      const identity = [
-        getId(membership.societyId),
-        getId(membership.flatId),
-        getId(membership.carId),
-        getPlanName(membership),
-      ].join("|");
-
-      const card = cards.find((item) => {
-        const latest = item.memberships[item.memberships.length - 1];
-        const latestEndDate = String(latest.endDate ?? "").slice(0, 10);
-        const latestNextDay = new Date(`${latestEndDate}T00:00:00Z`);
-        if (
-          !latestEndDate ||
-          Number.isNaN(latestNextDay.getTime())
-        ) {
-          return false;
-        }
-        latestNextDay.setUTCDate(latestNextDay.getUTCDate() + 1);
-        const nextDate = `${latestNextDay.getUTCFullYear()}-${String(
-          latestNextDay.getUTCMonth() + 1,
-        ).padStart(2, "0")}-${String(latestNextDay.getUTCDate()).padStart(
-          2,
-          "0",
-        )}`;
-        return (
-          item.key === identity &&
-          latest.status === membership.status &&
-          latest.paymentStatus === membership.paymentStatus &&
-          (membership.startDate === nextDate ||
-            membership.startDate === latest.startDate)
-        );
-      });
-
-      if (!card) {
-        cards.push({
-          key: identity,
-          startDate: membership.startDate,
-          endDate: membership.endDate,
-          memberships: [membership],
-          membership,
-        });
-      } else {
-        card.endDate =
-          membership.endDate > card.endDate
-            ? membership.endDate
-            : card.endDate;
-        card.memberships.push(membership);
-      }
-    });
-
-    return cards;
+    return [...groups.entries()]
+      .map(([key, items]) => ({
+        key,
+        customerName: getCustomerName(items[0]),
+        memberships: items,
+      }))
+      .sort((left, right) =>
+        left.customerName.localeCompare(right.customerName),
+      );
   }, [filteredMemberships]);
 
   const openAddForm = () => {
@@ -415,16 +386,16 @@ const Membership: React.FC = () => {
     setFormOpen(true);
   };
 
-  const openEditForm = (membership: TMembership) => {
+  const openViewForm = (membership: TMembership) => {
     setSelectedMembership(membership);
-    setMode("edit");
+    setMode("view");
     setActionError("");
     setFormOpen(true);
   };
 
-  const openViewForm = (membership: TMembership) => {
+  const openEditForm = (membership: TMembership) => {
     setSelectedMembership(membership);
-    setMode("view");
+    setMode("edit");
     setActionError("");
     setFormOpen(true);
   };
@@ -756,82 +727,140 @@ const Membership: React.FC = () => {
               </Button>
             </div>
           ) : (
-            membershipRangeCards.length === 0 ? (
+            customerGroups.length === 0 ? (
               <div className="rounded-xl border border-dashed border-slate-300 py-10 text-center text-sm text-muted-foreground">
                 No customer memberships found.
               </div>
             ) : (
-              <div className="grid gap-4 lg:grid-cols-2">
-                {membershipRangeCards.map((range) => {
-                  const membership = range.membership;
-                  const completed = range.memberships.reduce(
+              <div className="grid gap-4">
+                {customerGroups.map((group) => {
+                  const expanded = expandedCustomers.has(group.key);
+                  const customerCars = [
+                    ...new Map<string, string>(
+                      group.memberships.map((membership): [string, string] => {
+                        const carId = getId(membership.carId);
+                        return [
+                          carId || getCarName(membership),
+                          getCarName(membership),
+                        ];
+                      }),
+                    ).values(),
+                  ];
+                  const totalMembership = group.memberships.reduce(
+                    (sum, item) => sum + Number(item.includedWashes ?? 0),
+                    0,
+                  );
+                  const completed = group.memberships.reduce(
+                    (sum, item) =>
+                      sum + Number(item.completedWashes ?? item.usedWashes ?? 0),
+                    0,
+                  );
+                  const scheduled = group.memberships.reduce(
                     (sum, item) =>
                       sum +
-                      Number(item.completedWashes ?? item.usedWashes ?? 0),
+                      Number(item.scheduledWashes ?? item.reservedWashes ?? 0),
                     0,
                   );
-                  const scheduled = range.memberships.reduce(
-                    (sum, item) => sum + Number(item.reservedWashes ?? 0),
-                    0,
-                  );
-                  const amount = range.memberships.reduce(
-                    (sum, item) => sum + Number(item.totalAmount || 0),
+                  const available = group.memberships.reduce(
+                    (sum, item) =>
+                      sum +
+                      Number(
+                        item.availableWashes ??
+                          Math.max(
+                            0,
+                            Number(item.includedWashes ?? 0) -
+                              Number(
+                                item.completedWashes ?? item.usedWashes ?? 0,
+                              ),
+                          ),
+                      ),
                     0,
                   );
 
                   return (
-                    <Card key={`${range.key}-${range.startDate}`} className="border-slate-200 shadow-sm">
+                    <Card key={group.key} className="border-slate-200 shadow-sm">
                       <CardContent className="p-4">
-                        <div className="flex items-start justify-between gap-3">
+                        <button
+                          type="button"
+                          className="flex w-full items-start justify-between gap-3 text-left"
+                          onClick={() =>
+                            setExpandedCustomers((current) => {
+                              const next = new Set(current);
+                              if (next.has(group.key)) next.delete(group.key);
+                              else next.add(group.key);
+                              return next;
+                            })
+                          }
+                        >
                           <div className="min-w-0">
-                            <p className="text-sm font-semibold text-slate-900">{getPlanName(membership)}</p>
-                            <p className="mt-1 text-xs text-slate-500">{getOfferName(membership)}</p>
-                          </div>
-                          <SupportWriteAction>
-                            <div className="flex shrink-0 gap-1">
-                              {membership.paymentStatus !== "Paid" && membership.status === "Pending" ? (
-                                <IconActionButton
-                                  label="Record Cash / UPI"
-                                  disabled={offlinePaymentState.isLoading}
-                                  onClick={() => {
-                                    setSelectedMembership(membership);
-                                    setOfflinePaymentMethod("Cash");
-                                    setOfflinePaymentReference("");
-                                    setOfflinePaymentOpen(true);
-                                  }}
-                                ><CreditCard className="h-4 w-4" /></IconActionButton>
-                              ) : null}
-                              <IconActionButton label="View Customer Membership" onClick={() => openViewForm(membership)}><Eye className="h-4 w-4" /></IconActionButton>
-                              <IconActionButton label="Edit Customer Membership" onClick={() => openEditForm(membership)}><Pencil className="h-4 w-4" /></IconActionButton>
-                              <RequestSoftDeleteAction targetType="membership" targetId={membership._id} recordLabel={`Membership ${membership._id}`} />
-                            </div>
-                          </SupportWriteAction>
-                        </div>
-
-                        <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3">
-                          <div><p className="text-xs text-slate-500">Society</p><p className="mt-1 text-sm font-medium">{getSocietyName(membership)}</p></div>
-                          <div><p className="text-xs text-slate-500">Flat</p><p className="mt-1 text-sm font-medium">{getFlatName(membership)}</p></div>
-                          <div className="col-span-2"><p className="text-xs text-slate-500">Car</p><p className="mt-1 text-sm font-medium">{getCarName(membership)}</p></div>
-                        </div>
-
-                        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-3">
-                          <div>
-                            <p className="text-xs text-slate-500">Validity range</p>
-                            <p className="mt-1 text-sm font-semibold text-slate-900">
-                              {formatDate(range.startDate)} — {formatDate(range.endDate)}
+                            <p className="text-base font-semibold text-slate-900">{group.customerName}</p>
+                            <p className="mt-1 text-sm text-slate-600">
+                              Vehicles: {customerCars.join(", ")}
+                            </p>
+                            <p className="mt-1 text-xs text-slate-500">
+                              {group.memberships.length} membership booking{group.memberships.length === 1 ? "" : "s"}
                             </p>
                           </div>
-                          <div className="text-right">
-                            <p className="text-xs text-slate-500">Amount</p>
-                            <p className="mt-1 text-sm font-semibold">₹{amount.toLocaleString("en-IN")}</p>
-                          </div>
+                          {expanded
+                            ? <ChevronDown className="h-5 w-5 text-slate-500" />
+                            : <ChevronRight className="h-5 w-5 text-slate-500" />}
+                        </button>
+
+                        <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-3 md:grid-cols-4">
+                          <div><p className="text-xs text-slate-500">Total Membership</p><p className="mt-1 font-semibold">{totalMembership}</p></div>
+                          <div><p className="text-xs text-slate-500">Completed</p><p className="mt-1 font-semibold text-green-700">{completed}</p></div>
+                          <div><p className="text-xs text-slate-500">Scheduled</p><p className="mt-1 font-semibold text-amber-700">{scheduled}</p></div>
+                          <div><p className="text-xs text-slate-500">Available</p><p className="mt-1 font-semibold text-blue-700">{available}/{totalMembership}</p></div>
                         </div>
 
-                        <div className="mt-3 flex flex-wrap items-center gap-2">
-                          <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${paymentClass(membership.paymentStatus)}`}>{membership.paymentStatus}</span>
-                          <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusClass(membership.status)}`}>{membership.status}</span>
-                          <span className="text-xs text-slate-500">{completed} completed · {scheduled} scheduled</span>
-                        </div>
+                        {expanded ? (
+                          <div className="mt-3 space-y-2">
+                            {group.memberships.map((membership) => (
+                              <div key={membership._id} className="flex flex-col gap-2 rounded-lg border border-slate-200 p-3 md:flex-row md:items-center md:justify-between">
+                                <div>
+                                  <p className="text-sm font-medium text-slate-900">{getPlanName(membership)}</p>
+                                  <p className="mt-1 text-xs text-slate-600">
+                                    Vehicle: {getCarName(membership)}
+                                  </p>
+                                  <p className="mt-1 text-xs text-slate-500">
+                                    {formatDate(membership.startDate)} — {formatDate(membership.endDate)}
+                                  </p>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusClass(membership.status)}`}>{membership.status}</span>
+                                  <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${paymentClass(membership.paymentStatus)}`}>{membership.paymentStatus}</span>
+                                  <SupportWriteAction>
+                                    {membership.paymentStatus !== "Paid" && membership.status === "Pending" ? (
+                                      <IconActionButton
+                                        label="Record Cash / UPI"
+                                        disabled={offlinePaymentState.isLoading}
+                                        onClick={() => {
+                                          setSelectedMembership(membership);
+                                          setOfflinePaymentMethod("Cash");
+                                          setOfflinePaymentReference("");
+                                          setOfflinePaymentOpen(true);
+                                        }}
+                                      >
+                                        <CreditCard className="h-4 w-4" />
+                                      </IconActionButton>
+                                    ) : null}
+                                    <IconActionButton label="View Customer Membership" onClick={() => openViewForm(membership)}>
+                                      <Eye className="h-4 w-4" />
+                                    </IconActionButton>
+                                    <IconActionButton label="Edit Customer Membership" onClick={() => openEditForm(membership)}>
+                                      <Pencil className="h-4 w-4" />
+                                    </IconActionButton>
+                                    <RequestSoftDeleteAction
+                                      targetType="membership"
+                                      targetId={membership._id}
+                                      recordLabel={`Membership ${membership._id}`}
+                                    />
+                                  </SupportWriteAction>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
                       </CardContent>
                     </Card>
                   );
@@ -951,14 +980,15 @@ const Membership: React.FC = () => {
                   </p>
                 </div>
                 <div>
-                  <p className="text-muted-foreground">Available to book</p>
+                  <p className="text-muted-foreground">Available</p>
                   <p className="font-medium">
-                    {selectedMembership.remainingWashes ??
+                    {selectedMembership.availableWashes ??
                       Math.max(
                         0,
                         (selectedMembership.includedWashes ?? 0) -
-                          (selectedMembership.usedWashes ?? 0) -
-                          (selectedMembership.reservedWashes ?? 0),
+                          (selectedMembership.completedWashes ??
+                            selectedMembership.usedWashes ??
+                            0),
                       )}
                   </p>
                 </div>

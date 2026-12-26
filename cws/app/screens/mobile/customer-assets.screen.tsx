@@ -187,7 +187,14 @@ const CustomerAssetsScreen = ({ route }: Props) => {
     { page, limit: 20 },
     { skip: section !== 'car' },
   );
-  const carQrQuery = useGetMyCarQrQuery(carQrId, { skip: !carQrId });
+  const carQrQuery = useGetMyCarQrQuery(
+    selectedCar?._id ?? carQrId,
+    {
+      skip:
+        !canShowCarQr ||
+        !(selectedCar?._id || carQrId),
+    },
+  );
   const profileQuery = useGetCustomerProfileQuery(undefined, {
     skip: section !== 'car',
   });
@@ -1524,6 +1531,42 @@ const CustomerAssetsScreen = ({ route }: Props) => {
       >
         {selectedCar ? (
           <>
+            {canShowCarQr ? (
+              selectedCar.verificationStatus === 'VERIFIED' ? (
+                <Card style={styles.qrCodePanel}>
+                  {carQrQuery.isLoading ? (
+                    <Text style={styles.qrCopy}>Loading QR code...</Text>
+                  ) : carQrQuery.isError ||
+                    !carQrQuery.data?.data.qrCodeImage ? (
+                    <>
+                      <InfoMessage
+                        text="Could not load this car's QR code. Retry from the QR action below."
+                        variant="error"
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <Text style={styles.cardTitle}>
+                        {carQrQuery.data.data.registrationNumber}
+                      </Text>
+                      <RemoteImage
+                        source={{uri: carQrQuery.data.data.qrCodeImage}}
+                        style={styles.qrCodeImage}
+                        resizeMode="contain"
+                        accessibilityLabel={`Verification QR for ${carQrQuery.data.data.registrationNumber}`}
+                      />
+                      <Text style={styles.qrCopy}>
+                        Show this code to your assigned worker before the wash starts.
+                      </Text>
+                    </>
+                  )}
+                </Card>
+              ) : (
+                <InfoMessage
+                  text="The QR code will be available after admin verification."
+                />
+              )
+            ) : null}
             <Card style={styles.detailHero}>
               {selectedCar.imageUrl ? (
                 <RemoteImage
@@ -1604,16 +1647,12 @@ const CustomerAssetsScreen = ({ route }: Props) => {
                   }}
                 />
               </View>
-            ) : (
-              <InfoMessage
-                text="The QR code will be available after admin verification."
-              />
-            )}
+            ) : null}
           </>
         ) : null}
       </DetailsSheet>
       <DetailsSheet
-        visible={Boolean(carQrId)}
+        visible={Boolean(carQrId) && !selectedCar}
         setVisible={visible => !visible && setCarQrId('')}
         title="Verified car QR code">
         {carQrQuery.isLoading ? (

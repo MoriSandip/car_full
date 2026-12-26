@@ -7,7 +7,7 @@ export type TCustomer = {
   phone: string;
   address?: string;
   imageUrl?: string;
-  status: 'ACTIVE' | 'INACTIVE';
+  status: 'ACTIVE' | 'INACTIVE' | 'DELETED';
   createdAt?: string;
   updatedAt?: string;
 };

@@ -237,6 +237,23 @@ const groupMembershipBookings = (
   );
 };
 
+const bookingCarDetails = (booking: AnyRecord): string => {
+  const car = booking.carId;
+  if (!car) return "—";
+  if (typeof car === "string") return car;
+
+  const registration = String(
+    car.registrationNumber ?? car.carNumber ?? car.name ?? "",
+  ).trim();
+  const makeAndModel = [car.make ?? car.brand, car.model]
+    .filter(Boolean)
+    .join(" ");
+
+  return [registration, makeAndModel].filter(Boolean).join(" — ") ||
+    idOf(car) ||
+    "—";
+};
+
 const errorMessage = (error: unknown, fallback: string): string => {
   if (!error || typeof error !== "object") return fallback;
 
@@ -541,8 +558,13 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
     { skip: flow !== "complimentary" },
   );
   const bookingDates = useMemo(
-    () => getDateRange(form.startDate, form.endDate),
-    [form.startDate, form.endDate],
+    () =>
+      form.paymentType === "Individual"
+        ? form.startDate
+          ? [form.startDate]
+          : []
+        : getDateRange(form.startDate, form.endDate),
+    [form.paymentType, form.startDate, form.endDate],
   );
 
   const [changeStatus, changeStatusState] =
@@ -767,7 +789,7 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
       !form.flatId ||
       !form.carId ||
       !form.startDate ||
-      !form.endDate ||
+      (form.paymentType === "Membership" && !form.endDate) ||
       !form.bookingTime
     ) {
       setActionError("Complete all required fields.");
@@ -846,8 +868,9 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
               ? form.membershipId
               : undefined,
           bookingDate: datesToBook[0],
-          startDate: form.startDate,
-          endDate: form.endDate,
+          ...(form.paymentType === "Membership"
+            ? { startDate: form.startDate, endDate: form.endDate }
+            : {}),
           bookingTime: form.bookingTime,
           paymentType: form.paymentType,
           remarks: form.remarks.trim(),
@@ -1554,6 +1577,13 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
                         const expanded = Boolean(
                           expandedMembershipGroups[row.group.id],
                         );
+                        const vehicles = [
+                          ...new Set(
+                            row.group.bookings
+                              .map(bookingCarDetails)
+                              .filter((vehicle) => vehicle !== "—"),
+                          ),
+                        ];
 
                         return (
                           <TableRow
@@ -1585,6 +1615,11 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
                                   {row.group.bookings.length} booking
                                   {row.group.bookings.length === 1 ? "" : "s"}
                                 </span>
+                                {vehicles.length ? (
+                                  <span className="ml-auto text-sm text-muted-foreground">
+                                    Vehicles: {vehicles.join(", ")}
+                                  </span>
+                                ) : null}
                               </Button>
                             </TableCell>
                           </TableRow>
@@ -1619,20 +1654,10 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
                             <div className="flex items-center gap-2">
                               <ListImage
                                 source={booking.carId?.imageUrl}
-                                alt={`${labelOf(booking.carId, ["registrationNumber", "name"])} car`}
+                                alt={`${bookingCarDetails(booking)} car`}
                                 className="h-12 w-16"
                               />
-                              <span>
-                                {typeof booking.carId === "string"
-                                  ? booking.carId
-                                  : booking.carId
-                                  ? labelOf(booking.carId, [
-                                      "registrationNumber",
-                                      "carNumber",
-                                      "name",
-                                    ])
-                                  : "—"}
-                              </span>
+                              <span>{bookingCarDetails(booking)}</span>
                             </div>
                           </TableCell>
 
@@ -2088,43 +2113,66 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
                   </div>
                 )}
 
-                <div className="space-y-2">
-                  <Label htmlFor="booking-start-date">Start date *</Label>
-                  <Input
-                    id="booking-start-date"
-                    type="date"
-                    value={form.startDate}
-                    min={localDateInputValue(new Date())}
-                    onChange={(event) => {
-                      updateForm("startDate", event.target.value);
-                      setCreateSummary(null);
-                      setActionError("");
-                    }}
-                    required
-                  />
-                </div>
+                {form.paymentType === "Individual" ? (
+                  <div className="space-y-2">
+                    <Label htmlFor="booking-single-date">Booking date *</Label>
+                    <Input
+                      id="booking-single-date"
+                      type="date"
+                      value={form.startDate}
+                      min={localDateInputValue(new Date())}
+                      onChange={(event) => {
+                        updateForm("startDate", event.target.value);
+                        updateForm("endDate", "");
+                        setCreateSummary(null);
+                        setActionError("");
+                      }}
+                      required
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <div className="space-y-2">
+                      <Label htmlFor="booking-start-date">Start date *</Label>
+                      <Input
+                        id="booking-start-date"
+                        type="date"
+                        value={form.startDate}
+                        min={localDateInputValue(new Date())}
+                        onChange={(event) => {
+                          updateForm("startDate", event.target.value);
+                          setCreateSummary(null);
+                          setActionError("");
+                        }}
+                        required
+                      />
+                    </div>
 
-                <div className="space-y-2">
-                  <Label htmlFor="booking-end-date">End date *</Label>
-                  <Input
-                    id="booking-end-date"
-                    type="date"
-                    value={form.endDate}
-                    min={form.startDate || localDateInputValue(new Date())}
-                    onChange={(event) => {
-                      updateForm("endDate", event.target.value);
-                      setCreateSummary(null);
-                      setActionError("");
-                    }}
-                    required
-                  />
-                </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="booking-end-date">End date *</Label>
+                      <Input
+                        id="booking-end-date"
+                        type="date"
+                        value={form.endDate}
+                        min={form.startDate || localDateInputValue(new Date())}
+                        onChange={(event) => {
+                          updateForm("endDate", event.target.value);
+                          setCreateSummary(null);
+                          setActionError("");
+                        }}
+                        required
+                      />
+                    </div>
+                  </>
+                )}
 
                 <div className="space-y-3 sm:col-span-2">
                   <div>
                     <Label htmlFor="booking-time">Preferred time *</Label>
                     <p className="text-sm text-muted-foreground">
-                      Every date in the selected range will be booked at this time.
+                      {form.paymentType === "Individual"
+                        ? "The single wash will be booked for the selected date."
+                        : "One membership booking record will cover the selected date range."}
                     </p>
                   </div>
                   <Input
@@ -2138,7 +2186,8 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
                     }}
                     required
                   />
-                  {form.startDate &&
+                  {form.paymentType === "Membership" &&
+                    form.startDate &&
                     form.endDate &&
                     bookingDates.length === 0 && (
                       <p role="alert" className="text-sm text-red-600">
@@ -2147,8 +2196,9 @@ const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
                     )}
                   {bookingDates.length > 0 && (
                     <p className="rounded-md bg-muted p-3 text-sm">
-                      {bookingDates.length} booking
-                      {bookingDates.length === 1 ? "" : "s"} will be created at{" "}
+                      {form.paymentType === "Individual"
+                        ? "1 single-wash booking"
+                        : "1 membership booking record"} will be created at{" "}
                       {form.bookingTime || "the selected time"}.
                     </p>
                   )}

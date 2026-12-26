@@ -336,9 +336,10 @@ const CustomerManagement: React.FC = () => {
                 <SelectValue placeholder="Filter by status" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Statuses</SelectItem>
+                <SelectItem value="all">Active & Inactive</SelectItem>
                 <SelectItem value="ACTIVE">Active</SelectItem>
                 <SelectItem value="INACTIVE">Inactive</SelectItem>
+                <SelectItem value="DELETED">Deleted</SelectItem>
               </SelectContent>
             </Select>
           </div>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, TouchableOpacity, ScrollView, Text, View } from 'react-native';
+import { TouchableOpacity, ScrollView, Text, View } from 'react-native';
 import assets from '../../../assets';
 import HeaderComponent from '../../../components/header/component';
 import RemoteImage from '../../../components/mobile/RemoteImage';
@@ -11,6 +11,7 @@ import Feather from 'react-native-vector-icons/Feather';
 import { scale } from '../../../theme/scale';
 import { colors } from '../../../theme/colors';
 import { useEdit } from './edit.hook';
+import {showGlobalError} from '../../../components/mobile/ui';
 import {useLoadingPress} from '../../../components/mobile/use-loading-press';
 import MotionAwareActivityIndicator from '../../../components/mobile/motion-aware-activity-indicator';
 
@@ -40,8 +41,7 @@ const EditScreen = () => {
             onError={
               photo?.uri
                 ? event =>
-                    Alert.alert(
-                      'Image preview failed',
+                    showGlobalError(
                       event.nativeEvent.error || 'Image source is unavailable.',
                     )
                 : undefined

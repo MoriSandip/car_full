@@ -25,6 +25,7 @@ import {
   SearchFilterBar,
   SegmentedTabs,
   TextField,
+  showGlobalError,
 } from '../../components/mobile/ui';
 import MotionAwareActivityIndicator from '../../components/mobile/motion-aware-activity-indicator';
 import {
@@ -229,8 +230,7 @@ const PaymentRow = ({
       );
     } catch (error) {
       const response = error as {data?: {message?: string}};
-      Alert.alert(
-        'Could not submit request',
+      showGlobalError(
         response.data?.message || 'Please try again.',
       );
     }
@@ -623,8 +623,7 @@ const CustomerPaymentHistoryScreen = () => {
       await Linking.openURL(result.data.url);
     } catch (error) {
       const response = error as { data?: { message?: string } };
-      Alert.alert(
-        'Receipt unavailable',
+      showGlobalError(
         response.data?.message || 'Could not open the cash receipt PDF.',
       );
     }

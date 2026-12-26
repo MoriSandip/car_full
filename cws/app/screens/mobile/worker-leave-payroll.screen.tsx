@@ -12,6 +12,7 @@ import {
   Card,
   colors,
   FilterBottomSheet,
+  FormFieldError,
   InfoMessage,
   ListItemEntrance,
   Page,
@@ -469,7 +470,7 @@ const WorkerLeavePayrollScreen = ({
                 onPress={() => setDatePickerField('start')}
               />
               {fieldErrors.startDate ? (
-                <Text style={styles.fieldError}>{fieldErrors.startDate}</Text>
+                <FormFieldError message={fieldErrors.startDate} />
               ) : null}
               <Text style={styles.label}>To</Text>
               <ActionButton
@@ -478,7 +479,7 @@ const WorkerLeavePayrollScreen = ({
                 onPress={() => setDatePickerField('end')}
               />
               {fieldErrors.endDate ? (
-                <Text style={styles.fieldError}>{fieldErrors.endDate}</Text>
+                <FormFieldError message={fieldErrors.endDate} />
               ) : null}
               <Text style={styles.label}>Leave type</Text>
               <View style={styles.choices}>

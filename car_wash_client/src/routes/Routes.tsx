@@ -48,6 +48,7 @@ import RouteMetadata from "@/components/RouteMetadata";
 import LeavePayroll from "@/pages/Dashboard/LeavePayroll/LeavePayroll";
 import WorkerLeavePayroll from "@/pages/WorkerDashboard/LeavePayroll/WorkerLeavePayroll";
 import ReportsAnalytics from "@/pages/Dashboard/Reports/ReportsAnalytics";
+import AnnouncementManagement from "@/pages/Dashboard/NotificationAnnouncements/AnnouncementManagement";
 import InventoryManagement from "@/pages/Dashboard/Inventory/InventoryManagement";
 import ComplaintManagement from "@/pages/Dashboard/Complaints/ComplaintManagement";
 import PlatformSupportRequests from "@/pages/Dashboard/PlatformSupportRequests";
@@ -190,6 +191,10 @@ const routes = createBrowserRouter([
       {
         path: "dashboard/offers",
         element: <Offers />,
+      },
+      {
+        path: "dashboard/announcements",
+        element: <AnnouncementManagement />,
       },
       {
         path: "dashboard/memberships",

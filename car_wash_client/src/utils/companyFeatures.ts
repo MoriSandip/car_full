@@ -32,6 +32,7 @@ const routeFeatures: Array<[string, CompanyFeatureKey[]]> = [
   ["/dashboard/leave-payroll/payroll", ["workers", "payroll"]],
   ["/dashboard/inventory", ["inventory"]],
   ["/dashboard/offers", ["offers"]],
+  ["/dashboard/announcements", ["announcements"]],
   ["/dashboard/reports", ["reports", "adminReports"]],
   ["/dashboard/settings", ["adminSettings"]],
   ["/dashboard/deletion-requests", ["adminSettings"]],

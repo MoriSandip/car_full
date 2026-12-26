@@ -405,13 +405,17 @@ const MembershipForm: React.FC<TMembershipFormProps> = ({
   const offers = useMemo(() => getOffers(offerResponse), [offerResponse]);
   const availableOffers = offers.filter((offer) => {
     const activeNow =
+      offer.kind !== "Advertisement" &&
+      offer.discountType !== undefined &&
+      offer.discountValue !== undefined &&
       offer.status === "Active" &&
       new Date(offer.startDate) <= new Date() &&
       new Date(offer.endDate) >= new Date();
     return activeNow || getId(initialData?.offerId) === offer._id;
   });
   const selectedOffer = availableOffers.find((offer) => offer._id === offerId);
-  const discountAmount = selectedOffer
+  const discountAmount =
+    selectedOffer?.discountType && selectedOffer.discountValue !== undefined
     ? selectedOffer.discountType === "Percentage"
       ? (planAmount * selectedOffer.discountValue) / 100
       : selectedOffer.discountValue

@@ -61,6 +61,7 @@ const supportPagePath: Record<CompanySupportRequest["requestedPage"], string> = 
   memberships: "/dashboard/memberships",
   payments: "/dashboard/payments",
   offers: "/dashboard/offers",
+  announcements: "/dashboard/announcements",
   reports: "/dashboard/reports",
   inventory: "/dashboard/inventory",
   support: "/dashboard/support",

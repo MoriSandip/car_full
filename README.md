@@ -12,7 +12,6 @@ Audit the entire software and fix all forms/modules wherever a date-range option
 
 Audit all relevant modules and ensure the fix works consistently without breaking existing functionality.
 
-Done ---
 ------------
 
 Task 2 : 
@@ -42,6 +41,9 @@ In the Admin Module → All Bookings tab:
 
 **Goal:** Admin should easily identify each customer's total bookings and view their individual booking records without changing existing functionality.
 
+
+
+do actual implemention ... not only audit/vairifacition......
 -------
 TASK 4 :
 ### Admin Module – All Bookings – Customer-wise Membership Grouping
@@ -317,9 +319,11 @@ Implement a centralized error display system across the entire software.
 
 **Goal:** Provide a consistent, clean and professional error-handling experience across both Web and Mobile applications.
 
+do actual implemention ... not only audit/vairifacition......
 
------
+---------
 TASK 12 :
+
 ### Web & Mobile – Notification System – Recipient-Based Filtering & UI Improvement
 
 Improve the notification system across the entire Web and Mobile applications to ensure notifications are delivered only to their intended recipients and displayed with sufficient details.

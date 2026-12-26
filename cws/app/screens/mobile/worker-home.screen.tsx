@@ -126,16 +126,18 @@ const WorkerHomeScreen = ({navigation}: Props) => {
                     text={entityLabel(job.carId) || 'Car details unavailable'}
                   />
                 </View>
-                <View style={styles.amountPill}>
-                  <Text style={styles.amountLabel}>BOOKING TOTAL</Text>
-                  <Text
-                    style={styles.jobAmount}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.75}>
-                    {formatMoney(job.amountPayable)}
-                  </Text>
-                </View>
+                {job.paymentMethod === 'Cash' ? (
+                  <View style={styles.amountPill}>
+                    <Text style={styles.amountLabel}>BOOKING TOTAL</Text>
+                    <Text
+                      style={styles.jobAmount}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.75}>
+                      {formatMoney(job.amountPayable)}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
               <View style={styles.listItemFooter}>
                 <Text style={styles.listItemFooterText}>View job details</Text>
@@ -270,16 +272,18 @@ const WorkerHomeScreen = ({navigation}: Props) => {
               </View>
               <View style={styles.detailHeroDivider} />
               <View style={styles.detailHeroBottom}>
-                <View>
-                  <Text style={styles.detailAmountLabel}>BOOKING TOTAL</Text>
-                  <Text
-                    style={styles.detailAmount}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.75}>
-                    {formatMoney(selectedJob.amountPayable)}
-                  </Text>
-                </View>
+                {selectedJob.paymentMethod === 'Cash' ? (
+                  <View>
+                    <Text style={styles.detailAmountLabel}>BOOKING TOTAL</Text>
+                    <Text
+                      style={styles.detailAmount}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.75}>
+                      {formatMoney(selectedJob.amountPayable)}
+                    </Text>
+                  </View>
+                ) : null}
                 <View style={styles.detailSchedule}>
                   <Feather name="calendar" size={15} color="#B5E4E2" />
                   <Text style={styles.detailScheduleText}>

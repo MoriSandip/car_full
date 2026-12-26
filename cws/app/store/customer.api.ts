@@ -52,6 +52,19 @@ export type CustomerSupportMessage = {
   createdAt: string;
 };
 
+export type CustomerPromotion = {
+  _id: string;
+  title: string;
+  description?: string;
+  imageUrl?: string;
+  kind?: 'Offer' | 'Advertisement';
+  startDate: string;
+  endDate: string;
+  discountType?: 'Percentage' | 'Fixed';
+  discountValue?: number;
+  planId?: string | {name?: string; price?: number};
+};
+
 export type CustomerSupportTicket = {
   _id: string;
   ticketNo: string;
@@ -307,15 +320,55 @@ export const customerApi = api.injectEndpoints({
       query: () => '/offers/referral/me',
       providesTags: ['Offers'],
     }),
+    getActiveAdvertisements: builder.query<
+      ApiEnvelope<Array<{
+        _id: string;
+        title: string;
+        description?: string;
+        imageUrl?: string;
+        startDate: string;
+        endDate: string;
+      }>>,
+      void
+    >({
+      query: () => '/offers/advertisements',
+      providesTags: ['Offers'],
+    }),
+    getCustomerPromotions: builder.query<
+      ApiEnvelope<CustomerPromotion[]>,
+      void
+    >({
+      query: () => '/offers/available',
+      providesTags: ['Offers'],
+    }),
+    dismissAdvertisement: builder.mutation<
+      ApiEnvelope<unknown>,
+      string
+    >({
+      query: id => ({
+        url: `/offers/advertisements/${id}/dismiss`,
+        method: 'POST',
+      }),
+      invalidatesTags: ['Offers'],
+    }),
     getCustomerProfile: builder.query<ApiEnvelope<AppUser>, void>({
       query: () => '/customers/me',
       providesTags: ['Profile'],
     }),
     updateCustomerProfile: builder.mutation<
       ApiEnvelope<AppUser>,
-      Partial<Pick<AppUser, 'name' | 'email' | 'phone' | 'address'>>
+      Partial<Pick<AppUser, 'name' | 'email' | 'phone' | 'address'>> & {
+        currentPassword?: string;
+        newPassword?: string;
+        confirmPassword?: string;
+        hideOffersAndAds?: boolean;
+      }
     >({
       query: body => ({ url: '/customers/me', method: 'PATCH', body }),
+      invalidatesTags: ['Profile', 'Offers'],
+    }),
+    deleteCustomerAccount: builder.mutation<ApiEnvelope<unknown>, void>({
+      query: () => ({ url: '/customers/me', method: 'DELETE' }),
       invalidatesTags: ['Profile'],
     }),
     getMyCars: builder.query<
@@ -810,6 +863,7 @@ export const {
   useGetMyReferralQuery,
   useGetCustomerProfileQuery,
   useUpdateCustomerProfileMutation,
+  useDeleteCustomerAccountMutation,
   useGetMyCarsQuery,
   useGetMyCarQrQuery,
   useUploadImageMutation,
@@ -853,8 +907,12 @@ export const {
   useStartStripeBookingsCheckoutMutation,
   useConfirmStripeBookingPaymentMutation,
   useGetMyMembershipsQuery,
+  useLazyGetMyMembershipsQuery,
   useGetMembershipPlansQuery,
   useGetMembershipOffersQuery,
+  useGetActiveAdvertisementsQuery,
+  useGetCustomerPromotionsQuery,
+  useDismissAdvertisementMutation,
   usePurchaseMembershipMutation,
   useStartStripeMembershipCheckoutMutation,
   useConfirmStripeMembershipPaymentMutation,

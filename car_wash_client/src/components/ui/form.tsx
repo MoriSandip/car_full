@@ -11,6 +11,7 @@ import {
 } from "react-hook-form"
 
 import { cn } from "@/lib/utils"
+import { dispatchGlobalError } from "@/components/form/globalError"
 import { Label } from "@/components/ui/label"
 
 const Form = FormProvider
@@ -143,24 +144,15 @@ FormDescription.displayName = "FormDescription"
 const FormMessage = React.forwardRef<
   HTMLParagraphElement,
   React.HTMLAttributes<HTMLParagraphElement>
->(({ className, children, ...props }, ref) => {
-  const { error, formMessageId } = useFormField()
+>(({ children }) => {
+  const { error } = useFormField()
   const body = error ? String(error?.message) : children
 
-  if (!body) {
-    return null
-  }
+  React.useEffect(() => {
+    if (body) dispatchGlobalError(String(body))
+  }, [body])
 
-  return (
-    <p
-      ref={ref}
-      id={formMessageId}
-      className={cn("text-sm font-medium text-destructive", className)}
-      {...props}
-    >
-      {body}
-    </p>
-  )
+  return null
 })
 FormMessage.displayName = "FormMessage"
 

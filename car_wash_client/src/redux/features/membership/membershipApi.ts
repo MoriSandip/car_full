@@ -11,10 +11,12 @@ type MembershipRelation =
       name?: string;
       city?: string;
       registrationNumber?: string;
+      ownerPhone?: string;
       flatNumber?: string;
       block?: string;
       make?: string;
       model?: string;
+      ownerName?: string;
       flatNo?: string;
       flatName?: string;
       planName?: string;
@@ -46,6 +48,7 @@ export interface TMembership {
   daysRemaining?: number;
   renewalDueDate?: string;
   renewalDueSoon?: boolean;
+  availableWashes?: number;
   remainingWashes?: number;
   completedWashes?: number;
   scheduledWashes?: number;

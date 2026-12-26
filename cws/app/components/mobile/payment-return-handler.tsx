@@ -1,5 +1,5 @@
 import {useEffect, useRef} from 'react';
-import {Alert, AppState, type AppStateStatus} from 'react-native';
+import {AppState, type AppStateStatus} from 'react-native';
 import {customerApi} from '../../store/customer.api';
 import {useAppSelector} from '../../store/hooks';
 import {store} from '../../store/store';
@@ -7,6 +7,7 @@ import {
   getPendingStripePayments,
   removePendingStripePayment,
 } from '../../store/pending-payment';
+import {showGlobalError} from './ui';
 
 const PaymentReturnHandler = () => {
   const token = useAppSelector(state => state.auth.token);
@@ -58,8 +59,7 @@ const PaymentReturnHandler = () => {
             );
             if (!alertedSessions.current.has(payment.sessionId)) {
               alertedSessions.current.add(payment.sessionId);
-              Alert.alert(
-                'Payment not confirmed yet',
+              showGlobalError(
                 'Your booking, membership or wallet will update after Stripe confirms payment. Return to this app while online to retry.',
               );
             }

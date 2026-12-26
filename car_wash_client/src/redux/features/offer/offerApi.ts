@@ -13,11 +13,11 @@ export type TOfferPlan = {
 
 export type TOffer = {
   _id: string;
-  planId: string | TOfferPlan;
+  planId?: string | TOfferPlan;
   title: string;
   description?: string;
-  discountType: TOfferDiscountType;
-  discountValue: number;
+  discountType?: TOfferDiscountType;
+  discountValue?: number;
   startDate: string;
   endDate: string;
   status: TOfferStatus;
@@ -28,6 +28,8 @@ export type TOffer = {
   isDeleted?: boolean;
   createdAt?: string;
   updatedAt?: string;
+  imageUrl?: string;
+  kind?: "Offer" | "Advertisement";
 };
 
 export type TReferralCustomer =
@@ -47,17 +49,19 @@ export type TReferral = {
 };
 
 export type TOfferPayload = {
-  planId: string;
+  planId?: string;
   title: string;
   description?: string;
-  discountType: TOfferDiscountType;
-  discountValue: number;
+  discountType?: TOfferDiscountType;
+  discountValue?: number;
   startDate: string;
   endDate: string;
   status: TOfferStatus;
   couponCode?: string;
   usageLimit?: number | null;
   perCustomerLimit?: number;
+  imageUrl?: string;
+  kind?: "Offer" | "Advertisement";
 };
 
 type TOfferResponse = {
@@ -131,6 +135,7 @@ export const offerApi = baseApi.injectEndpoints({
       (Partial<TOfferListQuery> & {
         planId?: string;
         status?: TOfferStatus;
+        kind?: "Offer" | "Advertisement";
       }) | void
     >({
       query: (params) => ({

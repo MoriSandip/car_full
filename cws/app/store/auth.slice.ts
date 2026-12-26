@@ -13,6 +13,7 @@ export type AppUser = {
   status?: string;
   createdAt?: string;
   updatedAt?: string;
+  hideOffersAndAds?: boolean;
 };
 
 export type AuthState = {

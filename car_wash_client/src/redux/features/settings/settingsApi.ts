@@ -13,6 +13,7 @@ export const permissionModules = [
   "memberships",
   "payments",
   "offers",
+  "announcements",
   "reports",
   "inventory",
   "support",
@@ -31,6 +32,7 @@ export type CompanyFeatures = {
   workers: boolean;
   inventory: boolean;
   offers: boolean;
+  announcements: boolean;
   reports: boolean;
   memberships: boolean;
   payments: boolean;

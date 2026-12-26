@@ -24,6 +24,22 @@ type NotificationList = {
   meta: {page: number; limit: number; total: number; totalPages: number};
 };
 
+export type Announcement = {
+  _id: string;
+  title: string;
+  description: string;
+  recipientType: "All Users" | "Customers Only" | "Workers Only";
+  recipientCount: number;
+  status: "Sent";
+  createdAt: string;
+  delivery?: {
+    total: number;
+    sent: number;
+    pending: number;
+    failed: number;
+  };
+};
+
 export const notificationApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     getNotifications: builder.query<
@@ -67,6 +83,17 @@ export const notificationApi = baseApi.injectEndpoints({
       query: () => ({url: "/notifications/read-all", method: "PATCH"}),
       invalidatesTags: ["Notifications"],
     }),
+    createAnnouncement: builder.mutation<
+      ApiEnvelope<Announcement>,
+      {title: string; description: string; recipientType: Announcement["recipientType"]}
+    >({
+      query: (body) => ({url: "/notifications/announcements", method: "POST", body}),
+      invalidatesTags: ["Notifications"],
+    }),
+    getAnnouncements: builder.query<ApiEnvelope<Announcement[]>, void>({
+      query: () => ({url: "/notifications/announcements"}),
+      providesTags: ["Notifications"],
+    }),
   }),
 });
 
@@ -76,4 +103,6 @@ export const {
   useRemoveWebNotificationDeviceMutation,
   useMarkNotificationReadMutation,
   useMarkAllNotificationsReadMutation,
+  useCreateAnnouncementMutation,
+  useGetAnnouncementsQuery,
 } = notificationApi;

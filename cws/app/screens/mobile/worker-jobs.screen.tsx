@@ -1,14 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
-  KeyboardAvoidingView,
   Linking,
-  Modal,
   PermissionsAndroid,
   Platform,
 
   RefreshControl,
-  ScrollView,
   StyleSheet,
 
 
@@ -62,6 +59,7 @@ import {
   SearchFilterBar,
   SegmentedTabs,
   TextField,
+  showGlobalError,
 } from '../../components/mobile/ui';
 import {
   useGetAssignedBookingsQuery,
@@ -89,7 +87,6 @@ import {
   shouldShowStartWorkAction,
   type WorkAction,
 } from '../../store/worker-workflow';
-import {useReducedMotion} from '../../components/mobile/motion';
 
 const errorMessage = (error: unknown) => {
   const value = error as { data?: { message?: string }; message?: string };
@@ -381,8 +378,7 @@ const WorkerJobsScreen = () => {
           : PERMISSIONS.ANDROID.CAMERA;
       const result = await requestPermission(permission);
       if (result !== RESULTS.GRANTED) {
-        Alert.alert(
-          'Camera permission required',
+        showGlobalError(
           'Allow camera access in your device settings to scan the car QR code.',
         );
         return;
@@ -511,22 +507,19 @@ const WorkerJobsScreen = () => {
           onAction={(action, cashReceived, completionOtp) => {
             if (action === 'start') {
               if (attendanceLoading || attendanceFetching) {
-                Alert.alert(
-                  'Checking punch-in status',
+                showGlobalError(
                   'Please wait a moment, then try starting the task again.',
                 );
                 return;
               }
               if (attendanceError) {
-                Alert.alert(
-                  'Attendance unavailable',
+                showGlobalError(
                   'Your punch-in status could not be checked. Please try again.',
                 );
                 return;
               }
               if (!canPerformWorkAction(attendanceResponse?.data, 'start')) {
-                Alert.alert(
-                  'Punch-in required',
+                showGlobalError(
                   'Please punch in from My Attendance before starting this task.',
                 );
                 return;
@@ -836,7 +829,6 @@ const JobCard = ({
   onClose: () => void;
 }) => {
   console.log('job', job);
-  const reduceMotion = useReducedMotion();
   const [notes, setNotes] = useState(job.workerNotes || '');
   const [inspectionDraft, setInspectionDraft] = useState<TVehicleInspectionDraft>(
     () => getInspectionDraft(job.vehicleInspection),
@@ -869,7 +861,6 @@ const JobCard = ({
   const [cashReceivedChoice, setCashReceivedChoice] = useState<boolean | null>(
     null,
   );
-  const [cashReceivedError, setCashReceivedError] = useState('');
   useEffect(
     () => () => {
       if (photoPickerTimer.current) clearTimeout(photoPickerTimer.current);
@@ -987,7 +978,7 @@ const JobCard = ({
           .join(', ');
   const openExternalUrl = (url: string) => {
     Linking.openURL(url).catch(() =>
-      Alert.alert('Could not open link', 'Check that a maps or phone app is available.'),
+      showGlobalError('Check that a maps or phone app is available.'),
     );
   };
   const startAllowed = canPerformBookingWorkAction(job, 'start', now);
@@ -1068,7 +1059,6 @@ const JobCard = ({
     setCompletionOtp('');
     setCompletionOtpError('');
     setCashReceivedChoice(null);
-    setCashReceivedError('');
     setCompletionModalVisible(true);
   };
   const closeCompletionModal = () => {
@@ -1076,7 +1066,6 @@ const JobCard = ({
     setCompletionOtp('');
     setCompletionOtpError('');
     setCashReceivedChoice(null);
-    setCashReceivedError('');
   };
   const closeJobDetails = () => {
     setTimelineExpanded(false);
@@ -1260,21 +1249,23 @@ const JobCard = ({
         </View>
       </ListItemTouchableOpacity>
       <View style={styles.jobCardFooter}>
-        <View style={styles.jobAmountGroup}>
-          <Text style={styles.jobAmountLabel}>BOOKING TOTAL</Text>
-          <Text
-            style={styles.jobAmount}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.75}
-          >
-            ₹
-            {Number(job.amountPayable || 0).toLocaleString('en-IN', {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}
-          </Text>
-        </View>
+        {job.paymentMethod === 'Cash' ? (
+          <View style={styles.jobAmountGroup}>
+            <Text style={styles.jobAmountLabel}>BOOKING TOTAL</Text>
+            <Text
+              style={styles.jobAmount}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+            >
+              ₹
+              {Number(job.amountPayable || 0).toLocaleString('en-IN', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}
+            </Text>
+          </View>
+        ) : null}
         <View style={styles.jobDetailActionGroup}>
           <Text style={styles.jobDetailActionLabel}>Job details</Text>
           <IconActionButton
@@ -1328,16 +1319,18 @@ const JobCard = ({
                 · {job.bookingTime}
               </Text>
             </View>
-            <View style={styles.jobDetailHeroMetric}>
-              <Text style={styles.jobMetaLabel}>BOOKING TOTAL</Text>
-              <Text style={styles.jobAmount}>
-                ₹
-                {Number(job.amountPayable || 0).toLocaleString('en-IN', {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
-              </Text>
-            </View>
+            {job.paymentMethod === 'Cash' ? (
+              <View style={styles.jobDetailHeroMetric}>
+                <Text style={styles.jobMetaLabel}>BOOKING TOTAL</Text>
+                <Text style={styles.jobAmount}>
+                  ₹
+                  {Number(job.amountPayable || 0).toLocaleString('en-IN', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                </Text>
+              </View>
+            ) : null}
           </View>
         </View>
         <View style={styles.timezoneHint}>
@@ -2055,118 +2048,96 @@ const JobCard = ({
         </>
         ) : null}
       </DetailsSheet>
-      <Modal
+      <DetailsSheet
         visible={completionModalVisible}
-        transparent
-        animationType={reduceMotion ? 'none' : 'fade'}
-        onRequestClose={closeCompletionModal}
+        setVisible={visible => {
+          if (!visible) closeCompletionModal();
+        }}
+        title="Confirm service completion"
       >
-        <KeyboardAvoidingView
-          style={styles.completionModalKeyboardAvoiding}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        >
-          <ScrollView
-            style={styles.completionModalScroll}
-            contentContainerStyle={styles.completionModalBackdrop}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="none"
-            showsVerticalScrollIndicator={false}
-          >
-            <View style={styles.completionModalSheet}>
-              <Card style={styles.completionModalCard}>
-                <Text style={styles.sectionTitle}>
-                  Confirm service completion
-                </Text>
-                <Text style={styles.copy}>
-                  Ask the customer to show the one-time code in their booking
-                  details, then enter it here.
-                </Text>
-                <TextField
-                  accessibilityLabel="Customer service completion code"
-                  placeholder="6-digit customer code"
-                  value={completionOtp}
-                  onChangeText={value => {
-                    setCompletionOtp(value.replace(/\D/g, '').slice(0, 6));
-                    setCompletionOtpError('');
-                  }}
-                  keyboardType="number-pad"
-                  maxLength={6}
-                  invalid={Boolean(completionOtpError)}
-                  error={completionOtpError}
-                />
-                {job.paymentType === 'Individual' &&
-                job.paymentMethod === 'Cash' &&
-                job.paymentStatus !== 'Paid' ? (
-                  <>
-                    <Text style={styles.copy}>
-                      Was ₹{Number(job.amountPayable || 0).toFixed(2)} collected?
-                    </Text>
-                    <View style={styles.actions}>
-                      {([false, true] as const).map(received => (
-                        <ActionButton
-                          key={String(received)}
-                          title={received ? 'Cash received' : 'Not received'}
-                          variant={
-                            cashReceivedChoice === received
-                              ? 'primary'
-                              : 'secondary'
-                          }
-                          onPress={() => {
-                            setCashReceivedChoice(received);
-                            setCashReceivedError('');
-                          }}
-                          style={styles.action}
-                        />
-                      ))}
-                    </View>
-                    <FormFieldError message={cashReceivedError} />
-                  </>
-                ) : null}
-                <View style={styles.actions}>
-                  <ActionButton
-                    title="Cancel"
-                    variant="secondary"
-                    onPress={closeCompletionModal}
-                    style={styles.action}
-                  />
-                  <ActionButton
-                    title="Complete service"
-                    disabled={disabled || !isBookingDateToday}
-                    onPress={() => {
-                      const requiresCashChoice =
-                        job.paymentType === 'Individual' &&
-                        job.paymentMethod === 'Cash' &&
-                        job.paymentStatus !== 'Paid';
-                      const otpError =
-                        completionOtp.length === 6
-                          ? ''
-                          : 'Enter the 6-digit customer code.';
-                      const cashError =
-                        requiresCashChoice && cashReceivedChoice === null
-                          ? 'Choose whether cash was received.'
-                          : '';
-                      setCompletionOtpError(otpError);
-                      setCashReceivedError(cashError);
-                      if (otpError || cashError) return;
-                      onAction(
-                        'done',
-                        job.paymentType === 'Individual' &&
-                          job.paymentMethod === 'Cash' &&
-                          job.paymentStatus !== 'Paid'
-                          ? cashReceivedChoice ?? undefined
-                          : undefined,
-                        completionOtp,
-                      );
+        <Text style={styles.copy}>
+          Ask the customer to show the one-time code in their booking details,
+          then enter it here.
+        </Text>
+        <TextField
+          accessibilityLabel="Customer service completion code"
+          placeholder="6-digit customer code"
+          value={completionOtp}
+          onChangeText={value => {
+            setCompletionOtp(value.replace(/\D/g, '').slice(0, 6));
+            setCompletionOtpError('');
+          }}
+          keyboardType="number-pad"
+          maxLength={6}
+          invalid={Boolean(completionOtpError)}
+          error={completionOtpError}
+        />
+        {job.paymentMethod === 'Cash' && job.paymentStatus !== 'Paid' ? (
+          <>
+            <Text style={styles.copy}>
+              ₹{Number(job.amountPayable || 0).toFixed(2)} — Have you collected
+              the cash payment from the customer?
+            </Text>
+            <View style={styles.actions}>
+              {([false, true] as const).map(received => (
+                <ActionButton
+                  key={String(received)}
+                  title={
+                    received ? 'Yes, Cash Collected' : 'No, Not Collected'
+                  }
+                  variant={
+                    cashReceivedChoice === received ? 'primary' : 'secondary'
+                  }
+                  onPress={() => {
+                    if (!received) {
                       closeCompletionModal();
-                    }}
-                    style={styles.action}
-                  />
-                </View>
-              </Card>
+                      return;
+                    }
+                    setCashReceivedChoice(true);
+                  }}
+                  style={styles.action}
+                />
+              ))}
             </View>
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </Modal>
+          </>
+        ) : null}
+        <View style={styles.actions}>
+          <ActionButton
+            title="Cancel"
+            variant="secondary"
+            onPress={closeCompletionModal}
+            style={styles.action}
+          />
+          <ActionButton
+            title="Complete service"
+            disabled={
+              disabled ||
+              !isBookingDateToday ||
+              (job.paymentMethod === 'Cash' &&
+                job.paymentStatus !== 'Paid' &&
+                cashReceivedChoice !== true)
+            }
+            onPress={() => {
+              const otpError =
+                completionOtp.length === 6
+                  ? ''
+                  : 'Enter the 6-digit customer code.';
+              setCompletionOtpError(otpError);
+              if (otpError) return;
+              onAction(
+                'done',
+                job.paymentMethod === 'Cash' &&
+                  job.paymentStatus !== 'Paid'
+                  ? true
+                  : undefined,
+                completionOtp,
+              );
+              closeCompletionModal();
+            }}
+            style={styles.action}
+          />
+        </View>
+      </DetailsSheet>
     </Card>
   );
 };

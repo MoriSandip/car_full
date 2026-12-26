@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Linking,
@@ -30,6 +30,7 @@ import {
   Page,
   SegmentedTabs,
   TextField,
+  showGlobalError,
 } from '../../components/mobile/ui';
 import { BottomSheet } from '../../components/bottomSheet/BottomSheet';
 import {
@@ -45,6 +46,8 @@ import {
   useSubmitBookingSatisfactionMutation,
   useUpdateCustomerBookingMutation,
   useRespondToBookingScheduleOfferMutation,
+  useGetActiveAdvertisementsQuery,
+  useDismissAdvertisementMutation,
 } from '../../store/customer.api';
 import { useAppSelector } from '../../store/hooks';
 import { useGetMyCompanyFeaturesQuery } from '../../store/company.api';
@@ -63,8 +66,63 @@ const errorMessage = (error: unknown) =>
 
 const CustomerHomeScreen = ({ navigation }: Props) => {
   const user = useAppSelector(state => state.auth.user);
+  const [advertisementVisible, setAdvertisementVisible] = useState(false);
+  const advertisementsQuery = useGetActiveAdvertisementsQuery();
+  const [dismissAdvertisement] = useDismissAdvertisementMutation();
+  const [dismissedAdvertisementIds, setDismissedAdvertisementIds] = useState<
+    Set<string>
+  >(() => new Set());
+  const dismissingAdvertisementIds = useRef(new Set<string>());
+  const activeAdvertisements = advertisementsQuery.data?.data ?? [];
+  const activeAdvertisement = activeAdvertisements.find(
+    advertisement => !dismissedAdvertisementIds.has(advertisement._id),
+  );
+  const activeAdvertisementId = activeAdvertisement?._id;
+
+  useEffect(() => {
+    setAdvertisementVisible(Boolean(activeAdvertisementId));
+  }, [activeAdvertisementId]);
+
+  useEffect(() => {
+    if (advertisementsQuery.isError) {
+      showGlobalError(errorMessage(advertisementsQuery.error));
+    }
+  }, [advertisementsQuery.error, advertisementsQuery.isError]);
+
+  const dismissCurrentAdvertisement = async () => {
+    const advertisementId = activeAdvertisement?._id;
+    if (!advertisementId) {
+      setAdvertisementVisible(false);
+      return;
+    }
+    if (dismissingAdvertisementIds.current.has(advertisementId)) return;
+    dismissingAdvertisementIds.current.add(advertisementId);
+    setDismissedAdvertisementIds(previous => {
+      const next = new Set(previous);
+      next.add(advertisementId);
+      return next;
+    });
+    setAdvertisementVisible(false);
+    try {
+      await dismissAdvertisement(advertisementId).unwrap();
+    } catch (error) {
+      showGlobalError(errorMessage(error));
+    } finally {
+      dismissingAdvertisementIds.current.delete(advertisementId);
+    }
+  };
+
+  const setAdvertisementSheetVisible = (visible: boolean) => {
+    if (visible) {
+      setAdvertisementVisible(true);
+    } else {
+      dismissCurrentAdvertisement();
+    }
+  };
   const { data: featureResponse } = useGetMyCompanyFeaturesQuery();
   const canLoadSocietyData = featureResponse?.data.features.societies === true;
+  const canLoadMembershipsData =
+    featureResponse?.data.features.memberships === true;
   const canLoadSupportData = featureResponse?.data.features.support === true;
   const bookingsQuery = useGetMyBookingsQuery();
   const carsQuery = useGetMyCarsQuery(undefined, {
@@ -118,6 +176,43 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
         />
       }
     >
+      {activeAdvertisement ? (
+        <BottomSheet
+          visible={advertisementVisible}
+          setVisible={setAdvertisementSheetVisible}
+        >
+          <View style={styles.advertisementSheet}>
+            <View style={styles.advertisementHeader}>
+              <Text style={styles.advertisementHeaderLabel}>SPECIAL OFFER</Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss advertisement"
+                onPress={dismissCurrentAdvertisement}
+                style={styles.closeButton}
+              >
+                <Feather name="x" size={19} color={colors.ink} />
+              </TouchableOpacity>
+            </View>
+            {activeAdvertisement.imageUrl ? (
+              <RemoteImage
+                source={{uri: activeAdvertisement.imageUrl}}
+                style={styles.advertisementImage}
+              />
+            ) : null}
+            <Text style={styles.advertisementTitle}>{activeAdvertisement.title}</Text>
+            {activeAdvertisement.description ? (
+              <Text style={styles.advertisementDescription}>
+                {activeAdvertisement.description}
+              </Text>
+            ) : null}
+            <ActionButton
+              title="Close"
+              onPress={dismissCurrentAdvertisement}
+              variant="secondary"
+            />
+          </View>
+        </BottomSheet>
+      ) : null}
       <View style={styles.hero}>
         <View style={styles.heroDecoration} />
         <View style={styles.heroEyebrow}>
@@ -158,6 +253,28 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
             </Text>
             <Text style={styles.assetsSubtitle} numberOfLines={1}>
               Manage your location and vehicles
+            </Text>
+          </View>
+          <Feather name="chevron-right" size={19} color={colors.muted} />
+        </TouchableOpacity>
+      )}
+
+      {canLoadMembershipsData && (
+        <TouchableOpacity
+          accessibilityRole="button"
+          onPress={() => navigation.navigate('CustomerMemberships')}
+          activeOpacity={0.8}
+          style={styles.assetsButton}
+        >
+          <View style={styles.assetsIcon}>
+            <Feather name="award" size={18} color={colors.primary} />
+          </View>
+          <View style={styles.assetsCopy}>
+            <Text style={styles.assetsTitle} numberOfLines={1}>
+              Active memberships
+            </Text>
+            <Text style={styles.assetsSubtitle} numberOfLines={1}>
+              View plans and covered vehicles
             </Text>
           </View>
           <Feather name="chevron-right" size={19} color={colors.muted} />
@@ -481,10 +598,7 @@ export const BookingPreview = ({
       });
       await Linking.openURL(checkout.data.url);
     } catch {
-      Alert.alert(
-        'Checkout unavailable',
-        'Unable to start payment. Please try again later.',
-      );
+      showGlobalError('Unable to start payment. Please try again later.');
     }
   };
 
@@ -493,8 +607,7 @@ export const BookingPreview = ({
       await payWithWallet({ bookingId: booking._id }).unwrap();
       Alert.alert('Payment complete', 'The booking was paid from your wallet.');
     } catch (error) {
-      Alert.alert(
-        'Wallet payment unavailable',
+      showGlobalError(
         (error as { data?: { message?: string } })?.data?.message ||
           'Your wallet must cover the full booking amount.',
       );
@@ -506,8 +619,7 @@ export const BookingPreview = ({
       const result = await createReceiptLink(booking._id).unwrap();
       await Linking.openURL(result.data.url);
     } catch (error) {
-      Alert.alert(
-        'Receipt unavailable',
+      showGlobalError(
         (error as { data?: { message?: string } }).data?.message ||
           'The cash receipt could not be opened. Please try again.',
       );
@@ -548,7 +660,7 @@ export const BookingPreview = ({
           : 'Your original booking schedule remains unchanged.',
       );
     } catch (error) {
-      Alert.alert('Schedule offer unavailable', errorMessage(error));
+      showGlobalError(errorMessage(error));
     }
   };
   const saveReview = async () => {
@@ -1460,6 +1572,21 @@ export const BookingPreview = ({
 };
 
 const styles = StyleSheet.create({
+  advertisementSheet: {gap: 12, padding: 18, paddingBottom: 28},
+  advertisementHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  advertisementHeaderLabel: {
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 1,
+    color: colors.primary,
+  },
+  advertisementImage: {width: '100%', height: 180, borderRadius: 12},
+  advertisementTitle: {fontSize: 18, fontWeight: '800', color: colors.ink},
+  advertisementDescription: {fontSize: 13, lineHeight: 20, color: colors.muted},
   hero: {
     position: 'relative',
     overflow: 'hidden',

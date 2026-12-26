@@ -17,6 +17,7 @@ import {
 import {
   useGetCustomerProfileQuery,
   useUpdateCustomerProfileMutation,
+  useDeleteCustomerAccountMutation,
 } from '../../store/customer.api';
 import {
   useGetWorkerProfileQuery,
@@ -36,6 +37,13 @@ const ProfileScreen = () => {
     useNavigation<NavigationProp<NavigatorParamList>>();
   const [logoutMutation] = useLogoutMutation();
   const [editing, setEditing] = useState(false);
+  const [deleteVisible, setDeleteVisible] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const [passwords, setPasswords] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: '',
+  });
   const [editError, setEditError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({
     name: '',
@@ -54,6 +62,8 @@ const ProfileScreen = () => {
   const workerQuery = useGetWorkerProfileQuery(undefined, {skip: !isWorker});
   const [updateCustomerProfile, customerUpdate] =
     useUpdateCustomerProfileMutation();
+  const [deleteCustomerAccount, deleteCustomerState] =
+    useDeleteCustomerAccountMutation();
   const [updateWorkerProfile, workerUpdate] =
     useUpdateWorkerProfileMutation();
   const profile = isWorker ? workerQuery.data?.data : customerQuery.data?.data;
@@ -83,6 +93,49 @@ const ProfileScreen = () => {
       await logoutMutation().unwrap();
     } finally {
       await logout();
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (isWorker) return;
+    try {
+      await deleteCustomerAccount().unwrap();
+      setDeleteVisible(false);
+      await logout();
+    } catch (error) {
+      setEditError(
+        error && typeof error === 'object' && 'data' in error
+          ? String((error as {data?: {message?: string}}).data?.message || 'Could not delete your account.')
+          : 'Could not delete your account.',
+      );
+    }
+  };
+
+  const changePassword = async () => {
+    setEditError('');
+    if (!passwords.currentPassword) {
+      setEditError('Enter your current password.');
+      return;
+    }
+    if (passwords.newPassword.length < 8) {
+      setEditError('New password must be at least 8 characters.');
+      return;
+    }
+    if (passwords.newPassword !== passwords.confirmPassword) {
+      setEditError('Confirm password must match the new password.');
+      return;
+    }
+    try {
+      if (isWorker) {
+        await updateWorkerProfile(passwords).unwrap();
+      } else {
+        await updateCustomerProfile(passwords).unwrap();
+      }
+      setPasswordVisible(false);
+      setPasswords({currentPassword: '', newPassword: '', confirmPassword: ''});
+    } catch (error) {
+      const value = error as {data?: {message?: string}; message?: string};
+      setEditError(value.data?.message || value.message || 'Password could not be changed.');
     }
   };
 
@@ -356,6 +409,83 @@ const ProfileScreen = () => {
         </BottomSheet>
       ) : null}
 
+      <BottomSheet visible={passwordVisible} setVisible={setPasswordVisible}>
+        <View style={styles.deleteSheetContent}>
+          <Text style={styles.deleteSheetTitle}>Change password</Text>
+          <TextField
+            accessibilityLabel="Current password"
+            placeholder="Current password"
+            value={passwords.currentPassword}
+            onChangeText={value => setPasswords(old => ({...old, currentPassword: value}))}
+            secureTextEntry
+          />
+          <TextField
+            accessibilityLabel="New password"
+            placeholder="New password"
+            value={passwords.newPassword}
+            onChangeText={value => setPasswords(old => ({...old, newPassword: value}))}
+            secureTextEntry
+          />
+          <TextField
+            accessibilityLabel="Confirm new password"
+            placeholder="Confirm new password"
+            value={passwords.confirmPassword}
+            onChangeText={value => setPasswords(old => ({...old, confirmPassword: value}))}
+            secureTextEntry
+          />
+          {editError ? <InfoMessage text={editError} variant="error" /> : null}
+          <View style={styles.editActions}>
+            <ActionButton
+              title="Cancel"
+              variant="secondary"
+              onPress={() => {
+                setEditError('');
+                setPasswordVisible(false);
+              }}
+              style={styles.formAction}
+            />
+            <ActionButton
+              title={isSaving ? 'Changing...' : 'Change password'}
+              onPress={changePassword}
+              disabled={isSaving}
+              style={styles.formAction}
+            />
+          </View>
+        </View>
+      </BottomSheet>
+
+      <BottomSheet
+        visible={!isWorker && deleteVisible}
+        setVisible={setDeleteVisible}
+      >
+        <View style={styles.deleteSheetContent}>
+          <Text style={styles.deleteSheetTitle}>Delete account?</Text>
+          <Text style={styles.deleteSheetDescription}>
+            This will deactivate your account and preserve your historical bookings,
+            memberships and payment records.
+          </Text>
+          {editError ? <InfoMessage text={editError} variant="error" /> : null}
+          <View style={styles.editActions}>
+            <ActionButton
+              title="Cancel"
+              onPress={() => {
+                setEditError('');
+                setDeleteVisible(false);
+              }}
+              variant="secondary"
+              style={styles.formAction}
+            />
+            <ActionButton
+              title={deleteCustomerState.isLoading ? 'Deleting...' : 'Delete account'}
+              onPress={handleDeleteAccount}
+              disabled={deleteCustomerState.isLoading}
+              variant="danger"
+              style={styles.formAction}
+            />
+          </View>
+        </View>
+      </BottomSheet>
+
       <ProfileSection
         title="Account"
         subtitle="Settings, profile refresh and sign-out">
@@ -378,6 +508,30 @@ const ProfileScreen = () => {
             disabled={isFetching}
             divider
           />
+          <ProfileActionRow
+            icon="lock"
+            title="Change password"
+            description="Update the password used to sign in"
+            onPress={() => {
+              setEditError('');
+              setPasswords({currentPassword: '', newPassword: '', confirmPassword: ''});
+              setPasswordVisible(true);
+            }}
+            divider
+          />
+          {!isWorker ? (
+            <ProfileActionRow
+              icon="trash-2"
+              title="Delete account"
+              description="Deactivate this account and preserve historical records"
+              onPress={() => {
+                setEditError('');
+                setDeleteVisible(true);
+              }}
+              danger
+              divider
+            />
+          ) : null}
           <ProfileActionRow
             icon="log-out"
             title="Sign out"
@@ -518,6 +672,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.paleBlue,
   },
   editActions: {flexDirection: 'row', justifyContent: 'flex-end', gap: 10},
+  deleteSheetContent: {gap: 12, padding: 20, paddingBottom: 28},
+  deleteSheetTitle: {fontSize: 18, fontWeight: '800', color: colors.ink},
+  deleteSheetDescription: {fontSize: 13, lineHeight: 20, color: colors.muted},
   formAction: {flex: 1},
   profileHero: {
     overflow: 'hidden',

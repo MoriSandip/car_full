@@ -1,6 +1,7 @@
 import React, { PropsWithChildren } from 'react';
 import {
   Animated,
+  DeviceEventEmitter,
   FlatList,
   KeyboardAvoidingView,
   ListRenderItem,
@@ -207,6 +208,22 @@ const SegmentedTab = ({
   );
 };
 
+type GlobalErrorRequest = {
+  messages: string[];
+  onClose?: () => void;
+};
+
+const GLOBAL_ERROR_EVENT = 'carwash:global-error';
+
+export const showGlobalError = (messages: string | string[]) => {
+  const normalized = (Array.isArray(messages) ? messages : [messages])
+    .map(message => message.trim())
+    .filter(Boolean);
+  if (normalized.length) {
+    DeviceEventEmitter.emit(GLOBAL_ERROR_EVENT, {messages: normalized});
+  }
+};
+
 export const ErrorBottomSheet = ({
   visible,
   errors,
@@ -215,25 +232,76 @@ export const ErrorBottomSheet = ({
   visible: boolean;
   errors: string[];
   onClose: () => void;
-}) => (
-  <BottomSheet visible={visible} setVisible={nextVisible => {
-    if (!nextVisible) onClose();
-  }}>
-    <View style={styles.errorSheet}>
-      <View style={styles.sheetHandleContainer}>
-        <View style={styles.sheetHandle} />
-      </View>
-      <Text style={styles.errorSheetTitle}>Please fix these errors</Text>
-      {errors.map((error, index) => (
-        <View key={`${error}-${index}`} style={styles.errorSheetRow}>
-          <Feather name="alert-circle" size={16} color="#B42318" />
-          <Text style={styles.errorSheetText}>{error}</Text>
+}) => {
+  const onCloseRef = React.useRef(onClose);
+  const messageKey = errors.join('\u0000');
+
+  React.useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  React.useEffect(() => {
+    const messages = messageKey ? messageKey.split('\u0000') : [];
+    if (!visible || !messages.length) return;
+    const request: GlobalErrorRequest = {
+      messages,
+      onClose: () => onCloseRef.current(),
+    };
+    DeviceEventEmitter.emit(GLOBAL_ERROR_EVENT, request);
+  }, [messageKey, visible]);
+
+  return null;
+};
+
+export const GlobalErrorBottomSheet = () => {
+  const [errors, setErrors] = React.useState<string[]>([]);
+  const closeCallbacks = React.useRef(new Set<() => void>());
+
+  React.useEffect(() => {
+    const subscription = DeviceEventEmitter.addListener(
+      GLOBAL_ERROR_EVENT,
+      (request: GlobalErrorRequest) => {
+        const messages = request.messages
+          .map(message => message.trim())
+          .filter(Boolean);
+        if (request.onClose) closeCallbacks.current.add(request.onClose);
+        if (messages.length) {
+          setErrors(current => Array.from(new Set([...current, ...messages])));
+        }
+      },
+    );
+    return () => subscription.remove();
+  }, []);
+
+  const close = () => {
+    setErrors([]);
+    const callbacks = [...closeCallbacks.current];
+    closeCallbacks.current.clear();
+    callbacks.forEach(callback => callback());
+  };
+
+  return (
+    <BottomSheet
+      visible={errors.length > 0}
+      setVisible={visible => {
+        if (!visible) close();
+      }}>
+      <View style={styles.errorSheet}>
+        <View style={styles.sheetHandleContainer}>
+          <View style={styles.sheetHandle} />
         </View>
-      ))}
-      <ActionButton title="Close" onPress={onClose} variant="secondary" />
-    </View>
-  </BottomSheet>
-);
+        <Text style={styles.errorSheetTitle}>Please fix these errors</Text>
+        {errors.map((error, index) => (
+          <View key={`${error}-${index}`} style={styles.errorSheetRow}>
+            <Feather name="alert-circle" size={16} color="#B42318" />
+            <Text style={styles.errorSheetText}>{error}</Text>
+          </View>
+        ))}
+        <ActionButton title="Close" onPress={close} variant="secondary" />
+      </View>
+    </BottomSheet>
+  );
+};
 
 export const Page = <T,>({
   children,
@@ -1447,22 +1515,17 @@ export const TextField = (props: MobileTextFieldProps) => {
       />
     </View>
 
-    {error ? (
-      <Text style={[styles.fieldError, {color: themePalette.danger}]}>
-        {translateText(language, error)}
-      </Text>
-    ) : null}
+    <FormFieldError message={error} />
   </View>
   );
 };
 
 export const FormFieldError = ({message}: {message?: string}) => {
-  const {palette: themePalette, language} = useMobileSettings();
-  return message ? (
-    <Text style={[styles.fieldError, {color: themePalette.danger}]}>
-      {translateText(language, message)}
-    </Text>
-  ) : null;
+  const {language} = useMobileSettings();
+  React.useEffect(() => {
+    if (message) showGlobalError(translateText(language, message));
+  }, [language, message]);
+  return null;
 };
 
 const useInputFocusProgress = () => {
@@ -1670,7 +1733,7 @@ export const UploadActionButton = ({
   onPress,
   disabled,
   loading = false,
-  variant = 'primary',
+  variant: _variant = 'primary',
   style,
 }: {
   title: string;
@@ -2044,6 +2107,11 @@ export const InfoMessage = ({
   const reduceMotion = useReducedMotion();
   const entrance = React.useRef(new Animated.Value(0)).current;
   React.useEffect(() => {
+    if (variant === 'error') {
+      showGlobalError(translateText(language, text));
+    }
+  }, [language, text, variant]);
+  React.useEffect(() => {
     if (reduceMotion) {
       entrance.setValue(1);
       return;
@@ -2057,25 +2125,21 @@ export const InfoMessage = ({
     animation.start();
     return () => animation.stop();
   }, [entrance, reduceMotion]);
+  if (variant === 'error') return null;
   const messageBackground =
-    variant === 'error'
-      ? themePalette.dangerSoft
-      : variant === 'success'
+    variant === 'success'
       ? themePalette.successSoft
       : themePalette.primarySoft;
   const textColor =
-    variant === 'error'
-      ? themePalette.danger
-      : variant === 'success'
+    variant === 'success'
       ? themePalette.success
       : themePalette.primaryDark;
   return (
   <Animated.View
-    accessibilityRole={variant === 'error' ? 'alert' : 'text'}
+    accessibilityRole="text"
     style={[
       styles.message,
       {backgroundColor: messageBackground},
-      variant === 'error' && styles.messageError,
       variant === 'success' && styles.messageSuccess,
       {
         opacity: entrance,
@@ -2094,7 +2158,6 @@ export const InfoMessage = ({
       style={[
         styles.messageText,
         {color: textColor},
-        variant === 'error' && styles.messageErrorText,
         variant === 'success' && styles.messageSuccessText,
       ]}
     >
@@ -2708,10 +2771,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     backgroundColor: palette.paleBlue,
   },
-  messageError: { backgroundColor: '#FDECEA' },
   messageSuccess: { backgroundColor: '#E8F5EE' },
   messageText: { color: palette.primaryDark, fontSize: 14, lineHeight: 18 },
-  messageErrorText: { color: palette.danger },
   messageSuccessText: { color: palette.success },
   loading: {
     minHeight: 52,
