@@ -36,6 +36,12 @@ const updateSocietySchema = z.object({
     description: societyFields.description,
     latitude: societyFields.latitude,
     longitude: societyFields.longitude,
+    trialTravelFee: z.number().finite().min(0).nullable().optional(),
+    trialWashServiceId: z
+      .string()
+      .regex(/^[0-9a-fA-F]{24}$/, "Invalid trial wash service ID")
+      .nullable()
+      .optional(),
   }),
 });
 

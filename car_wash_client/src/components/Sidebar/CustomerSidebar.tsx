@@ -39,6 +39,7 @@ import {
 
 import DashboardHeader from "@/pages/Dashboard/DashboardHeader/DashboardHeader";
 import { useGetMyCompanyFeaturesQuery } from "@/redux/features/settings/settingsApi";
+import { useGetFreeTrialStatusQuery } from "@/redux/features/bookingNew/bookingNewApi";
 import {
   companyFeaturesForRoute,
   hasDisabledCompanyFeature,
@@ -79,6 +80,11 @@ const navGroups = [
         title: "Membership Wash",
         href: "/customer/bookings/membership-wash",
         icon: Sparkles,
+      },
+      {
+        title: "Introductory Trial",
+        href: "/customer/bookings/free-trial",
+        icon: Droplets,
       },
       {
         title: "My Bookings",
@@ -144,10 +150,24 @@ const CustomerSidebar: React.FC = () => {
     isError: featuresError,
   } = useGetMyCompanyFeaturesQuery(undefined, { pollingInterval: 30_000 });
   const features = featureResponse?.data.features;
+  const {
+    data: trialStatusResponse,
+    isLoading: isLoadingTrialStatus,
+  } = useGetFreeTrialStatusQuery(undefined, {
+    pollingInterval: 30_000,
+    refetchOnMountOrArgChange: true,
+  });
+  const trialUsed = trialStatusResponse?.data.trialUsed === true;
   const visibleNavGroups = navGroups
     .map((group) => ({
       ...group,
       items: group.items.filter((item) => {
+        if (
+          (isLoadingTrialStatus || trialUsed) &&
+          item.href === "/customer/bookings/free-trial"
+        ) {
+          return false;
+        }
         const requiredFeatures = companyFeaturesForRoute(item.href);
         return (
           requiredFeatures.length === 0 ||
@@ -162,6 +182,8 @@ const CustomerSidebar: React.FC = () => {
   const currentRouteDisabled =
     Boolean(features) &&
     hasDisabledCompanyFeature(features, location.pathname);
+  const currentTrialRouteBlocked =
+    trialUsed && location.pathname === "/customer/bookings/free-trial";
   const disabledRouteFallback =
     features?.bookings === false ? "/customer/profile" : "/customer";
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
@@ -443,7 +465,7 @@ const CustomerSidebar: React.FC = () => {
              <p role="status" className="p-6 text-sm text-slate-600">
                Could not load company modules. Refresh the page to try again.
              </p>
-           ) : currentRouteDisabled ? (
+           ) : currentRouteDisabled || currentTrialRouteBlocked ? (
              <Navigate to={disabledRouteFallback} replace />
            ) : (
              <Outlet />

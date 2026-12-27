@@ -79,6 +79,10 @@ const workerSchema = new Schema<TWorker, IWorkerModel>(
       type: Boolean,
       default: false,
     },
+    isTrialWorker: {
+      type: Boolean,
+      default: false,
+    },
     monthlySalary: {
       type: Number,
       min: 0,

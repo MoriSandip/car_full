@@ -8,6 +8,7 @@ export type TAssignmentWorker = {
   mobileNumber?: string;
   status?: string;
   isExperienced?: boolean;
+  isTrialWorker?: boolean;
   societyIds?: Array<string | { _id?: string }>;
 };
 
@@ -21,6 +22,24 @@ export type TAssignmentWorkerAvailability = TAssignmentWorker & {
     status: string;
   }[];
 };
+
+export type TAssignmentReference =
+  | string
+  | {
+      _id?: string;
+      name?: string;
+      email?: string;
+      phone?: string;
+      societyName?: string;
+      flatNumber?: string;
+      flatNo?: string;
+      flatName?: string;
+      registrationNumber?: string;
+      carNumber?: string;
+      make?: string;
+      brand?: string;
+      model?: string;
+    };
 
 export type TAssignmentBooking = {
   _id: string;
@@ -40,11 +59,14 @@ export type TAssignmentBooking = {
   servicePriceSnapshot: number;
   amountPayable: number;
   paymentType: string;
-  bookingKind?: "Standard" | "Complimentary";
+  bookingKind?: "Standard" | "Complimentary" | "Trial";
+  trialTravelFeeSnapshot?: number;
+  trialReviewStatus?: "Pending" | "RetryAllowed" | "Consumed";
+  trialReviewNote?: string;
   serviceRecoveryHistory?: { reason: string }[];
   paymentStatus: string;
   status: string;
-  customerId?: any;
+  customerId?: TAssignmentReference;
   workerId?: TAssignmentWorker | string | null;
   membershipId?: string | {
     _id?: string;
@@ -52,9 +74,9 @@ export type TAssignmentBooking = {
     startDate?: string;
     endDate?: string;
   };
-  carId?: any;
-  flatId?: any;
-  societyId?: any;
+  carId?: TAssignmentReference;
+  flatId?: TAssignmentReference;
+  societyId?: TAssignmentReference;
 };
 
 type TBookingListResponse = {
@@ -119,6 +141,7 @@ export const bookingAssignmentApi = baseApi.injectEndpoints({
         selectedDate?: string;
         status?: string;
         assigned?: "assigned" | "unassigned";
+        bookingKind?: "Standard" | "Complimentary" | "Trial";
         sortBy?: string;
         sortOrder?: "asc" | "desc";
       }
@@ -170,7 +193,7 @@ export const bookingAssignmentApi = baseApi.injectEndpoints({
     }),
 
     assignWorkerToBooking: builder.mutation<
-      any,
+      unknown,
       { bookingId: string; workerId: string }
     >({
       query: ({ bookingId, workerId }) => ({
@@ -227,7 +250,7 @@ export const bookingAssignmentApi = baseApi.injectEndpoints({
       invalidatesTags: ["Booking"],
     }),
     createBookingScheduleOffer: builder.mutation<
-      any,
+      unknown,
       {
         bookingId: string;
         body: { bookingDate: string; bookingTime: string; reason: string };

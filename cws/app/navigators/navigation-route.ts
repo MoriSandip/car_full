@@ -42,6 +42,7 @@ export type NavigatorParamList = {
   ['CustomerBooking']: {mode?: 'Individual' | 'Membership'} | undefined;
   ['CustomerOffers']: undefined;
   ['CustomerBookings']: undefined;
+  ['CustomerTrialBooking']: undefined;
   ['CustomerScheduleRequests']: undefined;
   ['CustomerTransactions']: undefined;
   ['CustomerWallet']: undefined;

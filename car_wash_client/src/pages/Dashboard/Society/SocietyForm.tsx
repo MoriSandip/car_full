@@ -10,6 +10,10 @@ import type {
   TSociety,
   TSocietyPayload,
 } from "@/redux/features/society/societyApi";
+import {
+  useGetWashServicesQuery,
+  type WashService,
+} from "@/redux/features/washService/washServiceApi";
 
 type SocietyFormProps = {
   initialData?: TSociety | null;
@@ -31,6 +35,8 @@ const emptyForm: TSocietyPayload = {
   description: "",
   latitude: null,
   longitude: null,
+  trialTravelFee: null,
+  trialWashServiceId: null,
 };
 
 const statusStyles: Record<string, string> = {
@@ -48,6 +54,13 @@ const SocietyForm: React.FC<SocietyFormProps> = ({
 }) => {
   const [formData, setFormData] =
     useState<TSocietyPayload>({ ...emptyForm });
+  const washServicesQuery = useGetWashServicesQuery({
+    status: "Active",
+    limit: 100,
+  });
+  const washServices = (washServicesQuery.data?.data ?? []).filter(
+    (service: WashService) => service.status === "Active",
+  );
 
   const [error, setError] = useState("");
 
@@ -74,6 +87,8 @@ const SocietyForm: React.FC<SocietyFormProps> = ({
         description: initialData.description || "",
         latitude: initialData.latitude ?? null,
         longitude: initialData.longitude ?? null,
+        trialTravelFee: initialData.trialTravelFee ?? null,
+        trialWashServiceId: initialData.trialWashServiceId ?? null,
       });
     } else {
       setFormData({ ...emptyForm });
@@ -180,6 +195,8 @@ const SocietyForm: React.FC<SocietyFormProps> = ({
       description: formData.description?.trim() || "",
       latitude: formData.latitude ?? null,
       longitude: formData.longitude ?? null,
+      trialTravelFee: formData.trialTravelFee ?? null,
+      trialWashServiceId: formData.trialWashServiceId || null,
     };
 
     try {
@@ -441,6 +458,68 @@ const SocietyForm: React.FC<SocietyFormProps> = ({
             disabled={isView || loading}
           />
         </div>
+        {mode !== "add" ? (
+          <>
+            <h3 className="col-span-full border-b pb-2 text-sm font-semibold">
+              Free trial setup
+            </h3>
+            <div className="space-y-2">
+              <Label htmlFor="society-trial-service">
+                Basic trial wash service
+              </Label>
+              <select
+                id="society-trial-service"
+                value={formData.trialWashServiceId ?? ""}
+                onChange={(event) =>
+                  setFormData((previous) => ({
+                    ...previous,
+                    trialWashServiceId: event.target.value || null,
+                  }))
+                }
+                disabled={isView || loading || washServicesQuery.isLoading}
+                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <option value="">Do not offer a free trial</option>
+                {washServices.map((service) => (
+                  <option key={service._id} value={service._id}>
+                    {service.name} ({service.durationMinutes} min)
+                  </option>
+                ))}
+              </select>
+              {washServicesQuery.isError ? (
+                <p role="alert" className="text-sm text-red-600">
+                  Active wash services could not be loaded.
+                </p>
+              ) : null}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="society-trial-travel-fee">
+                Fixed travel fee (₹)
+              </Label>
+              <Input
+                id="society-trial-travel-fee"
+                type="number"
+                min="0"
+                step="0.01"
+                value={formData.trialTravelFee ?? ""}
+                onChange={(event) =>
+                  setFormData((previous) => ({
+                    ...previous,
+                    trialTravelFee:
+                      event.target.value === ""
+                        ? null
+                        : Number(event.target.value),
+                  }))
+                }
+                disabled={isView || loading}
+                placeholder="Set the society travel fee"
+              />
+              <p className="text-xs text-muted-foreground">
+                The customer pays this amount in cash to the worker after the wash.
+              </p>
+            </div>
+          </>
+        ) : null}
       </div>
 
       {/* Error message */}

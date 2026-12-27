@@ -121,6 +121,10 @@ export type Booking = {
     expiresAt: string;
     status: 'Pending' | 'Accepting' | 'Accepted' | 'Declined' | 'Expired';
   };
+  bookingKind?: 'Standard' | 'Complimentary' | 'Trial';
+  trialTravelFeeSnapshot?: number;
+  trialReviewStatus?: 'Pending' | 'RetryAllowed' | 'Consumed';
+  trialReviewNote?: string;
   serviceNameSnapshot: string;
   servicePriceSnapshot: number;
   amountPayable: number;

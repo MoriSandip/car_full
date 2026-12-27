@@ -2,6 +2,7 @@ import httpStatus from "http-status";
 import AppError from "../../app/errors/AppError";
 import { TSociety } from "./society.interface";
 import { Society } from "./society.model";
+import WashService from "../WashService/washService.model";
 
 const createSocietyIntoDB = async (
   payload: TSociety,
@@ -140,6 +141,20 @@ const updateSocietyIntoDB = async (
   id: string,
   payload: Partial<TSociety>,
 ) => {
+  if (payload.trialWashServiceId) {
+    const trialWashService = await WashService.findOne({
+      _id: payload.trialWashServiceId,
+      status: "Active",
+      isDeleted: false,
+    }).select("_id");
+    if (!trialWashService) {
+      throw new AppError(
+        httpStatus.BAD_REQUEST,
+        "Choose an active wash service for the society trial.",
+      );
+    }
+  }
+
   if ("latitude" in payload || "longitude" in payload) {
     const current = await Society.findOne({
       _id: id,

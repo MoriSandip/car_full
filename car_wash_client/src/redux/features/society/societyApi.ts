@@ -16,6 +16,8 @@ export type TSociety = {
   description?: string;
   latitude?: number | null;
   longitude?: number | null;
+  trialTravelFee?: number | null;
+  trialWashServiceId?: string | null;
   status?: TSocietyStatus;
   verificationNote?: string;
   verifiedAt?: string | null;
@@ -35,6 +37,8 @@ export type TSocietyPayload = {
   description?: string;
   latitude?: number | null;
   longitude?: number | null;
+  trialTravelFee?: number | null;
+  trialWashServiceId?: string | null;
 };
 
 export interface TSocietyListMeta {

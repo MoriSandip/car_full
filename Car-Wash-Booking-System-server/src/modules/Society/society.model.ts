@@ -15,6 +15,12 @@ const societySchema = new Schema<TSociety, SocietyModel>(
     description: { type: String, trim: true },
     latitude: { type: Number, min: -90, max: 90, default: null },
     longitude: { type: Number, min: -180, max: 180, default: null },
+    trialTravelFee: { type: Number, min: 0, default: null },
+    trialWashServiceId: {
+      type: Schema.Types.ObjectId,
+      ref: "WashService",
+      default: null,
+    },
     isDeleted: { type: Boolean, default: false },
     status: {
       type: String,

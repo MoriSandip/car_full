@@ -8,7 +8,6 @@ export type BookingReference =
   | {
       _id?: string;
       id?: string;
-      name?: string;
       city?: string;
       state?: string;
       pincode?: string;
@@ -22,12 +21,36 @@ export type BookingReference =
       imageUrl?: string;
       email?: string;
       phone?: string;
+      name?: string;
       address?: string;
       status?: string;
       color?: string;
       carType?: string;
       parkingSlot?: string;
     };
+
+export type FreeTrialSocietyOption = {
+  societyId: string;
+  societyName: string;
+  trialAvailable: boolean;
+  unavailableReason?: string;
+  travelFee: number | null;
+  trialWashService: {
+    _id: string;
+    name: string;
+    durationMinutes: number;
+    requiresWater?: boolean;
+  } | null;
+  cars: Array<{
+    _id: string;
+    flatId: string;
+    registrationNumber: string;
+    make?: string;
+    model?: string;
+    eligible: boolean;
+    unavailableReason?: string;
+  }>;
+};
 
 export type BookingNew = {
   _id: string;
@@ -56,7 +79,10 @@ export type BookingNew = {
     status: "Pending" | "Accepting" | "Accepted" | "Declined" | "Expired";
   };
   paymentType: "Membership" | "Individual";
-  bookingKind?: "Standard" | "Complimentary";
+  bookingKind?: "Standard" | "Complimentary" | "Trial";
+  trialTravelFeeSnapshot?: number;
+  trialReviewStatus?: "Pending" | "RetryAllowed" | "Consumed";
+  trialReviewNote?: string;
   serviceNameSnapshot: string;
   servicePriceSnapshot: number;
   amountPayable: number;
@@ -203,6 +229,61 @@ export const bookingNewApi = baseApi.injectEndpoints({
       providesTags: ["Slot"],
     }),
 
+    getFreeTrialOptions: builder.query<
+      { data: FreeTrialSocietyOption[] },
+      void
+    >({
+      query: () => ({ url: "/bookings/trials/options", method: "GET" }),
+      providesTags: ["BookingNew", "society"],
+    }),
+
+    getFreeTrialStatus: builder.query<
+      { data: { trialUsed: boolean } },
+      void
+    >({
+      query: () => ({ url: "/bookings/trials/status", method: "GET" }),
+      providesTags: ["BookingNew"],
+    }),
+
+    getFreeTrialAvailability: builder.query<
+      { data: CustomerAvailableSlot[] },
+      { carId: string; date: string }
+    >({
+      query: ({ carId, date }) => ({
+        url: "/bookings/trials/availability",
+        method: "GET",
+        params: { carId, date },
+      }),
+      providesTags: ["Slot"],
+    }),
+
+    createFreeTrialBooking: builder.mutation<
+      { data: BookingNew },
+      { carId: string; bookingDate: string; bookingTime: string }
+    >({
+      query: (body) => ({
+        url: "/bookings/trials",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["BookingNew", "Booking", "Slot"],
+    }),
+
+    reviewTrialEligibility: builder.mutation<
+      { data: BookingNew },
+      {
+        id: string;
+        body: { decision: "allowRetry" | "consume"; note: string };
+      }
+    >({
+      query: ({ id, body }) => ({
+        url: `/bookings/${id}/trial-review`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: ["BookingNew", "Booking"],
+    }),
+
     getMonthlyBookingReminders: builder.query<
       { data: MonthlyBookingReminder[] },
       void
@@ -242,6 +323,7 @@ export const bookingNewApi = baseApi.injectEndpoints({
         limit?: number;
         status?: string;
         paymentType?: string;
+        bookingKind?: string;
         societyId?: string;
         from?: string;
         to?: string;
@@ -487,6 +569,10 @@ export const bookingNewApi = baseApi.injectEndpoints({
 export const {
   useGetCustomerAvailableSlotsQuery,
   useGetMonthlyBookingRemindersQuery,
+  useGetFreeTrialOptionsQuery,
+  useGetFreeTrialStatusQuery,
+  useGetFreeTrialAvailabilityQuery,
+  useCreateFreeTrialBookingMutation,
   useCreateMonthlyBookingReminderMutation,
   useCancelMonthlyBookingReminderMutation,
   useGetBookingsQuery,
@@ -504,6 +590,7 @@ export const {
   useSubmitBookingSatisfactionMutation,
   useChangeBookingStatusMutation,
   useReviewCustomerNoShowMutation,
+  useReviewTrialEligibilityMutation,
   useStartStripeBookingCheckoutMutation,
   useStartStripeBookingsCheckoutMutation,
   useConfirmStripeBookingPaymentMutation,

@@ -15,6 +15,8 @@ export type TSociety = {
   description?: string;
   latitude?: number | null;
   longitude?: number | null;
+  trialTravelFee?: number | null;
+  trialWashServiceId?: mongoose.Types.ObjectId | null;
 
   status?: TSocietyStatus;
   verificationNote?: string;

@@ -57,6 +57,7 @@ const defaultForm: TWorkerPayload = {
   imageUrl: "",
   monthlySalary: 0,
   isExperienced: false,
+  isTrialWorker: false,
 };
 
 const getErrorMessage = (error: unknown) => {
@@ -148,6 +149,7 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
       imageUrl: initialData.imageUrl || "",
       monthlySalary: initialData.monthlySalary || 0,
       isExperienced: initialData.isExperienced || false,
+      isTrialWorker: initialData.isTrialWorker || false,
     });
 
     setError("");
@@ -229,6 +231,7 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
       imageUrl: form.imageUrl || "",
       monthlySalary,
       isExperienced: Boolean(form.isExperienced),
+      isTrialWorker: Boolean(form.isTrialWorker),
     };
 
     if (mode === "add" || form.password) {
@@ -470,6 +473,24 @@ const WorkerForm: React.FC<TWorkerFormProps> = ({
             Experienced worker{" "}
             <span className="text-muted-foreground">
               (eligible for complimentary premium services)
+            </span>
+          </span>
+        </label>
+
+        <label className="flex items-center gap-2 text-sm md:col-span-2">
+          <input
+            type="checkbox"
+            checked={Boolean(form.isTrialWorker)}
+            onChange={(event) =>
+              updateField("isTrialWorker", event.target.checked)
+            }
+            disabled={isView}
+            className="h-4 w-4 rounded border"
+          />
+          <span>
+            Trial worker{" "}
+            <span className="text-muted-foreground">
+              (prioritized for free-trial bookings)
             </span>
           </span>
         </label>

@@ -1207,6 +1207,11 @@ const JobCard = ({
             <Text style={styles.jobServiceTitle} numberOfLines={2}>
               {job.serviceNameSnapshot || 'Car wash'}
             </Text>
+            {job.bookingKind === 'Trial' ? (
+              <Text style={styles.trialBadge}>
+                INTRODUCTORY TRIAL · CASH TRAVEL FEE
+              </Text>
+            ) : null}
             <Text style={styles.jobReference} numberOfLines={1}>
               {car || 'Car details unavailable'}
             </Text>
@@ -2260,6 +2265,17 @@ const styles = StyleSheet.create({
   },
   jobServiceCopy: { flex: 1, minWidth: 0, gap: 4 },
   jobServiceTitle: { fontSize: 14, fontWeight: '800', color: colors.ink },
+  trialBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    overflow: 'hidden',
+    backgroundColor: '#FFF1CC',
+    color: '#8A4B08',
+    fontSize: 9,
+    fontWeight: '800',
+  },
   jobReference: { fontSize: 12, color: colors.muted },
   jobStatusBadge: {
     maxWidth: 106,

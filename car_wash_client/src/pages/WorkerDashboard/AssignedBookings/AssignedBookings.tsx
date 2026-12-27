@@ -253,7 +253,7 @@ type TBooking = {
   amountPayable?: number;
   servicePriceSnapshot?: number;
   paymentType?: "Membership" | "Individual";
-  bookingKind?: "Standard" | "Complimentary";
+  bookingKind?: "Standard" | "Complimentary" | "Trial";
   paymentStatus?: string;
   serviceRecoveryHistory?: { reason: string }[];
   paymentMethod?: "Stripe" | "Cash" | "UPI" | "Wallet";
@@ -1742,6 +1742,8 @@ const AssignedBookings: React.FC = () => {
                           className={
                             booking.bookingKind === "Complimentary"
                               ? "bg-fuchsia-50 hover:bg-fuchsia-100"
+                              : booking.bookingKind === "Trial"
+                                ? "bg-amber-50 hover:bg-amber-100"
                               : undefined
                           }
                         >
@@ -1758,10 +1760,17 @@ const AssignedBookings: React.FC = () => {
                           <TableCell>
                             {booking.bookingKind === "Complimentary"
                               ? "Complimentary"
-                              : "Standard"}
+                              : booking.bookingKind === "Trial"
+                                ? "Introductory trial"
+                                : "Standard"}
                             {booking.bookingKind === "Complimentary" && (
                               <span className="mt-1 inline-flex rounded-full bg-fuchsia-200 px-2 py-0.5 text-xs font-semibold text-fuchsia-900">
                                 FREE PLAN
+                              </span>
+                            )}
+                            {booking.bookingKind === "Trial" && (
+                              <span className="mt-1 inline-flex rounded-full bg-amber-200 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                                TRIAL · TRAVEL FEE CASH
                               </span>
                             )}
                             {(booking.serviceRecoveryHistory?.length ?? 0) > 0 && (

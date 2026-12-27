@@ -174,6 +174,11 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
         icon: CalendarCheck,
       },
       {
+        title: "Free Trial Bookings",
+        href: "/dashboard/trial-bookings",
+        icon: CalendarCheck,
+      },
+      {
         title: "All Bookings",
         href: "/dashboard/bookingsNew",
         icon: CalendarDays,

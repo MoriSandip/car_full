@@ -18,6 +18,7 @@ export interface TWorker {
   address?: string;
   imageUrl?: string;
   isExperienced?: boolean;
+  isTrialWorker?: boolean;
   monthlySalary: number;
   lastActiveAt?: string | null;
   assignmentRecovery?: {
@@ -39,6 +40,7 @@ export type TWorkerPayload = {
   address?: string;
   imageUrl?: string;
   isExperienced?: boolean;
+  isTrialWorker?: boolean;
   monthlySalary?: number;
 };
 

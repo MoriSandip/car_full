@@ -245,6 +245,29 @@ export type CustomerBookingPayload = {
   remarks?: string;
 };
 
+export type FreeTrialSocietyOption = {
+  societyId: string;
+  societyName: string;
+  trialAvailable: boolean;
+  unavailableReason?: string;
+  travelFee: number | null;
+  trialWashService: {
+    _id: string;
+    name: string;
+    durationMinutes: number;
+    requiresWater?: boolean;
+  } | null;
+  cars: Array<{
+    _id: string;
+    flatId: string;
+    registrationNumber: string;
+    make?: string;
+    model?: string;
+    eligible: boolean;
+    unavailableReason?: string;
+  }>;
+};
+
 export type CustomerBookingBatchResult = {
   created: Booking[];
   failures: { bookingDate: string; message: string }[];
@@ -748,6 +771,37 @@ export const customerApi = api.injectEndpoints({
       query: body => ({ url: '/bookings', method: 'POST', body }),
       invalidatesTags: ['Bookings', 'Slots', 'Memberships'],
     }),
+    getFreeTrialOptions: builder.query<
+      ApiEnvelope<FreeTrialSocietyOption[]>,
+      void
+    >({
+      query: () => ({url: '/bookings/trials/options'}),
+      providesTags: ['Bookings'],
+    }),
+    getFreeTrialStatus: builder.query<
+      ApiEnvelope<{trialUsed: boolean}>,
+      void
+    >({
+      query: () => ({url: '/bookings/trials/status'}),
+      providesTags: ['Bookings'],
+    }),
+    getFreeTrialAvailability: builder.query<
+      ApiEnvelope<Slot[]>,
+      {carId: string; date: string}
+    >({
+      query: ({carId, date}) => ({
+        url: '/bookings/trials/availability',
+        params: {carId, date},
+      }),
+      providesTags: ['Slots'],
+    }),
+    createFreeTrialBooking: builder.mutation<
+      ApiEnvelope<Booking>,
+      {carId: string; bookingDate: string; bookingTime: string}
+    >({
+      query: body => ({url: '/bookings/trials', method: 'POST', body}),
+      invalidatesTags: ['Bookings', 'Slots', 'Memberships'],
+    }),
     createCustomerBookingsBatch: builder.mutation<
       ApiEnvelope<CustomerBookingBatchResult>,
       {bookings: CustomerBookingPayload[]}
@@ -902,6 +956,10 @@ export const {
   useRequestBookingCompletionCodeMutation,
   useSubmitBookingSatisfactionMutation,
   useCreateCustomerBookingMutation,
+  useGetFreeTrialOptionsQuery,
+  useGetFreeTrialStatusQuery,
+  useGetFreeTrialAvailabilityQuery,
+  useCreateFreeTrialBookingMutation,
   useCreateCustomerBookingsBatchMutation,
   useStartStripeBookingCheckoutMutation,
   useStartStripeBookingsCheckoutMutation,

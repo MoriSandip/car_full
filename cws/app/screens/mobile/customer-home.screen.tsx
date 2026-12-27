@@ -742,6 +742,11 @@ export const BookingPreview = ({
             <Text style={styles.cardTitle} numberOfLines={2}>
               {booking.serviceNameSnapshot || 'Car wash'}
             </Text>
+            {booking.bookingKind === 'Trial' ? (
+              <Text style={styles.trialBadge}>
+                INTRODUCTORY TRIAL · TRAVEL FEE CASH
+              </Text>
+            ) : null}
             <Text style={styles.bookingCar} numberOfLines={1}>
               {carLabel}
             </Text>
@@ -782,13 +787,20 @@ export const BookingPreview = ({
         </View>
         <View style={styles.bookingCardFooter}>
           <View style={styles.bookingAmountGroup}>
-            <Text style={styles.bookingMetaLabel}>BOOKING TOTAL</Text>
+            <Text style={styles.bookingMetaLabel}>
+              {booking.bookingKind === 'Trial' ? 'TRAVEL FEE · CASH' : 'BOOKING TOTAL'}
+            </Text>
             <Text
               style={styles.bookingAmount}
               numberOfLines={1}
               adjustsFontSizeToFit
             >
-              {booking.amountPayable === 0
+              {booking.bookingKind === 'Trial'
+                ? `₹${Number(booking.trialTravelFeeSnapshot ?? booking.amountPayable).toLocaleString('en-IN', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}`
+                : booking.amountPayable === 0
                 ? 'Membership wash'
                 : `₹${Number(booking.amountPayable).toLocaleString('en-IN', {
                     minimumFractionDigits: 2,
@@ -1730,6 +1742,17 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primarySoft,
   },
   bookingServiceCopy: { flex: 1, minWidth: 0, gap: 4 },
+  trialBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    overflow: 'hidden',
+    backgroundColor: '#FFF1CC',
+    color: '#8A4B08',
+    fontSize: 9,
+    fontWeight: '800',
+  },
   bookingCar: { fontSize: 12, color: colors.muted },
   statusBadge: {
     maxWidth: 100,

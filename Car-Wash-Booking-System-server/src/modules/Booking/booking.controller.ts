@@ -16,6 +16,9 @@ const bookingListParams = (req: Request, customerId?: string) => ({
   paymentType: req.query.paymentType
     ? String(req.query.paymentType)
     : undefined,
+  bookingKind: req.query.bookingKind
+    ? String(req.query.bookingKind)
+    : undefined,
   societyId: req.query.societyId ? String(req.query.societyId) : undefined,
   from: req.query.from ? String(req.query.from) : undefined,
   to: req.query.to ? String(req.query.to) : undefined,
@@ -42,6 +45,57 @@ const create = catchAsync(async (req: Request, res: Response) => {
     statusCode: httpStatus.CREATED,
     success: true,
     message: "Booking created successfully",
+    data: result,
+  });
+});
+
+const listTrialOptions = catchAsync(async (req: Request, res: Response) => {
+  const result = await BookingService.getTrialBookingOptions(
+    String(req.user?.sub ?? ''),
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Trial booking options retrieved successfully',
+    data: result,
+  });
+});
+
+const trialStatus = catchAsync(async (req: Request, res: Response) => {
+  const result = await BookingService.getTrialBookingStatus(
+    String(req.user?.sub ?? ''),
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Trial booking status retrieved successfully',
+    data: result,
+  });
+});
+
+const trialAvailability = catchAsync(async (req: Request, res: Response) => {
+  const result = await BookingService.getTrialBookingAvailability(
+    String(req.user?.sub ?? ''),
+    String(req.query.carId ?? ''),
+    String(req.query.date ?? ''),
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Trial booking times retrieved successfully',
+    data: result,
+  });
+});
+
+const createTrial = catchAsync(async (req: Request, res: Response) => {
+  const result = await BookingService.createTrialBooking(
+    String(req.user?.sub ?? ''),
+    req.body,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.CREATED,
+    success: true,
+    message: 'Free trial booking created successfully',
     data: result,
   });
 });
@@ -400,6 +454,28 @@ const reviewCustomerNoShow = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+const reviewTrialEligibility = catchAsync(
+  async (req: Request, res: Response) => {
+    const adminId = String(
+      req.user?.userId ?? req.user?._id ?? req.user?.id ?? req.user?.sub ?? '',
+    );
+    const result = await BookingService.reviewTrialEligibility(
+      req.params.id,
+      adminId,
+      req.body,
+    );
+    sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message:
+        req.body.decision === 'allowRetry'
+          ? 'Trial retry allowed.'
+          : 'Trial marked as consumed.',
+      data: result,
+    });
+  },
+);
+
 const remove = catchAsync(async (req: Request, res: Response) => {
   const result = await BookingService.deleteBooking(
     req.params.id,
@@ -546,6 +622,10 @@ const unassignWorker = catchAsync(async (req: Request, res: Response) => {
 
 export const BookingController = {
   create,
+  listTrialOptions,
+  trialStatus,
+  trialAvailability,
+  createTrial,
   createBatch,
   createComplimentary,
   grantMembershipWashRecovery,
@@ -568,6 +648,7 @@ export const BookingController = {
   runScheduledReminders,
   changeStatus,
   reviewCustomerNoShow,
+  reviewTrialEligibility,
   remove,
   assignWorker,
   getReplacementWorkerRoster,

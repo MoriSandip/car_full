@@ -5,12 +5,22 @@ import mongoose, {
   Types,
 } from 'mongoose';
 import { createHash, randomInt } from 'node:crypto';
+import config from '../../app/config';
 import Booking from './booking.model';
+import { TrialEligibility } from './trialEligibility.model';
+import {
+  createTrialIdentityKey,
+  isTrialDateEligible,
+  minimumTrialBookingDateKey,
+  normalizeTrialPhone,
+  normalizeTrialVehicleRegistration,
+} from './trialEligibility.utils';
 import Membership from '../Membership/membership.model';
 import Plan from '../PlanCharges/plan.model';
 import WashService from '../WashService/washService.model';
 import ComplimentaryWashService from '../ComplimentaryWashService/complimentaryWashService.model';
 import { Car } from '../Car/car.model';
+import { Customer } from '../Customer/customer.model';
 import { Society } from '../Society/society.model';
 import Flat from '../Flat/flat.model';
 import { IBooking } from './booking.interface';
@@ -127,6 +137,7 @@ type ListParams = {
   limit?: number;
   status?: string;
   paymentType?: string;
+  bookingKind?: string;
   societyId?: string;
   from?: string;
   to?: string;
@@ -420,6 +431,7 @@ const getBookingWorkerAvailability = async <
   T extends {
     _id: unknown;
     isExperienced?: boolean;
+    isTrialWorker?: boolean;
     name?: string;
     societyIds?: unknown[];
   },
@@ -609,6 +621,7 @@ const getBookingWorkerAvailability = async <
     return {
       _id: workerId,
       name: worker.name || 'Worker',
+      isTrialWorker: Boolean(worker.isTrialWorker),
       isAvailable,
       availabilityStatus: isAvailable
         ? 'Available for this booking'
@@ -662,7 +675,7 @@ const getReplacementWorkerRoster = async (
     status: 'ACTIVE',
     verificationStatus: { $ne: 'Pending' },
   })
-    .select('_id name isExperienced societyIds')
+    .select('_id name isExperienced isTrialWorker societyIds')
     .lean();
   const availability = await getBookingWorkerAvailability(
     booking,
@@ -670,7 +683,7 @@ const getReplacementWorkerRoster = async (
     undefined,
     crossSociety,
   );
-  return availability.roster.map((worker) => {
+  const roster = availability.roster.map((worker) => {
     if (worker._id === excludeWorkerId) {
       return {
         ...worker,
@@ -690,6 +703,12 @@ const getReplacementWorkerRoster = async (
     }
     return worker;
   });
+  return booking.bookingKind === 'Trial'
+    ? roster.sort(
+        (left, right) =>
+          Number(right.isTrialWorker) - Number(left.isTrialWorker),
+      )
+    : roster;
 };
 
 const getAvailableReplacementWorkers = async (
@@ -873,6 +892,7 @@ const autoAssignBooking = async (
   flexibleBookingTime?: boolean,
   preferredWorkerId?: string,
 ) => {
+  if (booking.bookingKind === 'Trial') return null;
   const companyId = booking.get('companyId');
   if (companyId) {
     const company = await Company.findById(companyId)
@@ -2380,6 +2400,569 @@ const createBooking = async (data: any) => {
   return assignedBooking;
 };
 
+const getTrialIdentitySecret = () => {
+  const secret = config.jwt_refresh_secret;
+  if (typeof secret !== 'string' || !secret) {
+    throw new AppError(
+      503,
+      'Trial eligibility checks are unavailable because identity hashing is not configured.',
+    );
+  }
+  return secret;
+};
+
+const getTrialPhoneKey = (phone: string) => {
+  let normalizedPhone: string;
+  try {
+    normalizedPhone = normalizeTrialPhone(phone);
+  } catch (error) {
+    throw new AppError(
+      400,
+      error instanceof Error ? error.message : 'Trial identity is invalid.',
+    );
+  }
+  return {
+    normalizedPhone,
+    secret: getTrialIdentitySecret(),
+  };
+};
+
+const getTrialIdentityKeys = (phone: string, registrationNumber: string) => {
+  let normalizedRegistration: string;
+  try {
+    normalizedRegistration =
+      normalizeTrialVehicleRegistration(registrationNumber);
+  } catch (error) {
+    throw new AppError(
+      400,
+      error instanceof Error ? error.message : 'Trial identity is invalid.',
+    );
+  }
+  const { normalizedPhone, secret } = getTrialPhoneKey(phone);
+  return {
+    phoneKey: createTrialIdentityKey(normalizedPhone, secret),
+    vehicleKey: createTrialIdentityKey(normalizedRegistration, secret),
+  };
+};
+
+const hasConsumedTrial = (customerId: string, phoneKey: string) =>
+  TrialEligibility.exists({
+    status: 'Used',
+    $or: [{ customerId: new Types.ObjectId(customerId) }, { phoneKey }],
+  });
+
+const getTrialBookingOptions = async (customerId: string) => {
+  if (!Types.ObjectId.isValid(customerId)) {
+    throw new AppError(401, 'Customer identity is invalid.');
+  }
+  const customer = await Customer.findById(customerId).select('phone');
+  if (!customer) throw new AppError(404, 'Customer account not found.');
+  const { normalizedPhone, secret } = getTrialPhoneKey(customer.phone);
+  const phoneKey = createTrialIdentityKey(normalizedPhone, secret);
+  const trialUsed = await hasConsumedTrial(customerId, phoneKey);
+  if (trialUsed) return [];
+
+  const societies = await Society.find({
+    createdBy: customerId,
+    createdByRole: 'CUSTOMER',
+    isDeleted: { $ne: true },
+  })
+    .select(
+      '_id name status trialTravelFee trialWashServiceId createdBy createdByRole',
+    )
+    .sort({ name: 1 })
+    .lean();
+  if (!societies.length) return [];
+
+  const societyIds = societies.map((society) => society._id);
+  const [cars, activePlanSocietyIds, phoneRedemption] = await Promise.all([
+    Car.find({
+      societyId: { $in: societyIds },
+      createdBy: customerId,
+      createdByRole: 'CUSTOMER',
+      isDeleted: false,
+    })
+      .select(
+        '_id societyId flatId registrationNumber make model status verificationStatus',
+      )
+      .lean(),
+    Plan.distinct('societyId', {
+      societyId: { $in: societyIds },
+      status: 'Active',
+      isDeleted: false,
+    }),
+    TrialEligibility.exists({ phoneKey }),
+  ]);
+  const serviceIds = societies
+    .map((society) => society.trialWashServiceId)
+    .filter((id): id is Types.ObjectId => Boolean(id));
+  const services = serviceIds.length
+    ? await WashService.find({
+        _id: { $in: serviceIds },
+        status: 'Active',
+        isDeleted: false,
+      })
+        .select('_id name durationMinutes requiresWater')
+        .lean()
+    : [];
+  const servicesById = new Map(
+    services.map((service) => [String(service._id), service]),
+  );
+  const carsBySociety = new Map<string, typeof cars>();
+  for (const car of cars) {
+    const key = String(car.societyId);
+    const societyCars = carsBySociety.get(key) ?? [];
+    societyCars.push(car);
+    carsBySociety.set(key, societyCars);
+  }
+  const societiesWithPlans = new Set(activePlanSocietyIds.map(String));
+
+  return Promise.all(
+    societies.map(async (society) => {
+      const service = society.trialWashServiceId
+        ? servicesById.get(String(society.trialWashServiceId))
+        : undefined;
+      const hasActivePlan = societiesWithPlans.has(String(society._id));
+      const configured =
+        Boolean(service) &&
+        Number.isFinite(society.trialTravelFee) &&
+        society.trialTravelFee !== null &&
+        society.trialTravelFee !== undefined;
+      const societyCars = carsBySociety.get(String(society._id)) ?? [];
+      const vehicleKeys = societyCars.map((car) =>
+        getTrialIdentityKeys(customer.phone, car.registrationNumber).vehicleKey,
+      );
+      const existingVehicleKeys = new Set(
+        (
+          await TrialEligibility.find({
+            vehicleKey: { $in: vehicleKeys },
+          }).select('+vehicleKey')
+        ).map((entry) => String(entry.get('vehicleKey'))),
+      );
+      const carsForTrial = societyCars.map((car, index) => {
+        const verified =
+          car.status === 'Active' && car.verificationStatus === 'VERIFIED';
+        const carUsed = existingVehicleKeys.has(vehicleKeys[index]);
+        const available =
+          society.status === 'VERIFIED' &&
+          configured &&
+          !hasActivePlan &&
+          !phoneRedemption &&
+          !carUsed &&
+          verified;
+        const unavailableReason = hasActivePlan
+          ? 'A membership plan is active for this society.'
+          : society.status !== 'VERIFIED'
+            ? 'Society verification is required before booking.'
+            : !configured
+              ? 'The society trial wash and travel fee are not configured yet.'
+              : phoneRedemption
+                ? 'This registered phone number has already used or reserved a trial.'
+                : carUsed
+                  ? 'This vehicle has already used or reserved a trial.'
+                  : !verified
+                    ? 'The car must be active and verified.'
+                    : undefined;
+        return {
+          _id: car._id,
+          flatId: car.flatId,
+          registrationNumber: car.registrationNumber,
+          make: car.make,
+          model: car.model,
+          eligible: available,
+          unavailableReason,
+        };
+      });
+      const baseReason = hasActivePlan
+        ? 'A membership plan is active for this society.'
+        : society.status !== 'VERIFIED'
+          ? 'Society verification is required before booking.'
+          : !configured
+            ? 'The society trial wash and travel fee are not configured yet.'
+            : phoneRedemption
+              ? 'This registered phone number has already used or reserved a trial.'
+              : carsForTrial.length === 0
+                ? 'Add an active, verified car to book a trial.'
+                : undefined;
+      return {
+        societyId: society._id,
+        societyName: society.name,
+        trialAvailable: carsForTrial.some((car) => car.eligible),
+        unavailableReason: baseReason,
+        travelFee: configured ? Number(society.trialTravelFee) : null,
+        trialWashService: service
+          ? {
+              _id: service._id,
+              name: service.name,
+              durationMinutes: service.durationMinutes,
+              requiresWater: service.requiresWater,
+            }
+          : null,
+        cars: carsForTrial,
+      };
+    }),
+  );
+};
+
+const getTrialBookingStatus = async (customerId: string) => {
+  if (!Types.ObjectId.isValid(customerId)) {
+    throw new AppError(401, 'Customer identity is invalid.');
+  }
+  const customer = await Customer.findById(customerId).select('phone');
+  if (!customer) throw new AppError(404, 'Customer account not found.');
+  const { normalizedPhone, secret } = getTrialPhoneKey(customer.phone);
+  const phoneKey = createTrialIdentityKey(normalizedPhone, secret);
+  const trialUsed = await hasConsumedTrial(customerId, phoneKey);
+  return { trialUsed: Boolean(trialUsed) };
+};
+
+const getTrialBookingAvailability = async (
+  customerId: string,
+  carId: string,
+  dateKey: string,
+) => {
+  if (!Types.ObjectId.isValid(carId) || !isValidDateKey(dateKey)) {
+    throw new AppError(400, 'Choose a valid car and booking date.');
+  }
+  const minimumDate = minimumTrialBookingDateKey();
+  const bookingDate = new Date(`${dateKey}T00:00:00.000Z`);
+  if (!isTrialDateEligible(bookingDate)) {
+    throw new AppError(
+      400,
+      `Free trial bookings must be made at least four calendar days ahead. Earliest available date: ${minimumDate}.`,
+    );
+  }
+  const options = await getTrialBookingOptions(customerId);
+  const option = options.find((society) =>
+    society.cars.some((car) => String(car._id) === carId && car.eligible),
+  );
+  if (!option?.trialWashService || option.travelFee === null) {
+    const unavailableReason =
+      options
+        .flatMap((society) => society.cars)
+        .find((car) => String(car._id) === carId)?.unavailableReason ??
+      'This car is not eligible for a free trial.';
+    throw new AppError(409, unavailableReason);
+  }
+  const slots = await getCustomerAvailableSlots({
+    societyId: String(option.societyId),
+    serviceId: String(option.trialWashService._id),
+    from: dateKey,
+    to: dateKey,
+  });
+  return slots;
+};
+
+const createTrialBooking = async (
+  customerId: string,
+  payload: { carId: string; bookingDate: Date; bookingTime: string },
+) => {
+  if (!Types.ObjectId.isValid(payload.carId)) {
+    throw new AppError(400, 'Choose a valid car.');
+  }
+  const bookingDate = new Date(payload.bookingDate);
+  if (Number.isNaN(bookingDate.getTime())) {
+    throw new AppError(400, 'Choose a valid booking date.');
+  }
+  if (!isTrialDateEligible(bookingDate)) {
+    throw new AppError(
+      400,
+      `Free trial bookings must be made at least four calendar days ahead. Earliest available date: ${minimumTrialBookingDateKey()}.`,
+    );
+  }
+  const options = await getTrialBookingOptions(customerId);
+  const option = options.find((society) =>
+    society.cars.some(
+      (car) => String(car._id) === payload.carId && car.eligible,
+    ),
+  );
+  if (!option?.trialWashService || option.travelFee === null) {
+    const unavailableReason =
+      options
+        .flatMap((society) => society.cars)
+        .find((car) => String(car._id) === payload.carId)?.unavailableReason ??
+      'This car is not eligible for a free trial.';
+    throw new AppError(409, unavailableReason);
+  }
+  const bookingDateKey = bookingDate.toISOString().slice(0, 10);
+  const availableSlots = await getTrialBookingAvailability(
+    customerId,
+    payload.carId,
+    bookingDateKey,
+  );
+  const availableTime = availableSlots.some(
+    (slot) => slot.startTime === payload.bookingTime,
+  );
+  if (!availableTime) {
+    throw new AppError(
+      409,
+      'That trial time is no longer available. Choose another time.',
+    );
+  }
+  const [customer, car, society, service] = await Promise.all([
+    Customer.findById(customerId).select('phone'),
+    Car.findOne({
+      _id: payload.carId,
+      societyId: option.societyId,
+      createdBy: customerId,
+      createdByRole: 'CUSTOMER',
+      status: 'Active',
+      verificationStatus: 'VERIFIED',
+      isDeleted: false,
+    }),
+    Society.findOne({
+      _id: option.societyId,
+      createdBy: customerId,
+      createdByRole: 'CUSTOMER',
+      status: 'VERIFIED',
+      isDeleted: { $ne: true },
+    }),
+    WashService.findOne({
+      _id: option.trialWashService._id,
+      status: 'Active',
+      isDeleted: false,
+    }),
+  ]);
+  if (!customer || !car || !society || !service) {
+    throw new AppError(409, 'Trial booking details changed. Refresh and retry.');
+  }
+  const { phoneKey, vehicleKey } = getTrialIdentityKeys(
+    customer.phone,
+    car.registrationNumber,
+  );
+  const [flat, activePlan, duplicateBooking] = await Promise.all([
+    Flat.findOne({
+      _id: car.flatId,
+      societyId: society._id,
+      isDeleted: false,
+    }),
+    Plan.exists({
+      societyId: society._id,
+      status: 'Active',
+      isDeleted: false,
+    }),
+    Booking.exists({
+      customerId,
+      carId: car._id,
+      bookingDate: {
+        $gte: new Date(`${bookingDateKey}T00:00:00.000Z`),
+        $lt: new Date(
+          new Date(`${bookingDateKey}T00:00:00.000Z`).getTime() + 86_400_000,
+        ),
+      },
+      status: { $ne: 'Cancelled' },
+      isDeleted: false,
+    }),
+  ]);
+  if (!flat) throw new AppError(409, 'The car flat is no longer available.');
+  if (activePlan) {
+    throw new AppError(
+      409,
+      'A membership plan is now active for this society. Choose a membership instead.',
+    );
+  }
+  if (duplicateBooking) {
+    throw new AppError(409, 'This car already has a booking on that date.');
+  }
+  const bookingSettings = await validateConfiguredBookingWindow(
+    society._id,
+    bookingDate,
+  );
+  validateFutureSchedule(bookingDate, payload.bookingTime);
+  validateOperationalBooking(
+    bookingSettings,
+    bookingDate,
+    payload.bookingTime,
+    service,
+  );
+
+  const bookingId = new Types.ObjectId();
+  const session = await mongoose.startSession();
+  let createdBooking: HydratedDocument<IBooking> | null = null;
+  try {
+    await session.withTransaction(async () => {
+      const [alreadyUsedPhone, alreadyUsedVehicle, planActivated] =
+        await Promise.all([
+          TrialEligibility.exists({ phoneKey }).session(session),
+          TrialEligibility.exists({ vehicleKey }).session(session),
+          Plan.exists({
+            societyId: society._id,
+            status: 'Active',
+            isDeleted: false,
+          }).session(session),
+        ]);
+      if (alreadyUsedPhone || alreadyUsedVehicle) {
+        throw new AppError(
+          409,
+          'This registered phone number or vehicle has already used or reserved a free trial.',
+        );
+      }
+      if (planActivated) {
+        throw new AppError(
+          409,
+          'A membership plan is now active for this society. Choose a membership instead.',
+        );
+      }
+      await TrialEligibility.create(
+        [
+          {
+            phoneKey,
+            vehicleKey,
+            bookingId,
+            customerId: new Types.ObjectId(customerId),
+            societyId: society._id,
+            status: 'Reserved',
+          },
+        ],
+        { session },
+      );
+      const [booking] = await Booking.create(
+        [
+          {
+            _id: bookingId,
+            customerId: new Types.ObjectId(customerId),
+            societyId: society._id,
+            flatId: flat._id,
+            carId: car._id,
+            serviceId: service._id,
+            bookingDate,
+            bookingTime: payload.bookingTime,
+            schedulingPreference: 'Fixed',
+            preferredTimeStart: payload.bookingTime,
+            paymentType: 'Individual',
+            bookingKind: 'Trial',
+            serviceNameSnapshot: service.name,
+            servicePriceSnapshot: 0,
+            serviceDurationSnapshot: Number(service.durationMinutes),
+            amountPayable: Number(society.trialTravelFee),
+            trialTravelFeeSnapshot: Number(society.trialTravelFee),
+            paymentMethod: 'Cash',
+            paymentStatus: 'Pending',
+            cashCollectionStatus: 'NotRecorded',
+            status: 'Pending',
+            trialReviewStatus: undefined,
+            remarks: 'Free introductory wash; travel fee is collected in cash.',
+            isDeleted: false,
+          },
+        ],
+        { session },
+      );
+      createdBooking = booking;
+    });
+  } catch (error) {
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      error.code === 11000
+    ) {
+      throw new AppError(
+        409,
+        'This registered phone number or vehicle has already used or reserved a free trial.',
+      );
+    }
+    throw error;
+  } finally {
+    await session.endSession();
+  }
+  if (!createdBooking) {
+    throw new AppError(500, 'Trial booking could not be created.');
+  }
+  await NotificationService.notifyBookingCreated(String(bookingId), {
+    id: customerId,
+    role: 'CUSTOMER',
+  });
+  return createdBooking;
+};
+
+const reviewTrialEligibility = async (
+  bookingId: string,
+  adminId: string,
+  payload: { decision: 'allowRetry' | 'consume'; note: string },
+) => {
+  if (!Types.ObjectId.isValid(bookingId) || !Types.ObjectId.isValid(adminId)) {
+    throw new AppError(400, 'Invalid trial booking or admin ID.');
+  }
+  const booking = await Booking.findOne({
+    _id: bookingId,
+    bookingKind: 'Trial',
+    isDeleted: false,
+  });
+  if (!booking) throw new AppError(404, 'Trial booking not found.');
+  if (
+    booking.status !== 'Cancelled' &&
+    !['NoShowReported', 'NoShowConfirmed'].includes(
+      String(booking.customerAttendanceStatus),
+    )
+  ) {
+    throw new AppError(
+      409,
+      'Trial eligibility can only be reviewed after cancellation or a reported no-show.',
+    );
+  }
+  if (booking.trialReviewStatus === 'Consumed') {
+    throw new AppError(409, 'This trial has already been consumed.');
+  }
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const eligibility = await TrialEligibility.findOne({
+        bookingId: booking._id,
+        status: 'Reserved',
+      }).session(session);
+      if (!eligibility) {
+        throw new AppError(
+          409,
+          'The trial reservation is no longer available for review.',
+        );
+      }
+      if (payload.decision === 'allowRetry') {
+        await TrialEligibility.deleteOne({
+          _id: eligibility._id,
+          status: 'Reserved',
+        }).session(session);
+      } else {
+        const consumed = await TrialEligibility.updateOne(
+          { _id: eligibility._id, status: 'Reserved' },
+          { $set: { status: 'Used', usedAt: new Date() } },
+          { session, runValidators: true },
+        );
+        if (!consumed.modifiedCount) {
+          throw new AppError(409, 'Trial reservation changed; reload and retry.');
+        }
+      }
+      const updated = await Booking.updateOne(
+        {
+          _id: booking._id,
+          bookingKind: 'Trial',
+          isDeleted: false,
+          trialReviewStatus: { $ne: 'Consumed' },
+        },
+        {
+          $set: {
+            trialReviewStatus:
+              payload.decision === 'allowRetry' ? 'RetryAllowed' : 'Consumed',
+            trialReviewedAt: new Date(),
+            trialReviewedBy: new Types.ObjectId(adminId),
+            trialReviewNote: payload.note.trim(),
+          },
+        },
+        { session, runValidators: true },
+      );
+      if (!updated.modifiedCount) {
+        throw new AppError(409, 'Trial booking changed; reload and retry.');
+      }
+    });
+  } finally {
+    await session.endSession();
+  }
+  return Booking.findById(booking._id)
+    .populate('carId')
+    .populate('societyId')
+    .populate('flatId')
+    .populate('workerId', 'name isTrialWorker');
+};
+
 type CreateBookingBatchPayload = Omit<CreateBookingPayload, 'bookingDate'> & {
   bookingDate: Date | string;
 };
@@ -2606,6 +3189,12 @@ const getBookings = async (params: ListParams) => {
   ) {
     filter.paymentType = params.paymentType as any;
   }
+  if (
+    params.bookingKind &&
+    ['Standard', 'Complimentary', 'Trial'].includes(params.bookingKind)
+  ) {
+    filter.bookingKind = params.bookingKind as IBooking['bookingKind'];
+  }
 
   if (params.societyId && Types.ObjectId.isValid(params.societyId)) {
     filter.societyId = params.societyId as any;
@@ -2719,6 +3308,10 @@ const getBookings = async (params: ListParams) => {
   const summaryFilter: FilterQuery<IBooking> = {
     isDeleted: false,
     ...(params.customerId ? { customerId: params.customerId } : {}),
+    ...(params.bookingKind &&
+    ['Standard', 'Complimentary', 'Trial'].includes(params.bookingKind)
+      ? { bookingKind: params.bookingKind as IBooking['bookingKind'] }
+      : {}),
   };
   if (params.from || params.to || params.toExclusive) {
     const summaryDateFilter: Record<string, Date> = {};
@@ -4316,6 +4909,9 @@ const changeBookingStatus = async (
   const update: Record<string, unknown> = {
     status: nextStatus,
   };
+  if (booking.bookingKind === 'Trial' && nextStatus === 'Cancelled') {
+    update.trialReviewStatus = 'Pending';
+  }
   if (
     booking.scheduleOffer?.status === 'Pending' &&
     ['InProgress', 'Completed', 'Cancelled'].includes(nextStatus)
@@ -4453,6 +5049,12 @@ const deleteBooking = async (id: string, adminId?: string) => {
   });
 
   if (!booking) throw new Error('Booking not found');
+  if (booking.bookingKind === 'Trial') {
+    throw new AppError(
+      409,
+      'Trial bookings must remain in the trial review list; cancel and resolve their eligibility instead.',
+    );
+  }
 
   if (
     !['Pending', 'Confirmed'].includes(booking.status) ||
@@ -5479,6 +6081,11 @@ const unassignWorkerFromBooking = async (bookingId: string) => {
 
 export const BookingService = {
   createBooking,
+  getTrialBookingOptions,
+  getTrialBookingStatus,
+  getTrialBookingAvailability,
+  createTrialBooking,
+  reviewTrialEligibility,
   createBookingsBatch,
   getCustomerAvailableSlots,
   ensureMonthlyMembershipSchedule,

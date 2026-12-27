@@ -16,6 +16,9 @@ import {
   customerSatisfactionValidationSchema,
   createMonthlyBookingReminderValidationSchema,
   createBookingValidationSchema,
+  createTrialBookingValidationSchema,
+  trialBookingAvailabilityValidationSchema,
+  trialEligibilityReviewValidationSchema,
   customerAvailabilityValidationSchema,
   createComplimentaryBookingValidationSchema,
   createBookingsBatchValidationSchema,
@@ -29,6 +32,23 @@ import {
 const route = express.Router();
 
 // GET routes
+route.get(
+  "/trials/status",
+  auth("CUSTOMER"),
+  BookingController.trialStatus,
+);
+route.get(
+  "/trials/options",
+  auth("CUSTOMER"),
+  BookingController.listTrialOptions,
+);
+route.get(
+  "/trials/availability",
+  auth("CUSTOMER"),
+  validateRequest(trialBookingAvailabilityValidationSchema),
+  BookingController.trialAvailability,
+);
+
 route.get(
   "/recurring-reminders/mine",
   auth("CUSTOMER"),
@@ -90,6 +110,14 @@ route.post(
 );
 
 route.post(
+  "/trials",
+  auth("CUSTOMER"),
+  enforceCompanyQuota("bookings"),
+  validateRequest(createTrialBookingValidationSchema),
+  BookingController.createTrial,
+);
+
+route.post(
   "/:id/make-up",
   auth(USER_ROLE.admin),
   validateRequest(grantMembershipWashRecoveryValidationSchema),
@@ -140,6 +168,13 @@ route.patch(
   auth(USER_ROLE.admin),
   validateRequest(customerNoShowReviewValidationSchema),
   BookingController.reviewCustomerNoShow,
+);
+
+route.patch(
+  '/:id/trial-review',
+  auth(USER_ROLE.admin),
+  validateRequest(trialEligibilityReviewValidationSchema),
+  BookingController.reviewTrialEligibility,
 );
 
 // PUT — Admin only

@@ -37,6 +37,7 @@ import {
 import { useAppSelector } from '../../store/hooks';
 import { logout } from '../../store/store';
 import { useGetMyCompanyFeaturesQuery } from '../../store/company.api';
+import { useGetFreeTrialStatusQuery } from '../../store/customer.api';
 import {
   isCompanyRouteEnabled,
   routeCompanyFeatures,
@@ -408,6 +409,11 @@ const customerDrawerItems: DrawerItem[] = [
   {label: 'Home', route: 'CustomerMain', icon: 'home'},
   {label: 'My bookings', route: 'CustomerBookings', icon: 'calendar'},
   {
+    label: 'Introductory trial',
+    route: 'CustomerTrialBooking',
+    icon: 'droplet',
+  },
+  {
     label: 'Schedule requests',
     route: 'CustomerScheduleRequests',
     icon: 'bell',
@@ -476,6 +482,7 @@ export const getDrawerMenuConfig = (role?: string) => ({
 const customerPrimaryDrawerRoutes = new Set<ScreenName>([
   'CustomerMain',
   'CustomerBookings',
+  'CustomerTrialBooking',
   'CustomerStatus',
 ]);
 
@@ -498,6 +505,7 @@ const screenTitles: Record<string, string> = {
   CustomerProfile: 'Profile',
   CustomerCompany: 'Company',
   CustomerBookings: 'My bookings',
+  CustomerTrialBooking: 'Introductory trial',
   CustomerScheduleRequests: 'Schedule requests',
   CustomerTransactions: 'Payment history',
   CustomerWallet: 'My wallet',
@@ -525,6 +533,15 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
     React.useState(false);
   const navigation = useNavigation<NavigationProp<NavigatorParamList>>();
   const user = useAppSelector(state => state.auth.user);
+  const {
+    data: trialStatusResponse,
+    isLoading: isLoadingTrialStatus,
+  } = useGetFreeTrialStatusQuery(undefined, {
+    skip: user?.role !== 'CUSTOMER',
+    pollingInterval: 30_000,
+    refetchOnMountOrArgChange: true,
+  });
+  const trialUsed = trialStatusResponse?.data.trialUsed === true;
   const { palette: themePalette, language } = useMobileSettings();
   const reduceMotion = useReducedMotion();
   const {width: windowWidth} = useWindowDimensions();
@@ -549,6 +566,12 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
   const drawerMenuConfig = getDrawerMenuConfig(user?.role);
   const allDrawerItems = drawerMenuConfig.items;
   const drawerItems = allDrawerItems.filter(item => {
+    if (
+      item.route === 'CustomerTrialBooking' &&
+      (isLoadingTrialStatus || trialUsed)
+    ) {
+      return false;
+    }
     const requiredFeatures = routeCompanyFeatures(item.route);
     return (
       requiredFeatures.length === 0 ||
@@ -584,6 +607,7 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
   const resetCustomerStack = (
     screenName:
       | 'CustomerBookings'
+      | 'CustomerTrialBooking'
       | 'CustomerScheduleRequests'
       | 'CustomerStatus'
       | 'CustomerMemberships'
@@ -720,6 +744,9 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
         break;
       case 'CustomerBookings':
         resetCustomerStack('CustomerBookings');
+        break;
+      case 'CustomerTrialBooking':
+        resetCustomerStack('CustomerTrialBooking');
         break;
       case 'CustomerScheduleRequests':
         resetCustomerStack('CustomerScheduleRequests');

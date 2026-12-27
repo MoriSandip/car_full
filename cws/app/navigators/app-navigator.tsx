@@ -36,6 +36,7 @@ import {
 import AuthScreen from '../screens/mobile/auth.screen';
 import CustomerHomeScreen from '../screens/mobile/customer-home.screen';
 import CustomerBookingScreen from '../screens/mobile/customer-booking.screen';
+import CustomerTrialBookingScreen from '../screens/mobile/customer-trial-booking.screen';
 import CustomerBookingsScreen from '../screens/mobile/customer-bookings.screen';
 import CustomerPaymentHistoryScreen from '../screens/mobile/customer-payment-history.screen';
 import CustomerWalletScreen from '../screens/mobile/customer-wallet.screen';
@@ -374,6 +375,12 @@ const CustomerFlow = ({features}: {features: CompanyFeatures}) => {
       <Stack.Screen
         name="CustomerBookings"
         component={CustomerBookingsScreen}
+      />
+    )}
+    {features.bookings && (
+      <Stack.Screen
+        name="CustomerTrialBooking"
+        component={CustomerTrialBookingScreen}
       />
     )}
     {features.bookings && (

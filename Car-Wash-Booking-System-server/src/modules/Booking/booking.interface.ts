@@ -1,7 +1,8 @@
 import { Types } from 'mongoose';
 
 export type TBookingPaymentType = 'Membership' | 'Individual';
-export type TBookingKind = 'Standard' | 'Complimentary';
+export type TBookingKind = 'Standard' | 'Complimentary' | 'Trial';
+export type TTrialReviewStatus = 'Pending' | 'RetryAllowed' | 'Consumed';
 
 export interface IWorkSession {
   startedAt: Date;
@@ -97,6 +98,11 @@ export interface IBooking {
   membershipId?: Types.ObjectId | string;
   complimentaryAllocatedBy?: Types.ObjectId | string;
   complimentaryAllocatedAt?: Date | null;
+  trialTravelFeeSnapshot?: number;
+  trialReviewStatus?: TTrialReviewStatus;
+  trialReviewedAt?: Date | null;
+  trialReviewedBy?: Types.ObjectId | null;
+  trialReviewNote?: string;
   serviceRecoveryHistory?: IServiceRecoveryRecord[];
 
   bookingDate: Date;

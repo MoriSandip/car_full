@@ -1641,6 +1641,11 @@ const CustomerBookings = ({
                               FREE PLAN
                             </span>
                           )}
+                          {booking.bookingKind === "Trial" && (
+                            <span className="rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                              INTRODUCTORY TRIAL · TRAVEL FEE CASH
+                            </span>
+                          )}
                           {(booking.serviceRecoveryHistory?.length ?? 0) >
                             0 && (
                             <span className="rounded-full border border-accent-foreground/10 bg-accent px-2 py-0.5 text-xs font-semibold text-accent-foreground">

@@ -147,7 +147,7 @@ const bookingSchema = new Schema<IBooking>(
     },
     bookingKind: {
       type: String,
-      enum: ['Standard', 'Complimentary'],
+      enum: ['Standard', 'Complimentary', 'Trial'],
       default: 'Standard',
       index: true,
     },
@@ -167,6 +167,28 @@ const bookingSchema = new Schema<IBooking>(
       type: Number,
       required: true,
       min: 0,
+    },
+    trialTravelFeeSnapshot: {
+      type: Number,
+      min: 0,
+    },
+    trialReviewStatus: {
+      type: String,
+      enum: ['Pending', 'RetryAllowed', 'Consumed'],
+    },
+    trialReviewedAt: {
+      type: Date,
+      default: null,
+    },
+    trialReviewedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    trialReviewNote: {
+      type: String,
+      trim: true,
+      maxlength: 500,
     },
 
     paymentStatus: {

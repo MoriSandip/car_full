@@ -7,6 +7,7 @@ import { TWorker } from './worker.interface';
 import { Worker } from './worker.model';
 import { WorkerCodeCounter } from './workerCodeCounter.model';
 import Booking from '../Booking/booking.model';
+import { TrialEligibility } from '../Booking/trialEligibility.model';
 import { Car } from '../Car/car.model';
 import { Customer } from '../Customer/customer.model';
 import Flat from '../Flat/flat.model';
@@ -1510,6 +1511,25 @@ const updateAssignedBookingWork = async (
       throw new Error('Booking work state changed; reload and try again');
     }
 
+    if (completedBooking.bookingKind === 'Trial') {
+      const eligibilityUpdate = await TrialEligibility.updateOne(
+        { bookingId: completedBooking._id, status: 'Reserved' },
+        { $set: { status: 'Used', usedAt: now } },
+        { runValidators: true },
+      );
+      if (eligibilityUpdate.modifiedCount !== 1) {
+        await restoreOriginalWorkState();
+        if (cashTransaction) {
+          cashTransaction.status = 'Failed';
+          await cashTransaction.save();
+        }
+        throw new AppError(
+          500,
+          'Trial eligibility could not be consumed; the booking was not completed.',
+        );
+      }
+    }
+
     if (cashTransaction) {
       cashTransaction.status = 'Paid';
       cashTransaction.verifiedAt = now;
@@ -1690,6 +1710,9 @@ const reportCustomerNoShow = async (workerId: string, bookingId: string) => {
         customerAttendanceStatus: 'NoShowReported',
         customerNoShowReportedAt: now,
         customerNoShowReportedByWorker: new Types.ObjectId(workerId),
+        ...(booking.bookingKind === 'Trial'
+          ? { trialReviewStatus: 'Pending' }
+          : {}),
       },
     },
     { new: true, runValidators: true },

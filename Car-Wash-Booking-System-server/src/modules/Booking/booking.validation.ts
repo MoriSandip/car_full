@@ -2,6 +2,42 @@ import { z } from 'zod';
 
 const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid MongoDB ID');
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be HH:mm');
+const trialDateKey = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD')
+  .refine((value) => {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  }, 'Invalid booking date');
+
+export const trialBookingAvailabilityValidationSchema = z.object({
+  query: z.object({
+    carId: objectId,
+    date: trialDateKey,
+  }),
+});
+
+export const createTrialBookingValidationSchema = z.object({
+  body: z
+    .object({
+      carId: objectId,
+      bookingDate: trialDateKey.transform(
+        (value) => new Date(`${value}T00:00:00.000Z`),
+      ),
+      bookingTime: time,
+    })
+    .strict(),
+});
+
+export const trialEligibilityReviewValidationSchema = z.object({
+  params: z.object({ id: objectId }),
+  body: z
+    .object({
+      decision: z.enum(['allowRetry', 'consume']),
+      note: z.string().trim().min(3).max(500),
+    })
+    .strict(),
+});
 
 const createBody = z
   .object({

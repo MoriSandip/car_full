@@ -19,6 +19,7 @@ export type TWorker = {
   address?: string;
   imageUrl?: string;
   isExperienced?: boolean;
+  isTrialWorker?: boolean;
   monthlySalary?: number;
   lastActiveAt?: Date | null;
   assignmentLockToken?: string;

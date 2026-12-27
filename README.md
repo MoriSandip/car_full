@@ -1,3 +1,16 @@
+Trial wash free hoga; customer sirf apni society ka fixed travel fee dega. Fee Society settings mein set hogi aur booking se pehle alag dikhai jayegi.
+Travel fee service ke baad cash mein collect hogi. Customer no-show hua to admin case-by-case review karega.
+Har society ke liye admin existing wash services mein se ek fixed basic trial wash choose karega.
+Trial booking service date se 4 calendar days pehle karni hogi (India time).
+Trial limit: verified phone par ek baar aur vehicle registration par ek baar, chahe customer naya account banaye.
+Ek waqt mein ek pending trial hi allowed; wash complete hone par trial consume hoga. Cancel/no-show ke baad retry admin review se decide hoga.
+Trial booking worker ke bina bhi accept hogi. Admin ke Free Trial Bookings page se manually assign karega—Trial Workers pehle dikhेंगे, zarurat par regular society worker bhi assign kar sakega.
+Customer ko trial apni society ke liye tab dikhega jab wahan active membership plan nahi hai. Trial complete hone ke baad admin plan activate karega; uske baad naye trials band, lekin pehle se booked trials valid rahenge.
+Worker schedule mein trial booking ka badge dikhna chahiye.
+Implementation abhi start nahi ki—jaise aapne kaha, pehle requirements Q&A se finalize karenge. Verified phone enforcement ka current auth flow implementation shuru karte waqt check karna hoga.
+
+
+
 **Task: Fix Date Range Booking – Frontend & Backend**
 
 Audit the entire software and fix all forms/modules wherever a date-range option exists.
@@ -322,6 +335,8 @@ Implement a centralized error display system across the entire software.
 do actual implemention ... not only audit/vairifacition......
 
 ---------
+
+
 TASK 12 :
 
 ### Web & Mobile – Notification System – Recipient-Based Filtering & UI Improvement

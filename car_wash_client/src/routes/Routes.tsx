@@ -30,6 +30,8 @@ import CustomerSociety from "@/pages/CustomerDashboard/CustomerSociety/CustomerS
 import CFlat from "@/pages/CustomerDashboard/CustomerFlat/CFlat";
 import CCar from "@/pages/CustomerDashboard/CustomerCars/CCar";
 import CustomerBookings from "@/pages/CustomerDashboard/CustomerBookings";
+import FreeTrialBooking from "@/pages/CustomerDashboard/FreeTrialBooking";
+import FreeTrialBookings from "@/pages/Dashboard/BookingAssignment/FreeTrialBookings";
 import CustomerPaymentHistory from "@/pages/CustomerDashboard/CustomerPaymentHistory";
 import CustomerWallet from "@/pages/CustomerDashboard/CustomerWallet";
 import CustomerWorkStatus from "@/pages/CustomerDashboard/CustomerWorkStatus";
@@ -346,6 +348,10 @@ const routes = createBrowserRouter([
         path: "dashboard/booking-assignment",
         element: <BookingAssignment />,
       },
+      {
+        path: "dashboard/trial-bookings",
+        element: <FreeTrialBookings />,
+      },
       //BookingAssignment
     ],
   },
@@ -452,6 +458,10 @@ const routes = createBrowserRouter([
             bookingMode="Membership"
           />
         ),
+      },
+      {
+        path: "bookings/free-trial",
+        element: <FreeTrialBooking />,
       },
       {
         path: "bookings",
