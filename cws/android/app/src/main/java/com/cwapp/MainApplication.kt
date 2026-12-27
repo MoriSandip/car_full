@@ -27,11 +27,13 @@ class MainApplication : Application(), ReactApplication {
     super.onCreate()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val channel = NotificationChannel(
-        "default",
+        "deverp_notifications_v2",
         "Deverp notifications",
         NotificationManager.IMPORTANCE_DEFAULT,
       ).apply {
         description = "Booking and service updates"
+        enableVibration(true)
+        vibrationPattern = longArrayOf(0, 250, 100, 250)
       }
       getSystemService(NotificationManager::class.java)
         ?.createNotificationChannel(channel)

@@ -245,9 +245,13 @@ const getFcmAccessToken = async () => {
   const unsignedAssertion = `${header}.${claimSet}`;
   const signer = createSign('RSA-SHA256');
   signer.update(unsignedAssertion);
-  const assertion = `${unsignedAssertion}.${signer
-    .sign(config.fcm_private_key)
-    .toString('base64url')}`;
+  let signature: string;
+  try {
+    signature = signer.sign(config.fcm_private_key).toString('base64url');
+  } catch {
+    throw new Error('FCM_PRIVATE_KEY_INVALID');
+  }
+  const assertion = `${unsignedAssertion}.${signature}`;
   const response = await fetch(GOOGLE_TOKEN_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -311,7 +315,11 @@ const sendFcmMessage = async (
           data,
           android: {
             priority: 'HIGH',
-            notification: { channel_id: 'default', sound: 'default' },
+            notification: {
+              channel_id: 'deverp_notifications_v2',
+              sound: 'default',
+              default_vibrate_timings: true,
+            },
           },
           apns: {
             headers: { 'apns-priority': '10' },
@@ -486,13 +494,20 @@ const dispatchNotification = async (
             $inc: { pushAttempts: 1 },
           },
         );
+        console.warn('Notification push was not attempted.', {
+          recipientRole: recipient.role,
+          errorCode: 'NO_ACTIVE_DEVICE',
+        });
         return notification;
       }
 
       const outcomes = await Promise.allSettled(
         tokens.map(({ token }) => sendFcmMessage(token, notification)),
       );
-      const succeeded = outcomes.some(outcome => outcome.status === 'fulfilled');
+      const successfulDevices = outcomes.filter(
+        outcome => outcome.status === 'fulfilled',
+      ).length;
+      const succeeded = successfulDevices > 0;
       const errors = outcomes
         .filter((outcome): outcome is PromiseRejectedResult => outcome.status === 'rejected')
         .map(outcome =>
@@ -500,17 +515,31 @@ const dispatchNotification = async (
             ? outcome.reason.message
             : 'FCM_DELIVERY_FAILED',
         );
+      const errorCodes = [...new Set(errors)];
       await Notification.updateOne(
         { _id: notification._id },
         {
           $set: {
             pushStatus: succeeded ? 'sent' : 'failed',
-            pushErrorCode: succeeded ? '' : errors[0] || 'FCM_DELIVERY_FAILED',
+            pushErrorCode: succeeded ? '' : errorCodes[0] || 'FCM_DELIVERY_FAILED',
             ...(succeeded ? { pushSentAt: new Date() } : {}),
           },
           $inc: { pushAttempts: 1 },
         },
       );
+      const deliveryLog = {
+        recipientRole: recipient.role,
+        successfulDevices,
+        failedDevices: outcomes.length - successfulDevices,
+        ...(errorCodes.length ? { errorCodes } : {}),
+      };
+      if (!succeeded) {
+        console.error('Notification push failed.', deliveryLog);
+      } else if (errorCodes.length) {
+        console.warn('Notification push partially failed.', deliveryLog);
+      } else {
+        console.info('FCM accepted notification push.', deliveryLog);
+      }
       return notification;
     }),
   );

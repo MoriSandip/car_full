@@ -1,6 +1,23 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { normalizeFcmPrivateKey } from '../../app/config';
 import { getBookingNotificationRoles } from './notification.service';
+
+test('normalizes quoted, escaped FCM private key values', () => {
+  assert.equal(
+    normalizeFcmPrivateKey(
+      '"-----BEGIN PRIVATE KEY-----\\nkey-data\\n-----END PRIVATE KEY-----\\n"',
+    ),
+    '-----BEGIN PRIVATE KEY-----\nkey-data\n-----END PRIVATE KEY-----',
+  );
+  assert.equal(
+    normalizeFcmPrivateKey(
+      '-----BEGIN PRIVATE KEY-----\r\nkey-data\r\n-----END PRIVATE KEY-----',
+    ),
+    '-----BEGIN PRIVATE KEY-----\nkey-data\n-----END PRIVATE KEY-----',
+  );
+  assert.equal(normalizeFcmPrivateKey(undefined), undefined);
+});
 
 test('customer booking actions notify operational roles, not the actor', () => {
   assert.deepEqual(

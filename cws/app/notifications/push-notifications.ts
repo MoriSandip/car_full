@@ -11,6 +11,7 @@ const DEVICE_ID_STORAGE_KEY = 'deverp.push-device-id';
 const messageListeners = new Set<
   (message: FirebaseMessagingTypes.RemoteMessage) => void
 >();
+let queuedForegroundMessage: FirebaseMessagingTypes.RemoteMessage | null = null;
 const tapListeners = new Set<
   (message: FirebaseMessagingTypes.RemoteMessage) => void
 >();
@@ -29,6 +30,11 @@ export const subscribeToForegroundPush = (
   listener: (message: FirebaseMessagingTypes.RemoteMessage) => void,
 ) => {
   messageListeners.add(listener);
+  if (queuedForegroundMessage) {
+    const message = queuedForegroundMessage;
+    queuedForegroundMessage = null;
+    listener(message);
+  }
   return () => {
     messageListeners.delete(listener);
   };
@@ -182,7 +188,11 @@ export const startPushNotifications = () => {
 
     client.onMessage(message => {
       store.dispatch(notificationApi.util.invalidateTags(['Notifications']));
-      publish(messageListeners, message);
+      if (messageListeners.size) {
+        publish(messageListeners, message);
+      } else {
+        queuedForegroundMessage = message;
+      }
     });
 
     client.onNotificationOpenedApp(publishTap);

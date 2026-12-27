@@ -3,6 +3,25 @@ import path from 'path';
 
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 
+export const normalizeFcmPrivateKey = (value?: string) => {
+  if (!value) return undefined;
+
+  let privateKey = value.trim();
+  const firstCharacter = privateKey[0];
+  if (
+    (firstCharacter === '"' || firstCharacter === "'") &&
+    privateKey[privateKey.length - 1] === firstCharacter
+  ) {
+    privateKey = privateKey.slice(1, -1).trim();
+  }
+
+  return privateKey
+    .replace(/\\+r\\+n/g, '\n')
+    .replace(/\\+n/g, '\n')
+    .replace(/\r\n?/g, '\n')
+    .trim();
+};
+
 export default {
   port: process.env.PORT,
   database_url: process.env.DATABASE_URL,
@@ -32,5 +51,5 @@ export default {
   super_admin_setup_secret: process.env.SUPER_ADMIN_SETUP_SECRET,
   fcm_project_id: process.env.FCM_PROJECT_ID,
   fcm_client_email: process.env.FCM_CLIENT_EMAIL,
-  fcm_private_key: process.env.FCM_PRIVATE_KEY?.replace(/\\n/g, '\n'),
+  fcm_private_key: normalizeFcmPrivateKey(process.env.FCM_PRIVATE_KEY),
 };
