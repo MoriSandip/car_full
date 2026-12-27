@@ -21,7 +21,7 @@ import {useMobilePalette} from '../../theme/mobile-theme';
 import {useAppSelector} from '../../store/hooks';
 import {showGlobalError} from '../../components/mobile/ui';
 import type {NavigatorParamList} from '../../navigators/navigation-route';
-import {getNotificationRoute} from '../../notifications/navigation';
+import {getNotificationDestination} from '../../notifications/navigation';
 
 const NotificationScreen = () => {
   const theme = useMobilePalette();
@@ -146,9 +146,15 @@ const NotificationScreen = () => {
                       ),
                     );
                 }
-                navigation.navigate(
-                  getNotificationRoute(role, item.referenceType),
+                const destination = getNotificationDestination(
+                  role,
+                  item.referenceType,
                 );
+                if (destination.name === 'WorkerMain') {
+                  navigation.navigate(destination.name, destination.params);
+                } else {
+                  navigation.navigate(destination.name);
+                }
               }}
             />
           )}

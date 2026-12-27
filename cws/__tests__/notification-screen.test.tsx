@@ -7,6 +7,7 @@ import {
   useMarkAllNotificationsReadMutation,
   useMarkNotificationReadMutation,
 } from '../app/store/notification.api';
+import type {AppNotification} from '../app/store/notification.api';
 import NotificationScreen from '../app/screens/notification/notification.screen';
 
 jest.mock('@react-navigation/native', () => ({
@@ -59,7 +60,10 @@ const mockNavigation = {
   navigate: jest.fn(),
 };
 
-const configureScreen = (role: string) => {
+const configureScreen = (
+  role: string,
+  notifications: AppNotification[] = [],
+) => {
   (useNavigation as jest.Mock).mockReturnValue(mockNavigation);
   (useAppSelector as jest.Mock).mockImplementation(
     (selector: (state: unknown) => unknown) =>
@@ -68,7 +72,7 @@ const configureScreen = (role: string) => {
   (useGetNotificationsQuery as jest.Mock).mockReturnValue({
     data: {
       data: {
-        notifications: [],
+        notifications,
         unreadCount: 0,
         meta: {page: 1, limit: 30, total: 0, totalPages: 1},
       },
@@ -137,6 +141,46 @@ describe('NotificationScreen', () => {
     expect(mockNavigation.reset).toHaveBeenCalledWith({
       index: 0,
       routes: [{name: route, params: {screen: tab}}],
+    });
+
+    ReactTestRenderer.act(() => {
+      renderer?.unmount();
+    });
+  });
+
+  it('opens assigned worker bookings through the WorkerMain tab navigator', () => {
+    configureScreen('WORKER', [
+      {
+        _id: 'booking-notification',
+        type: 'booking',
+        title: 'New booking assigned',
+        body: 'A new booking has been assigned.',
+        actorRole: 'ADMIN',
+        recipientId: 'worker-id',
+        recipientRole: 'WORKER',
+        referenceType: 'booking',
+        action: 'open',
+        readAt: '2026-12-27T00:00:00.000Z',
+        createdAt: '2026-12-27T00:00:00.000Z',
+      },
+    ]);
+    let renderer: ReactTestRenderer.ReactTestRenderer | undefined;
+
+    ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(<NotificationScreen />);
+    });
+
+    ReactTestRenderer.act(() => {
+      renderer?.root
+        .findByProps({
+          accessibilityLabel:
+            'New booking assigned. A new booking has been assigned.',
+        })
+        .props.onPress();
+    });
+
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('WorkerMain', {
+      screen: 'WorkerJobs',
     });
 
     ReactTestRenderer.act(() => {

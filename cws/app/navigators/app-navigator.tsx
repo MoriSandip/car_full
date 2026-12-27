@@ -72,7 +72,7 @@ import {useGetMyCompanyFeaturesQuery} from '../store/company.api';
 import type {CompanyFeatures} from '../store/company.api';
 import NotificationScreen from '../screens/notification/notification.screen';
 import {subscribeToPushTaps} from '../notifications/push-notifications';
-import {getNotificationRoute} from '../notifications/navigation';
+import {getNotificationDestination} from '../notifications/navigation';
 
 const colors = mobileTheme.colors;
 
@@ -481,9 +481,15 @@ const AppFlow = () => {
     return subscribeToPushTaps(message => {
       const role = store.getState().auth.user?.role;
       if (!role) return;
-      navigationContainerRef.navigate(
-        getNotificationRoute(role, message.data?.referenceType),
+      const destination = getNotificationDestination(
+        role,
+        message.data?.referenceType,
       );
+      if (destination.name === 'WorkerMain') {
+        navigationContainerRef.navigate(destination.name, destination.params);
+      } else {
+        navigationContainerRef.navigate(destination.name);
+      }
     });
   }, [token, user]);
 

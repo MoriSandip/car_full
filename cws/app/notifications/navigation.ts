@@ -12,7 +12,11 @@ export type NotificationRoute = Extract<
   | 'WorkerPayslips'
 >;
 
-export const getNotificationRoute = (
+export type NotificationDestination =
+  | {name: 'WorkerMain'; params: {screen: 'WorkerJobs'}}
+  | {name: Exclude<NotificationRoute, 'WorkerJobs'>};
+
+const getNotificationRoute = (
   role: unknown,
   referenceType?: unknown,
 ): NotificationRoute => {
@@ -38,4 +42,14 @@ export const getNotificationRoute = (
   if (type === 'payroll' && isWorker) return 'WorkerPayslips';
 
   return 'NotificationScreen';
+};
+
+export const getNotificationDestination = (
+  role: unknown,
+  referenceType?: unknown,
+): NotificationDestination => {
+  const route = getNotificationRoute(role, referenceType);
+  return route === 'WorkerJobs'
+    ? {name: 'WorkerMain', params: {screen: 'WorkerJobs'}}
+    : {name: route};
 };
