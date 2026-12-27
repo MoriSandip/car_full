@@ -878,7 +878,10 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
             options={cars.map(car => ({
               value: car._id,
               label: `${car.registrationNumber} · ${car.make} ${car.model}`,
-              description: entityLabel(car.flatId),
+              description: [car.carType, entityLabel(car.flatId)]
+                .filter(Boolean)
+                .join(' · '),
+              icon: 'truck',
             }))}
             onChange={value => {
               setCarId(value);
@@ -929,6 +932,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
               value: service._id,
               label: service.name,
               description: `${service.durationMinutes} min · ₹${service.price}`,
+              icon: serviceIcon(service.name),
             }))}
             onChange={value => {
               setServiceId(value);
@@ -1501,6 +1505,16 @@ type SelectOption = {
   value: string;
   label: string;
   description?: string;
+  icon?: React.ComponentProps<typeof Feather>['name'];
+};
+
+const serviceIcon = (
+  serviceName: string,
+): React.ComponentProps<typeof Feather>['name'] => {
+  const name = serviceName.toLowerCase();
+  if (name.includes('interior')) return 'home';
+  if (name.includes('exterior')) return 'sun';
+  return 'droplet';
 };
 
 const SelectField = ({
@@ -1513,7 +1527,7 @@ const SelectField = ({
 }: {
   label: string;
   placeholder: string;
-  icon: string;
+  icon: React.ComponentProps<typeof Feather>['name'];
   value: string;
   options: SelectOption[];
   onChange: (value: string) => void;
@@ -1624,6 +1638,13 @@ const SelectField = ({
                       selected && styles.selectOptionSelected,
                     ]}
                   >
+                    <View style={styles.selectOptionIcon}>
+                      <Feather
+                        name={option.icon ?? icon}
+                        size={17}
+                        color={selected ? colors.primary : colors.muted}
+                      />
+                    </View>
                     <View style={styles.selectOptionCopy}>
                       <Text style={styles.selectOptionTitle}>
                         {option.label}
@@ -1706,7 +1727,7 @@ const styles = StyleSheet.create({
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   bookingStepTabs: {
@@ -1718,7 +1739,7 @@ const styles = StyleSheet.create({
     padding: 14,
     borderWidth: 1,
     borderColor: '#E1E9EE',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.white,
   },
   sectionTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
@@ -1727,7 +1748,7 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     lineHeight: 30,
-    borderRadius: 10,
+    borderRadius: 8,
     overflow: 'hidden',
     textAlign: 'center',
     backgroundColor: colors.paleBlue,
@@ -1740,7 +1761,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 14,
     padding: 20,
-    borderRadius: 20,
+    borderRadius: 8,
     backgroundColor: colors.primaryDark,
   },
   introIcon: {
@@ -1748,7 +1769,7 @@ const styles = StyleSheet.create({
     height: 52,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 16,
+    borderRadius: 8,
     backgroundColor: 'rgba(255,255,255,0.16)',
   },
   introCopy: { flex: 1, gap: 4 },
@@ -1787,7 +1808,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
     padding: 6,
-    borderRadius: 18,
+    borderRadius: 8,
     backgroundColor: colors.canvas,
   },
   bookingModeTab: {
@@ -1797,7 +1818,7 @@ const styles = StyleSheet.create({
     padding: 12,
     borderWidth: 1,
     borderColor: 'transparent',
-    borderRadius: 14,
+    borderRadius: 8,
     backgroundColor: 'transparent',
   },
   bookingModeTabSelected: {
@@ -1814,7 +1835,7 @@ const styles = StyleSheet.create({
     height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.surface,
   },
   bookingModeTabIconSelected: {backgroundColor: colors.primarySoft},
@@ -1856,7 +1877,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderWidth: 1.5,
     borderColor: '#D5E0E7',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.white,
   },
   selectControlOpen: { borderColor: colors.primary },
@@ -1867,7 +1888,7 @@ const styles = StyleSheet.create({
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   selectCopy: { flex: 1, gap: 4 },
@@ -1879,7 +1900,7 @@ const styles = StyleSheet.create({
     height: 32,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: '#F2F6F8',
   },
   selectOverlay: {
@@ -1899,8 +1920,8 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingHorizontal: 20,
     paddingBottom: 28,
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
+    borderTopLeftRadius: 8,
+    borderTopRightRadius: 8,
     backgroundColor: colors.white,
   },
   selectSheetHeader: {
@@ -1918,7 +1939,7 @@ const styles = StyleSheet.create({
     height: 38,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.canvas,
   },
   selectOptions: { marginTop: 12 },
@@ -1932,12 +1953,20 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.white,
   },
   selectOptionSelected: {
     borderColor: colors.primary,
-    backgroundColor: '#EFF9F8',
+    backgroundColor: colors.primarySoft,
+  },
+  selectOptionIcon: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 8,
+    backgroundColor: colors.primarySoft,
   },
   selectOptionCopy: { flex: 1, gap: 4 },
   selectOptionTitle: { fontSize: 14, fontWeight: '700', color: colors.ink },
@@ -1977,7 +2006,7 @@ const styles = StyleSheet.create({
     width: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.canvas,
   },
   monthTitle: { fontSize: 18, fontWeight: '800', color: colors.ink },
@@ -1997,7 +2026,7 @@ const styles = StyleSheet.create({
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: '#F6F8FA',
     borderWidth: 1,
     borderColor: 'transparent',
@@ -2037,7 +2066,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     padding: 10,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   rangeLabelText: {
@@ -2057,7 +2086,7 @@ const styles = StyleSheet.create({
   dateSlotCard: {
     gap: 8,
     padding: 14,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: '#DFE8ED',
@@ -2086,7 +2115,7 @@ const styles = StyleSheet.create({
     minHeight: 62,
     borderWidth: 1.5,
     borderColor: '#E1E8ED',
-    borderRadius: 12,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#F8FAFB',
@@ -2107,7 +2136,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.white,
   },
   summaryHeader: {
@@ -2121,7 +2150,7 @@ const styles = StyleSheet.create({
     height: 34,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   summaryTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },

@@ -1,10 +1,12 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import {ActivityIndicator, Animated} from 'react-native';
+import {ActivityIndicator, Animated, Modal, StyleSheet, Text} from 'react-native';
 import {
   ActionButton,
   AppShimmer,
+  GlobalAlertBottomSheet,
   IconActionButton,
+  showGlobalAlert,
 } from '../app/components/mobile/ui';
 import MotionAwareActivityIndicator from '../app/components/mobile/motion-aware-activity-indicator';
 
@@ -40,6 +42,71 @@ jest.mock('@react-native-community/netinfo', () => ({
 }));
 
 describe('reduced-motion rendering', () => {
+  it('shows a branded alert and preserves the selected action callback', () => {
+    const onPress = jest.fn();
+    let renderer: ReturnType<typeof ReactTestRenderer.create> | undefined;
+
+    ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(<GlobalAlertBottomSheet />);
+    });
+    ReactTestRenderer.act(() => {
+      showGlobalAlert('Profile photo', 'Choose a photo source.', [
+        {text: 'Take photo', onPress},
+        {text: 'Cancel', style: 'cancel'},
+      ]);
+    });
+
+    const takePhotoButton = renderer?.root
+      .findAllByProps({accessibilityRole: 'button'})
+      .find(button =>
+        button
+          .findAllByType(Text)
+          .some(text => text.props.children === 'Take photo'),
+      );
+    expect(takePhotoButton).toBeDefined();
+
+    ReactTestRenderer.act(() => {
+      takePhotoButton?.props.onPress();
+    });
+
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(renderer?.root.findByType(Modal).props.visible).toBe(false);
+    ReactTestRenderer.act(() => renderer?.unmount());
+  });
+
+  it.each([
+    ['primary', '#087F8C', '#FFFFFF'],
+    ['secondary', '#FFFFFF', '#17313B'],
+    ['danger', '#B42318', '#FFFFFF'],
+  ] as const)(
+    'keeps the %s action button legible and variant-colored',
+    (variant, backgroundColor, textColor) => {
+      let renderer: ReturnType<typeof ReactTestRenderer.create> | undefined;
+
+      ReactTestRenderer.act(() => {
+        renderer = ReactTestRenderer.create(
+          <ActionButton
+            title="Continue"
+            variant={variant}
+            onPress={jest.fn()}
+          />,
+        );
+      });
+
+      const button = renderer?.root.findByProps({
+        accessibilityRole: 'button',
+      });
+      expect(StyleSheet.flatten(button?.props.style)?.backgroundColor).toBe(
+        backgroundColor,
+      );
+      expect(
+        StyleSheet.flatten(renderer?.root.findByType(Text).props.style)?.color,
+      ).toBe(textColor);
+
+      ReactTestRenderer.act(() => renderer?.unmount());
+    },
+  );
+
   it('uses a static indicator and omits the shimmer highlight', () => {
     let renderer: ReturnType<typeof ReactTestRenderer.create> | undefined;
 

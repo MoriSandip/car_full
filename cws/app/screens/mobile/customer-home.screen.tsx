@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
   Linking,
 
   RefreshControl,
@@ -31,13 +30,14 @@ import {
   SegmentedTabs,
   TextField,
   showGlobalError,
+  showGlobalAlert,
 } from '../../components/mobile/ui';
 import { BottomSheet } from '../../components/bottomSheet/BottomSheet';
+import LinearGradient from 'react-native-linear-gradient';
 import {
   useGetAvailableSlotsQuery,
   useGetMyBookingsQuery,
   useGetMyCarsQuery,
-  useGetMySupportTicketsQuery,
   useCreateCashReceiptLinkMutation,
   usePayBookingWithWalletMutation,
   useStartStripeBookingCheckoutMutation,
@@ -121,18 +121,15 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
   };
   const { data: featureResponse } = useGetMyCompanyFeaturesQuery();
   const canLoadSocietyData = featureResponse?.data?.features?.societies === true;
-  const canLoadMembershipsData =
-    featureResponse?.data?.features?.memberships === true;
-  const canLoadSupportData = featureResponse?.data?.features?.support === true;
   const bookingsQuery = useGetMyBookingsQuery();
   const carsQuery = useGetMyCarsQuery(undefined, {
     skip: !canLoadSocietyData,
   });
-  const supportTicketsQuery = useGetMySupportTicketsQuery(undefined, {
-    skip: !canLoadSupportData,
-  });
-  const supportUpdates =
-    supportTicketsQuery.data?.meta?.adminUpdates ?? 0;
+  const showSetupHomeAndCars =
+    canLoadSocietyData &&
+    !carsQuery.isLoading &&
+    !carsQuery.isError &&
+    carsQuery.data?.data.length === 0;
   const bookings = bookingsQuery.data?.data ?? [];
   const pendingBookings = bookings.filter(
     booking => booking.status === 'Pending',
@@ -146,6 +143,13 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
 
   return (
     <Page
+      headerAction={
+        <IconActionButton
+          accessibilityLabel="Open notifications"
+          icon="bell"
+          onPress={() => navigation.navigate('NotificationScreen')}
+        />
+      }
       listData={
         bookingsQuery.isLoading || bookingsQuery.isError ? [] : upcoming
       }
@@ -213,11 +217,32 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
           </View>
         </BottomSheet>
       ) : null}
-      <View style={styles.hero}>
+      <LinearGradient
+        colors={[colors.primaryDark, colors.primary]}
+        start={{x: 0, y: 0}}
+        end={{x: 1, y: 1}}
+        style={styles.hero}
+      >
         <View style={styles.heroDecoration} />
+        <View
+          pointerEvents="none"
+          accessible={false}
+          style={styles.washMotif}
+        >
+          <Feather
+            name="truck"
+            size={58}
+            color="rgba(255,255,255,0.22)"
+          />
+          <Feather
+            name="droplet"
+            size={18}
+            color="rgba(255,255,255,0.42)"
+          />
+        </View>
         <View style={styles.heroEyebrow}>
           <Feather name="sun" size={13} color="#B5E4E2" />
-          <Text style={styles.heroEyebrow}>CAR CARE, MADE EASY</Text>
+          <Text style={styles.heroEyebrowText}>CAR CARE, MADE EASY</Text>
         </View>
         <Text style={styles.heroTitle}>
           Hi {user?.name?.trim().split(/\s+/)[0] || 'there'}
@@ -235,9 +260,9 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
           <Text style={styles.bookButtonText}>Book a wash</Text>
           <Feather name="arrow-up-right" size={17} color={colors.primaryDark} />
         </TouchableOpacity>
-      </View>
+      </LinearGradient>
 
-      {canLoadSocietyData && (
+      {showSetupHomeAndCars && (
         <TouchableOpacity
           accessibilityRole="button"
           onPress={() => navigation.navigate('CustomerSociety')}
@@ -253,51 +278,6 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
             </Text>
             <Text style={styles.assetsSubtitle} numberOfLines={1}>
               Manage your location and vehicles
-            </Text>
-          </View>
-          <Feather name="chevron-right" size={19} color={colors.muted} />
-        </TouchableOpacity>
-      )}
-
-      {canLoadMembershipsData && (
-        <TouchableOpacity
-          accessibilityRole="button"
-          onPress={() => navigation.navigate('CustomerMemberships')}
-          activeOpacity={0.8}
-          style={styles.assetsButton}
-        >
-          <View style={styles.assetsIcon}>
-            <Feather name="award" size={18} color={colors.primary} />
-          </View>
-          <View style={styles.assetsCopy}>
-            <Text style={styles.assetsTitle} numberOfLines={1}>
-              Active memberships
-            </Text>
-            <Text style={styles.assetsSubtitle} numberOfLines={1}>
-              View plans and covered vehicles
-            </Text>
-          </View>
-          <Feather name="chevron-right" size={19} color={colors.muted} />
-        </TouchableOpacity>
-      )}
-
-      {canLoadSupportData && (
-        <TouchableOpacity
-          accessibilityRole="button"
-          onPress={() => navigation.navigate('CustomerSupport')}
-          activeOpacity={0.8}
-          style={styles.assetsButton}>
-          <View style={styles.assetsIcon}>
-            <Feather name="life-buoy" size={18} color={colors.primary} />
-          </View>
-          <View style={styles.assetsCopy}>
-            <Text style={styles.assetsTitle}>Support updates</Text>
-            <Text style={styles.assetsSubtitle}>
-              {supportUpdates > 0
-                ? `${supportUpdates} new support update${
-                    supportUpdates === 1 ? '' : 's'
-                  }`
-                : 'Check your latest support tickets'}
             </Text>
           </View>
           <Feather name="chevron-right" size={19} color={colors.muted} />
@@ -586,7 +566,7 @@ export const BookingPreview = ({
     try {
       const checkout = await startCheckout({ bookingId: booking._id }).unwrap();
       if (checkout.data.alreadyPaid) {
-        Alert.alert('Payment complete', 'This booking is already paid.');
+        showGlobalAlert('Payment complete', 'This booking is already paid.');
         return;
       }
       if (!checkout.data.url) {
@@ -605,7 +585,7 @@ export const BookingPreview = ({
   const payWithWalletBalance = async () => {
     try {
       await payWithWallet({ bookingId: booking._id }).unwrap();
-      Alert.alert('Payment complete', 'The booking was paid from your wallet.');
+      showGlobalAlert('Payment complete', 'The booking was paid from your wallet.');
     } catch (error) {
       showGlobalError(
         (error as { data?: { message?: string } })?.data?.message ||
@@ -653,7 +633,7 @@ export const BookingPreview = ({
   ) => {
     try {
       await respondToScheduleOffer({id: booking._id, decision}).unwrap();
-      Alert.alert(
+      showGlobalAlert(
         decision === 'accept' ? 'New time confirmed' : 'Offer declined',
         decision === 'accept'
           ? 'Your booking has been updated to the approved time.'
@@ -1596,16 +1576,23 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     color: colors.primary,
   },
-  advertisementImage: {width: '100%', height: 180, borderRadius: 12},
+  advertisementImage: {width: '100%', height: 180, borderRadius: 8},
   advertisementTitle: {fontSize: 18, fontWeight: '800', color: colors.ink},
-  advertisementDescription: {fontSize: 13, lineHeight: 20, color: colors.muted},
+  advertisementDescription: {fontSize: 14, lineHeight: 20, color: colors.muted},
   hero: {
     position: 'relative',
     overflow: 'hidden',
     gap: 8,
     padding: 20,
-    borderRadius: 20,
-    backgroundColor: colors.primaryDark,
+    borderRadius: 8,
+  },
+  washMotif: {
+    position: 'absolute',
+    top: 36,
+    right: 16,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 4,
   },
   heroDecoration: {
     position: 'absolute',
@@ -1613,7 +1600,7 @@ const styles = StyleSheet.create({
     right: -44,
     width: 188,
     height: 188,
-    borderRadius: 88,
+    borderRadius: 8,
     backgroundColor: 'rgba(255,255,255,0.07)',
   },
   heroEyebrow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -1638,7 +1625,7 @@ const styles = StyleSheet.create({
     gap: 10,
     marginTop: 6,
     paddingHorizontal: 16,
-    borderRadius: 16,
+    borderRadius: 8,
     backgroundColor: colors.white,
   },
   bookButtonText: {
@@ -1656,7 +1643,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 16,
+    borderRadius: 8,
     backgroundColor: colors.white,
   },
   assetsButtonPressed: { opacity: 0.8 },
@@ -1665,7 +1652,7 @@ const styles = StyleSheet.create({
     height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   assetsCopy: { flex: 1, gap: 4 },
@@ -1689,7 +1676,7 @@ const styles = StyleSheet.create({
     minHeight: 88,
     justifyContent: 'space-between',
     padding: 10,
-    borderRadius: 16,
+    borderRadius: 8,
   },
   statTileTop: {
     flexDirection: 'row',
@@ -1701,7 +1688,7 @@ const styles = StyleSheet.create({
     height: 30,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
   },
   statNumber: { fontSize: 20, fontWeight: '900', color: colors.ink },
   statLabel: { fontSize: 12, fontWeight: '600', color: colors.muted },
@@ -1715,20 +1702,20 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 18, fontWeight: '800', color: colors.ink },
   viewAllButton: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   link: { fontSize: 14, fontWeight: '700', color: colors.primary },
-  emptyCard: { alignItems: 'flex-start', borderRadius: 12 },
+  emptyCard: { alignItems: 'flex-start', borderRadius: 8 },
   emptyIcon: {
     width: 42,
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   bookingPreview: {
     gap: 0,
     overflow: 'hidden',
     padding: 0,
-    borderRadius: 18,
+    borderRadius: 8,
     borderColor: colors.border,
   },
   bookingSummary: {gap: 14, padding: 16},
@@ -1738,7 +1725,7 @@ const styles = StyleSheet.create({
     height: 46,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 16,
+    borderRadius: 8,
     backgroundColor: colors.primarySoft,
   },
   bookingServiceCopy: { flex: 1, minWidth: 0, gap: 4 },
@@ -1750,7 +1737,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: '#FFF1CC',
     color: '#8A4B08',
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: '800',
   },
   bookingCar: { fontSize: 12, color: colors.muted },
@@ -1759,16 +1746,16 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 1000,
+    borderRadius: 8,
   },
-  statusBadgeComplete: { backgroundColor: '#E8F5EE' },
-  statusBadgeCancelled: { backgroundColor: '#FDECEA' },
-  statusBadgeActive: { backgroundColor: '#EAF0FF' },
+  statusBadgeComplete: { backgroundColor: colors.successSoft },
+  statusBadgeCancelled: { backgroundColor: colors.dangerSoft },
+  statusBadgeActive: { backgroundColor: colors.infoSoft },
   statusBadgeUpcoming: { backgroundColor: colors.paleBlue },
   statusBadgeText: { fontSize: 10, fontWeight: '800', textAlign: 'center' },
   statusTextComplete: { color: colors.success },
   statusTextCancelled: { color: colors.danger },
-  statusTextActive: { color: '#526BC4' },
+  statusTextActive: { color: colors.info },
   statusTextUpcoming: { color: colors.primaryDark },
   bookingMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   bookingMetaIcon: {
@@ -1776,7 +1763,7 @@ const styles = StyleSheet.create({
     height: 30,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: colors.primarySoft,
   },
   bookingMetaCopy: { flex: 1, minWidth: 0, gap: 2 },
@@ -1822,7 +1809,7 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: '#F1F6F7',
     fontSize: 10,
     fontWeight: '800',
@@ -1842,8 +1829,8 @@ const styles = StyleSheet.create({
   rescheduleSheet: {
     maxHeight: '92%',
     overflow: 'hidden',
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
+    borderTopLeftRadius: 8,
+    borderTopRightRadius: 8,
     backgroundColor: colors.white,
     paddingTop: 8,
   },
@@ -1888,7 +1875,7 @@ const styles = StyleSheet.create({
     padding: 14,
     borderWidth: 1,
     borderColor: colors.borderStrong,
-    borderRadius: 16,
+    borderRadius: 8,
     backgroundColor: colors.primarySoft,
   },
   rescheduleDateCardPressed: { opacity: 0.8 },
@@ -1897,7 +1884,7 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 8,
     backgroundColor: colors.white,
   },
   rescheduleDateCopy: { flex: 1, gap: 6 },
@@ -1928,7 +1915,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 8,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: '#E8F4F4',
   },
   rescheduleSlotCountText: {
@@ -1940,7 +1927,7 @@ const styles = StyleSheet.create({
     padding: 12,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 14,
+    borderRadius: 8,
     backgroundColor: colors.surface,
   },
   closeButton: {
@@ -1948,7 +1935,7 @@ const styles = StyleSheet.create({
     height: 34,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.canvas,
   },
   slotList: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
@@ -1961,7 +1948,7 @@ const styles = StyleSheet.create({
     padding: 10,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 14,
+    borderRadius: 8,
     backgroundColor: colors.white,
   },
   rescheduleSlotSelected: {
@@ -1974,7 +1961,7 @@ const styles = StyleSheet.create({
     height: 30,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: colors.surface,
   },
   rescheduleSlotIconSelected: { backgroundColor: '#DFF1EF' },
@@ -1988,7 +1975,7 @@ const styles = StyleSheet.create({
     padding: 18,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 16,
+    borderRadius: 8,
     backgroundColor: colors.surface,
   },
   rescheduleEmptyIcon: {
@@ -1997,7 +1984,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 2,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.white,
   },
   rescheduleEmptyTitle: { fontSize: 14, fontWeight: '800', color: colors.ink },
@@ -2019,12 +2006,12 @@ const styles = StyleSheet.create({
   carImage: {
     width: '100%',
     height: 150,
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: colors.canvas,
     marginBottom: 8,
   },
   photoItem: { flex: 1, gap: 4 },
-  photo: { width: '100%', height: 110, borderRadius: 12 },
+  photo: { width: '100%', height: 110, borderRadius: 8 },
   photoPlaceholder: {
     height: 110,
     textAlign: 'center',
@@ -2043,7 +2030,7 @@ const styles = StyleSheet.create({
     padding: 14,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 16,
+    borderRadius: 8,
     backgroundColor: colors.surfaceMuted,
   },
   reviewStars: { fontSize: 24, letterSpacing: 2, color: colors.primary },
@@ -2071,7 +2058,7 @@ const styles = StyleSheet.create({
     padding: 16,
     borderWidth: 1,
     borderColor: colors.borderStrong,
-    borderRadius: 18,
+    borderRadius: 8,
     backgroundColor: colors.primarySoft,
   },
   bookingDetailHeroHeader: {
@@ -2084,7 +2071,7 @@ const styles = StyleSheet.create({
     height: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 16,
+    borderRadius: 8,
     backgroundColor: colors.white,
   },
   bookingDetailHeroCopy: { flex: 1, minWidth: 0, gap: 4 },
@@ -2106,7 +2093,7 @@ const styles = StyleSheet.create({
     padding: 16,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 16,
+    borderRadius: 8,
     backgroundColor: colors.surfaceMuted,
   },
   bookingSectionHeading: {
@@ -2115,7 +2102,7 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 10,
     paddingVertical: 10,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.primarySoft,
   },
   bookingDetailActions: {
@@ -2129,14 +2116,14 @@ const styles = StyleSheet.create({
   vehicleDetailImage: {
     width: '100%',
     height: 150,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.canvas,
   },
   workerIdentity: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   workerAvatar: {
     width: 48,
     height: 48,
-    borderRadius: 16,
+    borderRadius: 8,
     backgroundColor: colors.canvas,
   },
   workerAvatarPlaceholder: {
@@ -2150,14 +2137,14 @@ const styles = StyleSheet.create({
     padding: 12,
     borderWidth: 1,
     borderColor: '#E1E9EE',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.white,
   },
   timelineTitle: { fontSize: 12, fontWeight: '800', color: colors.ink },
   datePicker: {
     backgroundColor: colors.white,
     padding: 18,
-    borderRadius: 12,
+    borderRadius: 8,
     gap: 12,
   },
 });

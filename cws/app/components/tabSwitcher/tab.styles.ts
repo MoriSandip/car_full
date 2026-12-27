@@ -19,7 +19,7 @@ export const createStyles = () =>
       justifyContent: 'space-between',
       borderWidth: 1,
       borderColor: colors.btnBorder,
-      borderRadius: scale(30),
+      borderRadius: Math.min(scale(30), 8),
     },
     filterTypeText: {
       fontSize: FontSize.FONT_16Px,
@@ -28,7 +28,7 @@ export const createStyles = () =>
     tab: {
       paddingHorizontal: scale(20),
       paddingVertical: scale(12),
-      borderRadius: scale(30),
+      borderRadius: Math.min(scale(30), 8),
     },
     activeTab: {
       backgroundColor: colors.black,

@@ -5,7 +5,7 @@ import {colors} from '../theme/colors';
 
 export const UI_Constants = {
   paddingH: scale(10),
-  borderRadius: scale(8),
+  borderRadius: Math.min(scale(8), 8),
   HeaderIconSize: scale(26),
 };
 const styles = StyleSheet.create({

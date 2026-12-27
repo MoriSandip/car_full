@@ -9,7 +9,7 @@ export const createStyles = () =>
     container: {
       borderWidth: 1,
       borderColor: colors.border,
-      borderRadius: scale(10),
+      borderRadius: Math.min(scale(10), 8),
       backgroundColor: colors.white,
       paddingVertical: scale(2),
       marginTop: scale(12),
@@ -31,7 +31,7 @@ export const createStyles = () =>
     bottomSheet: {
       backgroundColor: colors.white,
       flex: 0.35,
-      borderRadius: scale(12),
+      borderRadius: Math.min(scale(12), 8),
       paddingTop: scale(12),
     },
     itemContainer: {

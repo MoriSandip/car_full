@@ -37,7 +37,12 @@ import {
 import { useAppSelector } from '../../store/hooks';
 import { logout } from '../../store/store';
 import { useGetMyCompanyFeaturesQuery } from '../../store/company.api';
-import { useGetFreeTrialStatusQuery } from '../../store/customer.api';
+import {
+  type FreeTrialSocietyOption,
+  useGetCustomerPromotionsQuery,
+  useGetFreeTrialOptionsQuery,
+  useGetFreeTrialStatusQuery,
+} from '../../store/customer.api';
 import {
   isCompanyRouteEnabled,
   routeCompanyFeatures,
@@ -215,6 +220,19 @@ type GlobalErrorRequest = {
 };
 
 const GLOBAL_ERROR_EVENT = 'carwash:global-error';
+const GLOBAL_ALERT_EVENT = 'carwash:global-alert';
+
+type GlobalAlertButton = {
+  text: string;
+  onPress?: () => void;
+  style?: 'default' | 'cancel' | 'destructive';
+};
+
+type GlobalAlertRequest = {
+  title: string;
+  message?: string;
+  buttons: GlobalAlertButton[];
+};
 
 export const showGlobalError = (messages: string | string[]) => {
   const normalized = (Array.isArray(messages) ? messages : [messages])
@@ -223,6 +241,18 @@ export const showGlobalError = (messages: string | string[]) => {
   if (normalized.length) {
     DeviceEventEmitter.emit(GLOBAL_ERROR_EVENT, {messages: normalized});
   }
+};
+
+export const showGlobalAlert = (
+  title: string,
+  message?: string,
+  buttons?: GlobalAlertButton[],
+) => {
+  DeviceEventEmitter.emit(GLOBAL_ALERT_EVENT, {
+    title,
+    message,
+    buttons: buttons?.length ? buttons : [{text: 'OK'}],
+  } satisfies GlobalAlertRequest);
 };
 
 export const ErrorBottomSheet = ({
@@ -255,6 +285,7 @@ export const ErrorBottomSheet = ({
 };
 
 export const GlobalErrorBottomSheet = () => {
+  const {palette: themePalette} = useMobileSettings();
   const [errors, setErrors] = React.useState<string[]>([]);
   const closeCallbacks = React.useRef(new Set<() => void>());
 
@@ -287,15 +318,49 @@ export const GlobalErrorBottomSheet = () => {
       setVisible={visible => {
         if (!visible) close();
       }}>
-      <View style={styles.errorSheet}>
+      <View
+        style={[
+          styles.errorSheet,
+          {backgroundColor: themePalette.surface},
+        ]}
+      >
         <View style={styles.sheetHandleContainer}>
-          <View style={styles.sheetHandle} />
+          <View
+            style={[
+              styles.sheetHandle,
+              {backgroundColor: themePalette.borderStrong},
+            ]}
+          />
         </View>
-        <Text style={styles.errorSheetTitle}>Please fix these errors</Text>
+        <Text
+          style={[
+            styles.errorSheetTitle,
+            {color: themePalette.danger},
+          ]}
+        >
+          Please fix these errors
+        </Text>
         {errors.map((error, index) => (
-          <View key={`${error}-${index}`} style={styles.errorSheetRow}>
-            <Feather name="alert-circle" size={16} color="#B42318" />
-            <Text style={styles.errorSheetText}>{error}</Text>
+          <View
+            key={`${error}-${index}`}
+            style={[
+              styles.errorSheetRow,
+              {backgroundColor: themePalette.dangerSoft},
+            ]}
+          >
+            <Feather
+              name="alert-circle"
+              size={16}
+              color={themePalette.danger}
+            />
+            <Text
+              style={[
+                styles.errorSheetText,
+                {color: themePalette.danger},
+              ]}
+            >
+              {error}
+            </Text>
           </View>
         ))}
         <ActionButton title="Close" onPress={close} variant="secondary" />
@@ -375,6 +440,9 @@ export const NoDataState = ({
 
 export const NoInternetState = () => {
   const { palette: themePalette, t } = useMobileSettings();
+  const actionColor = themePalette.isDark
+    ? themePalette.primaryDark
+    : themePalette.primary;
   return (
     <View style={styles.stateContainer}>
       <View
@@ -394,10 +462,19 @@ export const NoInternetState = () => {
         activeOpacity={0.82}
         style={[
           styles.stateAction,
-          styles.actionButtonBlack,
+          {backgroundColor: actionColor},
         ]}
       >
-        <Text style={[styles.stateActionText, styles.actionButtonTextWhite]}>
+        <Text
+          style={[
+            styles.stateActionText,
+            {
+              color: themePalette.isDark
+                ? themePalette.canvas
+                : themePalette.white,
+            },
+          ]}
+        >
           {t('retry')}
         </Text>
       </TouchableOpacity>
@@ -420,19 +497,18 @@ const customerDrawerItems: DrawerItem[] = [
   },
   {label: 'Cleaning status', route: 'CustomerStatus', icon: 'activity'},
   {label: 'Memberships', route: 'CustomerMemberships', icon: 'award'},
+  {label: 'Offers & Ads', route: 'CustomerOffers', icon: 'tag'},
   {
     label: 'Payment history',
     route: 'CustomerTransactions',
     icon: 'credit-card',
   },
   {label: 'My wallet', route: 'CustomerWallet', icon: 'dollar-sign'},
-  {label: 'Company', route: 'CustomerCompany', icon: 'briefcase'},
   {
     label: 'Complaints & Support',
     route: 'CustomerSupport',
     icon: 'life-buoy',
   },
-  {label: 'Notifications', route: 'NotificationScreen', icon: 'bell'},
 ];
 
 const workerDrawerItems: DrawerItem[] = [
@@ -454,9 +530,22 @@ const workerDrawerItems: DrawerItem[] = [
     icon: 'pause-circle',
   },
   {label: 'Payslips', route: 'WorkerPayslips', icon: 'file-text'},
-  {label: 'Company', route: 'WorkerCompany', icon: 'briefcase'},
-  {label: 'Notifications', route: 'NotificationScreen', icon: 'bell'},
 ];
+
+export const hasAvailableIntroductoryTrial = (
+  societies:
+    | Array<{
+        trialAvailable: boolean;
+        cars: Array<Pick<FreeTrialSocietyOption['cars'][number], 'eligible'>>;
+      }>
+    | undefined,
+) =>
+  Boolean(
+    societies?.some(
+      society =>
+        society.trialAvailable && society.cars.some(car => car.eligible),
+    ),
+  );
 
 type DrawerItem = {
   label: string;
@@ -512,6 +601,7 @@ const screenTitles: Record<string, string> = {
   CustomerSupport: 'Complaints & Support',
   CustomerStatus: 'Cleaning status',
   CustomerMemberships: 'Memberships',
+  CustomerOffers: 'Offers & Ads',
   CustomerSociety: 'Society',
   CustomerFlat: 'Flat',
   CustomerCar: 'Car',
@@ -536,12 +626,35 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
   const {
     data: trialStatusResponse,
     isLoading: isLoadingTrialStatus,
+    isError: isTrialStatusError,
   } = useGetFreeTrialStatusQuery(undefined, {
     skip: user?.role !== 'CUSTOMER',
     pollingInterval: 30_000,
     refetchOnMountOrArgChange: true,
   });
+  const {
+    data: trialOptionsResponse,
+    isLoading: isLoadingTrialOptions,
+    isError: isTrialOptionsError,
+  } = useGetFreeTrialOptionsQuery(undefined, {
+    skip: user?.role !== 'CUSTOMER',
+    refetchOnMountOrArgChange: true,
+  });
   const trialUsed = trialStatusResponse?.data.trialUsed === true;
+  const hasAvailableTrial =
+    !isLoadingTrialStatus &&
+    !isTrialStatusError &&
+    !trialUsed &&
+    !isLoadingTrialOptions &&
+    !isTrialOptionsError &&
+    hasAvailableIntroductoryTrial(trialOptionsResponse?.data);
+  const {
+    data: promotionsResponse,
+    isLoading: isLoadingPromotions,
+  } = useGetCustomerPromotionsQuery(undefined, {
+    skip: user?.role !== 'CUSTOMER',
+  });
+  const hasActivePromotions = (promotionsResponse?.data?.length ?? 0) > 0;
   const { palette: themePalette, language } = useMobileSettings();
   const reduceMotion = useReducedMotion();
   const {width: windowWidth} = useWindowDimensions();
@@ -566,9 +679,12 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
   const drawerMenuConfig = getDrawerMenuConfig(user?.role);
   const allDrawerItems = drawerMenuConfig.items;
   const drawerItems = allDrawerItems.filter(item => {
+    if (item.route === 'CustomerTrialBooking' && !hasAvailableTrial) {
+      return false;
+    }
     if (
-      item.route === 'CustomerTrialBooking' &&
-      (isLoadingTrialStatus || trialUsed)
+      item.route === 'CustomerOffers' &&
+      (isLoadingPromotions || !hasActivePromotions)
     ) {
       return false;
     }
@@ -611,6 +727,7 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
       | 'CustomerScheduleRequests'
       | 'CustomerStatus'
       | 'CustomerMemberships'
+      | 'CustomerOffers'
       | 'CustomerSociety'
       | 'CustomerFlat'
       | 'CustomerCar'
@@ -753,6 +870,9 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
         break;
       case 'CustomerMemberships':
         resetCustomerStack('CustomerMemberships');
+        break;
+      case 'CustomerOffers':
+        resetCustomerStack('CustomerOffers');
         break;
       case 'CustomerSociety':
         resetCustomerStack('CustomerSociety');
@@ -1694,6 +1814,15 @@ export const ActionButton = ({
   const reduceMotion = useReducedMotion();
   const action = useLoadingPress(onPress, loading, disabled);
   const scale = React.useRef(new Animated.Value(1)).current;
+  const buttonTextColor =
+    variant === 'secondary'
+      ? themePalette.ink
+      : themePalette.isDark
+      ? themePalette.canvas
+      : themePalette.white;
+  const primaryButtonColor = themePalette.isDark
+    ? themePalette.primaryDark
+    : themePalette.primary;
   React.useEffect(() => () => scale.stopAnimation(), [scale]);
   const animateScale = (toValue: number) => {
     if (reduceMotion) {
@@ -1721,7 +1850,10 @@ export const ActionButton = ({
     onPressOut={() => animateScale(1)}
     style={[
       styles.button,
-      { backgroundColor: themePalette.primary },
+      {
+        backgroundColor: primaryButtonColor,
+        borderColor: primaryButtonColor,
+      },
       variant === 'secondary' && [
         styles.buttonSecondary,
         {
@@ -1731,27 +1863,114 @@ export const ActionButton = ({
       ],
       variant === 'danger' && [
         styles.buttonDanger,
-        { backgroundColor: themePalette.danger },
+        {
+          borderColor: themePalette.danger,
+          backgroundColor: themePalette.danger,
+        },
       ],
       action.isDisabled && styles.buttonDisabled,
       {transform: [{scale}]},
       style,
-      styles.actionButtonBlack,
     ]}
   >
     {action.isLoading ? (
       <View style={styles.actionLoadingContent}>
-        <MotionAwareActivityIndicator color={themePalette.white} />
-        <Text style={[styles.buttonText, styles.actionButtonTextWhite]}>
+        <MotionAwareActivityIndicator color={buttonTextColor} />
+        <Text style={[styles.buttonText, {color: buttonTextColor}]}>
           {translateText(language, title)}
         </Text>
       </View>
     ) : (
-      <Text style={[styles.buttonText, styles.actionButtonTextWhite]}>
+      <Text style={[styles.buttonText, {color: buttonTextColor}]}>
         {translateText(language, title)}
       </Text>
     )}
   </AnimatedTouchableOpacity>
+  );
+};
+
+export const GlobalAlertBottomSheet = () => {
+  const {palette: themePalette} = useMobileSettings();
+  const [alert, setAlert] = React.useState<GlobalAlertRequest | null>(null);
+
+  React.useEffect(() => {
+    const subscription = DeviceEventEmitter.addListener(
+      GLOBAL_ALERT_EVENT,
+      (request: GlobalAlertRequest) => setAlert(request),
+    );
+    return () => subscription.remove();
+  }, []);
+
+  return (
+    <BottomSheet
+      visible={Boolean(alert)}
+      setVisible={visible => {
+        if (!visible) setAlert(null);
+      }}
+    >
+      <>
+        {alert ? (
+          <View
+              style={[
+                styles.alertSheet,
+                {backgroundColor: themePalette.surface},
+              ]}
+          >
+              <View style={styles.alertSheetHeader}>
+                <View
+                  style={[
+                    styles.alertSheetIcon,
+                    {backgroundColor: themePalette.primarySoft},
+                  ]}
+                >
+                  <Feather
+                    name={
+                      alert.buttons.some(button => button.style === 'destructive')
+                        ? 'alert-triangle'
+                        : 'info'
+                    }
+                    size={22}
+                    color={
+                      alert.buttons.some(button => button.style === 'destructive')
+                        ? themePalette.danger
+                        : themePalette.primary
+                    }
+                  />
+                </View>
+                <Text style={[styles.alertSheetTitle, {color: themePalette.ink}]}>
+                  {alert.title}
+                </Text>
+            </View>
+              {alert.message ? (
+                <Text
+                  style={[styles.alertSheetMessage, {color: themePalette.muted}]}
+                >
+                  {alert.message}
+                </Text>
+              ) : null}
+              <View style={styles.alertSheetActions}>
+                {alert.buttons.map((button, index) => (
+                  <ActionButton
+                    key={`${button.text}-${index}`}
+                    title={button.text}
+                    variant={
+                      button.style === 'cancel'
+                        ? 'secondary'
+                        : button.style === 'destructive'
+                        ? 'danger'
+                        : 'primary'
+                    }
+                    onPress={() => {
+                      setAlert(null);
+                      button.onPress?.();
+                    }}
+                  />
+                ))}
+              </View>
+          </View>
+        ) : null}
+      </>
+    </BottomSheet>
   );
 };
 
@@ -2161,6 +2380,8 @@ export const InfoMessage = ({
     variant === 'success'
       ? themePalette.success
       : themePalette.primaryDark;
+  const iconName =
+    variant === 'success' ? 'check-circle' : 'droplet';
   return (
   <Animated.View
     accessibilityRole="text"
@@ -2181,6 +2402,12 @@ export const InfoMessage = ({
       },
     ]}
   >
+    <Feather
+      accessible={false}
+      name={iconName}
+      size={16}
+      color={textColor}
+    />
     <Text
       style={[
         styles.messageText,
@@ -2410,6 +2637,7 @@ export const Card = ({
         styles.card,
         style,
         styles.cardSurface,
+        theme.isDark && styles.cardSurfaceDark,
         {
           backgroundColor: theme.surface,
           borderColor: theme.border,
@@ -2765,20 +2993,19 @@ const styles = StyleSheet.create({
     left: 0,
     height: 52,
     borderWidth: 2,
-    borderRadius: 14,
+    borderRadius: 8,
   },
   multilineFocusRing: { height: 88 },
   multiline: { minHeight: 88, paddingTop: 12, textAlignVertical: 'top' },
   button: {
-    minHeight: 48,
-    borderRadius: radius.sm,
-    backgroundColor: '#000000',
+    minHeight: 52,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    backgroundColor: palette.primary,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.lg,
   },
-  actionButtonBlack: {backgroundColor: '#000000'},
-  actionButtonTextWhite: {color: '#FFFFFF'},
   buttonSecondary: {
     backgroundColor: palette.surface,
     borderWidth: 1,
@@ -2794,12 +3021,20 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   message: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
     padding: 10,
     borderRadius: radius.md,
     backgroundColor: palette.paleBlue,
   },
   messageSuccess: { backgroundColor: '#E8F5EE' },
-  messageText: { color: palette.primaryDark, fontSize: 14, lineHeight: 18 },
+  messageText: {
+    flex: 1,
+    color: palette.primaryDark,
+    fontSize: 14,
+    lineHeight: 20,
+  },
   messageSuccessText: { color: palette.success },
   loading: {
     minHeight: 52,
@@ -2834,7 +3069,7 @@ const styles = StyleSheet.create({
   skeletonAvatar: {
     width: 38,
     height: 38,
-    borderRadius: 14,
+    borderRadius: 8,
   },
   skeletonCopy: { flex: 1, gap: 8 },
   skeletonCardShimmer: {
@@ -2852,10 +3087,10 @@ const styles = StyleSheet.create({
     left: -90,
     width: 70,
     opacity: 0.72,
-    borderRadius: 40,
+    borderRadius: 8,
   },
   skeletonStats: { flexDirection: 'row', gap: 8 },
-  skeletonStat: { flex: 1, height: 82, borderRadius: 16 },
+  skeletonStat: { flex: 1, height: 82, borderRadius: 8 },
   skeletonLine: {
     width: '88%',
     height: 12,
@@ -2866,14 +3101,20 @@ const styles = StyleSheet.create({
   muted: { color: palette.muted, fontSize: 14 },
   card: {
     backgroundColor: palette.surface,
-    padding: spacing.xs,
-    gap: 10,
+    padding: spacing.md,
+    gap: spacing.md,
   },
   cardSurface: {
-    borderRadius: radius.sm,
+    borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: palette.border,
+    shadowColor: palette.secondary,
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    shadowOffset: {width: 0, height: 4},
+    elevation: 1,
   },
+  cardSurfaceDark: {shadowColor: '#000000'},
   listItemTouchableOpacity: {
     borderRadius: radius.lg,
     overflow: 'hidden',
@@ -2922,8 +3163,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
     paddingBottom: 28,
-    borderTopLeftRadius: radius.md,
-    borderTopRightRadius: radius.md,
+    borderTopLeftRadius: radius.lg,
+    borderTopRightRadius: radius.lg,
     backgroundColor: palette.white,
   },
   sheetHandleContainer: {
@@ -2949,7 +3190,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: '#FEF2F2',
     padding: 10,
   },
@@ -2958,13 +3199,42 @@ const styles = StyleSheet.create({
     color: '#7F1D1D',
     lineHeight: 20,
   },
+  alertSheet: {
+    gap: 16,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 24,
+  },
+  alertSheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  alertSheetIcon: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.md,
+  },
+  alertSheetTitle: {
+    flex: 1,
+    fontSize: 20,
+    lineHeight: 24,
+    fontWeight: '800',
+  },
+  alertSheetMessage: {
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  alertSheetActions: {gap: 10},
   segmentedTabs: {
     width: '100%',
     flexDirection: 'row',
     maxHeight: 48,
     gap: 6,
     padding: 4,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: '#EDF2F5',
   },
   segmentedTabsContent: {
@@ -2974,7 +3244,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     minHeight: 38,
-    borderRadius: 10,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
@@ -3004,7 +3274,7 @@ const styles = StyleSheet.create({
     height: 38,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 8,
   },
   detailsSheetTitle: {
     flex: 1,
@@ -3018,7 +3288,7 @@ const styles = StyleSheet.create({
     height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: palette.canvas,
   },
   detailsSheetCloseDark: { backgroundColor: '#F4F7FA' },
@@ -3030,8 +3300,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingTop: 10,
     paddingBottom: 24,
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
+    borderTopLeftRadius: radius.lg,
+    borderTopRightRadius: radius.lg,
     backgroundColor: palette.white,
   },
   filterGroupsScroll: {
@@ -3045,7 +3315,7 @@ const styles = StyleSheet.create({
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: palette.paleBlue,
   },
   filterSheetTitleGroup: { flex: 1, gap: 4 },
@@ -3056,7 +3326,7 @@ const styles = StyleSheet.create({
     height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: palette.canvas,
   },
   filterGroup: { gap: 8 },
@@ -3126,7 +3396,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     borderWidth: 2,
-    borderRadius: 12,
+    borderRadius: 8,
   },
   searchFieldInput: {
     flex: 1,
@@ -3170,7 +3440,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderRadius: 16,
+    borderRadius: 8,
   },
   iconActionButtonDisabled: {opacity: 0.48},
   inputContainerV2: {

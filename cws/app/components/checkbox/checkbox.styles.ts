@@ -7,7 +7,7 @@ export const createStyles = () =>
     container: {
       backgroundColor: colors.checkBoxBg,
       alignSelf: 'flex-start',
-      borderRadius: scale(4),
+      borderRadius: Math.min(scale(4), 8),
       height: scale(22),
       width: scale(22),
       alignItems: 'center',

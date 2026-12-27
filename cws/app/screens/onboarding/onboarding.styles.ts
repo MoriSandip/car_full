@@ -21,7 +21,7 @@ export const createStyles = () =>
       padding: scale(12),
       alignSelf: 'flex-start',
       marginTop: scale(32),
-      borderRadius: 100,
+      borderRadius: 8,
     },
     carLogo: {
       height: scale(36),

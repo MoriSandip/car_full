@@ -60,6 +60,7 @@ import OnboardingScreen from '../screens/mobile/onboarding.screen';
 import ApiRequestUi from '../components/mobile/api-request-ui';
 import PaymentReturnHandler from '../components/mobile/payment-return-handler';
 import {
+  GlobalAlertBottomSheet,
   GlobalErrorBottomSheet,
   InfoMessage,
   MobileDrawerProvider,
@@ -69,7 +70,6 @@ import MobileErrorBoundary from '../components/mobile/error-boundary';
 import {activityApi} from '../store/activity.api';
 import {useGetMyCompanyFeaturesQuery} from '../store/company.api';
 import type {CompanyFeatures} from '../store/company.api';
-import {useGetCustomerPromotionsQuery} from '../store/customer.api';
 import NotificationScreen from '../screens/notification/notification.screen';
 import {subscribeToPushTaps} from '../notifications/push-notifications';
 import {getNotificationRoute} from '../notifications/navigation';
@@ -151,12 +151,6 @@ const ProfileTabIcon = (props: {color: string; size: number; focused: boolean}) 
 const ScheduleTabIcon = (props: {color: string; size: number; focused: boolean}) => (
   <AnimatedTabIcon name="calendar" {...props} />
 );
-const MembershipTabIcon = (props: {color: string; size: number; focused: boolean}) => (
-  <AnimatedTabIcon name="award" {...props} />
-);
-const OffersTabIcon = (props: {color: string; size: number; focused: boolean}) => (
-  <AnimatedTabIcon name="tag" {...props} />
-);
 const ClockTabIcon = (props: {color: string; size: number; focused: boolean}) => (
   <AnimatedTabIcon name="clock" {...props} />
 );
@@ -193,8 +187,6 @@ const trackMobileRoute = (
 const CustomerTabs = ({features}: {features: CompanyFeatures}) => {
   const {palette} = useMobileSettings();
   const insets = useSafeAreaInsets();
-  const promotionsQuery = useGetCustomerPromotionsQuery();
-  const hasActivePromotions = (promotionsQuery.data?.data?.length ?? 0) > 0;
   const tabBarHeight = 72 + insets.bottom;
   const tabBarBottom = 12;
   return (
@@ -229,17 +221,6 @@ const CustomerTabs = ({features}: {features: CompanyFeatures}) => {
           title: 'Home',
           tabBarLabel: 'Home',
           tabBarIcon: HomeTabIcon,
-        }}
-      />
-    )}
-    {hasActivePromotions && (
-      <Tab.Screen
-        name="CustomerOffers"
-        component={CustomerOffersScreen}
-        options={{
-          title: 'Offers & Ads',
-          tabBarLabel: 'Offers',
-          tabBarIcon: OffersTabIcon,
         }}
       />
     )}
@@ -322,17 +303,6 @@ const WorkerTabs = ({features}: {features: CompanyFeatures}) => {
         }}
       />
     )}
-    {features.workers && features.bookings && features.memberships && (
-      <Tab.Screen
-        name="WorkerMemberships"
-        component={WorkerMembershipsScreen}
-        options={{
-          title: 'Active memberships',
-          tabBarLabel: 'Memberships',
-          tabBarIcon: MembershipTabIcon,
-        }}
-      />
-    )}
     {features.workers && (
       <Tab.Screen
         name="WorkerAttendance"
@@ -371,6 +341,10 @@ const CustomerFlow = ({features}: {features: CompanyFeatures}) => {
     <Stack.Screen
       name="CustomerMain"
       children={() => <CustomerTabs features={features} />}
+    />
+    <Stack.Screen
+      name="CustomerOffers"
+      component={CustomerOffersScreen}
     />
     {features.payments && (
       <Stack.Screen
@@ -467,6 +441,12 @@ const WorkerFlow = ({features}: {features: CompanyFeatures}) => {
       <Stack.Screen
         name="WorkerPayslips"
         component={WorkerPayslipsScreen}
+      />
+    )}
+    {features.workers && features.memberships && (
+      <Stack.Screen
+        name="WorkerMemberships"
+        component={WorkerMembershipsScreen}
       />
     )}
     <Stack.Screen name="NotificationScreen" component={NotificationScreen} />
@@ -640,6 +620,7 @@ const AppShell = () => {
       <StatusBar
         barStyle={themeMode === 'dark' ? 'light-content' : 'dark-content'}
       />
+      <GlobalAlertBottomSheet />
       <GlobalErrorBottomSheet />
       <NavigationContainer
         onReady={() => {
@@ -675,7 +656,7 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     backgroundColor: colors.white,
     borderTopWidth: 0,
-    borderRadius: 16,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: '#DEE8E3',
   },

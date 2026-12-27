@@ -18,6 +18,11 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 
 jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
+jest.mock('@react-native-community/netinfo', () => ({
+  __esModule: true,
+  default: {refresh: jest.fn()},
+  useNetInfo: () => ({isConnected: true}),
+}));
 
 jest.mock('../app/store/hooks', () => ({
   useAppSelector: jest.fn(),
@@ -42,6 +47,9 @@ jest.mock('../app/theme/mobile-theme', () => ({
     border: '#DDE7E3',
     borderStrong: '#CFE0D7',
   }),
+}));
+jest.mock('../app/components/mobile/ui', () => ({
+  showGlobalError: jest.fn(),
 }));
 
 const mockNavigation = {

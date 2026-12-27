@@ -1,5 +1,5 @@
 import React, {useMemo, useState} from 'react';
-import {Alert, ScrollView, StyleSheet} from 'react-native';
+import {ScrollView, StyleSheet} from 'react-native';
 import {StackScreenProps} from '@react-navigation/stack';
 
 import {
@@ -9,6 +9,7 @@ import {
   InfoMessage,
   Page,
   PageTitle,
+  showGlobalAlert,
   TextField,
 } from '../../components/mobile/ui';
 import {
@@ -129,7 +130,7 @@ const CustomerTrialBookingScreen = ({navigation}: Props) => {
         bookingDate,
         bookingTime,
       }).unwrap();
-      Alert.alert(
+      showGlobalAlert(
         'Trial requested',
         `The wash is free. The ₹${selectedSociety.travelFee ?? 0} travel fee is payable in cash after service.`,
         [{text: 'OK', onPress: () => navigation.goBack()}],
@@ -301,14 +302,14 @@ const styles = StyleSheet.create({
   content: {gap: 14, paddingBottom: 24},
   section: {gap: 10, padding: 14},
   heading: {fontSize: 16, fontWeight: '800', color: colors.ink},
-  subheading: {marginTop: 6, fontSize: 13, fontWeight: '700', color: colors.ink},
-  copy: {fontSize: 13, lineHeight: 18, color: colors.muted},
+  subheading: {marginTop: 6, fontSize: 14, fontWeight: '700', color: colors.ink},
+  copy: {fontSize: 14, lineHeight: 18, color: colors.muted},
   choice: {
     gap: 4,
     padding: 12,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.white,
   },
   selected: {
@@ -323,10 +324,10 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.white,
   },
-  error: {fontSize: 13, color: colors.danger},
+  error: {fontSize: 14, color: colors.danger},
 });
 
 export default CustomerTrialBookingScreen;

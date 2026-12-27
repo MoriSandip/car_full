@@ -17,7 +17,7 @@ export const createStyles = () =>
       height: scale(70),
       width: scale(70),
       borderWidth: 1,
-      borderRadius: scale(100),
+      borderRadius: Math.min(scale(100), 8),
       borderColor: colors.gray,
     },
     title: {
@@ -39,7 +39,7 @@ export const createStyles = () =>
       width: scale(22),
       alignItems: 'center',
       justifyContent: 'center',
-      borderRadius: scale(100),
+      borderRadius: Math.min(scale(100), 8),
       position: 'absolute',
       bottom: scale(60),
       right: scale(18),

@@ -23,8 +23,8 @@ export const createStyles = () =>
     showCaseCars: {
       backgroundColor: colors.white,
       flex: 1,
-      borderTopLeftRadius: scale(30),
-      borderTopRightRadius: scale(30),
+      borderTopLeftRadius: Math.min(scale(30), 8),
+      borderTopRightRadius: Math.min(scale(30), 8),
       marginTop: scale(24),
       paddingTop: scale(20),
     },
@@ -58,7 +58,7 @@ export const createStyles = () =>
       width: scale(14),
       alignItems: 'center',
       justifyContent: 'center',
-      borderRadius: 100,
+      borderRadius: 8,
     },
     textBold: {
       fontFamily: typography.semiBold,
@@ -87,8 +87,8 @@ export const createStyles = () =>
     filterView: {
       flex: 0.97,
       backgroundColor: colors.white,
-      borderTopRightRadius: scale(16),
-      borderTopLeftRadius: scale(16),
+      borderTopRightRadius: Math.min(scale(16), 8),
+      borderTopLeftRadius: Math.min(scale(16), 8),
     },
     header: {
       flexDirection: 'row',

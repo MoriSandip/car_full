@@ -25,7 +25,7 @@ export const createStyles = () =>
       justifyContent: 'center',
       height: scale(40),
       width: scale(40),
-      borderRadius: scale(100),
+      borderRadius: Math.min(scale(100), 8),
     },
     wh: {
       backgroundColor: colors.white,

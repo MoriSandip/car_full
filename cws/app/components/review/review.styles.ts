@@ -10,7 +10,7 @@ export const createStyles = () =>
       backgroundColor: colors.white,
       borderWidth: 1,
       borderColor: colors.border,
-      borderRadius: scale(10),
+      borderRadius: Math.min(scale(10), 8),
       paddingHorizontal: scale(12),
       paddingVertical: scale(12),
       width: scale(240),

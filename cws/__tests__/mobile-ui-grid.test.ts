@@ -108,8 +108,17 @@ describe('mobile UI dimension grid', () => {
             if (ts.isNumericLiteral(node.initializer)) {
               valueNode = node.initializer;
             } else if (ts.isCallExpression(node.initializer)) {
-              const argument = node.initializer.arguments[0];
-              if (
+              const isRadiusCap =
+                ts.isPropertyAccessExpression(node.initializer.expression) &&
+                ts.isIdentifier(node.initializer.expression.expression) &&
+                node.initializer.expression.expression.text === 'Math' &&
+                node.initializer.expression.name.text === 'min';
+              const argument = isRadiusCap
+                ? node.initializer.arguments[1]
+                : node.initializer.arguments[0];
+              if (isRadiusCap && argument && ts.isNumericLiteral(argument)) {
+                valueNode = argument;
+              } else if (
                 ts.isIdentifier(node.initializer.expression) &&
                 scalingFunctions.has(node.initializer.expression.text) &&
                 argument &&
@@ -121,7 +130,11 @@ describe('mobile UI dimension grid', () => {
 
             if (valueNode) {
               const value = Number(valueNode.text);
-              if (!isEvenGridValue(value, propertyName)) {
+              const isRadius = propertyName.toLowerCase().includes('radius');
+              if (
+                !isEvenGridValue(value, propertyName) ||
+                (isRadius && value > 8)
+              ) {
                 const location = parsed.getLineAndCharacterOfPosition(
                   valueNode.getStart(parsed),
                 );
@@ -176,10 +189,18 @@ describe('mobile UI dimension grid', () => {
             ['mobileSpacing', 'mobileRadius', 'mobileTypography'].includes(
               node.parent.parent.name.getText(parsed),
             );
+          const isMobileRadiusToken =
+            file.endsWith('mobile-theme.ts') &&
+            node.parent.parent &&
+            ts.isVariableDeclaration(node.parent.parent) &&
+            node.parent.parent.name.getText(parsed) === 'mobileRadius';
           if (isFontSizeToken || isMobileScaleToken) {
             if (ts.isNumericLiteral(node.initializer)) {
               const value = Number(node.initializer.text);
-              if (!isEvenGridValue(value, name)) {
+              if (
+                !isEvenGridValue(value, name) ||
+                (isMobileRadiusToken && value > 8)
+              ) {
                 violations.push(`${path.basename(file)} ${name}=${value}`);
               }
             } else if (ts.isCallExpression(node.initializer)) {

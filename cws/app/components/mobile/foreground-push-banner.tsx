@@ -60,7 +60,7 @@ const styles = StyleSheet.create({
     backgroundColor: mobileTheme.colors.surface,
     borderColor: mobileTheme.colors.border,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
+    borderRadius: 8,
     paddingHorizontal: 16,
     paddingVertical: 12,
   },

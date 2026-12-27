@@ -14,7 +14,7 @@ export const createStyles = () =>
       zIndex: 999,
       right: scale(4),
       top: scale(4),
-      borderRadius: 100,
+      borderRadius: 8,
       height: scale(30),
       width: scale(30),
     },

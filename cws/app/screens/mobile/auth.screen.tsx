@@ -1,13 +1,12 @@
 
 import React, { useEffect, useState } from 'react';
 import {
-  Alert,
   PermissionsAndroid,
   Platform,
   StyleSheet,
 } from 'react-native';
 import { ThemedText as Text, ThemedView as View, ThemedTouchableOpacity as TouchableOpacity } from '../../components/mobile/themed';
-import LinearGradient from 'react-native-linear-gradient';
+import Feather from 'react-native-vector-icons/Feather';
 import {
   launchCamera,
   launchImageLibrary,
@@ -27,6 +26,7 @@ import {
   colors,
   InfoMessage,
   Page,
+  showGlobalAlert,
   TextField,
 } from '../../components/mobile/ui';
 import RemoteImage from '../../components/mobile/RemoteImage';
@@ -214,7 +214,7 @@ const AuthScreen = ({
   };
 
   const showProfileImageOptions = () => {
-    Alert.alert(
+    showGlobalAlert(
       'Profile photo',
       'Take a photo or choose one from your gallery.',
       [
@@ -494,7 +494,7 @@ const AuthScreen = ({
 
   if (passwordResetComplete) {
     return (
-      <Page contentStyle={styles.page}>
+      <Page contentStyle={[styles.page, {backgroundColor: palette.canvas}]}>
         <View style={styles.successScreen}>
           <View style={styles.successIcon}>
             <Text style={styles.successIconText}>✓</Text>
@@ -515,7 +515,7 @@ const AuthScreen = ({
   }
 
   return (
-    <Page contentStyle={styles.page}>
+    <Page contentStyle={[styles.page, {backgroundColor: palette.canvas}]}>
       <View style={styles.screen}>
       
 
@@ -547,23 +547,34 @@ const AuthScreen = ({
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
                   onPress={() => changeRole(option)}
-                  style={[styles.roleCard, selected && styles.roleCardActive]}
+                  style={[
+                    styles.roleCard,
+                    {
+                      backgroundColor: palette.surface,
+                      borderColor: palette.border,
+                    },
+                    selected && {
+                      borderColor: palette.primary,
+                      backgroundColor: palette.primarySoft,
+                    },
+                  ]}
                 >
                   <View style={styles.roleTop}>
                     <View
                       style={[
                         styles.roleIconBox,
-                        selected && styles.roleIconBoxActive,
+                        {
+                          backgroundColor: selected
+                            ? palette.primarySoft
+                            : palette.surfaceMuted,
+                        },
                       ]}
                     >
-                      <Text
-                        style={[
-                          styles.roleIcon,
-                          selected && styles.roleIconActive,
-                        ]}
-                      >
-                        {option === 'CUSTOMER' ? '◉' : '▣'}
-                      </Text>
+                      <Feather
+                        name={option === 'CUSTOMER' ? 'user' : 'briefcase'}
+                        size={18}
+                        color={selected ? palette.primary : palette.muted}
+                      />
                     </View>
                     <View
                       style={[
@@ -577,7 +588,7 @@ const AuthScreen = ({
                   <Text
                     style={[
                       styles.roleTitle,
-                      selected && styles.roleTitleActive,
+                      {color: selected ? palette.primaryDark : palette.ink},
                     ]}
                   >
                     {option === 'CUSTOMER' ? 'Customer' : 'Worker'}
@@ -620,14 +631,15 @@ const AuthScreen = ({
                       loginMethod === method && styles.otpChannelSelected,
                     ]}
                   >
-                    <Text
-                      style={[
-                        styles.methodIcon,
-                        loginMethod === method && styles.methodIconSelected,
-                      ]}
-                    >
-                      {method === 'password' ? '▤' : '✉'}
-                    </Text>
+                    <Feather
+                      name={method === 'password' ? 'lock' : 'mail'}
+                      size={15}
+                      color={
+                        loginMethod === method
+                          ? palette.primary
+                          : palette.muted
+                      }
+                    />
                     <Text
                       style={[
                         styles.roleText,
@@ -665,7 +677,11 @@ const AuthScreen = ({
                 </Text>
               </View>
               <View style={styles.cardHeaderMark}>
-                <Text style={styles.cardHeaderMarkText}>✦</Text>
+                <Feather
+                  name="sparkles"
+                  size={17}
+                  color={palette.primary}
+                />
               </View>
             </View>
 
@@ -1096,8 +1112,8 @@ const styles = StyleSheet.create({
     paddingTop: 22,
     paddingBottom: 18,
     overflow: 'hidden',
-    borderBottomLeftRadius: 26,
-    borderBottomRightRadius: 26,
+    borderBottomLeftRadius: 8,
+    borderBottomRightRadius: 8,
     justifyContent: 'space-between',
   },
   heroTop: {
@@ -1110,7 +1126,7 @@ const styles = StyleSheet.create({
   brandMarkWrap: {
     width: 42,
     height: 42,
-    borderRadius: 14,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.25)',
     backgroundColor: 'rgba(255,255,255,0.15)',
@@ -1129,7 +1145,7 @@ const styles = StyleSheet.create({
   securePill: {
     paddingHorizontal: 10,
     paddingVertical: 8,
-    borderRadius: 20,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.2)',
     backgroundColor: 'rgba(255,255,255,0.09)',
@@ -1188,7 +1204,7 @@ const styles = StyleSheet.create({
     top: 28,
     width: 220,
     height: 220,
-    borderRadius: 110,
+    borderRadius: 8,
     borderWidth: 30,
     borderColor: 'rgba(255,255,255,0.055)',
   },
@@ -1198,7 +1214,7 @@ const styles = StyleSheet.create({
     bottom: -80,
     width: 130,
     height: 130,
-    borderRadius: 66,
+    borderRadius: 8,
     backgroundColor: 'rgba(255,255,255,0.045)',
   },
   content: { paddingHorizontal: 20, paddingTop: 24 },
@@ -1245,7 +1261,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 112,
     padding: 12,
-    borderRadius: 14,
+    borderRadius: 8,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E1E7EF',
@@ -1263,7 +1279,7 @@ const styles = StyleSheet.create({
   roleIconBox: {
     width: 36,
     height: 36,
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: '#F0F3F7',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1312,7 +1328,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     marginBottom: 16,
     padding: 4,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: '#E8EDF3',
     gap: 4,
   },
@@ -1368,7 +1384,7 @@ const styles = StyleSheet.create({
   cardHeaderMark: {
     width: 34,
     height: 34,
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: '#EAF3F5',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1385,16 +1401,16 @@ const styles = StyleSheet.create({
     padding: 12,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.canvas,
   },
-  profilePhoto: { width: 58, height: 58, borderRadius: 12 },
+  profilePhoto: { width: 58, height: 58, borderRadius: 8 },
   profilePhotoPlaceholder: {
     width: 58,
     height: 58,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   profilePhotoInitial: {
@@ -1466,14 +1482,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 26,
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
+    borderRadius: 8,
     margin: 18,
     gap: 12,
   },
   successIcon: {
     width: 66,
     height: 66,
-    borderRadius: 22,
+    borderRadius: 8,
     backgroundColor: '#E5F4EF',
     alignItems: 'center',
     justifyContent: 'center',

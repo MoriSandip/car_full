@@ -39,7 +39,7 @@ export const createStyles = () =>
       backgroundColor: colors.white,
       paddingVertical: scale(12),
       paddingHorizontal: scale(12),
-      borderRadius: scale(8),
+      borderRadius: Math.min(scale(8), 8),
       borderWidth: 1,
       borderColor: colors.btnBorder,
     },

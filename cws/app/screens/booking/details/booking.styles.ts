@@ -22,7 +22,7 @@ export const createStyles = () =>
       paddingVertical: scale(12),
       paddingHorizontal: scale(12),
       overflow: 'hidden',
-      borderRadius: scale(10),
+      borderRadius: Math.min(scale(10), 8),
     },
     bookTitle: {
       fontFamily: typography.semiBold,
@@ -61,7 +61,7 @@ export const createStyles = () =>
       justifyContent: 'space-between',
       paddingHorizontal: scale(34),
       paddingVertical: scale(12),
-      borderRadius: scale(30),
+      borderRadius: Math.min(scale(30), 8),
       borderWidth: 1,
       borderColor: colors.btnBorder,
     },

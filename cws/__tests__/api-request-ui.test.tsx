@@ -7,8 +7,18 @@ import {
   getRequestUiSnapshot,
   requestApiConfirmation,
 } from '../app/store/request-ui';
+import {mobileTheme} from '../app/theme/mobile-theme';
+import {showGlobalError} from '../app/components/mobile/ui';
 
 jest.mock('react-native-vector-icons/Feather', () => 'Feather');
+jest.mock('@react-native-community/netinfo', () => ({
+  __esModule: true,
+  default: {refresh: jest.fn()},
+  useNetInfo: () => ({isConnected: true}),
+}));
+jest.mock('../app/components/mobile/ui', () => ({
+  showGlobalError: jest.fn(),
+}));
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
@@ -37,8 +47,8 @@ describe('API request progress UI', () => {
     expect(
       modalStyles?.some(
         style =>
-          style.borderTopLeftRadius === 12 &&
-          style.borderTopRightRadius === 12,
+          style.borderTopLeftRadius === mobileTheme.radius.lg &&
+          style.borderTopRightRadius === mobileTheme.radius.lg,
       ),
     ).toBe(true);
     const cancelButton = renderer?.root.findByProps({
@@ -87,8 +97,12 @@ describe('API request progress UI', () => {
     expect(renderer?.root.findAllByType(Modal)).toHaveLength(0);
     expect(getRequestUiSnapshot()).toMatchObject({
       confirmation: null,
-      outcome: { success: false, title: 'Action failed' },
+      outcome: null,
     });
+    expect(showGlobalError).toHaveBeenCalledWith([
+      'Action failed',
+      'The action could not be completed.',
+    ]);
 
     ReactTestRenderer.act(() => {
       renderer?.unmount();

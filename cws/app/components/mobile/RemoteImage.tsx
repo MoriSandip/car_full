@@ -20,16 +20,33 @@ const RemoteImage = ({ source, style, onError, ...props }: ImageProps) => {
     hasUriSource && typeof source.uri === 'string' ? source.uri : '';
   const resolvedUri = uri ? resolveMobileImageUri(uri) : '';
   const [failedSource, setFailedSource] = useState('');
+  const imageStyle = StyleSheet.flatten(style);
+  const capRadius = (radius: number | string | undefined) =>
+    typeof radius === 'number' ? Math.min(radius, 8) : radius;
+  const cappedStyle = imageStyle
+    ? {
+        ...imageStyle,
+        borderRadius: capRadius(imageStyle.borderRadius),
+        borderTopLeftRadius: capRadius(imageStyle.borderTopLeftRadius),
+        borderTopRightRadius: capRadius(imageStyle.borderTopRightRadius),
+        borderBottomLeftRadius: capRadius(imageStyle.borderBottomLeftRadius),
+        borderBottomRightRadius: capRadius(imageStyle.borderBottomRightRadius),
+      }
+    : style;
 
   if (hasUriSource && (!resolvedUri || failedSource === resolvedUri)) {
-    const imageStyle = StyleSheet.flatten(style);
+    const fallbackImageStyle = StyleSheet.flatten(cappedStyle);
     const fallbackStyle: ViewStyle = {
-      width: imageStyle?.width,
-      height: imageStyle?.height,
-      aspectRatio: imageStyle?.aspectRatio,
-      borderRadius: imageStyle?.borderRadius,
-      margin: imageStyle?.margin,
-      alignSelf: imageStyle?.alignSelf,
+      width: fallbackImageStyle?.width,
+      height: fallbackImageStyle?.height,
+      aspectRatio: fallbackImageStyle?.aspectRatio,
+      borderRadius: fallbackImageStyle?.borderRadius,
+      borderTopLeftRadius: fallbackImageStyle?.borderTopLeftRadius,
+      borderTopRightRadius: fallbackImageStyle?.borderTopRightRadius,
+      borderBottomLeftRadius: fallbackImageStyle?.borderBottomLeftRadius,
+      borderBottomRightRadius: fallbackImageStyle?.borderBottomRightRadius,
+      margin: fallbackImageStyle?.margin,
+      alignSelf: fallbackImageStyle?.alignSelf,
     };
     return (
       <View
@@ -56,7 +73,7 @@ const RemoteImage = ({ source, style, onError, ...props }: ImageProps) => {
     <Image
       {...props}
       source={resolvedSource}
-      style={style}
+      style={cappedStyle}
       onError={event => {
         if (resolvedUri) setFailedSource(resolvedUri);
         onError?.(event);

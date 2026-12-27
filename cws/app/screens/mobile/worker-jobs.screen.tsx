@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
   Linking,
   PermissionsAndroid,
   Platform,
@@ -60,6 +59,7 @@ import {
   SegmentedTabs,
   TextField,
   showGlobalError,
+  showGlobalAlert,
 } from '../../components/mobile/ui';
 import {
   useGetAssignedBookingsQuery,
@@ -399,7 +399,7 @@ const WorkerJobsScreen = () => {
     setScanBooking(null);
     try {
       await verifyVehicleQr({ bookingId, qrToken }).unwrap();
-      Alert.alert(
+      showGlobalAlert(
         'Vehicle verified',
         'You can now start this assigned wash.',
       );
@@ -408,7 +408,7 @@ const WorkerJobsScreen = () => {
     }
   };
   const reportNoShow = async (booking: Booking) => {
-    Alert.alert(
+    showGlobalAlert(
       'Report customer unavailable',
       'This report will be sent for administrator review. No fee is applied automatically.',
       [
@@ -890,7 +890,7 @@ const JobCard = ({
         bookingId: job._id,
       }).unwrap();
       setPauseReason('');
-      Alert.alert(
+      showGlobalAlert(
         'Pause request sent',
         'Admin can reassign this task or reschedule the customer booking.',
       );
@@ -1174,7 +1174,7 @@ const JobCard = ({
       }, SHEET_DISMISS_DELAY_MS);
     };
 
-    Alert.alert(
+    showGlobalAlert(
       'Cleaning photo',
       'Take a photo or choose one from your gallery.',
       [
@@ -2202,7 +2202,7 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 320,
     marginVertical: 12,
-    borderRadius: 12,
+    borderRadius: 8,
     overflow: 'hidden',
   },
   qrVerifiedText: {
@@ -2215,7 +2215,7 @@ const styles = StyleSheet.create({
     padding: 14,
     borderWidth: 1,
     borderColor: '#DCE8ED',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.white,
   },
   jobDetailHero: {
@@ -2223,7 +2223,7 @@ const styles = StyleSheet.create({
     padding: 16,
     borderWidth: 1,
     borderColor: colors.primarySoft,
-    borderRadius: 18,
+    borderRadius: 8,
     backgroundColor: colors.primarySoft,
   },
   jobDetailHeroHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -2232,7 +2232,7 @@ const styles = StyleSheet.create({
     height: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 16,
+    borderRadius: 8,
     backgroundColor: colors.white,
   },
   jobDetailHeroCopy: { flex: 1, minWidth: 0, gap: 4 },
@@ -2251,7 +2251,7 @@ const styles = StyleSheet.create({
     gap: 0,
     overflow: 'hidden',
     padding: 0,
-    borderRadius: 16,
+    borderRadius: 8,
     borderColor: colors.border,
   },
   jobCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -2260,7 +2260,7 @@ const styles = StyleSheet.create({
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 8,
     backgroundColor: colors.primarySoft,
   },
   jobServiceCopy: { flex: 1, minWidth: 0, gap: 4 },
@@ -2273,7 +2273,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: '#FFF1CC',
     color: '#8A4B08',
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: '800',
   },
   jobReference: { fontSize: 12, color: colors.muted },
@@ -2282,17 +2282,17 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 12,
+    borderRadius: 8,
   },
-  jobStatusBadgeComplete: { backgroundColor: '#E8F5EE' },
-  jobStatusBadgeWorking: { backgroundColor: '#EAF0FF' },
-  jobStatusBadgePaused: { backgroundColor: '#FFF4E5' },
+  jobStatusBadgeComplete: { backgroundColor: colors.successSoft },
+  jobStatusBadgeWorking: { backgroundColor: colors.infoSoft },
+  jobStatusBadgePaused: { backgroundColor: colors.warningSoft },
   jobStatusBadgeWaiting: { backgroundColor: colors.paleBlue },
-  jobStatusBadgeCancelled: { backgroundColor: '#FDECEA' },
+  jobStatusBadgeCancelled: { backgroundColor: colors.dangerSoft },
   jobStatusText: { fontSize: 10, fontWeight: '800', textAlign: 'center' },
   jobStatusTextComplete: { color: colors.success },
-  jobStatusTextWorking: { color: '#526BC4' },
-  jobStatusTextPaused: { color: '#A15C00' },
+  jobStatusTextWorking: { color: colors.info },
+  jobStatusTextPaused: { color: colors.warning },
   jobStatusTextWaiting: { color: colors.primaryDark },
   jobStatusTextCancelled: { color: colors.danger },
   jobMetaRow: {
@@ -2305,7 +2305,7 @@ const styles = StyleSheet.create({
     height: 30,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: '#F1F6F7',
   },
   jobMetaCopy: { flex: 1, minWidth: 0, gap: 2 },
@@ -2352,7 +2352,7 @@ const styles = StyleSheet.create({
   jobDetailAction: {
     width: 40,
     height: 40,
-    borderRadius: 14,
+    borderRadius: 8,
   },
   iconActionRow: {
     minHeight: 48,
@@ -2364,7 +2364,7 @@ const styles = StyleSheet.create({
     paddingRight: 6,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 14,
+    borderRadius: 8,
     backgroundColor: colors.surface,
   },
   iconActionLabel: {
@@ -2376,7 +2376,7 @@ const styles = StyleSheet.create({
   compactActionIcon: {
     width: 36,
     height: 36,
-    borderRadius: 12,
+    borderRadius: 8,
   },
   compactActionGroup: {gap: 8},
   timeline: {
@@ -2391,7 +2391,7 @@ const styles = StyleSheet.create({
     padding: 14,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 16,
+    borderRadius: 8,
     backgroundColor: colors.surfaceMuted,
   },
   completionModalBackdrop: {
@@ -2402,8 +2402,8 @@ const styles = StyleSheet.create({
   completionModalKeyboardAvoiding: {flex: 1},
   completionModalScroll: {flex: 1},
   completionModalSheet: {
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
+    borderTopLeftRadius: 8,
+    borderTopRightRadius: 8,
     overflow: 'hidden',
   },
   completionModalCard: {padding: 18, gap: 12},
@@ -2414,13 +2414,13 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 10,
     paddingVertical: 10,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.primarySoft,
   },
   vehiclePhoto: {
     width: '100%',
     height: 150,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.canvas,
   },
   customerIdentity: {
@@ -2432,7 +2432,7 @@ const styles = StyleSheet.create({
   customerAvatar: {
     width: 44,
     height: 44,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.canvas,
   },
   customerAvatarPlaceholder: {
@@ -2490,7 +2490,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderWidth: 1,
     borderColor: '#E4EBEF',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: '#FBFCFD',
   },
   checklistLabel: {
@@ -2504,7 +2504,7 @@ const styles = StyleSheet.create({
     padding: 14,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: '#FBFCFD',
   },
   inspectionQuestion: {
@@ -2525,7 +2525,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: colors.canvas,
   },
   inspectionChoiceSelected: {
@@ -2550,7 +2550,7 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 12,
+    borderRadius: 8,
     padding: 12,
     color: colors.ink,
     backgroundColor: '#FBFCFD',
@@ -2558,13 +2558,13 @@ const styles = StyleSheet.create({
   photo: {
     width: '100%',
     height: 190,
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: colors.canvas,
   },
   actions: { flexDirection: 'row' },
   action: { flex: 1 },
   actionNext: { marginLeft: 8 },
-  calendarCard: {gap: 14, marginBottom: 8, padding: 14, borderRadius: 18},
+  calendarCard: {gap: 14, marginBottom: 8, padding: 14, borderRadius: 8},
   monthNavigation: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2584,7 +2584,7 @@ const styles = StyleSheet.create({
     height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.canvas,
   },
   monthLabel: {
@@ -2598,7 +2598,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 12,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.primarySoft,
   },
   todayButtonText: {
@@ -2614,7 +2614,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 4,
     paddingVertical: 10,
-    borderRadius: 14,
+    borderRadius: 8,
     backgroundColor: colors.canvas,
   },
   statTop: {flexDirection: 'row', alignItems: 'center', gap: 6},
@@ -2623,7 +2623,7 @@ const styles = StyleSheet.create({
   calendarSurface: {
     paddingHorizontal: 4,
     paddingVertical: 8,
-    borderRadius: 16,
+    borderRadius: 8,
     backgroundColor: colors.canvas,
   },
   weekdays: {flexDirection: 'row', marginBottom: 4},
@@ -2641,7 +2641,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     rowGap: 4,
     backgroundColor: colors.white,
-    borderRadius: 14,
+    borderRadius: 8,
     paddingVertical: 6,
   },
   calendarDay: {
@@ -2649,7 +2649,7 @@ const styles = StyleSheet.create({
     aspectRatio: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     gap: 4,
     borderWidth: 1.5,
     borderColor: 'transparent',
@@ -2672,7 +2672,7 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     minWidth: 18,
     textAlign: 'center',
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: colors.primarySoft,
     fontSize: 10,
     fontWeight: '800',
@@ -2690,7 +2690,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     marginBottom: 10,
     padding: 12,
-    borderRadius: 16,
+    borderRadius: 8,
     backgroundColor: colors.surfaceMuted,
   },
   dayHeadingIcon: {
@@ -2698,7 +2698,7 @@ const styles = StyleSheet.create({
     height: 38,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.primarySoft,
   },
   dayHeadingCopy: {flex: 1, gap: 4},
@@ -2711,7 +2711,7 @@ const styles = StyleSheet.create({
   dayCountBadge: {
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: colors.primarySoft,
   },
   dayCountValue: {
@@ -2729,7 +2729,7 @@ const styles = StyleSheet.create({
   activeFilterChip: {
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   activeFilterText: {
@@ -2746,7 +2746,7 @@ const styles = StyleSheet.create({
   emptyStateCard: {
     gap: 12,
     padding: 18,
-    borderRadius: 12,
+    borderRadius: 8,
     borderColor: '#DCE8ED',
   },
   emptyStateHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
@@ -2755,7 +2755,7 @@ const styles = StyleSheet.create({
     height: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   emptyStateCopy: { flex: 1, gap: 4 },

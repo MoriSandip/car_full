@@ -46,7 +46,7 @@ export const createStyles = () =>
       justifyContent: 'center',
       height: scale(40),
       width: scale(40),
-      borderRadius: scale(100),
+      borderRadius: Math.min(scale(100), 8),
     },
     wh: {
       backgroundColor: colors.white,
@@ -79,8 +79,8 @@ export const createStyles = () =>
     showCaseCars: {
       backgroundColor: colors.white,
       flex: 1,
-      borderTopLeftRadius: scale(30),
-      borderTopRightRadius: scale(30),
+      borderTopLeftRadius: Math.min(scale(30), 8),
+      borderTopRightRadius: Math.min(scale(30), 8),
       marginTop: scale(24),
       paddingTop: scale(20),
     },

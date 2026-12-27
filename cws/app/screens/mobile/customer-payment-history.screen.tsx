@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Linking,
   Modal,
@@ -26,6 +25,7 @@ import {
   SegmentedTabs,
   TextField,
   showGlobalError,
+  showGlobalAlert,
 } from '../../components/mobile/ui';
 import MotionAwareActivityIndicator from '../../components/mobile/motion-aware-activity-indicator';
 import {
@@ -119,9 +119,9 @@ const paymentStatusColor = (status: string) => {
     case 'Failed':
       return colors.danger;
     case 'Pending':
-      return '#A15C00';
+      return colors.warning;
     case 'Refunded':
-      return '#6941C6';
+      return colors.info;
     default:
       return colors.muted;
   }
@@ -224,7 +224,7 @@ const PaymentRow = ({
         reason: refundReason.trim(),
       }).unwrap();
       closeRefundRequest();
-      Alert.alert(
+      showGlobalAlert(
         'Request submitted',
         'Your refund request is waiting for administrator review.',
       );
@@ -809,29 +809,29 @@ const CustomerPaymentHistoryScreen = () => {
 };
 
 const styles = StyleSheet.create({
-  summaryCard: { gap: 14, borderRadius: 8, paddingVertical: 16 , padding: 12},
+  summaryCard: {gap: 16, borderRadius: 8, paddingVertical: 18, padding: 16},
   summaryHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   summaryIcon: {
     width: 42,
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   summaryTotalGroup: { flex: 1, gap: 2 },
-  summaryTitle: { fontSize: 12, fontWeight: '700', color: colors.muted },
-  summaryValue: { fontSize: 22, fontWeight: '900', color: colors.ink },
+  summaryTitle: {fontSize: 14, fontWeight: '700', color: colors.muted},
+  summaryValue: {fontSize: 24, fontWeight: '900', color: colors.ink},
   summaryPaidBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 8,
     paddingVertical: 6,
-    borderRadius: 10,
-    backgroundColor: '#E8F5EE',
+    borderRadius: 8,
+    backgroundColor: colors.successSoft,
   },
-  summaryPaidText: { fontSize: 10, fontWeight: '900', color: colors.success },
+  summaryPaidText: {fontSize: 12, fontWeight: '900', color: colors.success},
   summaryDivider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.border,
@@ -848,19 +848,19 @@ const styles = StyleSheet.create({
     height: 26,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: colors.canvas,
   },
-  summaryLabel: { fontSize: 10, fontWeight: '600', color: colors.muted },
+  summaryLabel: {fontSize: 12, fontWeight: '600', color: colors.muted},
   summaryStatValue: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: '800',
     color: colors.ink,
     flexShrink: 1,
   },
   transactionHeading: { flex: 1, gap: 2 },
   transactionHeadingTitle: {
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: '800',
     color: colors.ink,
   },
@@ -875,15 +875,15 @@ const styles = StyleSheet.create({
   activeFilterChip: {
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   activeFilterText: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '800',
     color: colors.primaryDark,
   },
-  transactionCard: { gap: 10, borderRadius: 12, padding: 12 },
+  transactionCard: {gap: 12, borderRadius: 8, padding: 16},
   transactionDetailsTap: { gap: 12 },
   detailActions: {
     flexDirection: 'row',
@@ -927,10 +927,10 @@ const styles = StyleSheet.create({
     height: 38,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
-  amount: { fontSize: 20, fontWeight: '900', color: colors.ink, flexShrink: 1 },
+  amount: {fontSize: 22, fontWeight: '900', color: colors.ink, flexShrink: 1},
   statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -938,21 +938,21 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: colors.canvas,
   },
-  statusText: { fontSize: 10, fontWeight: '800' },
-  paid: { backgroundColor: '#E8F5EE' },
-  failed: { backgroundColor: '#FDECEA' },
-  pending: { backgroundColor: '#FFF4E5' },
-  refunded: { backgroundColor: '#F4EBFF' },
+  statusText: {fontSize: 12, fontWeight: '800'},
+  paid: {backgroundColor: colors.successSoft},
+  failed: {backgroundColor: colors.dangerSoft},
+  pending: {backgroundColor: colors.warningSoft},
+  refunded: {backgroundColor: colors.infoSoft},
   unknownStatus: { backgroundColor: colors.canvas },
   paidText: { color: colors.success },
   failedText: { color: colors.danger },
-  pendingText: { color: '#A15C00' },
-  refundedText: { color: '#6941C6' },
+  pendingText: {color: colors.warning},
+  refundedText: {color: colors.info},
   unknownStatusText: { color: colors.muted },
-  paymentHero: { gap: 10, borderRadius: 12, padding: 16 },
+  paymentHero: {gap: 12, borderRadius: 8, padding: 18},
   paymentHeroHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -964,11 +964,11 @@ const styles = StyleSheet.create({
     height: 46,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   paymentHeroAmount: { fontSize: 28, fontWeight: '900', color: colors.ink },
-  detailCard: { gap: 8, borderRadius: 12, padding: 12 },
+  detailCard: {gap: 10, borderRadius: 8, padding: 16},
   detailCardHeading: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -980,7 +980,7 @@ const styles = StyleSheet.create({
     height: 32,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   detailCardTitle: { fontSize: 14, fontWeight: '800', color: colors.ink },
@@ -993,8 +993,8 @@ const styles = StyleSheet.create({
   refundModalScroll: {flexGrow: 0, maxHeight: '90%'},
   refundModalCard: {
     gap: 14,
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
+    borderTopLeftRadius: 8,
+    borderTopRightRadius: 8,
     padding: 20,
     paddingBottom: 32,
     backgroundColor: colors.surface,
@@ -1037,10 +1037,10 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 12,
     marginTop: 8,
-    borderRadius: 10,
-    backgroundColor: '#000000',
+    borderRadius: 8,
+    backgroundColor: colors.primary,
   },
-  receiptText: { fontSize: 12, fontWeight: '700', color: colors.white },
+  receiptText: {fontSize: 14, fontWeight: '700', color: colors.white},
   disabled: { opacity: 0.5 },
   pagination: {
     flexDirection: 'row',
@@ -1050,13 +1050,13 @@ const styles = StyleSheet.create({
   },
   pageButton: { flex: 1 },
   pageText: { fontSize: 12, color: colors.muted },
-  emptyCard: { alignItems: 'flex-start', gap: 10, borderRadius: 12 },
+  emptyCard: {alignItems: 'flex-start', gap: 12, borderRadius: 8},
   emptyIcon: {
     width: 42,
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   emptyTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },

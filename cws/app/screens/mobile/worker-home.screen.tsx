@@ -6,6 +6,7 @@ import {
   Card,
   colors,
   DetailsSheet,
+  IconActionButton,
   ListItemEntrance,
   ListItemTouchableOpacity,
   Page,
@@ -17,6 +18,7 @@ import {Booking} from '../../store/types';
 import {BottomTabScreenProps} from '@react-navigation/bottom-tabs';
 import {NavigatorParamList} from '../../navigators/navigation-route';
 import Feather from 'react-native-vector-icons/Feather';
+import LinearGradient from 'react-native-linear-gradient';
 
 type Props = BottomTabScreenProps<NavigatorParamList, 'WorkerDashboard'>;
 
@@ -38,6 +40,13 @@ const WorkerHomeScreen = ({navigation}: Props) => {
 
   return (
     <Page
+      headerAction={
+        <IconActionButton
+          accessibilityLabel="Open notifications"
+          icon="bell"
+          onPress={() => navigation.navigate('NotificationScreen')}
+        />
+      }
       listData={
         isLoading || isError
           ? []
@@ -156,8 +165,29 @@ const WorkerHomeScreen = ({navigation}: Props) => {
           tintColor={colors.primary}
         />
       }>
-      <View style={styles.hero}>
+      <LinearGradient
+        colors={[colors.primaryDark, colors.primary]}
+        start={{x: 0, y: 0}}
+        end={{x: 1, y: 1}}
+        style={styles.hero}
+      >
         <View style={styles.heroDecoration} />
+        <View
+          pointerEvents="none"
+          accessible={false}
+          style={styles.washMotif}
+        >
+          <Feather
+            name="truck"
+            size={58}
+            color="rgba(255,255,255,0.22)"
+          />
+          <Feather
+            name="droplet"
+            size={18}
+            color="rgba(255,255,255,0.42)"
+          />
+        </View>
         <View style={styles.heroHeader}>
           <View style={styles.heroCopy}>
             <Text style={styles.heroEyebrow}>WORKER DASHBOARD</Text>
@@ -182,7 +212,7 @@ const WorkerHomeScreen = ({navigation}: Props) => {
             color={colors.primaryDark}
           />
         </TouchableOpacity>
-      </View>
+      </LinearGradient>
       {dashboard ? (
         <>
           <View style={styles.sectionHeading}>
@@ -516,8 +546,15 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     gap: 10,
     padding: 20,
-    borderRadius: 20,
-    backgroundColor: colors.primaryDark,
+    borderRadius: 8,
+  },
+  washMotif: {
+    position: 'absolute',
+    top: 34,
+    right: 16,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 4,
   },
   heroDecoration: {
     position: 'absolute',
@@ -525,7 +562,7 @@ const styles = StyleSheet.create({
     right: -40,
     width: 176,
     height: 176,
-    borderRadius: 88,
+    borderRadius: 8,
     backgroundColor: 'rgba(255,255,255,0.07)',
   },
   heroHeader: {
@@ -554,7 +591,7 @@ const styles = StyleSheet.create({
     gap: 10,
     marginTop: 2,
     paddingHorizontal: 14,
-    borderRadius: 16,
+    borderRadius: 8,
     backgroundColor: colors.white,
   },
   jobsButtonText: {
@@ -582,7 +619,7 @@ const styles = StyleSheet.create({
     minHeight: 88,
     justifyContent: 'space-between',
     padding: 10,
-    borderRadius: 16,
+    borderRadius: 8,
   },
   statTop: {
     flexDirection: 'row',
@@ -594,7 +631,7 @@ const styles = StyleSheet.create({
     height: 30,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
   },
   statCount: {fontSize: 20, fontWeight: '900', color: colors.ink},
   statTitle: {fontSize: 12, fontWeight: '600', color: colors.muted},
@@ -611,7 +648,7 @@ const styles = StyleSheet.create({
   jobCard: {
     gap: 12,
     padding: 16,
-    borderRadius: 18,
+    borderRadius: 8,
     borderColor: colors.border,
   },
   jobCardHeader: {
@@ -624,7 +661,7 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 8,
     backgroundColor: colors.primarySoft,
   },
   jobHeading: {flex: 1, minWidth: 0, gap: 4},
@@ -634,7 +671,7 @@ const styles = StyleSheet.create({
     maxWidth: 106,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 1000,
+    borderRadius: 8,
   },
   statusBadgeComplete: {backgroundColor: colors.successSoft},
   statusBadgeWorking: {backgroundColor: colors.infoSoft},
@@ -663,7 +700,7 @@ const styles = StyleSheet.create({
     gap: 2,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    borderRadius: 14,
+    borderRadius: 8,
     backgroundColor: colors.primarySoft,
   },
   amountLabel: {
@@ -692,7 +729,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     gap: 14,
     padding: 18,
-    borderRadius: 18,
+    borderRadius: 8,
     backgroundColor: colors.primaryDark,
   },
   detailHeroTop: {
@@ -705,7 +742,7 @@ const styles = StyleSheet.create({
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 8,
     backgroundColor: 'rgba(255,255,255,0.16)',
   },
   detailHeroCopy: {flex: 1, minWidth: 0, gap: 4},
@@ -722,7 +759,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     paddingHorizontal: 8,
     paddingVertical: 6,
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: 'rgba(255,255,255,0.16)',
   },
   detailStatusText: {
@@ -760,14 +797,14 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.84)',
     textAlign: 'right',
   },
-  detailCard: {gap: 10, padding: 14, borderRadius: 16},
+  detailCard: {gap: 10, padding: 14, borderRadius: 8},
   detailCardHeading: {flexDirection: 'row', alignItems: 'center', gap: 10},
   detailCardIcon: {
     width: 30,
     height: 30,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   detailCardTitle: {fontSize: 14, fontWeight: '800', color: colors.ink},
@@ -793,15 +830,15 @@ const styles = StyleSheet.create({
   photoRow: {flexDirection: 'row', gap: 10},
   photoColumn: {flex: 1, minWidth: 0, gap: 6},
   photoLabel: {fontSize: 10, fontWeight: '800', letterSpacing: 0.6, color: colors.muted},
-  photo: {width: '100%', height: 130, borderRadius: 12, backgroundColor: colors.canvas},
+  photo: {width: '100%', height: 130, borderRadius: 8, backgroundColor: colors.canvas},
   copy: {flex: 1, minWidth: 0, fontSize: 12, color: colors.muted, lineHeight: 18},
-  emptyCard: {alignItems: 'flex-start', borderRadius: 12},
+  emptyCard: {alignItems: 'flex-start', borderRadius: 8},
   emptyIcon: {
     width: 40,
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   emptyTitle: {fontSize: 16, fontWeight: '800', color: colors.ink},

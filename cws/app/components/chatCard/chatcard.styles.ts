@@ -13,9 +13,9 @@ export const createStyles = (isSelf: boolean) =>
       backgroundColor: colors.white,
       paddingVertical: scale(12),
       paddingHorizontal: scale(12),
-      borderRadius: scale(10),
-      borderBottomRightRadius: isSelf ? 0 : scale(10),
-      borderBottomLeftRadius: !isSelf ? 0 : scale(10),
+      borderRadius: Math.min(scale(10), 8),
+      borderBottomRightRadius: isSelf ? 0 : Math.min(scale(10), 8),
+      borderBottomLeftRadius: !isSelf ? 0 : Math.min(scale(10), 8),
     },
     text: {
       color: colors.black,

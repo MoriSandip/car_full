@@ -28,14 +28,31 @@ const colorMap = (palette: Palette, property: string, value: unknown) => {
   if (normalized === '#e96c2c' || normalized === '#ff8f3a') {
     return palette.warning;
   }
-  if (normalized === '#087f68' || normalized === '#066a74') {
+  if (
+    normalized === '#087f68' ||
+    normalized === '#066a74' ||
+    normalized === '#087f8c' ||
+    normalized === '#2c7894' ||
+    normalized === '#216b85' ||
+    normalized === '#28758f' ||
+    normalized === '#246d87' ||
+    normalized === '#1f5f79' ||
+    normalized === '#1d607b' ||
+    normalized === '#39728a' ||
+    normalized === '#28768c'
+  ) {
     return palette.primary;
   }
-  if (normalized === '#075f51') return palette.primaryDark;
+  if (normalized === '#075f51' || normalized === '#075b66') {
+    return palette.primaryDark;
+  }
   if (
     normalized === '#18312e' ||
+    normalized === '#16333c' ||
     normalized === '#172b3a' ||
+    normalized === '#172b43' ||
     normalized === '#173044' ||
+    normalized === '#1b2f46' ||
     normalized === '#102334' ||
     normalized === '#26343b' ||
     normalized === '#34495a'
@@ -45,20 +62,30 @@ const colorMap = (palette: Palette, property: string, value: unknown) => {
   if (
     normalized === '#71817b' ||
     normalized === '#647887' ||
+    normalized === '#8492a4' ||
     normalized === '#8797a5' ||
+    normalized === '#78889a' ||
+    normalized === '#8493a4' ||
     normalized === '#607386' ||
+    normalized === '#536276' ||
+    normalized === '#778699' ||
     normalized === '#667983' ||
     normalized === '#aab8c2' ||
-    normalized === '#9aaab1'
+    normalized === '#9aaab1' ||
+    normalized === '#647c84' ||
+    normalized === '#a5bac0'
   ) {
     return palette.muted;
   }
   if (
     normalized === '#dde7e3' ||
     normalized === '#e2eaf0' ||
+    normalized === '#e1e7ef' ||
     normalized === '#d7e6df' ||
     normalized === '#d8e7e1' ||
-    normalized === '#e4ece8'
+    normalized === '#e4ece8' ||
+    normalized === '#dce7ea' ||
+    normalized === '#c6d9de'
   ) {
     return palette.border;
   }
@@ -66,15 +93,28 @@ const colorMap = (palette: Palette, property: string, value: unknown) => {
     normalized === '#f2f6f3' ||
     normalized === '#f3f6f9' ||
     normalized === '#f4f7fa' ||
-    normalized === '#e8eef1'
+    normalized === '#e8edf3' ||
+    normalized === '#e8eef1' ||
+    normalized === '#f3f7f9' ||
+    normalized === '#f8fbfc'
   ) {
     return palette.canvas;
   }
   if (
     normalized === '#edf6f1' ||
-    normalized === '#e6f3f4'
+    normalized === '#e6f3f4' ||
+    normalized === '#f1f8fa' ||
+    normalized === '#ddeef2' ||
+    normalized === '#eaf3f5' ||
+    normalized === '#e8f1f5'
   ) {
     return palette.paleBlue;
+  }
+  if (normalized === '#176b8a' || normalized === '#7cc8e0') {
+    return palette.info;
+  }
+  if (normalized === '#e8f4f8' || normalized === '#173641') {
+    return palette.infoSoft;
   }
   if (normalized === '#b42318') return palette.danger;
   if (normalized === '#13795b') return palette.success;
@@ -91,7 +131,6 @@ const colorMap = (palette: Palette, property: string, value: unknown) => {
 const themeStyle = <T extends ViewStyle | TextStyle>(
   style: StyleProp<T>,
   palette: Palette,
-  input = false,
 ): StyleProp<T> => {
   const flattened = StyleSheet.flatten(style);
   if (!flattened) return style;
@@ -109,11 +148,18 @@ const themeStyle = <T extends ViewStyle | TextStyle>(
       themed[property] = colorMap(palette, property, themed[property]);
     }
   });
-  if (typeof themed.borderRadius === 'number') {
-    themed.borderRadius = input
-      ? Math.min(8, themed.borderRadius)
-      : Math.min(12, themed.borderRadius);
-  }
+  [
+    'borderRadius',
+    'borderTopLeftRadius',
+    'borderTopRightRadius',
+    'borderBottomLeftRadius',
+    'borderBottomRightRadius',
+  ].forEach(property => {
+    const radius = themed[property];
+    if (typeof radius === 'number') {
+      themed[property] = Math.min(8, radius);
+    }
+  });
   return themed as T;
 };
 
@@ -196,7 +242,7 @@ export const ThemedTextInput = React.forwardRef<
           : props.placeholder
       }
       placeholderTextColor={props.placeholderTextColor ?? palette.muted}
-      style={themeStyle(props.style, palette, true)}
+      style={themeStyle(props.style, palette)}
     />
   );
 });

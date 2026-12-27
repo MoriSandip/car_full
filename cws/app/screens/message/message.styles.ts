@@ -18,7 +18,7 @@ export const createStyles = (isHighlighted?: boolean) =>
     person: {
       height: scale(40),
       width: scale(40),
-      borderRadius: 100,
+      borderRadius: 8,
     },
     title: {
       fontSize: FontSize.FONT_20Px,
@@ -69,7 +69,7 @@ export const createStyles = (isHighlighted?: boolean) =>
       backgroundColor: colors.badgeBg,
       height: scale(20),
       width: scale(20),
-      borderRadius: 100,
+      borderRadius: 8,
       alignItems: 'center',
       justifyContent: 'center',
     },

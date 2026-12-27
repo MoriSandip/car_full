@@ -19,7 +19,7 @@ export const createStyles = () =>
       borderColor: colors.btnBorder,
       textAlign: 'center',
       fontSize: FontSize.FONT_20Px,
-      borderRadius: scale(4),
+      borderRadius: Math.min(scale(4), 8),
       marginHorizontal: scale(4),
       fontFamily: typography.regular,
     },

@@ -18,6 +18,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 
 import {
   getDrawerMenuConfig,
+  hasAvailableIntroductoryTrial,
   isCurrentDrawerDestination,
 } from '../app/components/mobile/ui';
 
@@ -28,16 +29,26 @@ describe('drawer route selection', () => {
     expect(config.items.map(item => item.route)).toEqual([
       'CustomerMain',
       'CustomerBookings',
+      'CustomerTrialBooking',
+      'CustomerScheduleRequests',
       'CustomerStatus',
       'CustomerMemberships',
+      'CustomerOffers',
       'CustomerTransactions',
       'CustomerWallet',
-      'CustomerCompany',
       'CustomerSupport',
-      'NotificationScreen',
     ]);
     expect(config.showSocietyManagement).toBe(true);
+    expect(config.items.some(item => item.route === 'CustomerOffers')).toBe(
+      true,
+    );
     expect(config.items.some(item => item.route === 'CustomerProfile')).toBe(
+      false,
+    );
+    expect(config.items.some(item => item.route === 'CustomerCompany')).toBe(
+      false,
+    );
+    expect(config.items.some(item => item.route === 'NotificationScreen')).toBe(
       false,
     );
   });
@@ -52,13 +63,39 @@ describe('drawer route selection', () => {
       'WorkerLeavePayroll',
       'WorkerPauseTasks',
       'WorkerPayslips',
-      'WorkerCompany',
-      'NotificationScreen',
     ]);
     expect(config.showSocietyManagement).toBe(false);
+    expect(config.items.some(item => item.route === 'CustomerOffers')).toBe(
+      false,
+    );
+    expect(config.items.some(item => item.route === 'WorkerMemberships')).toBe(
+      false,
+    );
     expect(config.items.some(item => item.route === 'WorkerProfile')).toBe(
       false,
     );
+    expect(config.items.some(item => item.route === 'WorkerCompany')).toBe(
+      false,
+    );
+    expect(config.items.some(item => item.route === 'NotificationScreen')).toBe(
+      false,
+    );
+  });
+
+  it('only treats an eligible, available society as an available trial', () => {
+    expect(hasAvailableIntroductoryTrial(undefined)).toBe(false);
+    expect(hasAvailableIntroductoryTrial([])).toBe(false);
+    expect(
+      hasAvailableIntroductoryTrial([
+        {trialAvailable: false, cars: [{eligible: true}]},
+        {trialAvailable: true, cars: [{eligible: false}]},
+      ]),
+    ).toBe(false);
+    expect(
+      hasAvailableIntroductoryTrial([
+        {trialAvailable: true, cars: [{eligible: true}]},
+      ]),
+    ).toBe(true);
   });
 
   it('does not re-navigate to the current stack screen', () => {

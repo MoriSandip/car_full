@@ -1,44 +1,65 @@
-
-import React, { useEffect, useRef, useState } from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {
   Animated,
   StatusBar,
   StyleSheet,
+  useWindowDimensions,
 } from 'react-native';
-import { ThemedText as Text, ThemedView as View, ThemedTouchableOpacity as TouchableOpacity } from '../../components/mobile/themed';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import type {ImageSourcePropType} from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import Feather from 'react-native-vector-icons/Feather';
-import { useMobileSettings } from '../../settings/mobile-settings';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import {
+  ThemedText as Text,
+  ThemedTouchableOpacity as TouchableOpacity,
+  ThemedView as View,
+} from '../../components/mobile/themed';
 import {motion, useReducedMotion} from '../../components/mobile/motion';
+import {useMobileSettings} from '../../settings/mobile-settings';
+import assets from '../../assets';
 
-const slides = [
-  {
-    icon: 'droplet',
-    title: 'Car care, without the chaos',
-    copy:
-      'Book trusted washing services, choose a convenient slot and track every visit.',
-  },
-  {
-    icon: 'calendar',
-    title: 'Everything stays on schedule',
-    copy:
-      'Clear booking updates, payment status and service progress in one calm flow.',
-  },
-  {
-    icon: 'shield',
-    title: 'A secure, simple experience',
-    copy:
-      'Your account, work assignments and app preferences stay organized and protected.',
-  },
-] as const;
+type OnboardingSlide = {
+  image: ImageSourcePropType;
+  imageLabel: string;
+  eyebrow: string;
+  title: string;
+  copy: string;
+};
 
-const OnboardingScreen = ({ onComplete }: { onComplete: () => void }) => {
-  const { palette, t } = useMobileSettings();
+const slides: OnboardingSlide[] = [
+  {
+    image: assets.onboardWash,
+    imageLabel: 'A car getting washed at home',
+    eyebrow: 'CAR CARE, MADE EASY',
+    title: 'A spotless car, without the detour',
+    copy: 'Book a trusted wash and let our team bring the shine to your doorstep.',
+  },
+  {
+    image: assets.onboardSchedule,
+    imageLabel: 'A wash team arriving at a booked location',
+    eyebrow: 'YOUR TIME, YOUR SLOT',
+    title: 'Your wash, right on schedule',
+    copy: 'Choose a convenient time and follow your booking from arrival to finish.',
+  },
+  {
+    image: assets.ferrari,
+    imageLabel: 'A polished red car',
+    eyebrow: 'THE FINISH YOU DESERVE',
+    title: 'Come back to a car that shines',
+    copy: 'Keep your cars, services and wash history together in one simple place.',
+  },
+];
+
+const OnboardingScreen = ({onComplete}: {onComplete: () => void}) => {
+  const {palette, t} = useMobileSettings();
   const reduceMotion = useReducedMotion();
+  const {height} = useWindowDimensions();
   const [index, setIndex] = useState(0);
   const fade = useRef(new Animated.Value(0)).current;
-  const translate = useRef(new Animated.Value(18)).current;
+  const translate = useRef(new Animated.Value(14)).current;
+  const waterMotion = useRef(new Animated.Value(0)).current;
+  const slide = slides[index];
+  const heroHeight = Math.min(320, Math.max(220, height * 0.36));
 
   useEffect(() => {
     if (reduceMotion) {
@@ -46,8 +67,9 @@ const OnboardingScreen = ({ onComplete }: { onComplete: () => void }) => {
       translate.setValue(0);
       return;
     }
+
     fade.setValue(0);
-    translate.setValue(18);
+    translate.setValue(14);
     const animation = Animated.parallel([
       Animated.timing(fade, {
         toValue: 1,
@@ -66,81 +88,229 @@ const OnboardingScreen = ({ onComplete }: { onComplete: () => void }) => {
     return () => animation.stop();
   }, [fade, index, reduceMotion, translate]);
 
-  const slide = slides[index];
+  useEffect(() => {
+    waterMotion.stopAnimation();
+    if (reduceMotion) {
+      waterMotion.setValue(0);
+      return;
+    }
+
+    const animation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(waterMotion, {
+          toValue: 1,
+          duration: 2200,
+          easing: motion.easing.standard,
+          useNativeDriver: true,
+        }),
+        Animated.timing(waterMotion, {
+          toValue: 0,
+          duration: 2200,
+          easing: motion.easing.standard,
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [reduceMotion, waterMotion]);
+
+  const advance = () => {
+    if (index === slides.length - 1) {
+      onComplete();
+      return;
+    }
+    setIndex(currentIndex => currentIndex + 1);
+  };
 
   return (
     <LinearGradient
-      colors={['#F4F7FB', '#EAF1F8']}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
+      colors={[palette.canvas, palette.primarySoft]}
+      start={{x: 0, y: 0}}
+      end={{x: 1, y: 1}}
       style={styles.root}
     >
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={palette.isDark ? 'light-content' : 'dark-content'} />
       <SafeAreaView style={styles.safe}>
         <View style={styles.topRow}>
           <View style={styles.brand}>
-            <Text style={styles.brandMark}>CW</Text>
-            <Text style={styles.brandName}>CarWash</Text>
+            <View
+              style={[
+                styles.brandMark,
+                {backgroundColor: palette.primaryDark},
+              ]}
+            >
+              <Feather
+                name="droplet"
+                size={19}
+                color={palette.isDark ? palette.canvas : palette.white}
+              />
+            </View>
+            <View>
+              <Text style={[styles.brandName, {color: palette.ink}]}>
+                CarWash
+              </Text>
+              <Text style={[styles.brandCaption, {color: palette.muted}]}>
+                CARE THAT COMES TO YOU
+              </Text>
+            </View>
           </View>
-
           <TouchableOpacity
             accessibilityRole="button"
+            accessibilityLabel="Skip onboarding"
             onPress={onComplete}
-            style={styles.skipButton}
+            style={[styles.skipButton, {borderColor: palette.border}]}
           >
-            <Text style={styles.skipText}>Skip</Text>
+            <Text style={[styles.skipText, {color: palette.muted}]}>Skip</Text>
           </TouchableOpacity>
         </View>
 
         <Animated.View
           style={[
             styles.content,
-            {
-              opacity: fade,
-              transform: [{ translateY: translate }],
-            },
+            {opacity: fade, transform: [{translateY: translate}]},
           ]}
         >
-          <View style={styles.iconRing}>
-            <View style={styles.iconInner}>
-              <Feather name={slide.icon} size={46} color="#12618D" />
-            </View>
-            <View style={styles.iconBadge}>
-              <Feather name="sparkles" size={17} color="#FFFFFF" />
+          <View
+            style={[
+              styles.heroFrame,
+              {
+                height: heroHeight,
+                // backgroundColor: palette.primaryDark,
+              },
+            ]}
+          >
+            {/* <LinearGradient
+              colors={[palette.secondary, palette.primaryDark]}
+              start={{x: 0, y: 0}}
+              end={{x: 1, y: 1}}
+              style={StyleSheet.absoluteFill}
+            /> */}
+            <View
+              accessible={false}
+              style={[
+                styles.heroGlow,
+                // {backgroundColor: palette.primary},
+              ]}
+            />
+            <View
+              accessible={false}
+              style={[
+                styles.waterDrop,
+                styles.waterDropOne,
+                {backgroundColor: palette.white},
+              ]}
+            />
+            <View
+              accessible={false}
+              style={[
+                styles.waterDrop,
+                styles.waterDropTwo,
+                {backgroundColor: palette.primary},
+              ]}
+            />
+            <Animated.Image
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel={slide.imageLabel}
+              source={slide.image}
+              resizeMode="contain"
+              style={[
+                styles.heroImage,
+                {
+                  transform: [
+                    {
+                      translateY: waterMotion.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0, -4],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            />
+            <View
+              style={[
+                styles.heroBadge,
+                {backgroundColor: palette.surface},
+              ]}
+            >
+              <Feather name="droplet" size={14} color={palette.primary} />
+              <Text style={[styles.heroBadgeText, {color: palette.ink}]}>
+                At your doorstep
+              </Text>
             </View>
           </View>
 
-          <Text style={styles.title}>{slide.title}</Text>
-          <Text style={styles.copy}>{slide.copy}</Text>
+          <View style={styles.copyBlock}>
+            <Text style={[styles.eyebrow, {color: palette.primary}]}>
+              {slide.eyebrow}
+            </Text>
+            <Text style={[styles.title, {color: palette.ink}]}>
+              {slide.title}
+            </Text>
+            <Text style={[styles.copy, {color: palette.muted}]}>
+              {slide.copy}
+            </Text>
+          </View>
         </Animated.View>
 
         <View style={styles.bottom}>
-          <View style={styles.dots}>
-            {slides.map((_, dotIndex) => (
-              <View
-                key={dotIndex}
-                style={[
-                  styles.dot,
-                  dotIndex === index && styles.dotActive,
-                ]}
-              />
-            ))}
+          <View style={styles.progressRow}>
+            <View style={styles.dots}>
+              {slides.map((item, dotIndex) => (
+                <View
+                  key={item.eyebrow}
+                  accessibilityLabel={
+                    dotIndex === index
+                      ? `Onboarding page ${dotIndex + 1} of ${slides.length}`
+                      : undefined
+                  }
+                  style={[
+                    styles.dot,
+                    {
+                      backgroundColor:
+                        dotIndex === index
+                          ? palette.primary
+                          : palette.borderStrong,
+                    },
+                    dotIndex === index && styles.dotActive,
+                  ]}
+                />
+              ))}
+            </View>
+            <Text style={[styles.progressText, {color: palette.muted}]}>
+              {String(index + 1).padStart(2, '0')} /{' '}
+              {String(slides.length).padStart(2, '0')}
+            </Text>
           </View>
-
           <TouchableOpacity
             accessibilityRole="button"
-            onPress={() =>
-              index === slides.length - 1 ? onComplete() : setIndex(index + 1)
+            accessibilityLabel={
+              index === slides.length - 1 ? t('getStarted') : t('continue')
             }
+            onPress={advance}
             activeOpacity={0.82}
-            style={styles.action}
+            style={[
+              styles.action,
+              {backgroundColor: palette.primaryDark},
+            ]}
           >
-            <Text style={styles.actionText}>
+            <Text
+              style={[
+                styles.actionText,
+                {color: palette.isDark ? palette.canvas : palette.white},
+              ]}
+            >
               {index === slides.length - 1
                 ? t('getStarted')
                 : t('continue')}
             </Text>
-            <Feather name="arrow-right" size={19} color="#FFFFFF" />
+            <Feather
+              name="arrow-right"
+              size={18}
+              color={palette.isDark ? palette.canvas : palette.white}
+            />
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -154,14 +324,16 @@ const styles = StyleSheet.create({
   },
   safe: {
     flex: 1,
-    paddingHorizontal: 24,
-    paddingTop: 10,
-    paddingBottom: 24,
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 14,
   },
   topRow: {
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    marginBottom: 10,
   },
   brand: {
     flexDirection: 'row',
@@ -169,127 +341,152 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   brandMark: {
-    width: 42,
-    height: 42,
-    lineHeight: 42,
-    overflow: 'hidden',
-    borderRadius: 14,
-    backgroundColor: '#123D65',
-    color: '#FFFFFF',
-    textAlign: 'center',
-    fontSize: 14,
-    fontWeight: '900',
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 8,
   },
   brandName: {
     fontSize: 18,
+    fontWeight: '900',
+    letterSpacing: 0.2,
+  },
+  brandCaption: {
+    marginTop: 2,
+    fontSize: 10,
     fontWeight: '800',
-    color: '#123D65',
-    letterSpacing: -0.4,
+    letterSpacing: 1.1,
   },
   skipButton: {
     minHeight: 40,
     justifyContent: 'center',
     paddingHorizontal: 12,
-    borderRadius: 12,
+    borderWidth: 1,
+    borderRadius: 8,
   },
   skipText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#64748B',
   },
   content: {
     flex: 1,
     justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 8,
   },
-  iconRing: {
-    width: 190,
-    height: 190,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 30,
-    backgroundColor: '#E2F1FA',
-    borderWidth: 1,
-    borderColor: '#D2E7F3',
-  },
-  iconInner: {
-    width: 116,
-    height: 116,
+  heroFrame: {
+    width: '100%',
+    position: 'relative',
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 26,
-    backgroundColor: '#FFFFFF',
-    elevation: 5,
-    shadowColor: '#174B6B',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.10,
-    shadowRadius: 12,
+    borderRadius: 8,
   },
-  iconBadge: {
+  heroGlow: {
     position: 'absolute',
-    right: 28,
-    bottom: 27,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: '72%',
+    height: '72%',
+    top: '14%',
+    alignSelf: 'center',
+    borderRadius: 8,
+    opacity: 0.22,
+  },
+  waterDrop: {
+    position: 'absolute',
+    width: 8,
+    height: 12,
+    borderRadius: 4,
+    opacity: 0.8,
+  },
+  waterDropOne: {
+    top: '19%',
+    left: '12%',
+    transform: [{rotate: '20deg'}],
+  },
+  waterDropTwo: {
+    right: '12%',
+    bottom: '23%',
+    transform: [{rotate: '-20deg'}],
+  },
+  heroImage: {
+    width: '94%',
+    height: '88%',
+  },
+  heroBadge: {
+    position: 'absolute',
+    left: 12,
+    bottom: 12,
+    minHeight: 34,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#269BC2',
-    borderWidth: 3,
-    borderColor: '#E2F1FA',
+    gap: 8,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+  },
+  heroBadgeText: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  copyBlock: {
+    paddingTop: 20,
+    paddingHorizontal: 2,
+  },
+  eyebrow: {
+    marginBottom: 8,
+    fontSize: 12,
+    fontWeight: '900',
+    letterSpacing: 1.4,
   },
   title: {
-    marginTop: 38,
-    maxWidth: 340,
-    textAlign: 'center',
-    fontSize: 30,
-    lineHeight: 38,
-    fontWeight: '800',
-    letterSpacing: -0.8,
-    color: '#142B45',
+    maxWidth: 360,
+    fontSize: 28,
+    lineHeight: 34,
+    fontWeight: '900',
+    letterSpacing: -0.5,
   },
   copy: {
-    marginTop: 14,
-    maxWidth: 340,
-    textAlign: 'center',
-    fontSize: 16,
-    lineHeight: 24,
-    color: '#64748B',
+    marginTop: 8,
+    maxWidth: 360,
+    fontSize: 14,
+    lineHeight: 22,
   },
   bottom: {
-    gap: 22,
+    gap: 14,
+    paddingTop: 14,
+  },
+  progressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   dots: {
     flexDirection: 'row',
-    justifyContent: 'center',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   dot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#CBD5E1',
   },
   dotActive: {
-    width: 26,
-    backgroundColor: '#12618D',
+    width: 24,
+  },
+  progressText: {
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 1,
   },
   action: {
-    minHeight: 58,
+    minHeight: 54,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
-    borderRadius: 16,
-    backgroundColor: '#000',
-   
+    gap: 10,
+    borderRadius: 8,
   },
   actionText: {
     fontSize: 16,
-    fontWeight: '800',
-    color: '#FFFFFF',
+    fontWeight: '900',
   },
 });
 

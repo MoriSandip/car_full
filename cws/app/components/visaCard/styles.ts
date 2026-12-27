@@ -10,7 +10,7 @@ export const createStyles = () =>
     card: {
       width: width * 0.9,
       height: scale(190),
-      borderRadius: scale(20),
+      borderRadius: Math.min(scale(20), 8),
       padding: scale(20),
       justifyContent: 'space-between',
     },

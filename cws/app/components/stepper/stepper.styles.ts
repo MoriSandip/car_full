@@ -30,7 +30,7 @@ export const createStyles = () =>
       height: scale(20),
       width: scale(20),
       backgroundColor: colors.black,
-      borderRadius: scale(100),
+      borderRadius: Math.min(scale(100), 8),
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -46,6 +46,6 @@ export const createStyles = () =>
       height: scale(10),
       width: scale(10),
       backgroundColor: colors.background,
-      borderRadius: scale(100),
+      borderRadius: Math.min(scale(100), 8),
     },
   });

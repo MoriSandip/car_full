@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Alert,
   PermissionsAndroid,
 
   Platform,
@@ -23,6 +22,7 @@ import {
   photoPickerOptions,
 } from '../../utils/mobile-image';
 import Feather from 'react-native-vector-icons/Feather';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import RemoteImage from '../../components/mobile/RemoteImage';
 import {
   ActionButton,
@@ -36,6 +36,7 @@ import {
   Page,
   SearchFilterBar,
   SegmentedTabs,
+  showGlobalAlert,
   TextField,
   UploadActionButton,
 } from '../../components/mobile/ui';
@@ -73,6 +74,14 @@ type AssetListItem =
   | { type: 'society'; value: Society }
   | { type: 'flat'; value: Flat }
   | { type: 'car'; value: Car };
+const carTypeIcons: Record<Car['carType'], string> = {
+  Hatchback: 'car-hatchback',
+  Sedan: 'car-side',
+  SUV: 'van-passenger',
+  MUV: 'van-passenger',
+  Luxury: 'car-sports',
+  Other: 'car',
+};
 const verificationOptions = [
   { label: 'All verification statuses', value: 'All' },
   { label: 'Pending', value: 'PENDING' },
@@ -497,7 +506,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
   };
 
   const chooseCarImage = () => {
-    Alert.alert('Car photo', 'Take a photo or choose one from your gallery.', [
+    showGlobalAlert('Car photo', 'Take a photo or choose one from your gallery.', [
       {
         text: 'Take photo',
         onPress: () => {
@@ -1281,7 +1290,11 @@ const CustomerAssetsScreen = ({ route }: Props) => {
                     'Luxury',
                     'Other',
                   ] as const
-                ).map(type => ({ id: type, label: type }))}
+                ).map(type => ({
+                  id: type,
+                  label: type,
+                  icon: carTypeIcons[type],
+                }))}
                 selected={carForm.carType}
                 onSelect={carType =>
                   setCarForm({ ...carForm, carType: carType as Car['carType'] })
@@ -1700,7 +1713,11 @@ const ChoiceList = ({
   onSelect,
 }: {
   title: string;
-  items: { id: string; label: string }[];
+  items: {
+    id: string;
+    label: string;
+    icon?: string;
+  }[];
   selected: string;
   onSelect: (id: string) => void;
 }) => (
@@ -1719,6 +1736,15 @@ const ChoiceList = ({
               selected === item.id && styles.choiceSelected,
             ]}
           >
+            {item.icon ? (
+              <MaterialCommunityIcons
+                name={item.icon}
+                size={16}
+                color={
+                  selected === item.id ? colors.primary : colors.muted
+                }
+              />
+            ) : null}
             <Text
               style={[
                 styles.choiceText,
@@ -2004,7 +2030,11 @@ const CarCard = ({
           <RemoteImage source={{ uri: car.imageUrl }} style={styles.carThumbnail} />
         ) : (
           <View style={styles.assetIcon}>
-            <Feather name="truck" size={18} color={colors.primary} />
+            <MaterialCommunityIcons
+              name={carTypeIcons[car.carType]}
+              size={20}
+              color={colors.primary}
+            />
           </View>
         )}
         <View style={styles.assetTitleGroup}>
@@ -2025,7 +2055,11 @@ const CarCard = ({
       </View>
       <View style={styles.assetTagRow}>
         <View style={styles.assetTag}>
-          <Feather name="truck" size={12} color={colors.primary} />
+          <MaterialCommunityIcons
+            name={carTypeIcons[car.carType]}
+            size={14}
+            color={colors.primary}
+          />
           <Text style={styles.assetTag}>{car.carType}</Text>
         </View>
         <View style={styles.assetTag}>
@@ -2140,12 +2174,12 @@ const label = (value: RelatedEntity) => {
 
 const styles = StyleSheet.create({
   addButton: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
-    backgroundColor: '#000000',
+    borderRadius: 8,
+    backgroundColor: colors.primary,
   },
   list: { gap: 10 },
   listHeading: {
@@ -2164,7 +2198,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.paleBlue,
     paddingHorizontal: 6,
     paddingVertical: 4,
-    borderRadius: 10,
+    borderRadius: 8,
     overflow: 'hidden',
   },
   activeFilters: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -2172,7 +2206,7 @@ const styles = StyleSheet.create({
   activeFilterChip: {
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   activeFilterText: {
@@ -2182,9 +2216,9 @@ const styles = StyleSheet.create({
   },
   formSheet: {
     maxHeight: '96%',
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
-    backgroundColor: colors.white,
+    borderTopLeftRadius: 8,
+    borderTopRightRadius: 8,
+    backgroundColor: colors.surface,
     paddingTop: 8,
   },
   formSheetHeader: {
@@ -2200,7 +2234,7 @@ const styles = StyleSheet.create({
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   formHeaderCopy: { flex: 1, gap: 4 },
@@ -2211,7 +2245,7 @@ const styles = StyleSheet.create({
     height: 34,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.canvas,
   },
   formSheetContent: { gap: 12, padding: 16, paddingBottom: 28 },
@@ -2228,22 +2262,22 @@ const styles = StyleSheet.create({
     height: 32,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   formSectionCopy: { flex: 1, gap: 2 },
   formSectionTitle: { fontSize: 14, fontWeight: '800', color: colors.ink },
   formSectionSubtitle: { fontSize: 12, lineHeight: 16, color: colors.muted },
-  emptyRegistration: { alignItems: 'flex-start', gap: 8, borderRadius: 12 },
+  emptyRegistration: { alignItems: 'flex-start', gap: 8, borderRadius: 8 },
   emptyRegistrationIcon: {
     width: 42,
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
-  assetCard: { gap: 10, borderRadius: 12, paddingVertical: 14, padding: 12 },
+  assetCard: { gap: 10, borderRadius: 8, paddingVertical: 14, padding: 12 },
   assetCardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2254,7 +2288,7 @@ const styles = StyleSheet.create({
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   assetTitleGroup: { flex: 1, gap: 4 },
@@ -2262,7 +2296,7 @@ const styles = StyleSheet.create({
   carThumbnail: {
     width: 48,
     height: 48,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.canvas,
   },
   assetMetaRow: {
@@ -2282,7 +2316,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 10,
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: colors.canvas,
   },
   assetTagText: { fontSize: 12, fontWeight: '700', color: colors.muted },
@@ -2316,13 +2350,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
-  detailHero: { gap: 14, borderRadius: 12, padding: 16 },
+  detailHero: { gap: 14, borderRadius: 8, padding: 16 },
   detailHeroIcon: {
     width: 44,
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   detailHeroMeta: {
@@ -2330,7 +2364,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 8,
     padding: 12,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.canvas,
   },
   detailHeroMetaText: {
@@ -2339,7 +2373,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: colors.ink,
   },
-  detailSection: { gap: 6, borderRadius: 12, padding: 12 },
+  detailSection: { gap: 6, borderRadius: 8, padding: 12 },
   detailSectionHeading: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2351,7 +2385,7 @@ const styles = StyleSheet.create({
     height: 30,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   detailSectionTitle: { fontSize: 14, fontWeight: '800', color: colors.ink },
@@ -2366,7 +2400,7 @@ const styles = StyleSheet.create({
   carDetailImage: {
     width: '100%',
     height: 180,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.canvas,
   },
   qrCodePanel: {
@@ -2391,7 +2425,7 @@ const styles = StyleSheet.create({
     height: 150,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   cardTitle: {
@@ -2403,25 +2437,29 @@ const styles = StyleSheet.create({
   detail: { fontSize: 14, lineHeight: 20, color: colors.muted },
   note: { fontSize: 14, color: colors.danger },
   status: {
-    backgroundColor: '#FFF4CE',
+    backgroundColor: colors.warningSoft,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 12,
+    borderRadius: 8,
   },
-  statusText: { fontSize: 12, fontWeight: '800', color: '#9A6700' },
-  statusGood: { backgroundColor: '#E8F5EE' },
-  statusBad: { backgroundColor: '#FDECEA' },
-  statusWarning: { backgroundColor: '#FFF4CE' },
+  statusText: { fontSize: 12, fontWeight: '800', color: colors.warning },
+  statusGood: { backgroundColor: colors.successSoft },
+  statusBad: { backgroundColor: colors.dangerSoft },
+  statusWarning: { backgroundColor: colors.warningSoft },
   statusGoodText: { color: colors.success },
   statusBadText: { color: colors.danger },
-  statusWarningText: { color: '#9A6700' },
+  statusWarningText: { color: colors.warning },
   fieldLabel: { fontSize: 14, color: colors.ink, fontWeight: '700' },
   choiceGroup: { gap: 8 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 10,
+    borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
     backgroundColor: colors.white,
@@ -2439,7 +2477,7 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   iconActionDanger: { backgroundColor: '#FDECEA' },
@@ -2447,7 +2485,7 @@ const styles = StyleSheet.create({
   carImagePreview: {
     width: '100%',
     height: 160,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.canvas,
   },
 });

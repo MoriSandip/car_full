@@ -10,7 +10,7 @@ export const createStyles = () =>
       backgroundColor: colors.white,
       borderWidth: 1,
       borderColor: colors.border,
-      borderRadius: scale(16),
+      borderRadius: Math.min(scale(16), 8),
       maxWidth: '50%',
       paddingBottom: scale(10),
     },
@@ -42,7 +42,7 @@ export const createStyles = () =>
       width: scale(14),
       alignItems: 'center',
       justifyContent: 'center',
-      borderRadius: 100,
+      borderRadius: 8,
     },
     priceContainer: {
       paddingVertical: scale(4),
@@ -54,8 +54,8 @@ export const createStyles = () =>
       color: colors.black,
     },
     carBackground: {
-      borderTopRightRadius: scale(16),
-      borderTopLeftRadius: scale(16),
+      borderTopRightRadius: Math.min(scale(16), 8),
+      borderTopLeftRadius: Math.min(scale(16), 8),
       backgroundColor: colors.carBg,
     },
     favContainer: {
@@ -68,7 +68,7 @@ export const createStyles = () =>
       zIndex: 999,
       right: scale(4),
       top: scale(4),
-      borderRadius: 100,
+      borderRadius: 8,
       height: scale(30),
       width: scale(30),
     },

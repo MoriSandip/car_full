@@ -30,7 +30,7 @@ export const createStyles = () =>
     backButton: {
       width: scale(42),
       height: scale(42),
-      borderRadius: scale(14),
+      borderRadius: Math.min(scale(14), 8),
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: '#FFFFFF',
@@ -47,7 +47,7 @@ export const createStyles = () =>
     logoContainer: {
       width: scale(40),
       height: scale(40),
-      borderRadius: scale(12),
+      borderRadius: Math.min(scale(12), 8),
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: '#111827',
@@ -87,7 +87,7 @@ export const createStyles = () =>
 
     formCard: {
       backgroundColor: '#FFFFFF',
-      borderRadius: scale(20),
+      borderRadius: Math.min(scale(20), 8),
       paddingHorizontal: scale(18),
       paddingVertical: scale(20),
     },
@@ -112,7 +112,7 @@ export const createStyles = () =>
     primaryButton: {
       marginTop: scale(20),
       minHeight: scale(50),
-      borderRadius: scale(14),
+      borderRadius: Math.min(scale(14), 8),
       backgroundColor: '#111827',
     },
 
@@ -125,7 +125,7 @@ export const createStyles = () =>
     secondaryButton: {
       marginTop: scale(10),
       minHeight: scale(50),
-      borderRadius: scale(14),
+      borderRadius: Math.min(scale(14), 8),
       backgroundColor: '#FFFFFF',
       borderWidth: 1,
       borderColor: '#E5E7EB',
@@ -170,7 +170,7 @@ export const createStyles = () =>
     socialButton: {
       flex: 1,
       minHeight: scale(48),
-      borderRadius: scale(14),
+      borderRadius: Math.min(scale(14), 8),
       backgroundColor: '#FFFFFF',
       borderWidth: 1,
       borderColor: '#E5E7EB',

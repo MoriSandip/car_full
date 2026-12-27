@@ -17,11 +17,11 @@ export const createStyles = (
       backgroundColor: isSelected ? colors.bgTab : colors.background,
       paddingHorizontal: scale(4),
       paddingVertical: scale(4),
-      borderRadius: scale(30),
+      borderRadius: Math.min(scale(30), 8),
     },
     brand: {
       backgroundColor: colors.black,
-      borderRadius: scale(100),
+      borderRadius: Math.min(scale(100), 8),
       height: isHorizontal ? scale(32) : scale(50),
       width: isHorizontal ? scale(32) : scale(50),
       alignItems: 'center',

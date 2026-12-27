@@ -13,6 +13,7 @@ import {
 import {IBottomSheetProps} from './BottomSheet.props';
 import styles from './BottomSheet.styles';
 import {motion, useReducedMotion} from '../mobile/motion';
+import {useMobilePalette} from '../../theme/mobile-theme';
 
 const AnimatedTouchableOpacity =
   Animated.createAnimatedComponent(TouchableOpacity);
@@ -24,6 +25,7 @@ export const BottomSheet = ({
   children,
 }: IBottomSheetProps) => {
   const reduceMotion = useReducedMotion();
+  const palette = useMobilePalette();
   const wasVisible = useRef(visible);
   const backdropOpacity = useRef(new Animated.Value(0)).current;
   const sheetTranslateY = useRef(new Animated.Value(24)).current;
@@ -92,7 +94,10 @@ export const BottomSheet = ({
           <Animated.View
             style={[
               styles.sheet,
-              {transform: [{translateY: sheetTranslateY}]},
+              {
+                backgroundColor: palette.surface,
+                transform: [{translateY: sheetTranslateY}],
+              },
             ]}
           >
             {children}

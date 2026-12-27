@@ -23,6 +23,12 @@ import {showGlobalError} from './ui';
 const ApiRequestUi = () => {
   const {palette, language} = useMobileSettings();
   const reduceMotion = useReducedMotion();
+  const primaryActionColor = palette.isDark
+    ? palette.primaryDark
+    : palette.primary;
+  const primaryActionTextColor = palette.isDark
+    ? palette.canvas
+    : palette.white;
   const { activeRequests, confirmation, outcome } = useSyncExternalStore(
     subscribeToRequestUi,
     getRequestUiSnapshot,
@@ -263,9 +269,15 @@ const ApiRequestUi = () => {
                 }
               }}
               activeOpacity={0.82}
-              style={[styles.button, styles.actionButtonBlack]}
+              style={[
+                styles.button,
+                {
+                  backgroundColor: palette.surface,
+                  borderColor: palette.border,
+                },
+              ]}
             >
-              <Text style={styles.cancelText}>
+              <Text style={[styles.cancelText, {color: palette.ink}]}>
                 {translateText(language, 'Cancel')}
               </Text>
             </TouchableOpacity>
@@ -278,9 +290,20 @@ const ApiRequestUi = () => {
                 }
               }}
               activeOpacity={0.82}
-              style={[styles.button, styles.actionButtonBlack]}
+              style={[
+                styles.button,
+                {
+                  backgroundColor: primaryActionColor,
+                  borderColor: primaryActionColor,
+                },
+              ]}
             >
-              <Text style={styles.confirmText}>
+              <Text
+                style={[
+                  styles.confirmText,
+                  {color: primaryActionTextColor},
+                ]}
+              >
                 {translateText(
                   language,
                   confirmation?.actionLabel ?? 'Confirm',
@@ -317,7 +340,7 @@ const styles = StyleSheet.create({
     gap: 12,
     padding: 14,
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: '#FFFFFF',
   },
   highlighted: { borderLeftWidth: 4 },
@@ -325,10 +348,10 @@ const styles = StyleSheet.create({
   errorToast: { borderColor: '#F3C5C1' },
   outcomeCopy: { flex: 1, gap: 4 },
   dismissButton: {
-    minHeight: 36,
+    minHeight: 40,
     justifyContent: 'center',
     paddingHorizontal: 10,
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: '#F1F4F6',
   },
   dismissText: { fontSize: 12, fontWeight: '700', color: '#34495A' },
@@ -340,8 +363,8 @@ const styles = StyleSheet.create({
   dialog: {
     width: '100%',
     gap: 12,
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
+    borderTopLeftRadius: 8,
+    borderTopRightRadius: 8,
     padding: 22,
     backgroundColor: '#FFFFFF',
   },
@@ -371,11 +394,11 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: 18,
+    borderWidth: 1,
     borderRadius: 8,
   },
-  actionButtonBlack: {backgroundColor: '#000000'},
-  cancelText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
-  confirmText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
+  cancelText: { fontSize: 14, fontWeight: '700' },
+  confirmText: { fontSize: 14, fontWeight: '700' },
   loaderCard: {
     width: '92%',
     minHeight: 64,
@@ -384,7 +407,7 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 18,
     paddingVertical: 16,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: '#FFFFFF',
   },
   loaderIcon: {
@@ -392,7 +415,7 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
   },
   loaderCopy: { flex: 1, gap: 4 },
   loaderTitle: { fontSize: 16, fontWeight: '800', color: '#102334' },

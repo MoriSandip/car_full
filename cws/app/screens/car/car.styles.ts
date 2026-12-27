@@ -16,8 +16,8 @@ export const createStyles = () =>
     main: {
       flex: 1,
       backgroundColor: colors.white,
-      borderTopRightRadius: scale(30),
-      borderTopLeftRadius: scale(30),
+      borderTopRightRadius: Math.min(scale(30), 8),
+      borderTopLeftRadius: Math.min(scale(30), 8),
       paddingHorizontal: scale(18),
       paddingVertical: scale(18),
       justifyContent: 'space-between',
@@ -76,7 +76,7 @@ export const createStyles = () =>
     iconBorder: {
       borderWidth: 1,
       borderColor: colors.btnBorder,
-      borderRadius: scale(100),
+      borderRadius: Math.min(scale(100), 8),
       height: scale(40),
       width: scale(40),
       alignItems: 'center',

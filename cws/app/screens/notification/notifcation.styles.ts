@@ -21,7 +21,7 @@ export const createStyles = (theme: MobilePalette, unRead = false) =>
       height: scale(44),
       alignItems: 'center',
       justifyContent: 'center',
-      borderRadius: scale(14),
+      borderRadius: Math.min(scale(14), 8),
       borderWidth: 1,
       borderColor: theme.border,
       backgroundColor: theme.surface,
@@ -43,7 +43,7 @@ export const createStyles = (theme: MobilePalette, unRead = false) =>
     unreadCount: {
       paddingHorizontal: scale(10),
       paddingVertical: scale(6),
-      borderRadius: scale(20),
+      borderRadius: Math.min(scale(20), 8),
       backgroundColor: theme.primarySoft,
     },
     unreadCountText: {
@@ -63,7 +63,7 @@ export const createStyles = (theme: MobilePalette, unRead = false) =>
       marginBottom: scale(10),
       paddingHorizontal: scale(12),
       paddingVertical: scale(10),
-      borderRadius: scale(12),
+      borderRadius: Math.min(scale(12), 8),
       backgroundColor: theme.primarySoft,
     },
     markAllReadText: {
@@ -95,7 +95,7 @@ export const createStyles = (theme: MobilePalette, unRead = false) =>
       alignItems: 'center',
       justifyContent: 'center',
       marginBottom: scale(4),
-      borderRadius: scale(20),
+      borderRadius: Math.min(scale(20), 8),
       backgroundColor: theme.primarySoft,
     },
     emptyTitle: {
@@ -122,7 +122,7 @@ export const createStyles = (theme: MobilePalette, unRead = false) =>
       paddingVertical: scale(14),
       borderWidth: 1,
       borderColor: unRead ? theme.borderStrong : theme.border,
-      borderRadius: scale(18),
+      borderRadius: Math.min(scale(18), 8),
       backgroundColor: unRead ? theme.surface : theme.surfaceMuted,
     },
     notificationTitle: {
@@ -134,7 +134,7 @@ export const createStyles = (theme: MobilePalette, unRead = false) =>
     },
     notificationText: {
       color: theme.muted,
-      fontSize: scale(13),
+      fontSize: scale(14),
       lineHeight: scale(20),
     },
     textContainer: {
@@ -147,7 +147,7 @@ export const createStyles = (theme: MobilePalette, unRead = false) =>
       width: scale(44),
       alignItems: 'center',
       justifyContent: 'center',
-      borderRadius: scale(14),
+      borderRadius: Math.min(scale(14), 8),
       backgroundColor: unRead ? theme.primarySoft : theme.canvas,
     },
     notificationHeader: {
@@ -167,7 +167,7 @@ export const createStyles = (theme: MobilePalette, unRead = false) =>
     badge: {
       height: scale(8),
       width: scale(8),
-      borderRadius: scale(4),
+      borderRadius: Math.min(scale(4), 8),
       backgroundColor: theme.primary,
     },
     chevron: {

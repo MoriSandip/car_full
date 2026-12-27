@@ -13,8 +13,8 @@ const styles = StyleSheet.create({
   sheet: {
     width: '100%',
     maxHeight: '88%',
-    borderTopLeftRadius: mobileTheme.radius.md,
-    borderTopRightRadius: mobileTheme.radius.md,
+    borderTopLeftRadius: mobileTheme.radius.lg,
+    borderTopRightRadius: mobileTheme.radius.lg,
     overflow: 'hidden',
     backgroundColor: '#FFFFFF',
   },

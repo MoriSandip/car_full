@@ -3,14 +3,12 @@ import type {NavigatorScreenParams} from '@react-navigation/native';
 export type CustomerTabParamList = {
   ['CustomerDashboard']: undefined;
   ['CustomerBooking']: {mode?: 'Individual' | 'Membership'} | undefined;
-  ['CustomerOffers']: undefined;
   ['CustomerProfile']: undefined;
 };
 
 export type WorkerTabParamList = {
   ['WorkerDashboard']: undefined;
   ['WorkerJobs']: undefined;
-  ['WorkerMemberships']: undefined;
   ['WorkerAttendance']: undefined;
 };
 

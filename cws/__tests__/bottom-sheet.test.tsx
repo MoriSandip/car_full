@@ -8,6 +8,8 @@ import {
   View,
 } from 'react-native';
 import { BottomSheet } from '../app/components/bottomSheet/BottomSheet';
+import {mobileDarkColors, mobileTheme} from '../app/theme/mobile-theme';
+import {MobilePaletteContext} from '../app/theme/mobile-palette-context';
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({top: 0, right: 0, bottom: 0, left: 0}),
@@ -41,8 +43,8 @@ describe('BottomSheet keyboard handling', () => {
     expect(
       sheetStyles?.some(
         style =>
-          style.borderTopLeftRadius === 12 &&
-          style.borderTopRightRadius === 12,
+          style.borderTopLeftRadius === mobileTheme.radius.lg &&
+          style.borderTopRightRadius === mobileTheme.radius.lg,
       ),
     ).toBe(true);
     const backdrop = renderer?.root.findByProps({
@@ -55,6 +57,36 @@ describe('BottomSheet keyboard handling', () => {
       renderer?.unmount();
     });
     dismissKeyboard.mockRestore();
+  });
+
+  it('uses the active palette surface and shared radius in dark mode', () => {
+    let renderer: ReturnType<typeof ReactTestRenderer.create> | undefined;
+
+    ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(
+        <MobilePaletteContext.Provider value={mobileDarkColors}>
+          <BottomSheet visible setVisible={jest.fn()}>
+            <View />
+          </BottomSheet>
+        </MobilePaletteContext.Provider>,
+      );
+    });
+
+    const sheetStyles = renderer?.root
+      .findAllByType(View)
+      .map(node => StyleSheet.flatten(node.props.style ?? {}));
+    expect(
+      sheetStyles?.some(
+        style =>
+          style.backgroundColor === mobileDarkColors.surface &&
+          style.borderTopLeftRadius === mobileTheme.radius.lg &&
+          style.borderTopRightRadius === mobileTheme.radius.lg,
+      ),
+    ).toBe(true);
+
+    ReactTestRenderer.act(() => {
+      renderer?.unmount();
+    });
   });
 
   it('runs the form reset callback when the sheet closes', () => {

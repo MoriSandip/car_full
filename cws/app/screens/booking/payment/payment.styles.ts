@@ -22,7 +22,7 @@ export const createStyles = () =>
       fontFamily: typography.semiBold,
     },
     selectPayment: {
-      borderRadius: scale(10),
+      borderRadius: Math.min(scale(10), 8),
       padding: scale(12),
       borderWidth: 1,
       borderColor: colors.border,
@@ -44,7 +44,7 @@ export const createStyles = () =>
     },
     butonStyles: {
       backgroundColor: colors.btnBorder,
-      borderRadius: scale(8),
+      borderRadius: Math.min(scale(8), 8),
       paddingHorizontal: scale(12),
       paddingVertical: scale(8),
       borderWidth: 1,
@@ -62,8 +62,8 @@ export const createStyles = () =>
     paymentContainer: {
       flex: 0.3,
       backgroundColor: colors.white,
-      borderTopRightRadius: scale(10),
-      borderTopLeftRadius: scale(10),
+      borderTopRightRadius: Math.min(scale(10), 8),
+      borderTopLeftRadius: Math.min(scale(10), 8),
       paddingHorizontal: scale(12),
       paddingVertical: scale(12),
     },

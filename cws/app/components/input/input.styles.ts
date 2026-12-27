@@ -9,7 +9,7 @@ export const createStyles = (isDark = false) =>
     container: {
       borderWidth: 1,
       borderColor: isDark ? '#303845' : colors.border,
-      borderRadius: scale(14),
+      borderRadius: Math.min(scale(14), 8),
       backgroundColor: isDark ? '#202631' : colors.white,
       paddingVertical: scale(2),
       marginTop: scale(12),

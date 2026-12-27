@@ -38,9 +38,15 @@ describe('mobile onboarding', () => {
 
     expect(
       renderer?.root.findAllByType(Text).some(node =>
-        node.props.children?.includes('Car care, without the chaos'),
+        node.props.children?.includes('A spotless car, without the detour'),
       ),
     ).toBe(true);
+    expect(
+      renderer?.root.findAll(
+        node =>
+          node.props.accessibilityLabel === 'A car getting washed at home',
+      ).length,
+    ).toBeGreaterThan(0);
 
     const actions = renderer?.root.findAll(
       node =>
@@ -52,7 +58,7 @@ describe('mobile onboarding', () => {
     });
     expect(
       renderer?.root.findAllByType(Text).some(node =>
-        node.props.children?.includes('Everything stays on schedule'),
+        node.props.children?.includes('Your wash, right on schedule'),
       ),
     ).toBe(true);
 

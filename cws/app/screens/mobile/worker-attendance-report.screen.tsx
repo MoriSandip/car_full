@@ -126,7 +126,7 @@ const WorkerAttendanceReportScreen = () => {
                 <Feather
                   name={record.punchOutAt ? 'check-circle' : 'clock'}
                   size={12}
-                  color={record.punchOutAt ? colors.success : '#A15C00'}
+                  color={record.punchOutAt ? colors.success : colors.info}
                 />
                 <Text style={[styles.badgeText, record.punchOutAt ? styles.completeText : styles.inProgressText]}>
                   {record.punchOutAt ? 'Complete' : 'In progress'}
@@ -301,30 +301,30 @@ const styles = StyleSheet.create({
   activeFilterChip: {
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
-  activeFilterText: {fontSize: 10, fontWeight: '800', color: colors.primaryDark},
+  activeFilterText: {fontSize: 12, fontWeight: '800', color: colors.primaryDark},
   clearFiltersButton: {
     minHeight: 40,
     justifyContent: 'center',
     paddingHorizontal: 16,
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.primarySoft,
   },
-  clearFiltersText: {fontSize: 12, fontWeight: '800', color: colors.primaryDark},
-  recordCard: {gap: 10, borderRadius: 12, paddingVertical: 12},
+  clearFiltersText: {fontSize: 14, fontWeight: '800', color: colors.primaryDark},
+  recordCard: {gap: 12, borderRadius: 8, paddingVertical: 16},
   recordDate: {flexDirection: 'row', alignItems: 'center', gap: 10},
-  dateLabel: {fontSize: 10, fontWeight: '800', letterSpacing: 0.6, color: colors.muted, marginBottom: 2},
+  dateLabel: {fontSize: 12, fontWeight: '800', letterSpacing: 0.6, color: colors.muted, marginBottom: 2},
   dateIcon: {
     width: 32,
     height: 32,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
-  heading: {fontSize: 14, fontWeight: '800', color: colors.ink},
+  heading: {fontSize: 16, fontWeight: '800', color: colors.ink},
   copy: {fontSize: 14, lineHeight: 20, color: colors.muted},
   header: {
     flexDirection: 'row',
@@ -334,33 +334,33 @@ const styles = StyleSheet.create({
   },
   badge: {
     overflow: 'hidden',
-    borderRadius: 12,
+    borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 6,
     fontSize: 12,
     fontWeight: '700',
   },
-  complete: {backgroundColor: '#E8F5EE', color: colors.success},
-  inProgress: {backgroundColor: '#FFF4E5', color: '#A15C00'},
+  complete: {backgroundColor: colors.successSoft},
+  inProgress: {backgroundColor: colors.infoSoft},
   badgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    borderRadius: 12,
+    borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
-  badgeText: {fontSize: 10, fontWeight: '800'},
+  badgeText: {fontSize: 12, fontWeight: '800'},
   completeText: {color: colors.success},
-  inProgressText: {color: '#A15C00'},
+  inProgressText: {color: colors.info},
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     gap: 10,
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
-    backgroundColor: colors.canvas,
-    borderRadius: 10,
+    backgroundColor: colors.surfaceMuted,
+    borderRadius: 8,
     marginTop: 2,
     padding: 10,
   },
@@ -370,8 +370,8 @@ const styles = StyleSheet.create({
   },
   timeHeading: {flexDirection: 'row', alignItems: 'center', gap: 6},
   timeDivider: {width: StyleSheet.hairlineWidth, backgroundColor: colors.border},
-  label: {fontSize: 12, fontWeight: '600', color: colors.muted},
-  time: {fontSize: 14, fontWeight: '800', color: colors.ink},
+  label: {fontSize: 14, fontWeight: '600', color: colors.muted},
+  time: {fontSize: 16, fontWeight: '800', color: colors.ink},
   itemFooter: {
     minHeight: 40,
     flexDirection: 'row',
@@ -381,14 +381,14 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
     paddingTop: 8,
   },
-  itemFooterText: {fontSize: 12, fontWeight: '700', color: colors.primary},
-  emptyCard: {alignItems: 'flex-start', gap: 10, borderRadius: 12},
+  itemFooterText: {fontSize: 14, fontWeight: '700', color: colors.primary},
+  emptyCard: {alignItems: 'flex-start', gap: 12, borderRadius: 8},
   emptyIcon: {
     width: 42,
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 8,
     backgroundColor: colors.paleBlue,
   },
   detailRow: {
@@ -400,10 +400,10 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   detailLabel: {flex: 1, fontSize: 12, color: colors.muted},
-  detailValue: {flex: 1, textAlign: 'right', fontSize: 14, color: colors.ink, fontWeight: '600'},
+  detailValue: {flex: 1, textAlign: 'right', fontSize: 14, color: colors.ink, fontWeight: '700'},
   selfies: {flexDirection: 'row', gap: 10},
   selfieColumn: {flex: 1, gap: 6},
-  selfie: {width: '100%', height: 150, borderRadius: 10, backgroundColor: colors.canvas},
+  selfie: {width: '100%', height: 150, borderRadius: 8, backgroundColor: colors.canvas},
 });
 
 export default WorkerAttendanceReportScreen;

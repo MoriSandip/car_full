@@ -7,7 +7,7 @@ export const createStyles = () =>
   StyleSheet.create({
     container: {
       backgroundColor: colors.black,
-      borderRadius: scale(14),
+      borderRadius: Math.min(scale(14), 8),
       alignItems: 'center',
       justifyContent: 'center',
       paddingVertical: scale(14),

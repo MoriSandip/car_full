@@ -6,6 +6,7 @@ import {
   useCreateCustomerBookingMutation,
   useCreateCustomerBookingsBatchMutation,
   useGetAvailableSlotsQuery,
+  useGetMyBookingsQuery,
   useGetMyCarsQuery,
   useGetMyMembershipsQuery,
   useGetPublicAppSettingsQuery,
@@ -109,6 +110,7 @@ jest.mock('../app/components/mobile/motion-aware-activity-indicator', () => 'Act
 jest.mock('../app/store/customer.api', () => ({
   useCreateCustomerBookingMutation: jest.fn(),
   useCreateCustomerBookingsBatchMutation: jest.fn(),
+  useGetMyBookingsQuery: jest.fn(),
   useGetAvailableSlotsQuery: jest.fn(),
   useGetMyCarsQuery: jest.fn(),
   useGetMyMembershipsQuery: jest.fn(),
@@ -124,6 +126,10 @@ jest.mock('../app/store/pending-payment', () => ({
 }));
 
 const mockBookingQueries = () => {
+  (useGetMyBookingsQuery as jest.Mock).mockReturnValue({
+    data: {data: []},
+    isFetching: false,
+  });
   (useGetMyCompanyFeaturesQuery as jest.Mock).mockReturnValue({
     data: {data: {features: {societies: true, memberships: true}}},
   });
