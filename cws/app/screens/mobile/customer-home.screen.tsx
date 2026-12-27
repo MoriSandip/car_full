@@ -56,6 +56,7 @@ import { singleDayAvailabilityRange } from '../../utils/availability-range';
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { NavigatorParamList } from '../../navigators/navigation-route';
 import { savePendingStripePayment } from '../../store/pending-payment';
+import { NotificationBellButton } from '../../components/mobile/notification-bell-button';
 
 type Props = BottomTabScreenProps<NavigatorParamList, 'CustomerDashboard'>;
 
@@ -144,9 +145,7 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
   return (
     <Page
       headerAction={
-        <IconActionButton
-          accessibilityLabel="Open notifications"
-          icon="bell"
+        <NotificationBellButton
           onPress={() => navigation.navigate('NotificationScreen')}
         />
       }

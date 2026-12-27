@@ -77,7 +77,7 @@ const moduleLabels: Record<(typeof permissionModules)[number], string> = {
   memberships: "Memberships & plans",
   payments: "Payments & transactions",
   offers: "Offers & referrals",
-  announcements: "Announcements",
+  announcements: "Notification management",
   reports: "Reports & analytics",
   inventory: "Inventory",
   support: "Complaints & support",

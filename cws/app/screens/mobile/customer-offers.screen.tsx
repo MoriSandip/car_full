@@ -1,4 +1,4 @@
-import React, {useEffect} from 'react';
+import React, {useEffect, useState} from 'react';
 import {RefreshControl, StyleSheet} from 'react-native';
 import Feather from 'react-native-vector-icons/Feather';
 import {ThemedText as Text, ThemedView as View} from '../../components/mobile/themed';
@@ -7,6 +7,7 @@ import {
   colors,
   Page,
   PageTitle,
+  SegmentedTabs,
   showGlobalError,
 } from '../../components/mobile/ui';
 import RemoteImage from '../../components/mobile/RemoteImage';
@@ -25,8 +26,14 @@ const formatDate = (value: string) =>
 
 const CustomerOffersScreen = () => {
   const {palette} = useMobileSettings();
+  const [activeTab, setActiveTab] = useState<'offers' | 'ads'>('offers');
   const promotionsQuery = useGetCustomerPromotionsQuery();
   const promotions = promotionsQuery.data?.data ?? [];
+  const filteredPromotions = promotions.filter(promotion =>
+    activeTab === 'ads'
+      ? promotion.kind === 'Advertisement'
+      : promotion.kind !== 'Advertisement',
+  );
 
   useEffect(() => {
     if (promotionsQuery.isError) {
@@ -36,13 +43,21 @@ const CustomerOffersScreen = () => {
 
   return (
     <Page
-      listData={promotions}
+      listData={filteredPromotions}
       isLoading={promotionsQuery.isLoading}
-      emptyTitle={promotionsQuery.isError ? 'Offers unavailable' : 'No active offers'}
+      emptyTitle={
+        promotionsQuery.isError
+          ? 'Promotions unavailable'
+          : activeTab === 'ads'
+            ? 'No active ads'
+            : 'No active offers'
+      }
       emptyMessage={
         promotionsQuery.isError
           ? 'Pull down to try again.'
-          : 'New offers and advertisements will appear here when available.'
+          : activeTab === 'ads'
+            ? 'New ads will appear here when available.'
+            : 'New offers will appear here when available.'
       }
       listKeyExtractor={item => item._id}
       renderListItem={({item}) => (
@@ -62,11 +77,25 @@ const CustomerOffersScreen = () => {
         title="Offers & Ads"
         subtitle="Promotions currently available to your account."
       />
-      {promotions.length > 0 ? (
+      <SegmentedTabs
+        active={activeTab}
+        tabs={[
+          {value: 'offers', label: 'Offers', icon: 'tag'},
+          {value: 'ads', label: 'Ads', icon: 'volume-2'},
+        ]}
+        onChange={value => {
+          if (value === 'offers' || value === 'ads') {
+            setActiveTab(value);
+          }
+        }}
+      />
+      {filteredPromotions.length > 0 ? (
         <View style={[styles.countBadge, {backgroundColor: palette.paleBlue}]}>
           <Feather name="tag" size={14} color={palette.primary} />
           <Text style={[styles.countText, {color: palette.primaryDark}]}>
-            {promotions.length} active promotion{promotions.length === 1 ? '' : 's'}
+            {filteredPromotions.length} active{' '}
+            {activeTab === 'ads' ? 'ad' : 'offer'}
+            {filteredPromotions.length === 1 ? '' : 's'}
           </Text>
         </View>
       ) : null}

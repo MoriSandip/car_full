@@ -39,6 +39,7 @@ import { logout } from '../../store/store';
 import { useGetMyCompanyFeaturesQuery } from '../../store/company.api';
 import {
   type FreeTrialSocietyOption,
+  useGetCustomerProfileQuery,
   useGetCustomerPromotionsQuery,
   useGetFreeTrialOptionsQuery,
   useGetFreeTrialStatusQuery,
@@ -558,10 +559,15 @@ const societyManagementDrawerItems: DrawerItem[] = [
   {label: 'Car', route: 'CustomerCar', icon: 'truck'},
 ];
 
-export const getDrawerMenuConfig = (role?: string) => ({
+export const getDrawerMenuConfig = (
+  role?: string,
+  preferences: {hideOffersAndAds?: boolean} = {},
+) => ({
   items:
     role === 'CUSTOMER'
-      ? customerDrawerItems
+      ? preferences.hideOffersAndAds
+        ? customerDrawerItems.filter(item => item.route !== 'CustomerOffers')
+        : customerDrawerItems
       : role === 'WORKER'
         ? workerDrawerItems
         : [],
@@ -654,6 +660,12 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
   } = useGetCustomerPromotionsQuery(undefined, {
     skip: user?.role !== 'CUSTOMER',
   });
+  const {
+    data: customerProfileResponse,
+    isLoading: isLoadingCustomerProfile,
+  } = useGetCustomerProfileQuery(undefined, {
+    skip: user?.role !== 'CUSTOMER',
+  });
   const hasActivePromotions = (promotionsResponse?.data?.length ?? 0) > 0;
   const { palette: themePalette, language } = useMobileSettings();
   const reduceMotion = useReducedMotion();
@@ -676,7 +688,10 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
         ? 'WorkerAttendance'
         : 'WorkerProfile';
   const isWorker = user?.role === 'WORKER';
-  const drawerMenuConfig = getDrawerMenuConfig(user?.role);
+  const drawerMenuConfig = getDrawerMenuConfig(user?.role, {
+    hideOffersAndAds:
+      customerProfileResponse?.data?.hideOffersAndAds === true,
+  });
   const allDrawerItems = drawerMenuConfig.items;
   const drawerItems = allDrawerItems.filter(item => {
     if (item.route === 'CustomerTrialBooking' && !hasAvailableTrial) {
@@ -684,7 +699,10 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
     }
     if (
       item.route === 'CustomerOffers' &&
-      (isLoadingPromotions || !hasActivePromotions)
+      (isLoadingPromotions ||
+        isLoadingCustomerProfile ||
+        !customerProfileResponse ||
+        !hasActivePromotions)
     ) {
       return false;
     }
@@ -2056,6 +2074,7 @@ export const IconActionButton = ({
   accessibilityLabel,
   icon,
   onPress,
+  badge = false,
   disabled = false,
   loading = false,
   variant = 'secondary',
@@ -2064,6 +2083,7 @@ export const IconActionButton = ({
   accessibilityLabel: string;
   icon: React.ComponentProps<typeof Feather>['name'];
   onPress: TouchableOpacityProps['onPress'];
+  badge?: boolean;
   disabled?: boolean;
   loading?: boolean;
   variant?: 'primary' | 'secondary' | 'danger';
@@ -2130,6 +2150,18 @@ export const IconActionButton = ({
       ) : (
         <Feather name={icon} size={19} color={iconColor} />
       )}
+      {badge ? (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.iconActionBadge,
+            {
+              backgroundColor: themePalette.success,
+              borderColor: buttonColors.backgroundColor,
+            },
+          ]}
+        />
+      ) : null}
     </AnimatedTouchableOpacity>
   );
 };
@@ -3441,6 +3473,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1,
     borderRadius: 8,
+  },
+  iconActionBadge: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    width: 10,
+    height: 10,
+    borderWidth: 2,
+    borderRadius: 5,
   },
   iconActionButtonDisabled: {opacity: 0.48},
   inputContainerV2: {

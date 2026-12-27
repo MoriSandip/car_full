@@ -53,6 +53,22 @@ describe('drawer route selection', () => {
     );
   });
 
+  it('hides Offers & Ads when the customer preference is enabled', () => {
+    const hiddenConfig = getDrawerMenuConfig('CUSTOMER', {
+      hideOffersAndAds: true,
+    });
+    const visibleConfig = getDrawerMenuConfig('CUSTOMER', {
+      hideOffersAndAds: false,
+    });
+
+    expect(
+      hiddenConfig.items.some(item => item.route === 'CustomerOffers'),
+    ).toBe(false);
+    expect(
+      visibleConfig.items.some(item => item.route === 'CustomerOffers'),
+    ).toBe(true);
+  });
+
   it('orders worker destinations without society management', () => {
     const config = getDrawerMenuConfig('WORKER');
 

@@ -74,6 +74,7 @@ const updateMyProfileValidationSchema = z.object({
         email: z.string().trim().email().optional(),
         phone: z.string().trim().min(10).optional(),
         address: z.string().trim().optional(),
+        hideOffersAndAds: z.boolean().optional(),
         imageUrl: z
           .string()
           .trim()

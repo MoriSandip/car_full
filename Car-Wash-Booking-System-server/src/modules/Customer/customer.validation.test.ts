@@ -48,3 +48,16 @@ test('customer profile updates accept existing relative local image paths', () =
     false,
   );
 });
+
+test('customer profile updates accept hide offers and ads preference changes', () => {
+  for (const hideOffersAndAds of [true, false]) {
+    const result = CustomerValidation.updateMyProfileValidationSchema.safeParse({
+      body: { hideOffersAndAds },
+    });
+
+    assert.equal(result.success, true);
+    if (result.success) {
+      assert.equal(result.data.body.hideOffersAndAds, hideOffersAndAds);
+    }
+  }
+});

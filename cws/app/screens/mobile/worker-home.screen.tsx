@@ -6,7 +6,6 @@ import {
   Card,
   colors,
   DetailsSheet,
-  IconActionButton,
   ListItemEntrance,
   ListItemTouchableOpacity,
   Page,
@@ -19,6 +18,7 @@ import {BottomTabScreenProps} from '@react-navigation/bottom-tabs';
 import {NavigatorParamList} from '../../navigators/navigation-route';
 import Feather from 'react-native-vector-icons/Feather';
 import LinearGradient from 'react-native-linear-gradient';
+import {NotificationBellButton} from '../../components/mobile/notification-bell-button';
 
 type Props = BottomTabScreenProps<NavigatorParamList, 'WorkerDashboard'>;
 
@@ -41,9 +41,7 @@ const WorkerHomeScreen = ({navigation}: Props) => {
   return (
     <Page
       headerAction={
-        <IconActionButton
-          accessibilityLabel="Open notifications"
-          icon="bell"
+        <NotificationBellButton
           onPress={() => navigation.navigate('NotificationScreen')}
         />
       }
