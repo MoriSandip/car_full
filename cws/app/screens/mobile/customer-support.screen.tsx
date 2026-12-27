@@ -95,7 +95,7 @@ const CustomerSupportScreen = () => {
   const ticketQuery = useGetMySupportTicketQuery(selectedId, {
     skip: !selectedId,
   });
-  const supportContact = publicSettingsQuery.data?.data.general;
+  const supportContact = publicSettingsQuery.data?.data?.general;
   const [createTicket, createState] = useCreateSupportTicketMutation();
   const [replyToTicket, replyState] = useReplyToSupportTicketMutation();
   const [markViewed] = useMarkMySupportTicketViewedMutation();

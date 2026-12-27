@@ -1,5 +1,6 @@
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import ErrorPage from "@/pages/ErrorPage/ErrorPage";
+import { RouteErrorFallback } from "@/components/layout/AppErrorBoundary";
 import Login from "@/pages/Login/Login";
 import { Dashboard } from "@/components/layout/DashboardLayout";
 import DashboardHomeEntry from "@/pages/Dashboard/DashboardHome/DashboardHomeEntry";
@@ -96,6 +97,7 @@ const ComplaintAccessRoute = () => {
 const routes = createBrowserRouter([
   {
     element: <RouteMetadata />,
+    errorElement: <RouteErrorFallback />,
     children: [
   {
     path: "/",
@@ -111,32 +113,32 @@ const routes = createBrowserRouter([
   {
     path: "/login",
     element: <Login />,
-    errorElement: <ErrorPage />,
+    errorElement: <RouteErrorFallback />,
   },
   {
     path: "/super-admin/login",
     element: <SuperAdminLogin />,
-    errorElement: <ErrorPage />,
+    errorElement: <RouteErrorFallback />,
   },
   {
     path: "/super-admin/register",
     element: <SuperAdminRegister />,
-    errorElement: <ErrorPage />,
+    errorElement: <RouteErrorFallback />,
   },
   {
     path: "/customer/login",
     element: <Login />,
-    errorElement: <ErrorPage />,
+    errorElement: <RouteErrorFallback />,
   },
   {
     path: "/forgot-password",
     element: <ForgotPassword />,
-    errorElement: <ErrorPage />,
+    errorElement: <RouteErrorFallback />,
   },
   {
     path: "/customer/register",
     element: <CustomerRegister />,
-    errorElement: <ErrorPage />,
+    errorElement: <RouteErrorFallback />,
   },
   {
     path: "/",

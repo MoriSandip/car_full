@@ -67,7 +67,7 @@ const PaymentTransactions = () => {
   const [rejectRefundRequest, rejectRequestState] =
     useRejectPaymentRefundRequestMutation();
   const totalPages = Math.max(1, data?.meta?.totalPages ?? 1);
-  const totalTransactions = data?.meta?.total ?? data?.data.length ?? 0;
+  const totalTransactions = data?.meta?.total ?? data?.data?.length ?? 0;
 
   const submitRefund = async () => {
     if (!selected || reason.trim().length < 3) {
@@ -284,7 +284,7 @@ const PaymentTransactions = () => {
                       </TableCell>
                     </TableRow>
                   ))}
-                  {!data?.data.length ? (
+                  {!data?.data?.length ? (
                     <TableRow>
                       <TableCell colSpan={12} className="text-center text-muted-foreground">
                         No transactions found.

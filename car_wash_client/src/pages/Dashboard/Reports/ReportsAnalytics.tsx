@@ -348,7 +348,7 @@ const bookingCsvRows = (bookings: ReportBooking[]): CsvCell[][] => [
 export default function ReportsAnalytics() {
   const { data: companyFeaturesResponse } = useGetMyCompanyFeaturesQuery();
   const canImportExport =
-    companyFeaturesResponse?.data.features.dataImportExport !== false;
+    companyFeaturesResponse?.data?.features?.dataImportExport !== false;
   const [from, setFrom] = useState(monthStartKey);
   const [to, setTo] = useState(() => localDateKey(new Date()));
   const [societyId, setSocietyId] = useState("");

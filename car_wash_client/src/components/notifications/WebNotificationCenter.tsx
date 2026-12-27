@@ -157,9 +157,9 @@ const WebNotificationCenter = () => {
     {page, limit: 10},
     {skip: !token || !user},
   );
-  const notifications = data?.data.notifications ?? [];
-  const unreadCount = data?.data.unreadCount ?? 0;
-  const totalPages = data?.data.meta.totalPages ?? 1;
+  const notifications = data?.data?.notifications ?? [];
+  const unreadCount = data?.data?.unreadCount ?? 0;
+  const totalPages = data?.data?.meta?.totalPages ?? 1;
   const identity =
     token && user ? `${token}:${user.userId}:${user.role}` : "";
 

@@ -93,8 +93,8 @@ const SuperAdminRegister = () => {
     }
   };
 
-  const registrationOpen = data?.data.registrationOpen === true;
-  const registrationClosedReason = data?.data.reason;
+  const registrationOpen = data?.data?.registrationOpen === true;
+  const registrationClosedReason = data?.data?.reason;
   const apiErrorStatus =
     typeof error === "object" && error !== null && "status" in error
       ? error.status

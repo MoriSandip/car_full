@@ -80,9 +80,9 @@ const ActivityLogs = () => {
     },
     { skip: !access?.isSuperAdmin },
   );
-  const logs = logsQuery.data?.data.items ?? [];
-  const pageCount = logsQuery.data?.data.pages ?? 1;
-  const total = logsQuery.data?.data.total ?? 0;
+  const logs = logsQuery.data?.data?.items ?? [];
+  const pageCount = logsQuery.data?.data?.pages ?? 1;
+  const total = logsQuery.data?.data?.total ?? 0;
 
   if (accessQuery.isLoading) {
     return (
@@ -135,7 +135,7 @@ const ActivityLogs = () => {
           { label: "Rows displayed", value: logs.length, detail: "Current page", Icon: FileText },
           { label: "Successful", value: logs.filter(({ statusCode }) => statusCode < 400).length, detail: "Current page", Icon: CheckCircle2 },
           { label: "Errors", value: logs.filter(({ statusCode }) => statusCode >= 400).length, detail: "Current page", Icon: XCircle },
-          { label: "Companies", value: companiesQuery.data?.data.length ?? 0, detail: "Available to filter", Icon: Building2 },
+          { label: "Companies", value: companiesQuery.data?.data?.length ?? 0, detail: "Available to filter", Icon: Building2 },
           { label: "Page", value: `${page} / ${pageCount}`, detail: "Activity history", Icon: FileText },
         ]}
       />

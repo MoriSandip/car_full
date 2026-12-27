@@ -65,6 +65,7 @@ import {
   MobileDrawerProvider,
 } from '../components/mobile/ui';
 import MotionAwareActivityIndicator from '../components/mobile/motion-aware-activity-indicator';
+import MobileErrorBoundary from '../components/mobile/error-boundary';
 import {activityApi} from '../store/activity.api';
 import {useGetMyCompanyFeaturesQuery} from '../store/company.api';
 import type {CompanyFeatures} from '../store/company.api';
@@ -79,6 +80,12 @@ const Stack = createStackNavigator<NavigatorParamList>();
 const Tab = createBottomTabNavigator<NavigatorParamList>();
 const navigationContainerRef =
   createNavigationContainerRef<NavigatorParamList>();
+
+const ScreenErrorLayout = ({
+  children,
+}: {
+  children: React.ReactElement;
+}) => <MobileErrorBoundary>{children}</MobileErrorBoundary>;
 
 const AnimatedTabIcon = ({
   name,
@@ -187,11 +194,12 @@ const CustomerTabs = ({features}: {features: CompanyFeatures}) => {
   const {palette} = useMobileSettings();
   const insets = useSafeAreaInsets();
   const promotionsQuery = useGetCustomerPromotionsQuery();
-  const hasActivePromotions = (promotionsQuery.data?.data.length ?? 0) > 0;
+  const hasActivePromotions = (promotionsQuery.data?.data?.length ?? 0) > 0;
   const tabBarHeight = 72 + insets.bottom;
   const tabBarBottom = 12;
   return (
   <Tab.Navigator
+    screenLayout={ScreenErrorLayout}
     initialRouteName={
       features.bookings ? 'CustomerDashboard' : 'CustomerProfile'
     }
@@ -266,6 +274,7 @@ const WorkerTabs = ({features}: {features: CompanyFeatures}) => {
   const tabBarBottom = 12;
   return (
   <Tab.Navigator
+    screenLayout={ScreenErrorLayout}
     initialRouteName={
       features.workers && features.bookings
         ? 'WorkerDashboard'
@@ -352,6 +361,7 @@ const CustomerFlow = ({features}: {features: CompanyFeatures}) => {
   const reducedMotion = useReducedMotion();
   return (
   <Stack.Navigator
+    screenLayout={ScreenErrorLayout}
     screenOptions={{
       headerShown: false,
       animation: reducedMotion ? 'none' : 'fade_from_bottom',
@@ -424,6 +434,7 @@ const WorkerFlow = ({features}: {features: CompanyFeatures}) => {
   const reducedMotion = useReducedMotion();
   return (
   <Stack.Navigator
+    screenLayout={ScreenErrorLayout}
     screenOptions={{
       headerShown: false,
       animation: reducedMotion ? 'none' : 'fade_from_bottom',
@@ -579,7 +590,7 @@ const AppFlow = () => {
     );
   }
 
-  if (shouldLoadFeatures && !featuresQuery.data?.data.features) {
+  if (shouldLoadFeatures && !featuresQuery.data?.data?.features) {
     if (featuresQuery.isError) {
       return (
         <View style={[styles.loading, {backgroundColor: palette.canvas}]}>
@@ -605,7 +616,7 @@ const AppFlow = () => {
     );
   }
 
-  const features = featuresQuery.data?.data.features;
+  const features = featuresQuery.data?.data?.features;
   if (token && user?.role === 'CUSTOMER') {
     return features ? <CustomerFlow features={features} /> : null;
   }
@@ -614,7 +625,9 @@ const AppFlow = () => {
   }
 
   return (
-    <Stack.Navigator screenOptions={{headerShown: false}}>
+    <Stack.Navigator
+      screenLayout={ScreenErrorLayout}
+      screenOptions={{headerShown: false}}>
       <Stack.Screen name="AuthScreen" component={AuthScreen} />
     </Stack.Navigator>
   );

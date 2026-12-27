@@ -473,7 +473,7 @@ const BookingAssignment: React.FC = () => {
     [],
   );
   const { data: companyFeaturesResponse } = useGetMyCompanyFeaturesQuery();
-  const features = companyFeaturesResponse?.data.features;
+  const features = companyFeaturesResponse?.data?.features;
   const canAutoAssign = features?.automaticTaskAssignment !== false;
   const canImportExport = features?.dataImportExport !== false;
 

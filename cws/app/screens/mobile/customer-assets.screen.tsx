@@ -151,8 +151,8 @@ const CustomerAssetsScreen = ({ route }: Props) => {
   const [carQrId, setCarQrId] = useState('');
   const companyFeaturesQuery = useGetMyCompanyFeaturesQuery();
   const canShowCarQr =
-    companyFeaturesQuery.data?.data.features.customerCarQr !== false &&
-    companyFeaturesQuery.data?.data.features.workerCarScan !== false;
+    companyFeaturesQuery.data?.data?.features?.customerCarQr !== false &&
+    companyFeaturesQuery.data?.data?.features?.workerCarScan !== false;
   const [societyForm, setSocietyForm] = useState(societyDefaults);
   const [flatForm, setFlatForm] = useState(flatDefaults);
   const [carForm, setCarForm] = useState(carDefaults);
@@ -195,6 +195,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
         !(selectedCar?._id || carQrId),
     },
   );
+  const carQr = carQrQuery.data?.data;
   const profileQuery = useGetCustomerProfileQuery(undefined, {
     skip: section !== 'car',
   });
@@ -1537,7 +1538,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
                   {carQrQuery.isLoading ? (
                     <Text style={styles.qrCopy}>Loading QR code...</Text>
                   ) : carQrQuery.isError ||
-                    !carQrQuery.data?.data.qrCodeImage ? (
+                    !carQr?.qrCodeImage ? (
                     <>
                       <InfoMessage
                         text="Could not load this car's QR code. Retry from the QR action below."
@@ -1547,13 +1548,13 @@ const CustomerAssetsScreen = ({ route }: Props) => {
                   ) : (
                     <>
                       <Text style={styles.cardTitle}>
-                        {carQrQuery.data.data.registrationNumber}
+                        {carQr.registrationNumber}
                       </Text>
                       <RemoteImage
-                        source={{uri: carQrQuery.data.data.qrCodeImage}}
+                        source={{uri: carQr.qrCodeImage}}
                         style={styles.qrCodeImage}
                         resizeMode="contain"
-                        accessibilityLabel={`Verification QR for ${carQrQuery.data.data.registrationNumber}`}
+                        accessibilityLabel={`Verification QR for ${carQr.registrationNumber}`}
                       />
                       <Text style={styles.qrCopy}>
                         Show this code to your assigned worker before the wash starts.
@@ -1657,7 +1658,7 @@ const CustomerAssetsScreen = ({ route }: Props) => {
         title="Verified car QR code">
         {carQrQuery.isLoading ? (
           <Text style={styles.qrCopy}>Loading QR code...</Text>
-        ) : carQrQuery.isError || !carQrQuery.data?.data.qrCodeImage ? (
+        ) : carQrQuery.isError || !carQr?.qrCodeImage ? (
           <>
             <InfoMessage
               text="Could not load this car's QR code. Confirm the car is verified and retry."
@@ -1674,13 +1675,13 @@ const CustomerAssetsScreen = ({ route }: Props) => {
         ) : (
           <View style={styles.qrCodePanel}>
             <Text style={styles.cardTitle}>
-              {carQrQuery.data.data.registrationNumber}
+              {carQr.registrationNumber}
             </Text>
             <RemoteImage
-              source={{uri: carQrQuery.data.data.qrCodeImage}}
+              source={{uri: carQr.qrCodeImage}}
               style={styles.qrCodeImage}
               resizeMode="contain"
-              accessibilityLabel={`Verification QR for ${carQrQuery.data.data.registrationNumber}`}
+              accessibilityLabel={`Verification QR for ${carQr.registrationNumber}`}
             />
             <Text style={styles.qrCopy}>
               Show this code to your assigned worker before the wash starts.

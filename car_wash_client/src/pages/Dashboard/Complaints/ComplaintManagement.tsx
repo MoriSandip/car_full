@@ -86,7 +86,9 @@ const ComplaintManagement = () => {
   const [replyToTicket, replyState] = useReplyToAdminComplaintMutation();
   const [markViewed] = useMarkAdminComplaintViewedMutation();
   const [updateTicket, updateState] = useUpdateAdminComplaintMutation();
-  const tickets = ticketsQuery.data?.data.data ?? [];
+  const tickets = ticketsQuery.data?.data?.data ?? [];
+  const ticketsMeta = ticketsQuery.data?.data?.meta;
+  const totalPages = ticketsMeta?.totalPages ?? 0;
   const ticket = ticketQuery.data?.data;
   const linkedBooking = bookingOf(ticket);
   const linkedCar =
@@ -220,10 +222,10 @@ const ComplaintManagement = () => {
         <Card>
           <CardHeader>
             <CardTitle className="flex flex-wrap items-center gap-2">
-              Tickets ({ticketsQuery.data?.data.meta.total ?? 0})
-              {(ticketsQuery.data?.data.meta.unread ?? 0) > 0 ? (
+              Tickets ({ticketsMeta?.total ?? 0})
+              {(ticketsMeta?.unread ?? 0) > 0 ? (
                 <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">
-                  {ticketsQuery.data?.data.meta.unread} new
+                  {ticketsMeta?.unread} new
                 </span>
               ) : null}
             </CardTitle>
@@ -278,8 +280,7 @@ const ComplaintManagement = () => {
                 );
               })
             )}
-            {ticketsQuery.data?.data.meta.totalPages &&
-            ticketsQuery.data.data.meta.totalPages > 1 ? (
+            {totalPages > 1 ? (
               <div className="flex items-center justify-between border-t pt-3">
                 <Button
                   type="button"
@@ -291,13 +292,13 @@ const ComplaintManagement = () => {
                   Previous
                 </Button>
                 <span className="text-xs text-slate-500">
-                  Page {page} of {ticketsQuery.data.data.meta.totalPages}
+                  Page {page} of {totalPages}
                 </span>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={page >= ticketsQuery.data.data.meta.totalPages}
+                  disabled={page >= totalPages}
                   onClick={() => setPage((current) => current + 1)}
                 >
                   Next

@@ -581,7 +581,7 @@ export default function LeavePayroll() {
                 {leave.requestType !== "TaskPause" &&
                 !workersQuery.isLoading &&
                 !workersQuery.isError &&
-                !workersQuery.data?.data.length ? (
+                !workersQuery.data?.data?.length ? (
                   <p className="text-sm text-muted-foreground">
                     No active replacement workers are available.
                   </p>

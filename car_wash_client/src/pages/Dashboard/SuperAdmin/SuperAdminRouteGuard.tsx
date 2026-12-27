@@ -12,7 +12,7 @@ export const SuperAdminRouteGuard = () => {
       </main>
     );
   }
-  if (isError || !data?.data.isSuperAdmin) {
+  if (isError || !data?.data?.isSuperAdmin) {
     return (
       <main className="space-y-6 px-4 py-4 sm:px-6 lg:px-14">
         <p className="text-sm text-red-600">

@@ -864,7 +864,7 @@ const WashServicePage: React.FC = () => {
             </p>
           ) : priceHistoryQuery.isLoading ? (
             <p className="text-sm text-muted-foreground">Loading price history...</p>
-          ) : priceHistoryQuery.data?.data.length ? (
+          ) : priceHistoryQuery.data?.data?.length ? (
             <div className="max-h-80 space-y-3 overflow-y-auto">
               {priceHistoryQuery.data.data.map((entry) => (
                 <div key={entry._id} className="rounded-md border p-3 text-sm">

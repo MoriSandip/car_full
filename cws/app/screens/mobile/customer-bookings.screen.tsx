@@ -53,7 +53,7 @@ const carTitle = (car: Car) =>
 
 const CustomerBookingsScreen = ({ navigation, initialTab }: Props) => {
   const { data: featureResponse } = useGetMyCompanyFeaturesQuery();
-  const canLoadSocietyData = featureResponse?.data.features.societies === true;
+  const canLoadSocietyData = featureResponse?.data?.features?.societies === true;
   const [page, setPage] = useState(1);
   const [bookingType, setBookingType] = useState<
     'all' | 'Individual' | 'Membership' | 'Requests'

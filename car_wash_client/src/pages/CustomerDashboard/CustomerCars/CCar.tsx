@@ -243,8 +243,8 @@ const CCar: React.FC = () => {
   const table = useServerTable("createdAt");
   const { data: companyFeaturesResponse } = useGetMyCompanyFeaturesQuery();
   const canShowCarQr =
-    companyFeaturesResponse?.data.features.customerCarQr !== false &&
-    companyFeaturesResponse?.data.features.workerCarScan !== false;
+    companyFeaturesResponse?.data?.features?.customerCarQr !== false &&
+    companyFeaturesResponse?.data?.features?.workerCarScan !== false;
 
   const {
     data: carsResponse,
@@ -266,6 +266,7 @@ const CCar: React.FC = () => {
   const [updateCar, { isLoading: isUpdating }] = useUpdateCarMutation();
   const carQrId = carQrTarget?._id || carQrTarget?.id || "";
   const carQrQuery = useGetMyCarQrQuery(carQrId, { skip: !carQrId });
+  const carQr = carQrQuery.data?.data;
 
   // FIX: Backend cars are inside response.data.result.
   const cars = useMemo<TCarItem[]>(
@@ -723,7 +724,7 @@ const CCar: React.FC = () => {
             <p className="py-8 text-center text-sm text-muted-foreground">
               Loading QR code...
             </p>
-          ) : carQrQuery.isError || !carQrQuery.data?.data.qrCodeImage ? (
+          ) : carQrQuery.isError || !carQr?.qrCodeImage ? (
             <div className="space-y-3 py-6 text-center">
               <p className="text-sm text-red-600">
                 The QR code could not be loaded. Confirm the car is verified and
@@ -740,12 +741,12 @@ const CCar: React.FC = () => {
           ) : (
             <div className="flex flex-col items-center gap-3">
               <ImagePreview
-                src={carQrQuery.data.data.qrCodeImage}
-                alt={`Verification QR for ${carQrQuery.data.data.registrationNumber}`}
+                src={carQr.qrCodeImage}
+                alt={`Verification QR for ${carQr.registrationNumber}`}
                 className="h-64 w-64 rounded-md border bg-white p-2"
               />
               <p className="font-semibold">
-                {carQrQuery.data.data.registrationNumber}
+                {carQr.registrationNumber}
               </p>
             </div>
           )}

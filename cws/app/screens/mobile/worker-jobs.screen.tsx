@@ -248,8 +248,8 @@ const WorkerJobsScreen = () => {
   const [verifyVehicleQr, qrMutation] = useVerifyAssignedVehicleQrMutation();
   const companyFeaturesQuery = useGetMyCompanyFeaturesQuery();
   const requireCarScan =
-    companyFeaturesQuery.data?.data.features.workerCarScan !== false &&
-    companyFeaturesQuery.data?.data.features.customerCarQr !== false;
+    companyFeaturesQuery.data?.data?.features?.workerCarScan !== false &&
+    companyFeaturesQuery.data?.data?.features?.customerCarQr !== false;
   const [reportCustomerNoShow, noShowMutation] =
     useReportAssignedCustomerNoShowMutation();
   const [updateProgress, progressMutation] =

@@ -75,7 +75,7 @@ const CustomerSupport = () => {
   const [evidence, setEvidence] = useState<string[]>([]);
   const [reply, setReply] = useState("");
   const bookingsQuery = useGetBookingsQuery({ page: 1, limit: 100 });
-  const bookings = bookingsQuery.data?.data.data ?? [];
+  const bookings = bookingsQuery.data?.data?.data ?? [];
   const supportBookings = ["Damage claim", "Re-service"].includes(category)
     ? bookings.filter((booking) => booking.status === "Completed")
     : bookings;
@@ -88,14 +88,14 @@ const CustomerSupport = () => {
   const [createTicket, createState] = useCreateCustomerComplaintMutation();
   const [markViewed] = useMarkCustomerComplaintViewedMutation();
   const [replyToTicket, replyState] = useReplyToCustomerComplaintMutation();
-  const tickets = ticketsQuery.data?.data.data ?? [];
+  const tickets = ticketsQuery.data?.data?.data ?? [];
   const ticket = ticketQuery.data?.data;
   const linkedBooking = bookingOf(ticket);
   const linkedCar =
     linkedBooking?.carId && typeof linkedBooking.carId !== "string"
       ? linkedBooking.carId
       : undefined;
-  const supportContact = publicSettingsQuery.data?.data.general;
+  const supportContact = publicSettingsQuery.data?.data?.general;
   const selectTicket = (id: string) => {
     setSelectedId(id);
     void markViewed({ id })
@@ -490,9 +490,9 @@ const CustomerSupport = () => {
           <CardHeader>
             <CardTitle className="flex flex-wrap items-center gap-2">
               Your tickets
-              {(ticketsQuery.data?.data.meta.adminUpdates ?? 0) > 0 ? (
+              {(ticketsQuery.data?.data?.meta?.adminUpdates ?? 0) > 0 ? (
                 <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
-                  {ticketsQuery.data?.data.meta.adminUpdates} new support updates
+                  {ticketsQuery.data?.data?.meta?.adminUpdates} new support updates
                 </span>
               ) : null}
             </CardTitle>

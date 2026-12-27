@@ -500,7 +500,7 @@ const CustomerBookings = ({
   initialHistoryType,
 }: CustomerBookingsProps) => {
   const { data: companyFeaturesResponse } = useGetMyCompanyFeaturesQuery();
-  const companyFeatures = companyFeaturesResponse?.data.features;
+  const companyFeatures = companyFeaturesResponse?.data?.features;
   const canLoadSocieties = companyFeatures?.societies === true;
   const canLoadMemberships = companyFeatures?.memberships === true;
   const [searchParams] = useSearchParams();
@@ -955,7 +955,7 @@ const CustomerBookings = ({
   const selectedService = services.find(
     (service) => service._id === bookingServiceId,
   );
-  const operations = publicSettingsQuery.data?.data.operations;
+  const operations = publicSettingsQuery.data?.data?.operations;
   const operationsNotice = operations?.bookingSuspended
     ? operations.suspensionReason || "Bookings are temporarily suspended at this location."
     : operations?.weatherPause

@@ -8,6 +8,7 @@ import { store } from "./redux/store";
 import { Toaster } from "sonner";
 import ApiRequestUi from "./components/layout/ApiRequestUi";
 import FormValidationMonitor from "./components/form/FormValidationMonitor";
+import { AppErrorBoundary } from "./components/layout/AppErrorBoundary";
 
 function MobileTableCards() {
   useEffect(() => {
@@ -81,12 +82,14 @@ function MobileTableCards() {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <Provider store={store}>
-      <MobileTableCards />
-      <RouterProvider router={routes} />
-      <ApiRequestUi />
-      <FormValidationMonitor />
-      <Toaster />
-    </Provider>
+    <AppErrorBoundary>
+      <Provider store={store}>
+        <MobileTableCards />
+        <RouterProvider router={routes} />
+        <ApiRequestUi />
+        <FormValidationMonitor />
+        <Toaster />
+      </Provider>
+    </AppErrorBoundary>
   </StrictMode>
 );

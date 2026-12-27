@@ -15,7 +15,7 @@ const MyCompanyDetailsRoute = () => {
       </p>
     );
   }
-  if (data?.data.isSuperAdmin) {
+  if (data?.data?.isSuperAdmin) {
     return <Navigate to="/dashboard/super-admin/companies" replace />;
   }
   return <CompanyDetails />;

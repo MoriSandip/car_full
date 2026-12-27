@@ -79,7 +79,7 @@ const membershipStatusOptions = [
 
 const CustomerMembershipsScreen = () => {
   const {data: featureResponse} = useGetMyCompanyFeaturesQuery();
-  const canLoadSocietyData = featureResponse?.data.features.societies === true;
+  const canLoadSocietyData = featureResponse?.data?.features?.societies === true;
   const [purchaseVisible, setPurchaseVisible] = useState(false);
   const [carId, setCarId] = useState('');
   const [planId, setPlanId] = useState('');

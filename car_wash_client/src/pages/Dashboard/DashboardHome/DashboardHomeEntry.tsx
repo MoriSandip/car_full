@@ -11,7 +11,7 @@ const DashboardHomeEntry = () => {
       </main>
     );
   }
-  if (data?.data.isSuperAdmin) {
+  if (data?.data?.isSuperAdmin) {
     return <Navigate to="/dashboard/super-admin" replace />;
   }
   if (isError || !data?.data) {

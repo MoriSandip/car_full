@@ -65,7 +65,7 @@ const AuditHistoryPage = () => {
           { label: "Rows displayed", value: logs.length, detail: "Current page", Icon: ListChecks },
           { label: "Page", value: `${page} / ${pageCount}`, detail: "Audit history", Icon: FileText },
           { label: "Company scope", value: selectedCompanyName, detail: "Selected filter", Icon: Building2 },
-          { label: "Companies", value: companiesQuery.data?.data.length ?? 0, detail: "Available to filter", Icon: Building2 },
+          { label: "Companies", value: companiesQuery.data?.data?.length ?? 0, detail: "Available to filter", Icon: Building2 },
           { label: "Page size", value: 25, detail: "Events per request", Icon: ClipboardList },
         ]}
       />

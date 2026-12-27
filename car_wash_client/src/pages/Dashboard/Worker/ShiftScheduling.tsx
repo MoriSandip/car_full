@@ -154,7 +154,7 @@ const ShiftScheduling = () => {
     useCreateWorkerShiftsInRangeMutation();
   const [updateShift, updateState] = useUpdateWorkerShiftMutation();
   const workers = workersQuery.data?.data ?? [];
-  const societies = accessQuery.data?.data.societies ?? [];
+  const societies = accessQuery.data?.data?.societies ?? [];
   const selectedWorker = workers.find((worker) => worker._id === form.workerId);
   const workerSocietyIds = useMemo(() => {
     const values: unknown[] = selectedWorker?.societyIds ?? [];
@@ -207,9 +207,13 @@ const ShiftScheduling = () => {
       const workerId = idOf(shift.workerId);
       const societyId = idOf(shift.societyId);
       const workerName =
-        typeof shift.workerId === "object" ? shift.workerId.name : "Worker";
+        shift.workerId && typeof shift.workerId === "object"
+          ? shift.workerId.name
+          : "Worker";
       const societyName =
-        typeof shift.societyId === "object" ? shift.societyId.name : "Society";
+        shift.societyId && typeof shift.societyId === "object"
+          ? shift.societyId.name
+          : "Society";
       let card = cards.find(
         (item) =>
           item.workerId === workerId &&
@@ -437,7 +441,7 @@ const ShiftScheduling = () => {
               Choose a worker, then assign the society and working hours.
             </p>
           </div>
-          {workersQuery.data?.data.length === 0 && !workersQuery.isLoading ? (
+          {workersQuery.data?.data?.length === 0 && !workersQuery.isLoading ? (
             <p className="rounded-md bg-muted/50 p-3 text-sm text-muted-foreground">
               No active workers are available to schedule.
             </p>

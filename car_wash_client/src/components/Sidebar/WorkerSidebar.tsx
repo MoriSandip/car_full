@@ -107,7 +107,7 @@ const WorkerSidebar: React.FC = () => {
     isLoading: featuresLoading,
     isError: featuresError,
   } = useGetMyCompanyFeaturesQuery(undefined, { pollingInterval: 30_000 });
-  const features = featureResponse?.data.features;
+  const features = featureResponse?.data?.features;
   const visibleNavGroups = navGroups
     .map((group) => ({
       ...group,

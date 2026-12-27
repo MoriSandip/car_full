@@ -100,15 +100,15 @@ const AttendanceReport = () => {
     const ranges: Range[] = [];
     sorted.forEach((shift) => {
       const workerId =
-        typeof shift.workerId === "object"
+        shift.workerId && typeof shift.workerId === "object"
           ? shift.workerId._id
           : shift.workerId;
       const societyName =
-        typeof shift.societyId === "object"
+        shift.societyId && typeof shift.societyId === "object"
           ? shift.societyId.name
           : "Society";
       const workerName =
-        typeof shift.workerId === "object"
+        shift.workerId && typeof shift.workerId === "object"
           ? shift.workerId.name
           : "Worker";
       const last = ranges[ranges.length - 1];
@@ -400,7 +400,8 @@ const AttendanceReport = () => {
                         <td className="whitespace-nowrap px-4 py-3">{shift?.endTime ?? "—"}</td>
                         <td className="whitespace-nowrap px-4 py-3">
                           {shift
-                            ? typeof shift.societyId === "object"
+                            ? shift.societyId &&
+                              typeof shift.societyId === "object"
                               ? shift.societyId.name
                               : "Society"
                             : "—"}

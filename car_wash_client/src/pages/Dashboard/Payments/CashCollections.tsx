@@ -331,7 +331,7 @@ const CashCollections = () => {
                         </TableRow>
                       );
                     })}
-                    {!data?.data.length && (
+                    {!data?.data?.length && (
                       <TableRow>
                         <TableCell
                           colSpan={20}

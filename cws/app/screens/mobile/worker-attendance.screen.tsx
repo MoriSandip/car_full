@@ -289,10 +289,11 @@ const WorkerAttendanceScreen = () => {
               <View style={styles.cardHeadingCopy}>
                 <Text style={styles.heading}>Today's shift</Text>
                 <Text style={styles.copy}>
-                  {shiftQuery.data?.data
-                    ? `${shiftQuery.data.data.startTime}–${shiftQuery.data.data.endTime} · ${
-                        typeof shiftQuery.data.data.societyId === 'object'
-                          ? shiftQuery.data.data.societyId.name
+                  {shift
+                    ? `${shift.startTime}–${shift.endTime} · ${
+                        typeof shift.societyId === 'object' &&
+                        shift.societyId !== null
+                          ? shift.societyId.name || 'Scheduled society'
                           : 'Scheduled society'
                       }`
                     : shiftQuery.isLoading

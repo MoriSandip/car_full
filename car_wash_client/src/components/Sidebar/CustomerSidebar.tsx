@@ -149,7 +149,7 @@ const CustomerSidebar: React.FC = () => {
     isLoading: featuresLoading,
     isError: featuresError,
   } = useGetMyCompanyFeaturesQuery(undefined, { pollingInterval: 30_000 });
-  const features = featureResponse?.data.features;
+  const features = featureResponse?.data?.features;
   const {
     data: trialStatusResponse,
     isLoading: isLoadingTrialStatus,

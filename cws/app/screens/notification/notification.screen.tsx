@@ -37,21 +37,22 @@ const NotificationScreen = () => {
   const [markRead] = useMarkNotificationReadMutation();
   const [markAllRead, {isLoading: isMarkingAll}] =
     useMarkAllNotificationsReadMutation();
-  const unreadCount = data?.data.unreadCount ?? 0;
+  const notificationData = data?.data;
+  const unreadCount = notificationData?.unreadCount ?? 0;
 
   useEffect(() => {
-    if (!data?.data.notifications) return;
+    if (!notificationData?.notifications) return;
     setNotifications(current => {
-      if (page === 1) return data.data.notifications;
+      if (page === 1) return notificationData.notifications;
       const seen = new Set(current.map(notification => notification._id));
       return [
         ...current,
-        ...data.data.notifications.filter(
+        ...notificationData.notifications.filter(
           notification => !seen.has(notification._id),
         ),
       ];
     });
-  }, [data, page]);
+  }, [notificationData, page]);
 
   const handleBack = () => {
     if (navigation.canGoBack()) {
@@ -162,8 +163,7 @@ const NotificationScreen = () => {
           onEndReached={() => {
             if (
               !isFetching &&
-              data?.data.meta &&
-              page < data.data.meta.totalPages
+              (notificationData?.meta?.totalPages ?? 0) > page
             ) {
               setPage(current => current + 1);
             }

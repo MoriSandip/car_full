@@ -612,8 +612,8 @@ const AssignedBookings: React.FC = () => {
     useRequestLeaveMutation();
   const { data: companyFeaturesResponse } = useGetMyCompanyFeaturesQuery();
   const requireCarScan =
-    companyFeaturesResponse?.data.features.workerCarScan !== false &&
-    companyFeaturesResponse?.data.features.customerCarQr !== false;
+    companyFeaturesResponse?.data?.features?.workerCarScan !== false &&
+    companyFeaturesResponse?.data?.features?.customerCarQr !== false;
   const [etaDrafts, setEtaDrafts] = useState<Record<string, string>>({});
 
   useEffect(() => {

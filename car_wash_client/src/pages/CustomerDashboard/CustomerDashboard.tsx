@@ -68,7 +68,7 @@ const getArray = <T,>(response: unknown): T[] => {
 
 const CustomerDashboard = () => {
   const { data: featureResponse } = useGetMyCompanyFeaturesQuery();
-  const features = featureResponse?.data.features;
+  const features = featureResponse?.data?.features;
   const {
     isLoading,
     isError,
@@ -279,9 +279,9 @@ const CustomerDashboard = () => {
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
                 <LifeBuoy className="h-5 w-5" />
               </div>
-              {(complaintsQuery.data?.data.meta.adminUpdates ?? 0) > 0 ? (
+              {(complaintsQuery.data?.data?.meta?.adminUpdates ?? 0) > 0 ? (
                 <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">
-                  {complaintsQuery.data?.data.meta.adminUpdates} new
+                  {complaintsQuery.data?.data?.meta?.adminUpdates} new
                 </span>
               ) : null}
             </div>
@@ -289,7 +289,7 @@ const CustomerDashboard = () => {
               Support updates
             </h3>
             <p className="mt-1 text-sm text-slate-500">
-              {complaintsQuery.data?.data.meta.adminUpdates
+              {complaintsQuery.data?.data?.meta?.adminUpdates
                 ? "The support team has viewed or updated your complaint."
                 : "Check the latest status of your support tickets."}
             </p>

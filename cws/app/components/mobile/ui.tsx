@@ -552,7 +552,7 @@ export const MobileDrawerProvider = ({ children }: PropsWithChildren) => {
   const {data: featureResponse} = useGetMyCompanyFeaturesQuery(undefined, {
     skip: !user,
   });
-  const features = featureResponse?.data.features;
+  const features = featureResponse?.data?.features;
   const customerHomeTab = features?.bookings
     ? 'CustomerDashboard'
     : 'CustomerProfile';

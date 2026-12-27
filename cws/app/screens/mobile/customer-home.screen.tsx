@@ -120,10 +120,10 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
     }
   };
   const { data: featureResponse } = useGetMyCompanyFeaturesQuery();
-  const canLoadSocietyData = featureResponse?.data.features.societies === true;
+  const canLoadSocietyData = featureResponse?.data?.features?.societies === true;
   const canLoadMembershipsData =
-    featureResponse?.data.features.memberships === true;
-  const canLoadSupportData = featureResponse?.data.features.support === true;
+    featureResponse?.data?.features?.memberships === true;
+  const canLoadSupportData = featureResponse?.data?.features?.support === true;
   const bookingsQuery = useGetMyBookingsQuery();
   const carsQuery = useGetMyCarsQuery(undefined, {
     skip: !canLoadSocietyData,
@@ -361,7 +361,7 @@ const CustomerHomeScreen = ({ navigation }: Props) => {
                   ? '—'
                   : carsQuery.isError
                   ? '!'
-                  : String(carsQuery.data?.data.length ?? 0)
+                  : String(carsQuery.data?.data?.length ?? 0)
               }
               tint="blue"
             />

@@ -348,9 +348,9 @@ const statusClass = (status: string) => {
 const BookingPage: React.FC<{ flow?: BookingFlow }> = ({ flow = "manage" }) => {
   const { data: companyFeaturesResponse } = useGetMyCompanyFeaturesQuery();
   const canImportExport =
-    companyFeaturesResponse?.data.features.dataImportExport !== false;
+    companyFeaturesResponse?.data?.features?.dataImportExport !== false;
   const canReschedule =
-    companyFeaturesResponse?.data.features.taskRescheduling !== false;
+    companyFeaturesResponse?.data?.features?.taskRescheduling !== false;
   const [form, setForm] = useState<BookingForm>({ ...initialForm });
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");

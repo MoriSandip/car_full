@@ -1058,7 +1058,7 @@ export const ReportsPanel = ({ companies }: { companies: Company[] }) => {
     { skip: !submitted },
   );
   const [downloadReport, downloadState] = useLazyDownloadCompanyReportQuery();
-  const rows = reportQuery.data?.data.rows ?? [];
+  const rows = reportQuery.data?.data?.rows ?? [];
   const reportValue = (value: number) => (submitted ? value : "—");
 
   const submit = (event: FormEvent<HTMLFormElement>) => {

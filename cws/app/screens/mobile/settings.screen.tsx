@@ -36,7 +36,7 @@ const SettingsScreen = () => {
   } = useMobileSettings();
   const [logoutMutation] = useLogoutMutation();
   const hideOffersAndAds = Boolean(
-    customerProfile.data?.data.hideOffersAndAds,
+    customerProfile.data?.data?.hideOffersAndAds,
   );
 
   const toggleOffersAndAds = async () => {

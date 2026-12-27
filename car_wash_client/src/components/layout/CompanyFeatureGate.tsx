@@ -14,6 +14,6 @@ export const CompanyFeatureGate = ({
   children: ReactNode;
 }) => {
   const { data } = useGetMyCompanyFeaturesQuery();
-  if (data?.data.features[feature] === false) return null;
+  if (data?.data?.features?.[feature] === false) return null;
   return <>{children}</>;
 };

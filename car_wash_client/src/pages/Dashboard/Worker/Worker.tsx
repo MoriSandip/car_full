@@ -162,7 +162,7 @@ const Worker: React.FC = () => {
   const { data: workerStats } = useGetWorkerStatsQuery();
   const [fetchWorkers] = useLazyGetWorkersQuery();
   const accessQuery = useGetMyAdminAccessQuery();
-  const societies = accessQuery.data?.data.societies ?? [];
+  const societies = accessQuery.data?.data?.societies ?? [];
 
   const [createWorker, { isLoading: isCreating }] =
     useCreateWorkerMutation();

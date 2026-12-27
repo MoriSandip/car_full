@@ -130,18 +130,21 @@ const SettingsPermissions = () => {
   const usersQuery = useGetAdminAccountsQuery(undefined, { skip: !isSuperAdmin });
   const companiesQuery = useGetCompaniesQuery(undefined, { skip: !isSuperAdmin });
   const societiesQuery = useGetSettingsSocietiesQuery(undefined, {
-    skip: isSuperAdmin || (!access?.permissions.settings.view && !access?.permissions.settings.manage),
+    skip:
+      isSuperAdmin ||
+      (!access?.permissions?.settings?.view &&
+        !access?.permissions?.settings?.manage),
   });
   const societies = societiesQuery.data?.data ?? [];
   const [selectedSocietyId, setSelectedSocietyId] = useState("");
   const canViewSettings =
     !isSuperAdmin &&
     Boolean(
-      access?.permissions.settings.view ||
-        access?.permissions.settings.manage,
+      access?.permissions?.settings?.view ||
+        access?.permissions?.settings?.manage,
     );
   const canManageSettings =
-    !isSuperAdmin && access?.permissions.settings.manage;
+    !isSuperAdmin && access?.permissions?.settings?.manage;
   const configQuery = useGetAppConfigurationQuery(
     selectedSocietyId || undefined,
     { skip: !canViewSettings },
@@ -189,15 +192,15 @@ const SettingsPermissions = () => {
     setConfigForm(configuration?.effective ?? null);
     setServicePriceDrafts(
       Object.fromEntries(
-        (configuration?.effective.operations.servicePriceOverrides ?? []).map(
+        (configuration?.effective?.operations?.servicePriceOverrides ?? []).map(
           (override) => [override.serviceId, String(override.price)],
         ),
       ),
     );
     setHolidayDraft(
-      configuration?.effective.operations.holidays
+      (configuration?.effective?.operations?.holidays ?? [])
         .map((holiday) => `${holiday.date}, ${holiday.label}`)
-        .join("\n") ?? "",
+        .join("\n"),
     );
   }, [configuration, selectedSocietyId]);
 

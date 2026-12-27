@@ -7,6 +7,7 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {AppNavigator} from './app/navigators/app-navigator';
 import {startPushNotifications} from './app/notifications/push-notifications';
 import ForegroundPushBanner from './app/components/mobile/foreground-push-banner';
+import MobileErrorBoundary from './app/components/mobile/error-boundary';
 
 startPushNotifications();
 
@@ -14,8 +15,10 @@ const App = () => {
   return (
     <SafeAreaProvider>
       <GestureHandlerRootView style={styles.root}>
-        <AppNavigator />
-        <ForegroundPushBanner />
+        <MobileErrorBoundary>
+          <AppNavigator />
+          <ForegroundPushBanner />
+        </MobileErrorBoundary>
       </GestureHandlerRootView>
     </SafeAreaProvider>
   );

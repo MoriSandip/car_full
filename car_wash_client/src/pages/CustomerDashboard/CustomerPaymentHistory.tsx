@@ -308,7 +308,7 @@ const CustomerPaymentHistory = () => {
                         </TableRow>
                       );
                     })}
-                    {!data?.data.length && (
+                    {!data?.data?.length && (
                       <TableRow>
                         <TableCell
                           colSpan={15}

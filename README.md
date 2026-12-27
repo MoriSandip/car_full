@@ -9,7 +9,89 @@ Customer ko trial apni society ke liye tab dikhega jab wahan active membership p
 Worker schedule mein trial booking ka badge dikhna chahiye.
 Implementation abhi start nahi ki—jaise aapne kaha, pehle requirements Q&A se finalize karenge. Verified phone enforcement ka current auth flow implementation shuru karte waqt check karna hoga.
 
+------------------
+Mujhe existing React Native mobile app ka UI aur animations polish karna hai, taaki app dekhte hi premium car-wash service booking app lage. App abhi working hai—existing features aur behavior ko preserve karna sabse important hai.
 
+## Goal
+App ke Customer aur Worker experiences me car-wash visual identity consistently laao: cars, wash bay, water, foam, shine, service-related icons aur status visuals. UI modern, polished, readable aur mobile-friendly ho.
+
+## Pehle inspect karo
+- Mobile app ke screens, navigation, shared components, theme, existing animations, assets aur tests inspect karo.
+- Repository ke relevant instruction files padho.
+- Existing implementation aur reusable components ko samjho; duplicate UI/motion helpers mat banao.
+- Git status check karo aur existing user changes ko preserve karo.
+- Implementation se pehle batana: kaunse screens/files change honge aur proposed UI approach kya hai. Agar scope ya visual direction ke liye zaroori decision ho, pehle mujhse poochho.
+
+## Visual direction
+- Consistent car-wash theme banao: deep teal/navy, clean white, water-blue accents, subtle gradients, soft highlights aur rounded cards.
+- Cars, wash bay, water droplets, foam aur sparkle visuals ko app me consistent illustration style me use karo.
+- Existing assets pehle check karo. New assets ki zaroorat ho to pehle batao; placeholder/fake remote images ya copyrighted assets use mat karo.
+- Existing installed tools se lightweight 2.5D visual effect banao—layered artwork, gradients, shadows, bubbles, water streaks, shine aur transforms. True 3D rendering/modeling ka daawa mat karo.
+- UI informative aur usable rahe; animation content ko obscure ya delay na kare.
+
+## Screens to cover
+
+### Common
+1. Splash/onboarding: car-wash identity aur subtle car/water motion.
+2. Login/signup/OTP: polished form layout, focus/validation/loading feedback.
+3. Notifications: clear status visuals aur notification se relevant screen par navigation.
+4. Profile/settings: consistent cards, save/edit feedback aur accessible controls.
+5. Shared loading, empty, offline, error aur success states.
+
+### Customer
+6. Home dashboard: car-wash hero/banner, upcoming booking, quick actions aur customer cars shortcut.
+7. Society/flat/car management: clear steps, relevant icons/illustrations aur add/edit states.
+8. Car selection: Sedan/SUV/Hatchback jaise types ke visuals; selected state clear ho.
+9. Service selection: exterior/interior/full wash/membership ke service-specific cards.
+10. Booking flow: Car → Service → Date & time → Confirm; clear step indicator aur selected states.
+11. Booking confirmation: readable summary aur short success animation.
+12. My bookings/detail: upcoming/history sections aur truthful booking-status timeline.
+13. Memberships/offers: readable plan cards, benefits aur purchase feedback.
+14. Payment/wallet/invoice: payment states aur action feedback.
+15. Support/chat: empty/loading/error states aur message-send feedback.
+16. Review/rating: rating interaction aur submission confirmation.
+
+### Worker
+17. Dashboard: today’s jobs, job summaries aur schedule shortcut.
+18. Jobs list/details: service-specific car visuals, clear status badges aur accessible actions.
+19. Job progress: existing prepare/work/timeline behavior ko preserve karte hue status ko clear dikhana.
+20. Location verification: success/error states ko understandable tareeke se dikhana; existing custom error bottom sheet behavior ko preserve karna.
+21. Attendance, leave, payroll, cash transactions aur payslips: consistent layouts, date/action feedback aur readable status.
+22. Worker memberships/feedback: customer ratings aur comments ko clearly present karna.
+
+## Animation guidance
+- Buttons/cards par restrained press feedback; tab/screen transitions smooth rakho.
+- Lists me subtle staggered entrance use karo, lekin long lists par har item animate mat karo.
+- Car banner me optional slow float, bubbles/water movement aur ek subtle shine pass use kar sakte ho.
+- Booking success par short check/sparkle effect.
+- Branded car loader sirf relevant loading cases me; loading complete hone par stop hona chahiye.
+- Wash progress animation ko sirf actual booking/job status ke saath dikhana—fake progress ya misleading status mat dikhana.
+- Reduced-motion preference ko honor karo; reduced motion enabled ho to looping/large movements ko static ya minimal rakho.
+- Performance, battery, accessibility labels, touch targets aur Android/iOS behavior ka dhyan rakho.
+
+## Constraints
+- Existing API contracts, request/response shapes, backend behavior, navigation routes, Redux state, persisted keys, permissions aur business logic ko mat badlo.
+- Naya npm package/native dependency add mat karo bina approval ke.
+- Existing shared theme/components/motion utilities ko reuse karo; duplicate abstractions mat banao.
+- User-facing text localization/conventions ke mutabiq rakho.
+- UI-only task ko backend/schema changes me expand mat karo.
+- Existing functionality ko sirf unused lagne ki wajah se remove mat karo.
+
+## Implementation and verification
+- Changes ko logical, reviewable steps me implement karo; poori app ko ek giant rewrite mat banao.
+- Har touched screen par loading, empty, success aur error states relevant hon.
+- Related focused tests update/add karo. Existing motion, reduced-motion, navigation aur UI tests run karo; phir lint/typecheck ya project ke relevant checks chalao.
+- Final diff inspect karke unrelated changes hatao—user ke pre-existing changes ko nahi.
+- Agar complete app-wide work ek turn me safely finish na ho, implemented screens aur remaining screens clearly list karo; incomplete work ko complete batakar present mat karo.
+
+## Final response
+Summary do:
+- Kya UI/animations badle aur kyun.
+- Kaunse screens/files cover hue.
+- Kaunse tests/checks chale aur results.
+- Kya manual device verification abhi baaki hai.
+- Confirm karo ki API contracts, backend/schema, dependencies aur unrelated files unchanged rahe.
+------------------------
 
 **Task: Fix Date Range Booking – Frontend & Backend**
 

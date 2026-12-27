@@ -530,7 +530,9 @@ export default function InventoryManagement() {
       ["Date", "Item", "Transaction", "Quantity change", "Before", "After", "Unit cost", "Note"],
       ...ledgerEntries.map((entry) => [
         entry.createdAt,
-        typeof entry.itemId === "object" ? `${entry.itemId.sku ?? ""} ${entry.itemId.name ?? ""}` : "",
+        entry.itemId !== null && typeof entry.itemId === "object"
+          ? `${entry.itemId.sku ?? ""} ${entry.itemId.name ?? ""}`
+          : "",
         entry.type,
         entry.quantityDelta,
         entry.quantityBefore,
@@ -1049,8 +1051,8 @@ export default function InventoryManagement() {
                       ledgerEntries.map((entry) => (
                         <tr key={entry._id} className="border-b last:border-0">
                           <td className="px-3 py-3">{dateOnly(entry.createdAt)}</td>
-                          <td className="px-3 py-3">{typeof entry.itemId === "object" ? entry.itemId.name : "Inventory item"}</td>
-                          <td className="px-3 py-3 font-mono text-xs">{typeof entry.itemId === "object" ? entry.itemId.sku : "—"}</td>
+                          <td className="px-3 py-3">{entry.itemId !== null && typeof entry.itemId === "object" ? entry.itemId.name ?? "Inventory item" : "Inventory item"}</td>
+                          <td className="px-3 py-3 font-mono text-xs">{entry.itemId !== null && typeof entry.itemId === "object" ? entry.itemId.sku ?? "—" : "—"}</td>
                           <td className="px-3 py-3">{entry.type}</td>
                           <td className={`px-3 py-3 tabular-nums ${entry.quantityDelta < 0 ? "text-red-700" : "text-emerald-700"}`}>
                             {entry.quantityDelta > 0 ? "+" : ""}{entry.quantityDelta}

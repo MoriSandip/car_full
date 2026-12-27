@@ -86,9 +86,9 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
   const routeBookingMode = route.params?.mode;
   const [bookingMode, setBookingMode] = useState(routeBookingMode);
   const { data: featureResponse } = useGetMyCompanyFeaturesQuery();
-  const canLoadSocietyData = featureResponse?.data.features.societies === true;
+  const canLoadSocietyData = featureResponse?.data?.features?.societies === true;
   const canLoadMembershipData =
-    featureResponse?.data.features.memberships === true;
+    featureResponse?.data?.features?.memberships === true;
   const [selectedBookingMode, setSelectedBookingMode] = useState<
     'Individual' | 'Membership'
   >('Individual');
@@ -282,7 +282,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
   const selectedService = services.find(
     service => service._id === bookingServiceId,
   );
-  const operations = publicSettingsQuery.data?.data.operations;
+  const operations = publicSettingsQuery.data?.data?.operations;
   const operationsNotice = operations?.bookingSuspended
     ? operations.suspensionReason ||
       'Bookings are temporarily suspended at this location.'
@@ -314,7 +314,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
   const hasExistingCarBooking = (date: string) =>
     Boolean(
       selectedCar &&
-        existingBookingsQuery.data?.data.some(booking => {
+        existingBookingsQuery.data?.data?.some(booking => {
           if (
             idOf(booking.carId) !== selectedCar._id ||
             booking.status === 'Cancelled'

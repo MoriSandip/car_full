@@ -314,7 +314,7 @@ export function DashboardHome() {
           <Link to="/dashboard/support" className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
             <MetricCard
               title="New complaints"
-              value={complaintsQuery.data?.data.meta.unread ?? 0}
+              value={complaintsQuery.data?.data?.meta?.unread ?? 0}
               caption="Customer complaints awaiting review"
               icon={LifeBuoy}
               color="bg-red-500/10 text-red-600"
