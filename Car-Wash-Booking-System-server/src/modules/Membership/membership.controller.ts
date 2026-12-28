@@ -32,7 +32,12 @@ export const createCustomerMembership = asyncHandler(async (req, res) => {
   );
   res.status(201).json({
     success: true,
-    message: "Membership created. Complete payment to activate it.",
+    message:
+      result.paymentStatus === "Paid"
+        ? "Membership is active."
+        : result.paymentMethod === "Cash"
+          ? "Membership request submitted. Admin confirmation of the offline payment is required to activate it."
+          : "Membership created. Complete payment to activate it.",
     data: result,
   });
 });

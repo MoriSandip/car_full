@@ -4,7 +4,6 @@ import {Text} from 'react-native';
 import CustomerBookingScreen from '../app/screens/mobile/customer-booking.screen';
 import {
   useCreateCustomerBookingMutation,
-  useCreateCustomerBookingsBatchMutation,
   useGetAvailableSlotsQuery,
   useGetMyBookingsQuery,
   useGetMyCarsQuery,
@@ -109,7 +108,6 @@ jest.mock('../app/components/mobile/motion', () => ({
 jest.mock('../app/components/mobile/motion-aware-activity-indicator', () => 'ActivityIndicator');
 jest.mock('../app/store/customer.api', () => ({
   useCreateCustomerBookingMutation: jest.fn(),
-  useCreateCustomerBookingsBatchMutation: jest.fn(),
   useGetMyBookingsQuery: jest.fn(),
   useGetAvailableSlotsQuery: jest.fn(),
   useGetMyCarsQuery: jest.fn(),
@@ -160,10 +158,6 @@ const mockBookingQueries = () => {
     isError: false,
     refetch: jest.fn(),
   });
-  (useCreateCustomerBookingsBatchMutation as jest.Mock).mockReturnValue([
-    jest.fn(),
-    {isLoading: false},
-  ]);
   (useCreateCustomerBookingMutation as jest.Mock).mockReturnValue([
     jest.fn(),
     {isLoading: false},
@@ -227,6 +221,37 @@ describe('customer booking step validation', () => {
     expect(visibleText).toContain('Choose an active verified car.');
     expect(visibleText).toContain('Select your car');
     expect(visibleText).not.toContain('Select a date range');
+
+    ReactTestRenderer.act(() => renderer?.unmount());
+  });
+
+  it('routes customers to membership schedules when no manual plan is eligible', () => {
+    const navigation = {navigate: jest.fn(), setParams: jest.fn()};
+    const props = {
+      navigation,
+      route: {params: {mode: 'Membership'}},
+    } as unknown as React.ComponentProps<typeof CustomerBookingScreen>;
+    let renderer: ReactTestRenderer.ReactTestRenderer | undefined;
+    ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(
+        <CustomerBookingScreen {...props} />,
+      );
+    });
+
+    const visibleText = renderer?.root
+      .findAllByType(Text)
+      .map(node => node.props.children);
+    expect(visibleText).toContain('Choose a membership');
+    expect(visibleText).toContain(
+      'No active, paid non-monthly membership with washes remaining is available for this car. Monthly membership washes are scheduled automatically; view their dates under Memberships.',
+    );
+    expect(visibleText).not.toContain('Select a date range');
+
+    const viewMembershipsButton = renderer?.root.findByProps({
+      accessibilityLabel: 'View memberships and wash dates',
+    });
+    ReactTestRenderer.act(() => viewMembershipsButton?.props.onPress());
+    expect(navigation.navigate).toHaveBeenCalledWith('CustomerMemberships');
 
     ReactTestRenderer.act(() => renderer?.unmount());
   });

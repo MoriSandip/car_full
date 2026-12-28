@@ -90,6 +90,7 @@ const CustomerMembershipsScreen = () => {
   const [startDate, setStartDate] = useState(() => localDate(new Date()));
   const [datePickerVisible, setDatePickerVisible] = useState(false);
   const [error, setError] = useState('');
+  const [purchaseNotice, setPurchaseNotice] = useState('');
   const [errorVisible, setErrorVisible] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({carId: '', planId: ''});
   const [status, setStatus] = useState('All');
@@ -224,6 +225,17 @@ const CustomerMembershipsScreen = () => {
     status;
 
   const pay = async (membership: Membership) => {
+    if (
+      membership.paymentMethod === 'Cash' &&
+      membership.status === 'Pending' &&
+      membership.paymentStatus !== 'Paid'
+    ) {
+      setError(
+        'This membership is waiting for Admin to confirm the offline cash payment.',
+      );
+      setErrorVisible(true);
+      return false;
+    }
     try {
       const checkout = await startCheckout({
         membershipId: membership._id,
@@ -250,6 +262,7 @@ const CustomerMembershipsScreen = () => {
 
   const buy = async () => {
     setError('');
+    setPurchaseNotice('');
     const errors = {
       carId: carId ? '' : 'Choose a verified car.',
       planId: planId ? '' : 'Choose a membership plan.',
@@ -277,7 +290,9 @@ const CustomerMembershipsScreen = () => {
         setPurchaseVisible(false);
       } else if (paymentMethod === 'Cash') {
         membershipsQuery.refetch();
-        setError('');
+        setPurchaseNotice(
+          'Cash payment request submitted. The membership stays pending until Admin records the payment. Monthly plans are scheduled automatically after confirmation.',
+        );
         setPurchaseVisible(false);
       } else {
         const checkoutOpened = await pay(membership.data);
@@ -286,6 +301,7 @@ const CustomerMembershipsScreen = () => {
       membershipsQuery.refetch();
     } catch (requestError) {
       setError(errorText(requestError));
+      setErrorVisible(true);
     }
   };
 
@@ -384,6 +400,7 @@ const CustomerMembershipsScreen = () => {
           accessibilityLabel="Purchase membership"
           onPress={() => {
             setError('');
+            setPurchaseNotice('');
             setStartDate(localDate(new Date()));
             setFieldErrors({carId: '', planId: ''});
             setPurchaseVisible(true);
@@ -456,6 +473,9 @@ const CustomerMembershipsScreen = () => {
       </Card>
       {!purchaseVisible && error ? (
         <InfoMessage text={error} variant="error" />
+      ) : null}
+      {!purchaseVisible && purchaseNotice ? (
+        <InfoMessage text={purchaseNotice} variant="success" />
       ) : null}
       <BottomSheet
         visible={purchaseVisible}
@@ -664,9 +684,9 @@ const CustomerMembershipsScreen = () => {
                 />
               </TouchableOpacity>
               <Text style={styles.body}>
-                This is the first day of your service schedule. After payment,
-                bookings are created for each validity day. Worker assignment
-                is handled separately and does not block your membership.
+                This is the first day of your service schedule. Monthly plan
+                washes are scheduled for each validity day after payment is
+                confirmed. Worker assignment is handled separately.
               </Text>
               <Text style={styles.label}>Payment method</Text>
               <View style={styles.choices}>
@@ -692,15 +712,21 @@ const CustomerMembershipsScreen = () => {
                         paymentMethod === method && styles.offerTextSelected,
                       ]}
                     >
-                      {method === 'Cash' ? 'Cash at service' : 'Online payment'}
+                      {method === 'Cash'
+                        ? 'Offline cash (Admin confirms)'
+                        : 'Online payment'}
                     </Text>
                   </TouchableOpacity>
                 ))}
               </View>
               <ActionButton
                 title={
-                  purchaseState.isLoading || checkoutState.isLoading
+                  purchaseState.isLoading
+                    ? 'Submitting membership...'
+                    : checkoutState.isLoading
                     ? 'Opening secure checkout...'
+                    : paymentMethod === 'Cash'
+                    ? 'Request cash payment'
                     : 'Continue to payment'
                 }
                 onPress={buy}
@@ -853,6 +879,9 @@ const MembershipHistoryCard = ({
         membership.reservedWashes,
     );
   const completedWashes = membership.completedWashes ?? membership.usedWashes;
+  const isMonthlyPlan =
+    typeof membership.planId === 'object' &&
+    membership.planId.billingCycle === 'Monthly';
   const washProgress =
     membership.includedWashes > 0
       ? Math.min(
@@ -1035,6 +1064,12 @@ const MembershipHistoryCard = ({
                 title="Payment status"
                 value={membership.paymentStatus}
               />
+              {membership.paymentMethod ? (
+                <MembershipDetail
+                  title="Payment method"
+                  value={membership.paymentMethod}
+                />
+              ) : null}
               <MembershipDetail
                 title="Validity"
                 value={
@@ -1064,8 +1099,16 @@ const MembershipHistoryCard = ({
               {paymentError ? (
                 <InfoMessage text={paymentError} variant="error" />
               ) : null}
-              {membership.status === 'Pending' &&
+              {membership.paymentMethod === 'Cash' &&
+              membership.status === 'Pending' &&
               membership.paymentStatus !== 'Paid' ? (
+                <InfoMessage
+                  text="Offline cash payment is awaiting Admin confirmation. The membership activates after payment is recorded; Monthly plans are then scheduled automatically."
+                />
+              ) : null}
+              {membership.status === 'Pending' &&
+              membership.paymentStatus !== 'Paid' &&
+              membership.paymentMethod !== 'Cash' ? (
                 <View style={styles.membershipDetailActions}>
                   <IconActionButton
                     accessibilityLabel="Pay for membership"
@@ -1077,9 +1120,15 @@ const MembershipHistoryCard = ({
             </Card>
             <View style={styles.historySectionHeading}>
               <View>
-                <Text style={styles.sectionTitle}>Daily wash history</Text>
+                <Text style={styles.sectionTitle}>
+                  {isMonthlyPlan
+                    ? 'Auto-scheduled wash dates'
+                    : 'Daily wash history'}
+                </Text>
                 <Text style={styles.historySubtitle}>
-                  {membership.washHistory?.length ?? 0} washes on this plan
+                  {isMonthlyPlan
+                    ? `${membership.washHistory?.length ?? 0} selected wash dates · one for each validity day`
+                    : `${membership.washHistory?.length ?? 0} washes on this plan`}
                 </Text>
               </View>
             </View>
@@ -1095,7 +1144,7 @@ const MembershipHistoryCard = ({
                     <View style={styles.washHistoryHeader}>
                       <View style={styles.washHistoryIcon}>
                         <Feather
-                          name="droplet"
+                          name={isMonthlyPlan ? 'check-circle' : 'droplet'}
                           size={15}
                           color={colors.primary}
                         />
@@ -1135,7 +1184,9 @@ const MembershipHistoryCard = ({
                 </View>
                 <Text style={styles.cardTitle}>No washes scheduled yet</Text>
                 <Text style={styles.body}>
-                  Scheduled washes for this membership will appear here.
+                  {isMonthlyPlan
+                    ? 'Monthly wash dates are selected and scheduled automatically after payment is confirmed. If the membership is active and no dates appear, refresh or contact Support.'
+                    : 'Scheduled washes for this membership will appear here.'}
                 </Text>
               </Card>
             )}

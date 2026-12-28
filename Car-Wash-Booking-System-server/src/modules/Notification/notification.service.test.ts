@@ -78,6 +78,13 @@ test('admin changes notify both affected booking parties', () => {
   );
 });
 
+test('system worker assignments notify the customer and assigned worker', () => {
+  assert.deepEqual(
+    getBookingNotificationRoles('booking.assigned', 'SYSTEM'),
+    ['CUSTOMER', 'WORKER'],
+  );
+});
+
 test('unknown actions produce no recipients', () => {
   assert.deepEqual(getBookingNotificationRoles('unsupported.action', 'ADMIN'), []);
 });

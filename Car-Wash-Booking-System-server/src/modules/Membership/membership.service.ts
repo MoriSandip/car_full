@@ -559,7 +559,7 @@ async function createMembership(payload: {
 
 async function createCustomerMembership(
   customerId: string,
-  payload: { carId: string; planId: string; offerId?: string; couponCode?: string; referralCode?: string; startDate?: Date; paymentMethod?: "Stripe" | "Cash" },
+  payload: { carId: string; planId: string; offerId?: string; couponCode?: string; referralCode?: string; startDate?: Date; paymentMethod?: "Stripe" | "Cash" | "UPI" },
 ) {
   validId(customerId);
   validId(payload.carId);
@@ -655,6 +655,7 @@ async function createCustomerMembership(
     reservedWashes: 0,
     status: amount === 0 ? "Active" : "Pending",
     paymentStatus: amount === 0 ? "Paid" : "Pending",
+    ...(amount > 0 ? { paymentMethod: payload.paymentMethod ?? "Stripe" } : {}),
     isDeleted: false,
   });
   if (offerId) {
@@ -681,6 +682,8 @@ async function createCustomerMembership(
     membership.totalAmount = referralReward.amount;
     membership.status = referralReward.amount === 0 ? "Active" : "Pending";
     membership.paymentStatus = referralReward.amount === 0 ? "Paid" : "Pending";
+    membership.paymentMethod =
+      referralReward.amount > 0 ? payload.paymentMethod ?? "Stripe" : undefined;
     await membership.save();
   }
   if (membership.status === "Active" && membership.paymentStatus === "Paid") {

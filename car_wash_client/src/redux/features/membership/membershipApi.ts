@@ -36,6 +36,7 @@ export interface TMembership {
   endDate: string;
   totalAmount: number;
   paymentStatus: TPaymentStatus;
+  paymentMethod?: "Stripe" | "Cash" | "UPI";
   status: TMembershipStatus;
   remarks?: string;
   isDeleted?: boolean;
@@ -232,7 +233,7 @@ export const membershipApi = baseApi.injectEndpoints({
 
     purchaseCustomerMembership: builder.mutation<
       TMembership,
-      { carId: string; planId: string; offerId?: string; couponCode?: string; referralCode?: string; startDate?: string }
+      { carId: string; planId: string; offerId?: string; couponCode?: string; referralCode?: string; startDate?: string; paymentMethod?: "Stripe" | "Cash" | "UPI" }
     >({
       query: (body) => ({
         url: "/memberships/purchase",

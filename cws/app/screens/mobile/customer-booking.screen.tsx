@@ -24,7 +24,6 @@ import {
 import {BottomSheet} from '../../components/bottomSheet/BottomSheet';
 import {
   useCreateCustomerBookingMutation,
-  useCreateCustomerBookingsBatchMutation,
   useGetAvailableSlotsQuery,
   useGetMyBookingsQuery,
   useGetMyCarsQuery,
@@ -38,7 +37,6 @@ import { Booking, Car, Membership } from '../../store/types';
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { NavigatorParamList } from '../../navigators/navigation-route';
 import { savePendingStripePayment } from '../../store/pending-payment';
-import { inclusiveBookingDates } from '../../utils/booking-date-range';
 import {useReducedMotion} from '../../components/mobile/motion';
 import MotionAwareActivityIndicator from '../../components/mobile/motion-aware-activity-indicator';
 
@@ -77,6 +75,11 @@ const getMembershipWashServiceId = (membership?: Membership) => {
     : '';
 };
 
+const getMembershipBillingCycle = (membership: Membership) =>
+  typeof membership.planId === 'object'
+    ? membership.planId.billingCycle
+    : undefined;
+
 const errorText = (error: unknown) => {
   const value = error as { data?: { message?: string }; message?: string };
   return value.data?.message || value.message || 'Could not create booking.';
@@ -106,7 +109,6 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
   const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
   const [schedulingPreference, setSchedulingPreference] = useState<
     'Any' | 'Window' | 'Fixed'
   >('Any');
@@ -135,7 +137,6 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
       setMembershipId('');
       setServiceId('');
       setStartDate('');
-      setEndDate('');
     }
   }, [bookingMode]);
 
@@ -152,7 +153,6 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
       new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1),
     );
     setStartDate('');
-    setEndDate('');
     setSchedulingPreference('Any');
     setPreferredTimeStart('');
     setPreferredTimeEnd('');
@@ -198,7 +198,10 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
   const servicesQuery = useGetWashServicesQuery(
     selectedSocietyId || undefined,
     {
-      skip: !bookingMode || !selectedSocietyId,
+      skip:
+        !bookingMode ||
+        paymentType === 'Membership' ||
+        !selectedSocietyId,
     },
   );
   const publicSettingsQuery = useGetPublicAppSettingsQuery(
@@ -210,19 +213,10 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
   );
   const { from, to } = monthBounds(month);
   const availabilityFrom = startDate || from;
-  const availabilityTo = endDate || startDate || to;
-  const dateRange = useMemo(
-    () =>
-      paymentType === 'Individual'
-        ? startDate
-          ? [startDate]
-          : []
-        : inclusiveBookingDates(startDate, endDate),
-    [endDate, paymentType, startDate],
-  );
-  const membershipsForDates = useMemo(() => {
-    if (!selectedCar || dateRange.length === 0) return [];
-
+  const availabilityTo = startDate || to;
+  const dateRange = useMemo(() => (startDate ? [startDate] : []), [startDate]);
+  const membershipsForBooking = useMemo(() => {
+    if (!selectedCar) return [];
     return (membershipsQuery.data?.data ?? []).filter(
       (membership: Membership) => {
         const remaining =
@@ -233,22 +227,25 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
         return (
           membership.status === 'Active' &&
           membership.paymentStatus === 'Paid' &&
+          getMembershipBillingCycle(membership) !== 'Monthly' &&
           idOf(membership.carId) === selectedCar._id &&
           idOf(membership.societyId) === idOf(selectedCar.societyId) &&
           idOf(membership.flatId) === idOf(selectedCar.flatId) &&
-          dateRange.every(
-            date =>
-              date >= membership.startDate.slice(0, 10) &&
-              date <= membership.endDate.slice(0, 10),
-          ) &&
           remaining > 0
         );
       },
     );
-  }, [membershipsQuery.data?.data, selectedCar, dateRange]);
-  const selectedMembership = membershipsForDates.find(
+  }, [membershipsQuery.data?.data, selectedCar]);
+  const selectedMembership = membershipsForBooking.find(
     membership => membership._id === membershipId,
   );
+  const selectedMembershipCoversDate =
+    selectedMembership !== undefined &&
+    dateRange.every(
+      date =>
+        date >= selectedMembership.startDate.slice(0, 10) &&
+        date <= selectedMembership.endDate.slice(0, 10),
+    );
   const membershipServiceId =
     getMembershipWashServiceId(selectedMembership);
   const bookingServiceId =
@@ -295,8 +292,6 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
       selectedService?.requiresWater !== false
     ? 'Water is temporarily unavailable. Choose a waterless service if available.'
     : '';
-  const [createBookingsBatch, bookingState] =
-    useCreateCustomerBookingsBatchMutation();
   const [createBooking, singleBookingState] =
     useCreateCustomerBookingMutation();
 
@@ -345,23 +340,37 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
     let errorKeys: string[] = [];
 
     if (step === 'details') {
-      errorKeys = ['carId', 'serviceId'];
+      errorKeys = ['carId', 'serviceId', 'membershipId'];
       if (!selectedCar) {
         errors.carId = 'Choose an active verified car.';
       }
       if (paymentType === 'Individual' && !serviceId) {
         errors.serviceId = 'Choose a wash service.';
       }
-    } else if (step === 'schedule') {
-      errorKeys = ['startDate', 'endDate', 'timePreference'];
-      if (!startDate) {
-        errors.startDate =
-          paymentType === 'Individual'
-            ? 'Choose a booking date.'
-            : 'Choose a start date.';
+      if (paymentType === 'Membership' && !selectedMembership) {
+        errors.membershipId =
+          'Choose an active, paid non-monthly membership for this car.';
       }
-      if (paymentType === 'Membership' && !endDate) {
-        errors.endDate = 'Choose an end date.';
+      if (
+        paymentType === 'Membership' &&
+        selectedMembership &&
+        !membershipServiceId
+      ) {
+        errors.membershipId =
+          'This membership has no daily wash service configured. Contact support.';
+      }
+    } else if (step === 'schedule') {
+      errorKeys = ['startDate', 'timePreference'];
+      if (!startDate) {
+        errors.startDate = 'Choose a booking date.';
+      }
+      if (
+        paymentType === 'Membership' &&
+        selectedMembership &&
+        !selectedMembershipCoversDate
+      ) {
+        errors.startDate =
+          'Choose a date within this membership’s validity period.';
       }
       if (
         paymentType === 'Individual' &&
@@ -400,14 +409,11 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
         errors.timePreference =
           'Enter a valid availability window with an end after its start.';
       }
-      if (paymentType === 'Membership' && dateRange.length > 31) {
-        errors.endDate = 'Choose a date range of at most 31 days.';
-      }
     } else {
       errorKeys = ['membershipId'];
       if (paymentType === 'Membership' && !selectedMembership) {
         errors.membershipId =
-          'Choose an eligible purchased membership for these dates.';
+          'Choose an eligible purchased membership.';
       }
       if (
         paymentType === 'Membership' &&
@@ -458,19 +464,12 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
     }
     if (slotsQuery.isFetching) {
       setError(
-        paymentType === 'Individual'
-          ? 'Wait for booking-date availability to finish loading.'
-          : 'Wait for date-range availability to finish loading.',
+        'Wait for booking-date availability to finish loading.',
       );
       return;
     }
     if (chosenBookings.length === 0) {
-      setFieldErrors({
-        [paymentType === 'Individual' ? 'startDate' : 'endDate']:
-          paymentType === 'Individual'
-            ? 'Choose a date with service hours available.'
-            : 'Choose a date range with service hours available.',
-      });
+      setFieldErrors({startDate: 'Choose a date with service hours available.'});
       return;
     }
     if (!selectedCar) {
@@ -500,9 +499,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
           flatId,
           carId: selectedCar._id,
           serviceId: bookingServiceId,
-          bookingDate:
-            paymentType === 'Individual' ? startDate : chosenBookings[0],
-          ...(paymentType === 'Membership' ? {startDate, endDate} : {}),
+          bookingDate: startDate,
           schedulingPreference,
           ...(schedulingPreference !== 'Any'
             ? {preferredTimeStart}
@@ -520,25 +517,11 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
             : {}),
           remarks: entryInstructions.trim(),
         };
-      if (paymentType === 'Individual') {
-        const result = await createBooking(bookingPayload).unwrap();
-        createdBookings = [result.data];
-      } else {
-        const result = await createBookingsBatch({
-          bookings: [bookingPayload],
-        }).unwrap();
-        createdBookings = result.data.created;
-        bookingFailures.push(
-          ...result.data.failures.map(
-            failure => `${failure.bookingDate}: ${failure.message}`,
-          ),
-        );
-      }
+      const result = await createBooking(bookingPayload).unwrap();
+      createdBookings = [result.data];
     } catch (requestError) {
       const message = errorText(requestError);
-      bookingFailures.push(
-        `${paymentType === 'Individual' ? startDate : chosenBookings[0]}: ${message}`,
-      );
+      bookingFailures.push(`${startDate}: ${message}`);
     }
 
     const payableBookingIds = createdBookings
@@ -564,20 +547,21 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
           await Linking.openURL(checkout.data.url);
         }
       } catch {
-        checkoutFailures.push('the selected range');
+        checkoutFailures.push('the selected booking');
       }
     }
 
-    const skippedCount = dateRange.length - chosenBookings.length;
-    setSuccess(
-      `Booking range result: ${createdBookings.length} created; ${skippedCount} day(s) skipped.${
-        createdBookings.length > 0 &&
-        paymentType === 'Individual' &&
-        paymentMethod === 'Cash'
-          ? ' Pay cash to the assigned worker on each service day.'
-          : ''
-      }`,
-    );
+    if (createdBookings.length > 0) {
+      setSuccess(
+        paymentType === 'Membership'
+          ? 'Your membership wash has been booked for the selected date.'
+          : `Your wash booking has been created.${
+              paymentMethod === 'Cash'
+                ? ' Pay cash to the assigned worker on the service day.'
+                : ''
+            }`,
+      );
+    }
     if (bookingFailures.length || checkoutFailures.length) {
       setError(
         [
@@ -607,7 +591,6 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
         new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1),
       );
       setStartDate('');
-      setEndDate('');
       setSchedulingPreference('Any');
       setPreferredTimeStart('');
       setPreferredTimeEnd('');
@@ -728,7 +711,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
                 Membership
               </Text>
               <Text style={styles.bookingModeTabDescription}>
-                Use a prepaid membership wash
+                Monthly dates are scheduled; book other plans one wash at a time
               </Text>
             </TouchableOpacity>
           ) : null}
@@ -737,14 +720,14 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
           <Feather name="shield" size={15} color={colors.primary} />
           <Text style={styles.bookingModeHintText}>
             {selectedBookingMode === 'Membership'
-              ? 'We’ll check your active membership and available washes next.'
+              ? 'Monthly membership dates are scheduled automatically. Non-monthly plans can be booked one wash at a time.'
               : 'Choose your vehicle, service and available dates next.'}
           </Text>
         </View>
         <ActionButton
           title={
             selectedBookingMode === 'Membership'
-              ? 'Continue with membership'
+              ? 'Continue with membership wash'
               : 'Continue with single wash'
           }
           onPress={() => {
@@ -829,19 +812,21 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
           }}
         />
       </View>
-      {servicesQuery.isLoading || carsQuery.isLoading ? (
+      {(paymentType === 'Individual' && servicesQuery.isLoading) ||
+      carsQuery.isLoading ? (
         <LoadingSkeleton rows={3} />
-      ) : servicesQuery.isError || carsQuery.isError ? (
+      ) : (paymentType === 'Individual' && servicesQuery.isError) ||
+        carsQuery.isError ? (
         <>
           <InfoMessage
-            text="Could not load cars or services. Check your connection and retry."
+            text="Could not load cars or wash services. Check your connection and retry."
             variant="error"
           />
           <ActionButton
             title="Retry loading"
             variant="secondary"
             onPress={() => {
-              servicesQuery.refetch();
+              if (paymentType === 'Individual') servicesQuery.refetch();
               if (canLoadSocietyData) carsQuery.refetch();
             }}
           />
@@ -937,14 +922,12 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
             onChange={value => {
               setServiceId(value);
               setStartDate('');
-              setEndDate('');
               setPaymentType(bookingMode ?? 'Individual');
               setMembershipId('');
               setFieldErrors(previous => {
                 const next = {...previous};
                 delete next.serviceId;
                 delete next.startDate;
-                delete next.endDate;
                 delete next.membershipId;
                 return next;
               });
@@ -961,6 +944,74 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
           />
         ) : null}
       </View>
+      {paymentType === 'Membership' ? (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Choose a membership</Text>
+          {membershipsQuery.isLoading ? (
+            <LoadingMessage text="Loading your eligible memberships..." />
+          ) : membershipsQuery.isError ? (
+            <>
+              <InfoMessage
+                text="Could not load memberships. Retry before booking a membership wash."
+                variant="error"
+              />
+              <ActionButton
+                title="Retry memberships"
+                variant="secondary"
+                onPress={() => membershipsQuery.refetch()}
+              />
+            </>
+          ) : membershipsForBooking.length ? (
+            <SelectField
+              label="Eligible membership"
+              placeholder="Choose a membership"
+              icon="award"
+              value={membershipId}
+              options={membershipsForBooking.map(membership => ({
+                value: membership._id,
+                label: `${entityLabel(membership.carId)} · Membership`,
+                description: `${
+                  membership.remainingWashes ??
+                  Math.max(
+                    0,
+                    Number(membership.includedWashes ?? 0) -
+                      Number(membership.usedWashes ?? 0) -
+                      Number(membership.reservedWashes ?? 0),
+                  )
+                } washes available · valid ${membership.startDate.slice(
+                  0,
+                  10,
+                )} to ${membership.endDate.slice(0, 10)}`,
+              }))}
+              onChange={value => {
+                setMembershipId(value);
+                setStartDate('');
+                setFieldErrors(previous => {
+                  const next = {...previous};
+                  delete next.membershipId;
+                  delete next.startDate;
+                  return next;
+                });
+              }}
+            />
+          ) : (
+            <>
+              <InfoMessage
+                text="No active, paid non-monthly membership with washes remaining is available for this car. Monthly membership washes are scheduled automatically; view their dates under Memberships."
+              />
+              <ActionButton
+                title="View memberships and wash dates"
+                variant="secondary"
+                onPress={() => {
+                  closeBookingForm();
+                  navigation.navigate('CustomerMemberships');
+                }}
+              />
+            </>
+          )}
+          <FormFieldError message={fieldErrors.membershipId} />
+        </View>
+      ) : null}
         </>
       ) : null}
       {bookingStep === 'schedule' ? (
@@ -969,11 +1020,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
         <View style={styles.stepHeader}>
           <StepHeading
             step="03"
-            title={
-              paymentType === 'Individual'
-                ? 'Select a booking date'
-                : 'Select a date range'
-            }
+            title="Select a booking date"
           />
           {slotsQuery.isFetching ? (
             <MotionAwareActivityIndicator
@@ -986,7 +1033,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
         <View style={styles.calendarCard}>
           <View style={styles.fieldLabelRow}>
             <Text style={styles.fieldLabel}>
-              {paymentType === 'Individual' ? 'BOOKING DATE' : 'DATE RANGE'}
+              BOOKING DATE
             </Text>
             <Text style={styles.fieldHint}>Required</Text>
           </View>
@@ -1025,23 +1072,23 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
                 new Date(month.getFullYear(), month.getMonth(), day),
               );
               const isPast = date < today;
-              const isRangeEndpoint = date === startDate || date === endDate;
-              const isInRange =
-                paymentType === 'Membership' &&
-                Boolean(endDate) &&
-                date > startDate &&
-                date < endDate;
+              const isSelectedDate = date === startDate;
               const hasSlots = datesWithSlots.has(date);
               const beyondSingleWashLimit =
                 paymentType === 'Individual' &&
                 date > addLocalDays(today, 3);
-              const alreadyBooked =
-                paymentType === 'Individual' && hasExistingCarBooking(date);
+              const alreadyBooked = hasExistingCarBooking(date);
+              const outsideMembershipValidity =
+                paymentType === 'Membership' &&
+                selectedMembership !== undefined &&
+                (date < selectedMembership.startDate.slice(0, 10) ||
+                  date > selectedMembership.endDate.slice(0, 10));
               const enabled =
-                Boolean(serviceId) &&
+                Boolean(bookingServiceId) &&
                 !isPast &&
                 !beyondSingleWashLimit &&
-                !alreadyBooked;
+                !alreadyBooked &&
+                !outsideMembershipValidity;
               return (
                 <TouchableOpacity
                   key={date}
@@ -1049,51 +1096,39 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
                   accessibilityRole="button"
                   accessibilityLabel={`${date}${
                     hasSlots ? ', service hours available' : ''
-                  }${alreadyBooked ? ', already booked for this car' : ''}`}
+                  }${alreadyBooked ? ', already booked for this car' : ''}${
+                    outsideMembershipValidity
+                      ? ', outside membership validity'
+                      : ''
+                  }`}
                   accessibilityState={{
-                    selected: isRangeEndpoint || isInRange,
+                    selected: isSelectedDate,
                     disabled: !enabled,
                   }}
                   onPress={() => {
-                    if (paymentType === 'Individual') {
-                      setStartDate(date);
-                      setEndDate('');
-                    } else if (!startDate || endDate) {
-                      setStartDate(date);
-                      setEndDate('');
-                    } else if (date >= startDate) {
-                      setEndDate(date);
-                    } else {
-                      setStartDate(date);
-                      setEndDate('');
-                    }
-                    setMembershipId('');
+                    setStartDate(date);
                     setFieldErrors(previous => {
                       const next = {...previous};
                       delete next.startDate;
-                      delete next.endDate;
-                      delete next.membershipId;
                       return next;
                     });
                   }}
                   style={[
                     styles.dayCell,
-                    isInRange && styles.dayInRange,
-                    isRangeEndpoint && styles.daySelected,
+                    isSelectedDate && styles.daySelected,
                     !enabled && styles.dayDisabled,
                   ]}
                 >
                   <Text
                     style={[
                       styles.dayText,
-                      isInRange && styles.dayTextInRange,
-                      isRangeEndpoint && styles.dayTextSelected,
+                      isSelectedDate && styles.dayTextSelected,
                       !enabled && styles.dayTextDisabled,
                     ]}
                   >
                     {day}
                   </Text>
-                  {hasSlots && !isRangeEndpoint && !isInRange ? (
+                  {hasSlots && !isSelectedDate ? (
                     <View style={styles.availableDot} />
                   ) : null}
                 </TouchableOpacity>
@@ -1103,48 +1138,34 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
           <Text style={styles.legend}>
             {paymentType === 'Individual'
               ? 'Choose one date, from today through the next 3 days. Green dots indicate dates with service hours.'
-              : 'Tap a start date, then an end date. Green dots indicate dates with service hours.'}
+              : 'Choose one date within your membership validity. Green dots indicate dates with service hours.'}
           </Text>
-          <FormFieldError
-            message={fieldErrors.startDate || fieldErrors.endDate}
-          />
+          <FormFieldError message={fieldErrors.startDate} />
           {startDate ? (
             <View style={styles.rangeLabel}>
               <Feather name="calendar" size={15} color={colors.primaryDark} />
-              <Text style={styles.rangeLabel}>
-                {paymentType === 'Individual'
-                  ? `Selected date: ${startDate}`
-                  : endDate
-                    ? `Selected: ${startDate} – ${endDate}`
-                    : `Start: ${startDate} · Choose an end date`}
-              </Text>
+              <Text style={styles.rangeLabel}>Selected date: {startDate}</Text>
             </View>
           ) : null}
-          {startDate || endDate ? (
+          {startDate ? (
             <TouchableOpacity
               accessibilityRole="button"
               onPress={() => {
                 setStartDate('');
-                setEndDate('');
-                setMembershipId('');
                 setFieldErrors(previous => {
                   const next = {...previous};
                   delete next.startDate;
-                  delete next.endDate;
-                  delete next.membershipId;
                   return next;
                 });
               }}
             >
               <Text style={styles.clearRange}>
-                {paymentType === 'Individual'
-                  ? 'Clear booking date'
-                  : 'Clear date range'}
+                Clear booking date
               </Text>
             </TouchableOpacity>
           ) : null}
         </View>
-        {!serviceId ? (
+        {!bookingServiceId ? (
           <InfoMessage text="Choose a service first to load this month's schedule." />
         ) : slotsQuery.isError ? (
           <>
@@ -1244,17 +1265,9 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
         <StepHeading step="05" title="Service schedule" />
         {operationsNotice ? <InfoMessage text={operationsNotice} /> : null}
         {!startDate ? (
-          <InfoMessage
-            text={
-              paymentType === 'Individual'
-                ? 'Select one booking date. The service time is scheduled within your society’s operating hours.'
-                : 'Select a start and end date. The service time is scheduled within the operating hours configured for your society.'
-            }
-          />
-        ) : paymentType === 'Membership' && !endDate ? (
-          <InfoMessage text="Choose an end date to check which dates have service hours." />
+          <InfoMessage text="Select one booking date. The service time is scheduled within your society’s operating hours." />
         ) : slotsQuery.isFetching ? (
-          <LoadingMessage text="Checking service hours for the selected date range..." />
+          <LoadingMessage text="Checking service hours for the selected date..." />
         ) : (
           <View style={styles.dateSlotList}>
             {dateRange.map(date => {
@@ -1286,7 +1299,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
                   </View>
                   {!isAvailable ? (
                     <Text style={styles.noSlots}>
-                      No operating hours available · this date will be skipped
+                      No operating hours available · choose another date
                     </Text>
                   ) : (
                     <Text style={styles.noSlots}>
@@ -1300,8 +1313,9 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
         )}
         {dateRange.length > 0 && !slotsQuery.isFetching ? (
           <Text style={styles.rangeSummary}>
-            {chosenBookings.length} date(s) available ·{' '}
-            {dateRange.length - chosenBookings.length} day(s) will be skipped
+            {chosenBookings.length
+              ? 'Service hours are available on the selected date.'
+              : 'No service hours are available on the selected date.'}
           </Text>
         ) : null}
       </View>
@@ -1338,52 +1352,8 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
           <InfoMessage text="This single wash is booked and paid for individually." />
         ) : null}
         {paymentType === 'Membership' ? (
-          membershipsQuery.isLoading ? (
-            <LoadingMessage text="Loading your memberships..." />
-          ) : membershipsQuery.isError ? (
-            <>
-              <InfoMessage
-                text="Could not load memberships. Retry before using a membership wash."
-                variant="error"
-              />
-              <ActionButton
-                title="Retry memberships"
-                variant="secondary"
-                onPress={() => membershipsQuery.refetch()}
-              />
-            </>
-          ) : !startDate ? (
-            <InfoMessage text="Choose a date range first to check memberships valid for those dates." />
-          ) : membershipsForDates.length ? (
-            <SelectField
-              label="Eligible membership"
-              placeholder="Choose a membership"
-              icon="award"
-              value={membershipId}
-              options={membershipsForDates.map(membership => ({
-                value: membership._id,
-                label: `${entityLabel(membership.carId)} · Membership`,
-                description: `${Math.max(
-                  0,
-                  Number(membership.includedWashes ?? 0) -
-                    Number(membership.usedWashes ?? 0) -
-                    Number(membership.reservedWashes ?? 0),
-                )} washes available · valid for selected dates`,
-              }))}
-              onChange={value => {
-                setMembershipId(value);
-                setFieldErrors(previous => {
-                  const next = {...previous};
-                  delete next.membershipId;
-                  return next;
-                });
-              }}
-            />
-          ) : (
-            <InfoMessage text="No active, paid membership with enough remaining washes matches this car and the selected dates." />
-          )
+          <InfoMessage text="No additional payment is due for a wash covered by your membership." />
         ) : null}
-        <FormFieldError message={fieldErrors.membershipId} />
         {paymentType === 'Individual' ? (
           <>
             <StepHeading step="08" title="Payment method" />
@@ -1435,9 +1405,9 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
           />
           <SummaryRow
             label="Selected dates"
-            value={`${chosenBookings.length} wash${
-              chosenBookings.length === 1 ? '' : 'es'
-            } · ${dateRange.length - chosenBookings.length} skipped`}
+            value={
+              chosenBookings.length ? chosenBookings[0] : 'Choose an available date'
+            }
           />
           <SummaryRow
             label="Payment"
@@ -1463,13 +1433,12 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
             ? 'Continue to schedule'
             : bookingStep === 'schedule'
               ? 'Continue to payment'
-              : bookingState.isLoading ||
-                singleBookingState.isLoading ||
+              : singleBookingState.isLoading ||
                 isSubmitting
                 ? 'Booking...'
                 : paymentType === 'Individual'
                   ? 'Confirm single wash booking'
-                  : 'Confirm range booking'
+                  : 'Confirm membership wash booking'
         }
         onPress={() => {
           if (bookingStep === 'details') {
@@ -1482,8 +1451,7 @@ const CustomerBookingScreen = ({ navigation, route }: Props) => {
         }}
         disabled={
           bookingStep === 'payment' &&
-          (bookingState.isLoading ||
-            singleBookingState.isLoading ||
+          (singleBookingState.isLoading ||
             isSubmitting)
         }
       />
@@ -2032,17 +2000,12 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   emptyDayCell: { width: '14.2857%', height: 42 },
-  dayInRange: {
-    backgroundColor: '#D9F0EF',
-    borderColor: '#C4E8E5',
-  },
   daySelected: {
     backgroundColor: colors.primary,
     borderColor: colors.primaryDark,
   },
   dayDisabled: { opacity: 0.36 },
   dayText: { fontSize: 14, color: colors.ink, fontWeight: '600' },
-  dayTextInRange: { color: colors.primary, fontWeight: '700' },
   dayTextSelected: { color: colors.white, fontWeight: '800' },
   dayTextDisabled: { color: colors.muted },
   availableDot: {

@@ -53,7 +53,7 @@ export const customerMembershipPurchaseValidationSchema = z.object({
       startDate: z.coerce.date().optional(),
       couponCode: z.string().trim().max(30).optional(),
       referralCode: z.string().trim().max(30).optional(),
-      paymentMethod: z.enum(["Stripe", "Cash"]).optional(),
+      paymentMethod: z.enum(["Stripe", "Cash", "UPI"]).optional(),
     })
     .strict(),
 });

@@ -828,7 +828,14 @@ const Membership: React.FC = () => {
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
                                   <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusClass(membership.status)}`}>{membership.status}</span>
-                                  <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${paymentClass(membership.paymentStatus)}`}>{membership.paymentStatus}</span>
+                                  <div>
+                                    <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${paymentClass(membership.paymentStatus)}`}>{membership.paymentStatus}</span>
+                                    {membership.status === "Pending" &&
+                                    membership.paymentStatus !== "Paid" &&
+                                    membership.paymentMethod === "Cash" ? (
+                                      <p className="mt-1 text-xs text-amber-700">Customer requested offline cash</p>
+                                    ) : null}
+                                  </div>
                                   <SupportWriteAction>
                                     {membership.paymentStatus !== "Paid" && membership.status === "Pending" ? (
                                       <IconActionButton

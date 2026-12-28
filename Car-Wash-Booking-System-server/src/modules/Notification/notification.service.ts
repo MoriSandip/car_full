@@ -1,4 +1,4 @@
-import { createSign } from 'node:crypto';
+import { createSign, randomUUID } from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import nodemailer from 'nodemailer';
 import config from '../../app/config';
@@ -387,7 +387,7 @@ const sendNotificationEmailOrThrow = async (
   await transporter.sendMail({ from: smtp_from, to: recipient, subject, text });
 };
 
-const sendCustomerNotification = async (
+const sendCustomerPaymentEmail = async (
   customerId: unknown,
   subject: string,
   text: string,
@@ -698,10 +698,35 @@ const notifyUsers = (
     return [];
   });
 
+const notifyCustomer = (
+  customerId: unknown,
+  title: string,
+  body: string,
+  reference?: { id: string; type: string },
+) => {
+  if (!customerId) return Promise.resolve([]);
+  const recipientId = String(customerId);
+  return notifyUsers(
+    {
+      eventKey: `customer:${recipientId}:${randomUUID()}`,
+      type: 'customer.update',
+      title,
+      body,
+      actorRole: 'SYSTEM',
+      referenceId: reference?.id,
+      referenceType: reference?.type || 'notification',
+      action: 'customer.update',
+      createdAt: new Date(),
+    },
+    [{ id: recipientId, role: 'CUSTOMER' }],
+  );
+};
+
 export const NotificationService = {
   sendNotificationEmail,
   sendNotificationEmailOrThrow,
-  sendCustomerNotification,
+  sendCustomerPaymentEmail,
+  notifyCustomer,
   registerDeviceToken,
   unregisterDeviceToken,
   dispatchNotification,

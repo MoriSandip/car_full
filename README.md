@@ -1,3 +1,41 @@
+Launch se pehle priority
+Vercel par photos persist nahi hongi — P0 if Vercel is your production host
+Upload service VERCEL environment mein local image writes ko reject karti hai, aur static images local filesystem se serve hote hain. Isse profile photos, attendance selfies ya service evidence upload nahi honge / reliably available nahi rahenge.
+Solution: Durable object storage (S3-compatible, Cloudinary, etc.) par migrate karein; upload/download permissions, retention, backup aur staging test add karein. Evidence: imageUpload.service.ts, imageStorage.ts, server vercel.json.
+
+Worker no-show/assignment recovery scheduled job par depend karta hai — P0 if Vercel/serverless
+Expired assignments aur no-show par reassignment setInterval se chalti hai; Vercel config mein cron booking reminders ke liye hai, reassignment ke liye nahi. Serverless instance ko continuously alive maan kar scheduled work rely karna unsafe hai.
+Solution: Reassignment aur sandbox cleanup ke liye authenticated cron/queue worker use karein; job idempotent ho, distributed lock ho, failures alert hon aur missed runs recover ho saken. Evidence: server.ts, routes/index.ts.
+
+Concurrent duplicate bookings ka race risk — P1
+Same customer/car/date duplicate booking pehle query se check hoti hai, phir baad mein booking create hoti hai. Concurrent requests dono check pass karke duplicate records bana sakti hain. Customer availability mein virtual slots bhi hain; woh atomic database slot hold nahi karte.
+Solution: Booking create ko atomic/transactional reserve flow banayein; idempotency key aur suitable unique constraints design karein. Different cars ke liye workers/capacity khatam ho to “confirmed” impression na dein—customer ko clearly “awaiting assignment” ya waitlist dikhayein. Evidence: booking.service.ts, bookingAvailability.utils.ts.
+
+Customer ko worker assign na ho, phir bhi booking record ban sakta hai — P1
+Code mein worker auto-assignment fail ho sakti hai aur booking baad mein admin assignment ke liye reh sakti hai. Operationally customer ko service date par worker na mile to complaint aur refund risk hai.
+Solution: Booking response/UI mein assignment state aur ETA clearly dikhe; cutoff time par unassigned queue alert, backup worker workflow aur customer approval/refund/reschedule options hon. Agar business “no worker, no booking” chahta hai, capacity ko booking time par reserve karein. Evidence: booking.service.ts, booking assignment rules.
+
+Notification delivery guaranteed nahi hai — P1
+Email failure log hota hai; push mein pending/failed status record hota hai, par automatic retry worker/outbox flow repository mein confirm nahi hua. Customer ko assignment, delay ya payment update miss ho sakti hai.
+Solution: Durable notification outbox + exponential retry + dead-letter queue, delivery dashboard, stale-token cleanup aur email/SMS/push fallback implement karein. Booking/payment save aur notification enqueue ko consistent rakhein. Evidence: notification.service.ts, README notification status.
+
+Payment providers ke live flows abhi launch sign-off nahi hain — P1
+Stripe ke webhook signature verification aur idempotent payment logic ke code/tests hain—yeh achha foundation hai. Lekin docs ke mutabik AamarPay sandbox par hai, aur live Stripe/refund/settlement verification pending hai.
+Solution: Production se pehle staging mein successful, failed, duplicate, delayed webhook, partial/full refund, chargeback aur cash/UPI settlement scenarios run karein. Daily gateway-vs-ledger reconciliation report, unresolved mismatch alerts aur admin review flow rakhein. Evidence: stripe.controller.ts, stripe.service.ts, known verification gaps.
+
+Vehicle/evidence images ki privacy aur retention define karni hai — P1
+Images static public URLs se serve hote hain. Random filenames access guess karna mushkil banaate hain, lekin link milne par image ko public hone se nahi rokte—yeh especially worker selfie ya vehicle damage evidence ke liye privacy risk hai.
+Solution: Sensitive photos private storage mein rakhein; authorized/signed access, retention/deletion policy, audit access aur consent add karein. Public profile image aur service evidence ko alag access policy dein. Evidence: app.ts.
+
+
+
+
+
+
+
+
+
+
 Trial wash free hoga; customer sirf apni society ka fixed travel fee dega. Fee Society settings mein set hogi aur booking se pehle alag dikhai jayegi.
 Travel fee service ke baad cash mein collect hogi. Customer no-show hua to admin case-by-case review karega.
 Har society ke liye admin existing wash services mein se ek fixed basic trial wash choose karega.

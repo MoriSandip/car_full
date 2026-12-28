@@ -218,7 +218,7 @@ const refundDuplicateCheckout = async (
     if (current?.status === 'Refunded') return current;
     throw new AppError(409, 'Duplicate payment changed while being refunded.');
   }
-  await NotificationService.sendCustomerNotification(
+  await NotificationService.sendCustomerPaymentEmail(
     transaction.customerId,
     'Duplicate payment refunded',
     `A duplicate INR ${transaction.amount} payment was refunded. Reference: ${refund.id}.`,
@@ -617,6 +617,12 @@ const createMembershipCheckout = async (
   if (!membership || membership.totalAmount <= 0) {
     throw new Error('Payable pending membership not found');
   }
+  if (membership.paymentMethod === 'Cash') {
+    throw new AppError(
+      409,
+      'This membership is awaiting Admin confirmation of its offline cash payment.',
+    );
+  }
 
   const car = await Car.findOne({
     _id: membership.carId,
@@ -836,7 +842,7 @@ const refundBookingCheckoutBatch = async (
   batch.stripePaymentIntentId = paymentIntentId;
   batch.checkoutLockKey = undefined;
   await batch.save();
-  await NotificationService.sendCustomerNotification(
+  await NotificationService.sendCustomerPaymentEmail(
     batch.customerId,
     'Range payment refunded',
     `Your range payment was refunded. Reference: ${refund.id}.`,
@@ -979,7 +985,7 @@ const applyPaidBookingCheckoutBatch = async (
     await transaction.save();
     if (!wasPaid) {
       await WalletService.applyPaymentRewards(transaction._id);
-      await NotificationService.sendCustomerNotification(
+      await NotificationService.sendCustomerPaymentEmail(
         transaction.customerId,
         'CarWash payment confirmed',
         `INR ${transaction.amount} payment for your booking has been confirmed.`,
@@ -1059,7 +1065,7 @@ const applyPaidCheckoutSession = async (
         : session.payment_intent?.id,
     );
     if (transaction.status !== 'Paid') {
-      await NotificationService.sendCustomerNotification(
+      await NotificationService.sendCustomerPaymentEmail(
         transaction.customerId,
         'CarWash wallet recharged',
         `INR ${transaction.amount} has been added to your wallet.`,
@@ -1168,6 +1174,8 @@ const applyPaidCheckoutSession = async (
         $set: {
           status: 'Active',
           paymentStatus: 'Paid',
+          paymentMethod:
+            session.metadata?.checkoutMethod === 'UPI' ? 'UPI' : 'Stripe',
           paymentReference: session.id,
         },
       },
@@ -1281,7 +1289,7 @@ const applyPaidCheckoutSession = async (
   const paymentTargetLabel = transaction.membershipId
     ? 'membership'
     : 'booking';
-  await NotificationService.sendCustomerNotification(
+  await NotificationService.sendCustomerPaymentEmail(
     transaction.customerId,
     'CarWash payment confirmed',
     `Your INR ${transaction.amount} payment for your ${paymentTargetLabel} has been confirmed.`,
@@ -1382,7 +1390,7 @@ const recordOfflineBookingPayment = async (
     transaction.verifiedAt = new Date();
     await transaction.save();
     await WalletService.applyPaymentRewards(transaction._id);
-    await NotificationService.sendCustomerNotification(
+    await NotificationService.sendCustomerPaymentEmail(
       booking.customerId,
       'CarWash payment confirmed',
       `Your INR ${transaction.amount} payment for your booking has been recorded.`,
@@ -1447,6 +1455,7 @@ const recordOfflineMembershipPayment = async (
         $set: {
           status: 'Active',
           paymentStatus: 'Paid',
+          paymentMethod: method,
           paymentReference: String(transaction._id),
         },
       },
@@ -1460,7 +1469,7 @@ const recordOfflineMembershipPayment = async (
     await transaction.save();
     await WalletService.applyPaymentRewards(transaction._id);
     await OfferServices.consumeCouponRedemption(String(membership._id));
-    await NotificationService.sendCustomerNotification(
+    await NotificationService.sendCustomerPaymentEmail(
       car.createdBy,
       'CarWash membership payment confirmed',
       `Your INR ${transaction.amount} membership payment has been recorded. Your membership is active.`,
@@ -2573,7 +2582,7 @@ const refundPayment = async (
       { $set: { paymentStatus: 'Refunded', status: 'Cancelled' } },
     );
   }
-  await NotificationService.sendCustomerNotification(
+  await NotificationService.sendCustomerPaymentEmail(
     transaction.customerId,
     fullyRefunded ? 'CarWash payment refunded' : 'CarWash partial refund issued',
     `INR ${refundAmount} was refunded. Total refunded: INR ${newRefundedAmount} of INR ${transaction.amount}. Reference: ${providerRefundReference}.`,
@@ -2677,7 +2686,7 @@ const rejectPaymentRefundRequest = async (
   if (!transaction) {
     throw new AppError(409, 'No pending refund request exists for this payment.');
   }
-  await NotificationService.sendCustomerNotification(
+  await NotificationService.sendCustomerPaymentEmail(
     transaction.customerId,
     'Refund request reviewed',
     `Your refund request was not approved. Reason: ${reason.trim()}`,
@@ -2875,7 +2884,7 @@ const reconcileBookingCheckoutBatchRefund = async (
       await releaseBookingSlot(booking?.slotId);
     }
     if (payment.customerId) {
-      await NotificationService.sendCustomerNotification(
+      await NotificationService.sendCustomerPaymentEmail(
         payment.customerId,
         fullyRefunded
           ? 'CarWash payment refunded'
@@ -3020,7 +3029,7 @@ const handleStripeWebhookEvent = async (event: Stripe.Event) => {
           charge.id,
         );
         if (refund) {
-          await NotificationService.sendCustomerNotification(
+          await NotificationService.sendCustomerPaymentEmail(
             refund.customerId,
             'CarWash wallet top-up refund',
             `INR ${refund.amount} of your wallet top-up was refunded. Total refunded: INR ${refund.totalRefundedAmount}. Reference: ${charge.id}.`,
@@ -3108,7 +3117,7 @@ const handleStripeWebhookEvent = async (event: Stripe.Event) => {
         );
       }
       if (transaction.customerId) {
-        await NotificationService.sendCustomerNotification(
+        await NotificationService.sendCustomerPaymentEmail(
           transaction.customerId,
           fullyRefunded
             ? 'CarWash payment refunded'

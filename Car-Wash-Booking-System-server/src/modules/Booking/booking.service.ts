@@ -932,7 +932,7 @@ const autoAssignBooking = async (
     _id: { $nin: booking.declinedWorkerIds ?? [] },
     ...(booking.bookingKind === 'Complimentary' ? { isExperienced: true } : {}),
   })
-    .select('_id name email societyIds isExperienced')
+    .select('_id name societyIds isExperienced')
     .lean();
   let assignedBookingTime = booking.bookingTime;
   let worker: (typeof societyWorkers)[number] | null = null;
@@ -1042,34 +1042,6 @@ const autoAssignBooking = async (
     await releaseWorkerLock();
   }
   if (!updatedBooking) return null;
-  const notifications = [];
-  if (booking.customerId) {
-    notifications.push(
-      NotificationService.sendCustomerNotification(
-        booking.customerId,
-        canAssignLateBackup
-          ? 'Backup worker assigned to your delayed CarWash booking'
-          : 'Worker assigned to your CarWash booking',
-        canAssignLateBackup
-            ? `A backup worker has been assigned to your delayed booking on ${new Date(updatedBooking.bookingDate).toLocaleDateString()} at ${updatedBooking.bookingTime}.`
-            : `A worker has been assigned to your booking on ${new Date(updatedBooking.bookingDate).toLocaleDateString()} at ${updatedBooking.bookingTime}.`,
-      ),
-    );
-  }
-  if (worker.email) {
-    notifications.push(
-      NotificationService.sendNotificationEmail(
-        worker.email,
-        canAssignLateBackup
-          ? 'Backup CarWash job needs your response'
-          : 'New CarWash job assigned',
-        canAssignLateBackup
-          ? `You have been assigned a delayed ${booking.serviceNameSnapshot} booking. Accept or decline within 10 minutes.`
-          : `You have been assigned a ${booking.serviceNameSnapshot} booking on ${new Date(updatedBooking.bookingDate).toLocaleDateString()} at ${updatedBooking.bookingTime}. Accept or decline before the booking starts, within 10 minutes.`,
-      ),
-    );
-  }
-  await Promise.all(notifications);
   await NotificationService.notifyBookingAssigned(String(updatedBooking._id));
   return updatedBooking;
 };
@@ -1362,10 +1334,11 @@ const reassignNoShowWorkerAssignments = async (now = new Date()) => {
     } else {
       awaitingBackup += 1;
       if (booking.customerId) {
-        await NotificationService.sendCustomerNotification(
+        await NotificationService.notifyCustomer(
           booking.customerId,
           'Your CarWash booking is delayed',
           'Your assigned worker did not check in. We could not find an available backup worker yet; please contact support for help.',
+          { id: String(booking._id), type: 'booking' },
         );
       }
     }
@@ -1454,7 +1427,7 @@ const getDailyMembershipWorkerOptions = async (
   durationMinutes: number,
   requiresWater: boolean,
   operations: TBookingOperations,
-  workers: Array<{ _id: Types.ObjectId; email?: string }>,
+  workers: Array<{ _id: Types.ObjectId }>,
 ) => {
   const shiftDate = getBookingDateKey(bookingDate);
   const fallbackTime = getMembershipFallbackTime(
@@ -1863,20 +1836,14 @@ const ensureMonthlyMembershipSchedule = async (membershipId: string) => {
       isDeleted: false,
     }).sort({ bookingDate: 1, bookingTime: 1 });
     let assignedCount = 0;
-    const workerEmailsById = new Map<string, string>();
     try {
       const societyWorkers = await Worker.find({
         societyIds: membership.societyId,
         status: 'ACTIVE',
         verificationStatus: { $ne: 'Pending' },
       })
-        .select('_id email')
+        .select('_id')
         .lean();
-      for (const worker of societyWorkers) {
-        if (worker.email) {
-          workerEmailsById.set(String(worker._id), worker.email);
-        }
-      }
       const dailyOptions = new Map<
         string,
         Awaited<ReturnType<typeof getDailyMembershipWorkerOptions>>
@@ -2014,36 +1981,14 @@ const ensureMonthlyMembershipSchedule = async (membershipId: string) => {
     const needsCoverage = finalBookings.filter(
       (booking) => !booking.workerId,
     ).length;
-    const assignedWorkerSummaries = finalWorkerIds.flatMap((workerId) => {
-      const email = workerEmailsById.get(workerId);
-      return email
-        ? [
-            {
-              email,
-              count: finalBookings.filter(
-                (booking) => String(booking.workerId) === workerId,
-              ).length,
-            },
-          ]
-        : [];
-    });
-    await Promise.all([
-      car.createdBy
-        ? NotificationService.sendCustomerNotification(
-            car.createdBy,
-            'Your monthly CarWash schedule is ready',
-            `${finalBookings.length} daily services have been scheduled. ${needsCoverage} still need worker coverage.`,
-          )
-        : Promise.resolve(),
-      ...assignedWorkerSummaries
-        .map(({ email, count }) =>
-          NotificationService.sendNotificationEmail(
-            email,
-            'Monthly CarWash schedule assigned',
-            `You have been assigned ${count} daily service${count === 1 ? '' : 's'} for a monthly membership.`,
-          ),
-        ),
-    ]);
+    if (car.createdBy) {
+      await NotificationService.notifyCustomer(
+        car.createdBy,
+        'Your monthly CarWash schedule is ready',
+        `${finalBookings.length} daily services have been scheduled. ${needsCoverage} still need worker coverage.`,
+        { id: String(membership._id), type: 'task' },
+      );
+    }
 
     return {
       scheduled: createdCount,
@@ -3707,10 +3652,11 @@ const grantMembershipWashRecovery = async (
   }
 
   if (recoveredBooking.customerId) {
-    void NotificationService.sendCustomerNotification(
+    void NotificationService.notifyCustomer(
       recoveredBooking.customerId,
       'CarWash make-up wash scheduled',
       `Your missed membership wash has been rescheduled to ${getBookingDateKey(nextDate)} at ${payload.bookingTime}.`,
+      { id: String(recoveredBooking._id), type: 'booking' },
     );
   }
 
@@ -4105,7 +4051,7 @@ const updateBooking = async (
     }
   }
 
-  let replacementWorker: { _id: Types.ObjectId; email?: string } | undefined;
+  let replacementWorker: { _id: Types.ObjectId } | undefined;
   try {
     if (customerId || booking.workerId) {
       const societyWorkers = await Worker.find({
@@ -4113,7 +4059,7 @@ const updateBooking = async (
         status: 'ACTIVE',
         verificationStatus: { $ne: 'Pending' },
       })
-        .select('_id name email societyIds isExperienced')
+        .select('_id name societyIds isExperienced')
         .lean();
       const workerShifts =
         flexibleDateOnlyReschedule && societyWorkers.length
@@ -4325,21 +4271,11 @@ const updateBooking = async (
   }
   await releaseSlot(booking.slotId);
   if (booking.customerId) {
-    void NotificationService.sendCustomerNotification(
+    void NotificationService.notifyCustomer(
       booking.customerId,
       'CarWash booking rescheduled',
       `Your booking is now scheduled for ${nextDate.toLocaleDateString()} at ${nextTime}.`,
-    );
-  }
-  if (
-    replacementWorker &&
-    String(replacementWorker._id) !== String(booking.workerId) &&
-    replacementWorker.email
-  ) {
-    void NotificationService.sendNotificationEmail(
-      replacementWorker.email,
-      'New CarWash job assigned',
-      `You have been assigned a ${booking.serviceNameSnapshot} booking on ${nextDate.toLocaleDateString()} at ${nextTime}.`,
+      { id: String(booking._id), type: 'booking' },
     );
   }
   await NotificationService.notifyBookingEvent(id, 'booking.rescheduled', {
@@ -4558,18 +4494,11 @@ const createBookingScheduleOffer = async (
     throw new AppError(409, 'The booking changed. Refresh and try again.');
   }
 
-  await Promise.all([
-    NotificationService.notifyBookingEvent(
-      id,
-      'booking.schedule_offer_created',
-      { id: adminId, role: 'ADMIN' },
-    ),
-    NotificationService.sendCustomerNotification(
-      booking.customerId,
-      'Action needed: alternative CarWash time',
-      `The team proposed ${getBookingDateKey(proposedDate)} at ${payload.bookingTime} for your booking. ${payload.reason.trim()} Accept or decline this change; your current schedule remains unchanged until you accept.`,
-    ),
-  ]);
+  await NotificationService.notifyBookingEvent(
+    id,
+    'booking.schedule_offer_created',
+    { id: adminId, role: 'ADMIN' },
+  );
   return updated;
 };
 
@@ -4980,13 +4909,6 @@ const changeBookingStatus = async (
     await releaseSlot(booking.slotId);
   }
   if (updated && nextStatus !== booking.status) {
-    if (booking.customerId) {
-      await NotificationService.sendCustomerNotification(
-        booking.customerId,
-        `CarWash booking ${nextStatus.toLowerCase()}`,
-        `Your booking for ${booking.serviceNameSnapshot} on ${new Date(booking.bookingDate).toLocaleDateString()} is now ${nextStatus}.`,
-      );
-    }
     await NotificationService.notifyBookingEvent(
       id,
       nextStatus === 'Cancelled'
@@ -5029,7 +4951,7 @@ const reviewCustomerNoShow = async (
     throw new AppError(409, 'No pending customer no-show report was found.');
   }
   if (booking.customerId) {
-    await NotificationService.sendCustomerNotification(
+    await NotificationService.notifyCustomer(
       booking.customerId,
       payload.decision === 'confirm'
         ? 'Booking marked as customer no-show'
@@ -5037,6 +4959,7 @@ const reviewCustomerNoShow = async (
       payload.decision === 'confirm'
         ? `The no-show report for your booking was confirmed. ${payload.note.trim()}`
         : `The no-show report for your booking was cleared. ${payload.note.trim()}`,
+      { id: String(booking._id), type: 'booking' },
     );
   }
   return booking;
@@ -5262,7 +5185,7 @@ const assignWorkerToBooking = async (
           },
         }
       : {}),
-  }).select('_id name email phone status societyIds isExperienced');
+  }).select('_id name phone status societyIds isExperienced');
 
   if (!worker) {
     throw new Error(
@@ -5341,18 +5264,6 @@ const assignWorkerToBooking = async (
     throw new Error('Booking could not be assigned');
   }
 
-  await Promise.all([
-    NotificationService.sendCustomerNotification(
-      booking.customerId,
-      'Worker assigned to your CarWash booking',
-      `A worker has been assigned to your booking on ${new Date(booking.bookingDate).toLocaleDateString()} at ${updatedBooking.bookingTime}.`,
-    ),
-    NotificationService.sendNotificationEmail(
-      worker.email,
-      'New CarWash job assigned',
-      `You have been assigned a ${booking.serviceNameSnapshot} booking on ${new Date(booking.bookingDate).toLocaleDateString()} at ${updatedBooking.bookingTime}. Accept or decline before the booking starts, within 10 minutes.`,
-    ),
-  ]);
   await NotificationService.notifyBookingAssigned(bookingId, {
     id: adminId,
     role: 'ADMIN',
@@ -5390,7 +5301,7 @@ const assignWorkerToMembershipBookings = async (
       _id: workerId,
       status: 'ACTIVE',
       verificationStatus: { $ne: 'Pending' },
-    }).select('_id name email phone status societyIds isExperienced'),
+    }).select('_id name phone status societyIds isExperienced'),
   ]);
 
   if (!membership) throw new Error('Active paid membership not found');
@@ -5465,7 +5376,7 @@ const assignWorkerToMembershipBookings = async (
         societyIds: membership.societyId,
       })
         .session(session)
-        .select('_id name email phone status societyIds isExperienced');
+        .select('_id name phone status societyIds isExperienced');
       if (!currentMembership || !currentWorker) {
         throw new AppError(
           409,
@@ -5670,30 +5581,41 @@ const assignWorkerToMembershipBookings = async (
   if (count > 0) {
     const firstBooking = eligibleBookings[0];
     if (firstBooking.customerId) {
-      await NotificationService.sendCustomerNotification(
+      await NotificationService.notifyCustomer(
         firstBooking.customerId,
         'Worker assigned to your CarWash membership',
         `A worker has been assigned to ${count} washes for your membership, from ${startDate} to ${endDate}.${pauseRequestCount ? ` ${pauseRequestCount} wash(es) need an alternative worker because the selected worker is on approved leave.` : ''}`,
+        { id: String(firstBooking._id), type: 'booking' },
       );
     }
   }
 
-  await NotificationService.sendNotificationEmail(
-    worker.email,
-    'CarWash membership schedule assigned',
-    `You have been assigned to this membership from ${startDate} to ${endDate}. ${
-      count
-        ? `${count} already booked wash(es) are assigned to you.`
-        : 'No washes are scheduled yet.'
-    } New washes booked against this membership will prefer your schedule when you are available.${
-      pauseRequestCount
-        ? ` ${pauseRequestCount} wash(es) on your approved leave dates were sent to admin as Pause Task Requests.`
-        : ''
-    }${
-      coverageGaps.length
-        ? ` ${coverageGaps.length} booking(s) still need coverage because no matching shift or free time was available.`
-        : ''
-    }`,
+  await NotificationService.notifyUsers(
+    {
+      eventKey: `${membershipId}:worker-assigned:${workerId}:${Date.now()}`,
+      type: 'booking.assigned',
+      title: 'Membership wash schedule assigned',
+      body: `You have been assigned to this membership from ${startDate} to ${endDate}. ${
+        count
+          ? `${count} already booked wash(es) are assigned to you.`
+          : 'No washes are scheduled yet.'
+      } New washes booked against this membership will prefer your schedule when you are available.${
+        pauseRequestCount
+          ? ` ${pauseRequestCount} wash(es) on your approved leave dates were sent to admin as Pause Task Requests.`
+          : ''
+      }${
+        coverageGaps.length
+          ? ` ${coverageGaps.length} booking(s) still need coverage because no matching shift or free time was available.`
+          : ''
+      }`,
+      actorId: adminId,
+      actorRole: 'ADMIN',
+      referenceId: membershipId,
+      referenceType: 'task',
+      action: 'booking.assigned',
+      createdAt: new Date(),
+    },
+    [{ id: workerId, role: 'WORKER' }],
   );
 
   return {

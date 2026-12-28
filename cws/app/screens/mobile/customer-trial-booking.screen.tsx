@@ -21,6 +21,7 @@ import {
 } from '../../store/customer.api';
 import {NavigatorParamList} from '../../navigators/navigation-route';
 import {ThemedText as Text, ThemedTouchableOpacity as TouchableOpacity, ThemedView as View} from '../../components/mobile/themed';
+import {isValidBookingDateKey} from '../../utils/booking-date-range';
 
 type Props = StackScreenProps<NavigatorParamList, 'CustomerTrialBooking'>;
 
@@ -44,6 +45,9 @@ const getMinimumBookingDate = () => {
   date.setUTCDate(date.getUTCDate() + 4);
   return date.toISOString().slice(0, 10);
 };
+
+const isSelectableTrialDate = (value: string) =>
+  isValidBookingDateKey(value) && value >= getMinimumBookingDate();
 
 const CustomerTrialBookingScreen = ({navigation}: Props) => {
   const [selectedSocietyId, setSelectedSocietyId] = useState('');
@@ -78,7 +82,7 @@ const CustomerTrialBookingScreen = ({navigation}: Props) => {
     isError: isSlotsError,
   } = useGetFreeTrialAvailabilityQuery(
     {carId: selectedCarId, date: bookingDate},
-    {skip: !selectedCarId || !/^\d{4}-\d{2}-\d{2}$/.test(bookingDate)},
+    {skip: !selectedCarId || !isSelectableTrialDate(bookingDate)},
   );
   const slots = useMemo(
     () => availabilityResponse?.data ?? [],
@@ -120,7 +124,7 @@ const CustomerTrialBookingScreen = ({navigation}: Props) => {
   const submit = async () => {
     if (!selectedSociety?.trialAvailable || !selectedCar?.eligible) return;
     setError('');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(bookingDate) || bookingDate < getMinimumBookingDate()) {
+    if (!isSelectableTrialDate(bookingDate)) {
       setError(`Choose a valid service date on or after ${getMinimumBookingDate()}.`);
       return;
     }
@@ -246,7 +250,17 @@ const CustomerTrialBookingScreen = ({navigation}: Props) => {
                       }}
                       placeholder="YYYY-MM-DD"
                     />
-                    {bookingDate.length === 10 ? (
+                    {bookingDate.length === 10 &&
+                    !isValidBookingDateKey(bookingDate) ? (
+                      <Text style={styles.error}>
+                        Enter a real date in YYYY-MM-DD format.
+                      </Text>
+                    ) : bookingDate.length === 10 &&
+                      bookingDate < getMinimumBookingDate() ? (
+                      <Text style={styles.error}>
+                        Choose a date on or after {getMinimumBookingDate()}.
+                      </Text>
+                    ) : isSelectableTrialDate(bookingDate) ? (
                       isLoadingSlots ? (
                         <Text style={styles.copy}>Checking available times…</Text>
                       ) : isSlotsError ? (
@@ -289,7 +303,7 @@ const CustomerTrialBookingScreen = ({navigation}: Props) => {
           disabled={
             !selectedSociety?.trialAvailable ||
             !selectedCar?.eligible ||
-            !bookingDate ||
+            !isSelectableTrialDate(bookingDate) ||
             !bookingTime
           }
         />

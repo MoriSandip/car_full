@@ -214,6 +214,7 @@ export type Membership = {
     | string
     | (Exclude<RelatedEntity, string> & {
         dailyWashServiceId?: RelatedEntity;
+        billingCycle?: string;
       });
   societyId: RelatedEntity;
   dailyWashServiceIdSnapshot?: RelatedEntity | null;
@@ -243,6 +244,7 @@ export type Membership = {
     totalWorkingSeconds?: number;
   }[];
   paymentStatus: 'Pending' | 'Paid' | 'Failed' | 'Refunded';
+  paymentMethod?: 'Stripe' | 'Cash' | 'UPI';
   status: 'Pending' | 'Active' | 'Expired' | 'Cancelled';
 };
 

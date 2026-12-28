@@ -13,6 +13,8 @@ export type TPaymentStatus =
   | "Failed"
   | "Refunded";
 
+export type TMembershipPaymentMethod = "Stripe" | "Cash" | "UPI";
+
 export interface TMembership {
   carId: Types.ObjectId;
   planId: Types.ObjectId;
@@ -23,6 +25,7 @@ export interface TMembership {
   endDate: Date;
   totalAmount: number;
   paymentStatus: TPaymentStatus;
+  paymentMethod?: TMembershipPaymentMethod;
   paymentReference?: string;
   status: TMembershipStatus;
   remarks?: string;

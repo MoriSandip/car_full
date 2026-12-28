@@ -1536,7 +1536,7 @@ const updateAssignedBookingWork = async (
       await cashTransaction.save();
       await WalletService.applyPaymentRewards(cashTransaction._id);
       if (booking.customerId) {
-        await NotificationService.sendCustomerNotification(
+        await NotificationService.sendCustomerPaymentEmail(
           booking.customerId,
           'CarWash cash payment received',
           `Your INR ${cashTransaction.amount} cash payment for your booking has been recorded.`,
@@ -1724,13 +1724,6 @@ const reportCustomerNoShow = async (workerId: string, bookingId: string) => {
     );
   }
 
-  if (booking.customerId) {
-    await NotificationService.sendCustomerNotification(
-      booking.customerId,
-      'Customer availability needs review',
-      'Your worker reported that you were unavailable for the booking. Contact support if this is incorrect. No no-show fee has been applied.',
-    );
-  }
   await NotificationService.notifyBookingEvent(
     bookingId,
     'booking.no_show_reported',
@@ -1801,7 +1794,7 @@ const updateAssignedBookingEta = async (
   }
 
   if (booking.customerId) {
-    await NotificationService.sendCustomerNotification(
+    await NotificationService.notifyCustomer(
       booking.customerId,
       'Worker arrival estimate updated',
       `Your worker shared a manual arrival estimate of ${etaMinutes} minutes (${etaAt.toLocaleTimeString('en-IN', {
@@ -1809,6 +1802,7 @@ const updateAssignedBookingEta = async (
         hour: '2-digit',
         minute: '2-digit',
       })} India time). Traffic changes may affect arrival.`,
+      { id: String(booking._id), type: 'booking' },
     );
   }
 

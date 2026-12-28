@@ -180,6 +180,16 @@ const CustomerMemberships = () => {
     membership: TMembership,
     checkoutMethod: "UPI" | "Stripe",
   ) => {
+    if (
+      membership.paymentMethod === "Cash" &&
+      membership.status === "Pending" &&
+      membership.paymentStatus !== "Paid"
+    ) {
+      toast.error(
+        "This membership is waiting for Admin to confirm the offline cash payment.",
+      );
+      return;
+    }
     try {
       const checkout = await startCheckout({
         membershipId: membership._id,
@@ -211,6 +221,7 @@ const CustomerMemberships = () => {
       const membership = await purchase({
         carId,
         planId,
+        paymentMethod: paymentChoice === "Offline" ? "Cash" : paymentChoice,
         ...(offerId ? { offerId } : {}),
         ...(couponCode ? { couponCode: couponCode.trim().toUpperCase() } : {}),
         ...(referralCode ? { referralCode: referralCode.trim().toUpperCase() } : {}),
@@ -221,7 +232,7 @@ const CustomerMemberships = () => {
         await membershipsQuery.refetch();
       } else if (paymentChoice === "Offline") {
         toast.success(
-          "Membership purchase request submitted. It will activate after an admin confirms your offline payment.",
+          "Cash payment request submitted. The membership will activate after an admin records the payment.",
         );
         await membershipsQuery.refetch();
       } else {
@@ -489,11 +500,11 @@ const CustomerMemberships = () => {
             >
               <option value="UPI">Online UPI</option>
               <option value="Stripe">Online card</option>
-              <option value="Offline">Pay offline (cash or UPI)</option>
+              <option value="Offline">Cash payment (Admin confirms)</option>
             </select>
             {paymentChoice === "Offline" && (
               <span className="block text-xs font-normal text-slate-500">
-                The membership stays pending until an admin records the payment.
+                The membership stays pending until an admin records the cash payment.
               </span>
             )}
           </label>
@@ -558,6 +569,10 @@ const CustomerMemberships = () => {
                 {memberships.map((membership) => {
                   const completed =
                     membership.completedWashes ?? membership.usedWashes ?? 0;
+                  const offlinePaymentPending =
+                    membership.paymentMethod === "Cash" &&
+                    membership.status === "Pending" &&
+                    membership.paymentStatus !== "Paid";
                   const reserved = membership.reservedWashes ?? 0;
                   const available =
                     membership.remainingWashes ??
@@ -581,7 +596,16 @@ const CustomerMemberships = () => {
                         <TableCell>{reserved}</TableCell>
                         <TableCell>{available} / {membership.includedWashes ?? 0}</TableCell>
                         <TableCell className="font-medium">{membership.status}</TableCell>
-                        <TableCell>{membership.paymentStatus}</TableCell>
+                        <TableCell>
+                          {membership.paymentStatus}
+                          {membership.paymentMethod === "Cash" &&
+                          membership.status === "Pending" &&
+                          membership.paymentStatus !== "Paid" ? (
+                            <p className="mt-1 text-xs text-amber-700">
+                              Cash awaiting Admin confirmation
+                            </p>
+                          ) : null}
+                        </TableCell>
                         <TableCell>{membership.status === "Active" ? membership.daysRemaining ?? 0 : "—"}</TableCell>
                         <TableCell className="whitespace-nowrap font-semibold">
                           ₹{membership.totalAmount}
@@ -590,16 +614,20 @@ const CustomerMemberships = () => {
                           {membership.paymentStatus !== "Paid" &&
                           membership.status === "Pending" ? (
                             <IconActionButton
-                              label={paymentChoice === "Offline" ? "Offline payment pending" : "Pay now"}
+                              label={offlinePaymentPending ? "Offline payment pending" : "Pay now"}
                               onClick={() =>
                                 void payForMembership(
                                   membership,
-                                  paymentChoice === "UPI" ? "UPI" : "Stripe",
+                                  membership.paymentMethod === "UPI" ||
+                                    (!membership.paymentMethod &&
+                                      paymentChoice === "UPI")
+                                    ? "UPI"
+                                    : "Stripe",
                                 )
                               }
                               disabled={
                                 checkoutState.isLoading ||
-                                paymentChoice === "Offline"
+                                offlinePaymentPending
                               }
                             ><CreditCard className="h-4 w-4" /></IconActionButton>
                           ) : membership.paymentStatus === "Paid" &&

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Types } from "mongoose";
 import Booking from "../Booking/booking.model";
+import Membership from "../Membership/membership.model";
 import { NotificationService } from "../Notification/notification.service";
 import { BookingCheckoutBatch } from "./bookingCheckoutBatch.model";
 import { PaymentTransaction } from "./paymentTransaction.model";
@@ -48,6 +49,24 @@ test("range checkout validation rejects empty, duplicate, and oversized booking 
       Array.from({length: 32}, () => String(new Types.ObjectId())),
     ),
     /Invalid booking IDs for range checkout/,
+  );
+});
+
+test("cash-pending memberships cannot start an online checkout", async (t) => {
+  const customerId = new Types.ObjectId();
+  const membership = {
+    _id: new Types.ObjectId(),
+    totalAmount: 1500,
+    paymentMethod: "Cash",
+  };
+  t.mock.method(Membership, "findOne", async () => membership as never);
+
+  await assert.rejects(
+    StripePaymentService.createMembershipCheckout(
+      String(customerId),
+      String(membership._id),
+    ),
+    /awaiting Admin confirmation/i,
   );
 });
 
@@ -109,7 +128,7 @@ test("a paid range checkout confirms every booking once", async (t) => {
   t.mock.method(WalletService, "applyPaymentRewards", async () => {
     rewards += 1;
   });
-  t.mock.method(NotificationService, "sendCustomerNotification", async () => {});
+  t.mock.method(NotificationService, "sendCustomerPaymentEmail", async () => {});
   t.mock.method(NotificationService, "notifyBookingEvent", async () => {
     bookingNotifications += 1;
   });
@@ -186,7 +205,7 @@ test("Stripe wallet recharge webhooks validate and safely replay paid sessions",
   t.mock.method(WalletService, "getWallet", async () => ({}) as never);
   t.mock.method(
     NotificationService,
-    "sendCustomerNotification",
+    "sendCustomerPaymentEmail",
     async () => {
       notifications += 1;
     },
@@ -303,7 +322,7 @@ test("full Stripe wallet top-up refunds reverse the wallet credit once", async (
   );
   t.mock.method(
     NotificationService,
-    "sendCustomerNotification",
+    "sendCustomerPaymentEmail",
     async () => {
       notifications += 1;
     },
@@ -363,7 +382,7 @@ test("Stripe partial refund webhooks reconcile the cumulative refunded amount", 
       } as never;
     },
   );
-  t.mock.method(NotificationService, "sendCustomerNotification", async () => {});
+  t.mock.method(NotificationService, "sendCustomerPaymentEmail", async () => {});
 
   await StripePaymentService.handleStripeWebhookEvent(event as never);
 
@@ -450,7 +469,7 @@ test("an administrator can reject a pending refund request with a recorded reaso
   let customerNotifications = 0;
   t.mock.method(
     NotificationService,
-    "sendCustomerNotification",
+    "sendCustomerPaymentEmail",
     async () => {
       customerNotifications += 1;
     },
