@@ -593,17 +593,8 @@ const AuthScreen = ({
                   >
                     {option === 'CUSTOMER' ? 'Customer' : 'Worker'}
                   </Text>
-                  <Text style={styles.roleDescription}>
-                    {option === 'CUSTOMER'
-                      ? 'Book services & manage vehicles'
-                      : 'Accept jobs & manage services'}
-                  </Text>
-                  <View
-                    style={[
-                      styles.roleBottomLine,
-                      selected && styles.roleBottomLineActive,
-                    ]}
-                  />
+                  
+                  
                 </TouchableOpacity>
               );
             })}
@@ -1259,8 +1250,7 @@ const styles = StyleSheet.create({
   roleSwitch: { flexDirection: 'row', gap: 10, marginBottom: 16 },
   roleCard: {
     flex: 1,
-    minHeight: 112,
-    padding: 12,
+    padding: 8,
     borderRadius: 8,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,

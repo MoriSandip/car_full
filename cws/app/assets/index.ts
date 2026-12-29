@@ -8,7 +8,7 @@ const assets = {
   person: require('./images/person.png'),
   tesla: require('./images/tesla.png'),
   ferrari: require('./images/ferrari.png'),
-  onboardWash: require('./images/onboard1.png'),
+  onboardWash: require('./images/onboradcar.png'),
   onboardSchedule: require('./images/onboard2.png'),
   success: require('./images/success.png'),
 };
